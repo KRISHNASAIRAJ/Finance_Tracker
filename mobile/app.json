@@ -11,12 +11,5 @@
         "projectId": "cf70f456-c860-412c-8692-d26ee19926c3"
       }
     },
-    "updates": {
-      "url": "https://u.expo.dev/cf70f456-c860-412c-8692-d26ee19926c3",
-      "enabled": false,
-      "checkAutomatically": "NEVER",
-      "fallbackToCacheTimeout": 0
-    },
-    "runtimeVersion": "1.0.0"
   }
 }
