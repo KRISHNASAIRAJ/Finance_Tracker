@@ -1165,10 +1165,11 @@ const SCHEDULE_V4_AMOUNTS: Array<{ matchKeys: string[]; amount: number }> = [
 
 /**
  * One-time data fix (v4): removes the Emergency Fund SIP, adds the
- * Invesco Flexi Cap SIP (₹1,000, active from Jan 2027) and the Motilal
+ * Invesco Flexi Cap SIP (₹1,000, initially parked) and the Motilal
  * Oswal Green row (₹500 today), and arms the scheduled 2027-01-01 amount
  * changes (HDFC Mid/Small Cap → ₹500, Motilal → ₹1,000). Runs AFTER the
- * cloud pull; edits sync back through the central queue.
+ * cloud pull; edits sync back through the central queue. The Invesco row is
+ * subsequently activated by activateInvescoFlexiCapSIP().
  * Guarded by its own AsyncStorage flag.
  */
 export async function seedFixedExpenseFixesV4(userId?: string): Promise<void> {
@@ -1190,9 +1191,8 @@ export async function seedFixedExpenseFixesV4(userId?: string): Promise<void> {
       changes.push({ action: 'delete', data: { id: emergency.id, user_id: userId || null } });
     }
 
-    // 2) Invesco Flexi Cap SIP ₹1,000 — added now, starts Jan 2027:
-    //    lastPaidMonth is pre-set past the current month so the 9 AM due
-    //    reminder stays silent until 2027-01.
+    // 2) Invesco Flexi Cap SIP ₹1,000 — seeded parked here; it is activated
+    //    as a live monthly obligation by activateInvescoFlexiCapSIP().
     if (!rowFor(['invesco'])) {
       const invesco: FixedExpense = {
         id: `fx_invesco_${Math.random().toString(36).substring(2, 8)}`,
