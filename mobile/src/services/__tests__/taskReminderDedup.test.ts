@@ -137,6 +137,20 @@ describe('scheduleTaskReminder', () => {
     expect(N.scheduleNotificationAsync).not.toHaveBeenCalled();
   });
 
+  it('collapses duplicate imminent alarms whose triggers are imprecise', async () => {
+    const due = new Date(Date.now() + 60_000);
+    const fuzzy = new Date(Date.now() + 5 * 60_000); // outside the 2s same-due window
+    N.__scheduled.push(
+      alarm('copy-1', fuzzy, { taskId: 'laundry' }),
+      alarm('copy-2', fuzzy, { taskId: 'laundry' }),
+    );
+
+    await scheduleTaskReminder({ ...TASK, dueDate: due.toISOString() });
+
+    expect(N.__scheduled).toHaveLength(1);
+    expect(N.scheduleNotificationAsync).not.toHaveBeenCalled();
+  });
+
   it('cancels the alarm when the task is completed', async () => {
     const due = new Date(Date.now() + 60_000).toISOString();
     await scheduleTaskReminder({ ...TASK, dueDate: due });

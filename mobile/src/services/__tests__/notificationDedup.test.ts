@@ -101,6 +101,23 @@ describe('chooseAlarmsToKeep', () => {
       keepIds: [], cancelIds: [], skipScheduling: false,
     });
   });
+
+  it('reads expo-notifications identifier, not the legacy id field', () => {
+    // getAllScheduledNotificationsAsync() returns NotificationRequest objects
+    // whose key is `identifier`. Using `id` makes every cancel pass `undefined`,
+    // so duplicate alarms can never be removed and the 500-alarm limit fills up.
+    const realAlarm = (identifier: string, date: number) => ({
+      identifier,
+      content: { data: { dedupKey: KEY } },
+      trigger: { type: 'date', date: new Date(date) },
+    });
+    const result = chooseAlarmsToKeep(
+      [realAlarm('x', at), realAlarm('y', at), realAlarm('z', at)], KEY, at, at - 3600_000
+    );
+    expect(result.keepIds).toEqual(['x']);
+    expect(result.cancelIds).toEqual(['y', 'z']);
+    expect(result.skipScheduling).toBe(true);
+  });
 });
 
 describe('overdue receivable reminders', () => {

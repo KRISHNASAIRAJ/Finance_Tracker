@@ -195,6 +195,30 @@ function runExclusiveForTask(key: string, job: () => Promise<void>): Promise<voi
   void current.then(release, release);
   return current;
 }
+
+/**
+ * Task writes kicked off by a store CRUD and by scheduleAllReminders() can run
+ * back-to-back. A rebuild that snapshots while a direct write is still in
+ * flight misses the alarm it is about to arm, then arms a second copy of the
+ * same trigger — two notifications for one chore. Track in-flight writes and
+ * make every rebuild wait for them before taking its snapshot.
+ */
+const pendingTaskWrites = new Set<Promise<void>>();
+
+function trackTaskWrite(write: Promise<void>): Promise<void> {
+  pendingTaskWrites.add(write);
+  const clear = () => { pendingTaskWrites.delete(write); };
+  void write.then(clear, clear);
+  return write;
+}
+
+async function waitForPendingTaskWrites(): Promise<void> {
+  // A write can schedule another write; loop until the set is truly empty.
+  while (pendingTaskWrites.size > 0) {
+    await Promise.allSettled([...pendingTaskWrites]);
+  }
+}
+
 let lastScheduleRun = 0;
 let Notifications: any = null;
 let _initialized = false;
@@ -223,10 +247,20 @@ async function finishRebuild(): Promise<void> {
   rebuildKept.clear();
   if (!snapshot || !Notifications) return;
   for (const n of snapshot) {
-    if (kept.has(n?.id)) continue;
-    try { await Notifications.cancelScheduledNotificationAsync(n.id); }
+    if (kept.has(scheduledId(n) as string)) continue;
+    try { await Notifications.cancelScheduledNotificationAsync(scheduledId(n) as string); }
     catch (e) { console.warn('[notificationService] stale alarm cancel failed:', e); }
   }
+}
+
+/**
+ * expo-notifications returns scheduled requests with `identifier`, not `id`.
+ * Passing `undefined` to cancelScheduledNotificationAsync throws on Android
+ * ("Cannot convert 'undefined' to a Kotlin type"), so stale alarms never got
+ * cancelled and the 500-alarm per-app limit was quickly exhausted.
+ */
+function scheduledId(n: any): string | undefined {
+  return n?.identifier ?? n?.id;
 }
 
 /** Absolute fire time of an already-scheduled notification, if discoverable. */
@@ -287,11 +321,11 @@ export function chooseAlarmsToKeep(
   // An already-firing (or just-fired) copy must not be torn down either.
   const pool = equivalent.length > 0 ? equivalent : matching.filter((n) => isImminentScheduledNotification(n, nowMs));
   const keep = pool[0];
-  const keepId = keep?.id;
+  const keepId = scheduledId(keep);
 
   return {
     keepIds: keepId !== undefined ? [keepId] : [],
-    cancelIds: matching.filter((n) => n?.id !== keepId).map((n) => n.id),
+    cancelIds: matching.filter((n) => scheduledId(n) !== keepId).map((n) => scheduledId(n) as string),
     skipScheduling: Boolean(keep),
   };
 }
@@ -467,7 +501,7 @@ export async function scheduleImmediate(
       const existing = await Notifications.getAllScheduledNotificationsAsync();
       for (const n of existing) {
         if (n?.content?.data?.dedupKey === dedupKey) {
-          await Notifications.cancelScheduledNotificationAsync(n.id);
+          await Notifications.cancelScheduledNotificationAsync(scheduledId(n) as string);
         }
       }
     } catch { /* dedup scan is best-effort */ }
@@ -500,7 +534,7 @@ export async function cancelNotificationByDedupKey(dedupKey: string): Promise<vo
     const existing = await Notifications.getAllScheduledNotificationsAsync();
     for (const n of existing) {
       if (n?.content?.data?.dedupKey === dedupKey) {
-        await Notifications.cancelScheduledNotificationAsync(n.id);
+        await Notifications.cancelScheduledNotificationAsync(scheduledId(n) as string);
       }
     }
   } catch (e) { console.warn('[notificationService] cancel by dedupKey failed:', dedupKey, e); }
@@ -515,7 +549,7 @@ export async function cancelReceivableReminders(id: string): Promise<void> {
     for (const n of existing) {
       const key = n?.content?.data?.dedupKey;
       if (typeof key === 'string' && key.startsWith(`recv_${id}_`)) {
-        await Notifications.cancelScheduledNotificationAsync(n.id);
+        await Notifications.cancelScheduledNotificationAsync(scheduledId(n) as string);
       }
     }
   } catch (e) { console.warn('[notificationService] receivable cancel failed:', id, e); }
@@ -544,7 +578,7 @@ export async function cancelTaskReminder(
     for (const n of existing) {
       const data = n?.content?.data ?? {};
       if (data.taskId !== id && data.dedupKey !== `task_${id}` && data.dedupKey !== stableKey) continue;
-      try { await Notifications.cancelScheduledNotificationAsync(n.id); }
+      try { await Notifications.cancelScheduledNotificationAsync(scheduledId(n) as string); }
       catch (e) { console.warn('[notificationService] task cancel failed:', e); }
     }
   });
@@ -567,7 +601,7 @@ export async function scheduleTaskReminder(task: {
   if (!Number.isFinite(dueMs)) return;
   const key = taskAlarmKey(task.name, dueMs);
 
-  await runExclusiveForTask(key, async () => {
+  await trackTaskWrite(runExclusiveForTask(key, async () => {
     if (!ensureInit() || !Notifications) return;
     const isOpen = !task.completed && dueMs > Date.now();
     const existing = rebuildSnapshot
@@ -582,7 +616,7 @@ export async function scheduleTaskReminder(task: {
     const mine = existing.filter((n) => isTaskAlarmFor(n, task, dueMs));
     const cancel = async (n: any) => {
       if (rebuildSnapshot) return; // reconciler will drop unkept alarms
-      try { await Notifications.cancelScheduledNotificationAsync(n.id); }
+      try { await Notifications.cancelScheduledNotificationAsync(scheduledId(n) as string); }
       catch (e) { console.warn('[notificationService] task dedup cancel failed:', e); }
     };
 
@@ -598,11 +632,15 @@ export async function scheduleTaskReminder(task: {
 
     if (rebuildSnapshot) {
       if (sameDue.length > 0) {
-        rebuildKept.add(sameDue[0].id);
+        const keepId = scheduledId(sameDue[0]);
+        if (keepId) rebuildKept.add(keepId);
         return; // no re-arm at all; extras are dropped by finishRebuild()
       }
       if (dueMs - Date.now() <= TASK_REARM_FREEZE_MS && mine.length > 0) {
-        for (const n of mine) rebuildKept.add(n.id);
+        // Imminent alarms are never cancelled + re-armed (OEM double pop), but
+        // that must not preserve a whole stack of copies. Keep exactly one.
+        const keepId = scheduledId(mine[0]);
+        if (keepId) rebuildKept.add(keepId);
         return;
       }
     } else {
@@ -614,7 +652,10 @@ export async function scheduleTaskReminder(task: {
         }
         return;
       }
-      if (dueMs - Date.now() <= TASK_REARM_FREEZE_MS && mine.length > 0) return;
+      if (dueMs - Date.now() <= TASK_REARM_FREEZE_MS && mine.length > 0) {
+        for (const n of mine.slice(1)) await cancel(n);
+        return;
+      }
       for (const n of mine) await cancel(n);
     }
 
@@ -633,7 +674,7 @@ export async function scheduleTaskReminder(task: {
       'task_reminders',
       { screen: 'TaskDetail', taskId: task.id, dedupKey: key }
     );
-  });
+  }));
 }
 
 /**
@@ -652,7 +693,7 @@ export async function refreshOfferReminders(): Promise<void> {
       for (const n of existing) {
         const key = n?.content?.data?.dedupKey;
         if (typeof key === 'string' && key.startsWith('offer_')) {
-          await Notifications.cancelScheduledNotificationAsync(n.id);
+          await Notifications.cancelScheduledNotificationAsync(scheduledId(n) as string);
         }
       }
     } catch (e) { console.warn('[notificationService] offer cancel failed:', e); }
@@ -713,7 +754,7 @@ export async function schedulePeopleDigest(): Promise<void> {
         for (const n of existing) {
           const key = n?.content?.data?.dedupKey;
           if (typeof key === 'string' && key.startsWith('people_digest_')) {
-            await Notifications.cancelScheduledNotificationAsync(n.id);
+            await Notifications.cancelScheduledNotificationAsync(scheduledId(n) as string);
           }
         }
       } catch (e) { console.warn('[notificationService] people digest cancel failed:', e); }
@@ -750,6 +791,10 @@ export async function scheduleAllReminders(force = false) {
   }
   isScheduling = true;
   try {
+    // A task created just before this call already kicked off a direct alarm
+    // write (syncTaskReminder). Let it land first so the snapshot below sees
+    // it and reuses it instead of arming a second copy.
+    await waitForPendingTaskWrites();
     if (!ensureInit()) {
       console.warn('[notificationService] scheduleAllReminders: ensureInit failed. isExpoGo:', isExpoGo());
       return;
