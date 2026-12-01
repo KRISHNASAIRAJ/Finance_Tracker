@@ -37,10 +37,14 @@ jest.mock('../../../services/syncQueue', () => ({
 }));
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useFinanceStore, seedFixedExpenseFixesV4, applyScheduledFixedExpenseChanges, type FixedExpense } from '../store';
+import {
+  useFinanceStore, seedFixedExpenseFixesV4, applyScheduledFixedExpenseChanges,
+  activateInvescoFlexiCapSIP, type FixedExpense,
+} from '../store';
 
 const FIX_FLAG = 'meridian-fixed-expense-fixes-v4';
 const SCHEDULE_FLAG = 'meridian-fixed-expense-schedule-v4';
+const INVESCO_FLAG = 'meridian-invesco-flexicap-sip-v1';
 
 const fx = (over: Partial<FixedExpense>): FixedExpense =>
   ({
@@ -177,5 +181,74 @@ describe('Scheduled 2027-01-01 fixed-expense changes', () => {
     await applyScheduledFixedExpenseChanges('u1');
 
     expect(findByName('mid cap')?.amount).toBe(100000);
+  });
+});
+
+describe('Invesco Flexi Cap SIP activation', () => {
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    seedRows();
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-01T10:00:00+05:30'));
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('turns a parked row into an active ₹1,000 SIP due on the 1st', async () => {
+    useFinanceStore.setState({
+      fixedExpenses: [
+        ...rows(),
+        fx({
+          id: 'fx_inv', name: 'Invesco Flexi Cap SIP', amount: 100000,
+          billingDay: 1, category: 'Investments', lastPaidMonth: '2026-12',
+          dueDate: new Date(2027, 0, 1).toISOString(),
+        }),
+      ],
+    });
+
+    await activateInvescoFlexiCapSIP('u1');
+
+    const invesco = rows().find((f) => f.id === 'fx_inv')!;
+    expect(invesco.name).toBe('Invesco Flexi Cap SIP');
+    expect(invesco.amount).toBe(100000);
+    expect(invesco.billingDay).toBe(1);
+    expect(invesco.category).toBe('Investments');
+    expect(invesco.lastPaidMonth).toBe('');
+    const due = new Date(invesco.dueDate);
+    expect(due.getMonth()).toBe(0); // next 1st is 1 Jan 2027
+    expect(due.getDate()).toBe(1);
+    expect(await AsyncStorage.getItem(INVESCO_FLAG)).toBe('done');
+  });
+
+  it('creates the row when no Invesco entry exists', async () => {
+    await activateInvescoFlexiCapSIP('u1');
+
+    expect(rows().filter((f) => (f.name || '').toLowerCase().includes('invesco'))).toHaveLength(1);
+    expect(findByName('invesco')?.amount).toBe(100000);
+    expect(findByName('invesco')?.lastPaidMonth).toBe('');
+  });
+
+  it('collapses duplicate copies to exactly one', async () => {
+    useFinanceStore.setState({
+      fixedExpenses: [
+        ...rows(),
+        fx({ id: 'fx_inv_a', name: 'Invesco Flexi Cap SIP', lastPaidMonth: '2026-12' }),
+        fx({ id: 'fx_inv_b', name: 'Invesco Flexi Cap SIP', lastPaidMonth: '2026-12' }),
+      ],
+    });
+
+    await activateInvescoFlexiCapSIP('u1');
+
+    expect(rows().filter((f) => (f.name || '').toLowerCase().includes('invesco'))).toHaveLength(1);
+  });
+
+  it('is a no-op once its flag is done', async () => {
+    await AsyncStorage.setItem(INVESCO_FLAG, 'done');
+
+    await activateInvescoFlexiCapSIP('u1');
+
+    expect(findByName('invesco')).toBeUndefined();
   });
 });

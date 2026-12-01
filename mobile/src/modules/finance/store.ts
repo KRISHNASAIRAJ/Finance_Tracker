@@ -1259,6 +1259,91 @@ export async function seedFixedExpenseFixesV4(userId?: string): Promise<void> {
   }
 }
 
+const INVESCO_SIP_FLAG = 'meridian-invesco-flexicap-sip-v1';
+
+/**
+ * One-time activation of the Invesco Flexi Cap SIP as a LIVE monthly
+ * obligation (₹1,000 due on the 1st of every month). An earlier build seeded
+ * this row but parked it as paid until 2027-01 so its reminder stayed silent;
+ * this turns it on from the current month and removes any duplicate copies.
+ * Runs AFTER the cloud pull so the edit applies to real cloud data, and
+ * enqueues every change back to Supabase. Guarded by its own AsyncStorage flag.
+ */
+export async function activateInvescoFlexiCapSIP(userId?: string): Promise<void> {
+  try {
+    const flag = await AsyncStorage.getItem(INVESCO_SIP_FLAG);
+    if (flag === 'done') return;
+
+    const state = useFinanceStore.getState();
+    const invescoRows = state.fixedExpenses.filter((f) =>
+      (f.name || '').toLowerCase().includes('invesco')
+    );
+    const keep = invescoRows[0];
+    const due = nextDayOfMonth(1).toISOString();
+    const changes: Array<{
+      action: 'create' | 'update' | 'delete';
+      data: Record<string, unknown>;
+    }> = [];
+
+    const sip = {
+      name: 'Invesco Flexi Cap SIP',
+      amount: 100000, // ₹1,000
+      billingDay: 1,
+      category: 'Investments',
+      lastPaidMonth: '', // active: unpaid for the current month
+      dueDate: due,
+    };
+
+    if (keep) {
+      // Keep the existing id so cloud rows are updated, not duplicated.
+      const idx = state.fixedExpenses.findIndex((f) => f.id === keep.id);
+      if (idx !== -1) {
+        const updated = [...state.fixedExpenses];
+        updated[idx] = { ...updated[idx], ...sip };
+        useFinanceStore.setState({ fixedExpenses: updated });
+      }
+      changes.push({
+        action: 'update',
+        data: {
+          id: keep.id, name: sip.name, amount: sip.amount,
+          billing_day: sip.billingDay, category: sip.category,
+          last_paid_month: sip.lastPaidMonth, due_date: sip.dueDate,
+          user_id: userId || null,
+        },
+      });
+      // Drop any extra copies so the SIP is listed exactly once.
+      for (const dup of invescoRows.slice(1)) {
+        useFinanceStore.setState((s) => ({
+          fixedExpenses: s.fixedExpenses.filter((f) => f.id !== dup.id),
+        }));
+        changes.push({ action: 'delete', data: { id: dup.id, user_id: userId || null } });
+      }
+    } else {
+      const created: FixedExpense = {
+        id: `fx_invesco_${Math.random().toString(36).substring(2, 8)}`,
+        ...sip,
+      };
+      useFinanceStore.setState((s) => ({ fixedExpenses: [...s.fixedExpenses, created] }));
+      changes.push({
+        action: 'create',
+        data: {
+          id: created.id, name: created.name, amount: created.amount,
+          billing_day: created.billingDay, category: created.category,
+          last_paid_month: created.lastPaidMonth, due_date: created.dueDate,
+          user_id: userId || null,
+        },
+      });
+    }
+
+    for (const c of changes) enqFlush('fixed_expenses', c.action, c.data);
+
+    await AsyncStorage.setItem(INVESCO_SIP_FLAG, 'done');
+    console.log('[FinanceStore] Activated Invesco Flexi Cap SIP (₹1,000, due 1st monthly)');
+  } catch (e) {
+    console.warn('[FinanceStore] activateInvescoFlexiCapSIP failed:', e);
+  }
+}
+
 /**
  * Applies the scheduled 2027-01-01 fixed-expense amount changes on the
  * first boot on/after the effective date. Cheap to call every boot: it
