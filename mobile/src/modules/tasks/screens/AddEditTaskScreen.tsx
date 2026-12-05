@@ -6,8 +6,9 @@
  * priority/recurrence chip pickers and the primary red submit action.
  * All logic (store writes, reminder scheduling) is unchanged.
  */
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
+  BackHandler,
   StyleSheet,
   Text,
   View,
@@ -17,7 +18,7 @@ import {
   Platform,
   ScrollView,
 } from 'react-native';
-import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
+import { CommonActions, useIsFocused, useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -26,6 +27,8 @@ import { Label, PressScale, Screen } from '../../../shared/components/meridian';
 import { useTasksStore, RecurrenceType } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { TasksStackParamList } from '../../../navigation/RootNavigator';
+import { navigationRef } from '../../../navigation/navigationRef';
+import { tasksDashboardNavigationState } from '../../../navigation/notificationNavigation';
 import { scheduleAllReminders } from '../../../services/notificationService';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import TimePicker from '../../../shared/components/TimePicker';
@@ -72,6 +75,30 @@ export default function AddEditTaskScreen() {
   });
   const [calendarVisible, setCalendarVisible] = useState(false);
   const [timeVisible, setTimeVisible] = useState(false);
+  const isFocused = useIsFocused();
+
+  // Same back-stack guard as TaskDetailScreen: when this form is the only
+  // route in the Tasks stack (opened from a widget/notification), goBack()
+  // would bubble to the Home tab — reset to the Tasks list instead.
+  const handleBack = useCallback(() => {
+    const stackIndex = navigation.getState().index ?? 0;
+    if (stackIndex > 0) {
+      navigation.goBack();
+    } else {
+      navigationRef.dispatch(CommonActions.reset(tasksDashboardNavigationState() as any));
+    }
+  }, [navigation]);
+
+  useEffect(() => {
+    if (!isFocused) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      const stackIndex = navigation.getState().index ?? 0;
+      if (stackIndex > 0) return false;
+      handleBack();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [isFocused, navigation, handleBack]);
 
   useEffect(() => {
     if (existingTask) {
@@ -121,7 +148,7 @@ export default function AddEditTaskScreen() {
     }
 
     scheduleAllReminders(true);
-    navigation.goBack();
+    handleBack();
   };
 
   return (
@@ -304,7 +331,7 @@ export default function AddEditTaskScreen() {
           <PressScale style={styles.submitButton} onPress={handleSubmit} scale={0.98} accessibilityLabel={isEditing ? 'Update task' : 'Create task'}>
             <Text style={styles.submitButtonText}>{isEditing ? 'Update task' : 'Create task'}</Text>
           </PressScale>
-          <TouchableOpacity style={styles.cancelButton} onPress={() => navigation.goBack()}>
+          <TouchableOpacity style={styles.cancelButton} onPress={handleBack}>
             <Text style={styles.cancelButtonText}>Cancel</Text>
           </TouchableOpacity>
         </ScrollView>
