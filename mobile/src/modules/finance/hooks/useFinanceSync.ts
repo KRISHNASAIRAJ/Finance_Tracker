@@ -118,15 +118,18 @@ async function doFullSync(userId: string) {
   // Fund SIP) AFTER the cloud pull so they edit real data, then flush the
   // enqueued updates back to the cloud.
   try {
-    const { seedFixedExpenseFixesV3, seedFixedExpenseFixesV4, applyScheduledFixedExpenseChanges, activateInvescoFlexiCapSIP } = require("../store");
+    const { seedFixedExpenseFixesV3, seedFixedExpenseFixesV4, applyScheduledFixedExpenseChanges, activateInvescoFlexiCapSIP, dedupeFixedExpenses } = require("../store");
     await seedFixedExpenseFixesV3(userId);
     await seedFixedExpenseFixesV4(userId);
     // Applies the armed 2027-01-01 amount changes on the first boot on/after
     // that date; exits immediately otherwise.
     await applyScheduledFixedExpenseChanges(userId);
     // Activate the Invesco Flexi Cap SIP as a live ₹1,000 monthly obligation
-    // due on the 1st (last, so it wins over any parked/dormant state above).
+    // (last, so it wins over any parked/dormant state above).
     await activateInvescoFlexiCapSIP(userId);
+    // Collapse same-name duplicates (e.g. two "Electricity Bill" rows from a
+    // cross-device restore) after all seeds, keeping the paid/current row.
+    await dedupeFixedExpenses(userId);
     const { processSyncQueue } = require("../../../services/syncQueue");
     await processSyncQueue(true);
   } catch (_e) { /* seed is guarded by its own flag */ }
