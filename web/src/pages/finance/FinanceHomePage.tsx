@@ -87,31 +87,48 @@ export function FinanceHomePage() {
   const budget = (settings?.monthly_budget ?? 0) * 100
   const budgetRemaining = budget - monthSpend
 
-  // Category breakdown
+  // Category breakdown — excludes transfers (wallet loads, rent, SIP,
+  // investments, housing, fixed-expense names), same rules as Monthly Spend.
   const catData = useMemo(() => {
+    const excluded = new Set([
+      'rent', 'sip', 'investments', 'housing', 'wallet loads', 'wallet load',
+      ...(fixedExpenses ?? []).map((f) => f.name.toLowerCase()),
+    ])
     const map = new Map<string, number>()
     for (const t of monthTxns) {
       if (t.type === 'income') continue
+      if (excluded.has(t.category.toLowerCase())) continue
       map.set(t.category, (map.get(t.category) ?? 0) + t.amount)
     }
     return Array.from(map.entries())
       .map(([name, value]) => ({ name, value, color: getCategory(name).color }))
       .sort((a, b) => b.value - a.value)
-  }, [monthTxns])
+  }, [monthTxns, fixedExpenses])
 
-  // 30-day trend
+  // 30-day trend — spend only (transfers like wallet loads excluded, so a
+  // wallet top-up day no longer spikes the chart).
   const trend = useMemo(() => {
+    const spendTypes = new Set(['expense', 'fuel_purchase', 'vehicle_service'])
+    const excluded = new Set([
+      'rent', 'sip', 'investments', 'housing', 'wallet loads', 'wallet load',
+      ...(fixedExpenses ?? []).map((f) => f.name.toLowerCase()),
+    ])
     const days: Array<{ label: string; value: number }> = []
     for (let i = 29; i >= 0; i--) {
       const d = new Date(Date.now() - i * 86400000)
       const key = d.toISOString().slice(0, 10)
       const total = (txns ?? [])
-        .filter((t) => t.date.slice(0, 10) === key && t.type !== 'income')
+        .filter(
+          (t) =>
+            t.date.slice(0, 10) === key &&
+            spendTypes.has(t.type) &&
+            !excluded.has(t.category.toLowerCase()),
+        )
         .reduce((s, t) => s + t.amount, 0)
       days.push({ label: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), value: total })
     }
     return days
-  }, [txns])
+  }, [txns, fixedExpenses])
 
   const recentTxns = (txns ?? []).filter((t) => t.type !== 'credit_card_bill').slice(0, 6)
 

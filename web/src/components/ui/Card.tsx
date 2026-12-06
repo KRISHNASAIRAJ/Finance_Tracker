@@ -18,6 +18,8 @@ export function Card({
     <motion.div
       onClick={onClick}
       className={cn(
+        // OxygenOS flat instrument card: one surface (#131316), hairline
+        // border (#26262C), 26px radius — color by meaning, never decoration.
         'rounded-card border border-line-soft bg-card',
         interactive && 'cursor-pointer transition-colors hover:border-checkbox',
         className

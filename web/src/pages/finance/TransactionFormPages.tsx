@@ -100,11 +100,13 @@ function TransactionForm({ id }: { id?: string }) {
       if (existing) {
         await updateTxn.mutateAsync({ id: existing.id, row })
         toast.success('Transaction updated')
+        navigate('/finance/transactions')
       } else {
-        await createTxn.mutateAsync({ row })
+        const created = await createTxn.mutateAsync({ row })
         toast.success('Transaction added')
+        // Mobile parity: land on the confirmation receipt after logging.
+        navigate(created?.id ? `/finance/transactions/${created.id}/confirmation` : '/finance/transactions')
       }
-      navigate('/finance/transactions')
     } catch {
       toast.error('Failed to save transaction')
     } finally {

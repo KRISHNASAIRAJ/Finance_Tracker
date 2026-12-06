@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* Dark only — Meridian web ships in the OxygenOS dark palette on every
+   platform. `color-scheme: dark` also forces native date/time/select
+   popovers and scrollbars into their dark variants. */
+:root {
+  color-scheme: dark;
+}
+
 /* ─── Meridian Web — OxygenOS-style Meridian v2 design tokens ────────────
    EXACT port of mobile/src/shared/theme/meridian.ts (mc / mr / mtx).
    Colour is used by MEANING, never by decoration:
@@ -176,4 +183,66 @@ body {
 }
 .pop-in {
   animation: popIn 0.18s ease-out both;
+}
+
+/* ─── Chart tooltips + motion (LottieFiles motion-design-skill applied) ────
+   Meridian motion personality: Corporate/Premium instrument — decisive
+   deceleration entrances, tiny overshoot only on emphasis, wave stagger
+   under 500ms total, numbers settle with the chart sweep. The tooltip is a
+   "light" element: 120ms fade+scale settle, never linear spatial motion. */
+@keyframes chartTipIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.chart-tip {
+  animation: chartTipIn 0.12s cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+/* Ambient layer for hero panels: a breath-slow OxygenOS tint drift behind
+   the primary chart. Purely decorative and disabled under reduced motion. */
+@keyframes heroBreathe {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+.hero-breathe {
+  animation: heroBreathe 9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-breathe,
+  .chart-tip {
+    animation: none;
+  }
+  .fade-up,
+  .pop-in,
+  .backdrop-in {
+    animation-duration: 0.01ms;
+  }
+}
+
+/* Editorial display headings (Bartenderfy-style hierarchy, OxygenOS type):
+   big tight Inter with the eyebrow label above — used on Home/Overview. */
+.display-title {
+  font-size: clamp(28px, 4vw, 40px);
+  line-height: 1.08;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  color: var(--color-text);
+}
+.eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
 }

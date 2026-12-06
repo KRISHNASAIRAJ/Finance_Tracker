@@ -58,6 +58,7 @@ import { OffersPage } from './pages/personal/OffersPage'
 
 // Meals
 import { MealLoggerPage } from './pages/meals/MealLoggerPage'
+import { MealChatPage } from './pages/meals/MealChatPage'
 import { MealAISuggestionsPage } from './pages/meals/MealAISuggestionsPage'
 import { WeightTrackerPage } from './pages/meals/WeightTrackerPage'
 import { MealPlannerPage } from './pages/meals/MealPlannerPage'
@@ -67,6 +68,17 @@ import { SleepTrackerPage } from './pages/sleep/SleepTrackerPage'
 
 // Habits
 import { HabitsPage } from './pages/habits/HabitsPage'
+
+// New parity pages (mobile features added after the first web mirror)
+import { AssistantPage } from './pages/assistant/AssistantPage'
+import { NotificationsPage } from './pages/personal/NotificationsPage'
+import { BuyListPage, GroceryListPage } from './pages/personal/ListsPage'
+import { RoutineEssentialsPage } from './pages/personal/RoutineEssentialsPage'
+import { PeoplePage } from './pages/personal/PeoplePage'
+import { MedicationsPage } from './pages/personal/MedicationsPage'
+import { OccipitalCarePage } from './pages/personal/OccipitalCarePage'
+import { CashFlowForecastPage, WeeklyReviewPage } from './pages/finance/ForecastReviewPages'
+import { ExpenseConfirmationPage } from './pages/finance/ExpenseConfirmationPage'
 
 // Career
 import { CareerTrackerPage, CareerEventFormPage } from './pages/career/CareerPages'
@@ -117,6 +129,9 @@ export default function App() {
             <Route path="/finance/reports" element={<FinanceReportsPage />} />
             <Route path="/finance/payzapp" element={<PayzappWalletPage />} />
             <Route path="/finance/balance" element={<BalanceSummaryPage />} />
+            <Route path="/finance/transactions/:id/confirmation" element={<ExpenseConfirmationPage />} />
+            <Route path="/finance/cashflow" element={<CashFlowForecastPage />} />
+            <Route path="/finance/weekly-review" element={<WeeklyReviewPage />} />
 
             {/* Garage */}
             <Route path="/garage" element={<GarageDashboardPage />} />
@@ -160,6 +175,7 @@ export default function App() {
 
             {/* Meals */}
             <Route path="/meals" element={<MealLoggerPage />} />
+            <Route path="/meals/chat" element={<MealChatPage />} />
             <Route path="/meals/ai" element={<MealAISuggestionsPage />} />
             <Route path="/meals/weight" element={<WeightTrackerPage />} />
             <Route path="/meals/planner" element={<MealPlannerPage />} />
@@ -178,6 +194,16 @@ export default function App() {
 
             {/* Diary */}
             <Route path="/diary" element={<WeeklyDiaryPage />} />
+
+            {/* Assistant + inbox + personal parity */}
+            <Route path="/assistant" element={<AssistantPage />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/more/buy-list" element={<BuyListPage />} />
+            <Route path="/more/grocery-list" element={<GroceryListPage />} />
+            <Route path="/more/essentials" element={<RoutineEssentialsPage />} />
+            <Route path="/more/people" element={<PeoplePage />} />
+            <Route path="/more/medications" element={<MedicationsPage />} />
+            <Route path="/more/occipital-care" element={<OccipitalCarePage />} />
           </Route>
         </Route>
 

@@ -7,23 +7,25 @@ This file is the reference for building pages in `web/`. Read it fully before wr
 - Vite + React 19 + TypeScript, React Router v7, TanStack Query v5, Tailwind v4, Recharts.
 - All money is stored in **paise (integers)** — display divides by 100. Never floats.
 
-## Design language (fold.money-inspired dark dashboard)
+## Design language (OxygenOS dark — Spendee overview layout, Bartenderfy hierarchy)
 
-- Background `#0A0A0C` (bg-black), cards `#131316` (bg-[#131316]) with `border border-white/10`, radius `rounded-2xl`.
-- Text: `text-white` primary, `text-white/50` secondary, `text-white/30` muted.
-- Semantic colors: positive/success `#3EE6B0`, negative/error `#FF4D66`, primary accent `#9B8CFF`, accent `#4DA3FF`, warn `#FFB547`.
-- Data readouts: `tnum` class (tabular numbers), bold, `tracking-tight`.
+Dark only, always. Tokens are the exact port of `mobile/src/shared/theme/meridian.ts` (see `index.css` @theme): canvas `#0A0A0C`, card `#131316`, raised `#1B1B20`, hairline `#26262C`, text `#F2F2F4` / dim `#8E8E96`. Semantic accents by meaning only: mint `#3EE6B0` good/income, red-soft `#FF4D66` attention/expense, sky `#4DA3FF` bank money, amber `#FFB547` warning, violet `#9B8CFF` investments/sleep/AI. `color-scheme: dark` is forced in CSS + index.html so native date/time/select popovers stay dark.
+
+- Layout (Spendee synced overview): left `Sidebar` (w-60) with brand, module nav, live Accounts balances, user footer; sticky `Topbar` with back/title, **live sync pill**, functional search (Ctrl+K `CommandPalette`, pages in `COMMAND_PAGES`), notification bell with due-count badge, mint "Add transaction" pill; floating `BottomNav` below lg (the sidebar hides there); content `max-w-6xl`.
+- Hierarchy (Bartenderfy, translated to OxygenOS type): `.eyebrow` caps kicker + `PageHeader` (28px medium title, optional `eyebrow` prop) + `.display-title` hero on Home. Pill CTAs everywhere (`Button` is `rounded-full`).
+- Motion (LottieFiles motion-design-skill, Corporate/Premium instrument personality): ONE signature easing ease-out-expo `[0.22,1,0.36,1]`; durations press 140ms · card rise 300ms · chart draw 1200–1300ms; stagger ≤500ms total; overshoot ~0%. `prefers-reduced-motion` collapses entrances (framer `useReducedMotion` in charts/`AnimatedNumber`).
+- Data readouts: `tnum` class (tabular numbers), medium weight, `tracking-tight`.
 - Pages are wrapped in a root div with `className="fade-up space-y-5"`.
-- Header: `PageHeader` (title + subtitle + action). Buttons: `Button` from ui/Button.
-- Cards: `Card` + optional `CardHeader`/`CardBody` from ui/Card.
+- Header: `PageHeader` (title + subtitle + action + optional eyebrow). Buttons: `Button` from ui/Button.
+- Cards: `Card` + optional `CardHeader`/`CardBody` from ui/Card. `IconTile` (tinted rounded square) + `StatCard` from ui/Shared.
 - Money formatting: `paiseToRupees(paise)` → `₹1,234`, `paiseToRupeesCompact(paise)` → `₹1.2L`, `paiseToRupeesDetailed(paise)` → `₹1,234.00` from lib/format.
 - Dates: `formatDate(iso)`, `formatDateTime(iso)` from lib/format; `toInputDate(iso)`/`fromInputDate(str)` from lib/istDate.
 - Toasts: `toast.success(msg)` / `toast.error(msg)` from components/ui/Toast.
 - Category icons/colors: `getCategoryIcon(name)` (returns a Lucide component) + `getCategory(name).color` from lib/categoryMap.
 - Modal: `Modal` (open/onClose/title/footer, `wide` prop) and `ConfirmDialog` (open/onClose/onConfirm/title/message) from components/ui/Modal.
-- Form fields: `Field.Input`, `Field.Textarea`, `Field.Select` (options prop) from components/ui/Field.
+- Form fields: `Field.Input`, `Field.Textarea`, `Field.Select` (options prop) from components/ui/Field — raised surface, violet focus ring.
 - Loading: `Skeleton` (className), `LoadingSpinner`, `EmptyState` (icon/title/subtitle/action) from components/ui/Shared.
-- Charts: `TrendArea` (data: {label,value}[], color, height, formatter), `TrendBars`, `Donut` (data: {name,value,color}[]), `TrendLine` from components/charts/Charts.
+- Charts: `TrendArea` (data: {label,value}[], color, height, formatter) hero draw 1300ms; `TrendBars` custom wave bars (35ms stagger, hover scrub tooltip); `GroupedBars` Spendee cash-flow pairs ({label,inflow,outflow}); `Donut` (data: {name,value,color}[]) 1000ms sweep; `TrendLine` — all from components/charts/Charts, tooltips use Oxygen surfaces + `.chart-tip` 120ms settle.
 
 ## Data access
 
@@ -46,7 +48,14 @@ This file is the reference for building pages in `web/`. Read it fully before wr
 | useTasks.ts | useTasks, useCreateTask(userId) (input {title,description?,priority,dueDate,subtasks:string[],recurrence}), useUpdateTask (input {id,title,description?,priority,dueDate,subtasks:Subtask[],recurrence}), useDeleteTask, useToggleTask (task), useToggleSubtask ({task,subtaskId}), usePurgeOldTasks |
 | useInvestments.ts | useHoldings, useCreateHolding, useUpdateHolding, useDeleteHolding, useInvestmentGoals, useCreateGoal, useUpdateGoal, useDeleteGoal, usePortfolioSnapshots, useDeleteSnapshot, useRefreshPrices |
 | usePersonal.ts | useGoals2026, useUpsertGoal2026, useDeleteGoal2026, useNotes, useUpsertNote, useDeleteNote, useRecipes, useUpsertRecipe, useDeleteRecipe, useDietPlans, useUpdateDietPlan({day,mealType,mealName}), useMealLogs, useUpsertMealLog, useDeleteMealLog, useWeightLogs, useUpsertWeight, useDeleteWeight, useCareerEvents, useUpsertCareerEvent, useDeleteCareerEvent, useDiaryEntries, useUpsertDiaryEntry, useDeleteDiaryEntry |
-| useAI.ts | useAskCardTnC, usePortfolioRecommend, useAnalyzeMealText, useMealSuggest, useDailyReport |
+| useAI.ts | useAskCardTnC, usePortfolioRecommend, useAnalyzeMealText, useMealSuggest, useDailyReport, useAssistantParse (ai-assistant edge fn), useMealManage (ai-meal-log manageMode) |
+| useLists.ts | useBuyList/useUpsertBuyItem/useDeleteBuyItem, useGroceryList/…, useEssentials/useUpsertEssential/useDeleteEssential (+ ROUTINE_CATEGORIES/STATUSES) |
+| usePeopleHealth.ts | usePeople/useUpsertPerson/useDeletePerson (+ cadenceDays, nextDueAfter), useMedications/useUpsertMedication/useDeleteMedication |
+| useServiceIssues.ts | useServiceIssues/useUpsertServiceIssue/useDeleteServiceIssue (garage "report at next service") |
+| useRealized.ts | useRealizedTrades (read-only closed trades) + realizedCumulative() |
+| useNotesV2.ts | useNotesV2/useNoteFolders/useUpsertNoteV2/useDeleteNoteV2/useCreateFolder — mobile NotesV2 tables; NotesPage prefers v2 when rows exist, else legacy `notes` |
+
+Realtime: `useRealtimeSync(userId, onStatus)` — one RLS-scoped channel, debounced invalidation via `keysForTable(table, userId)` from `lib/realtimeKeys.ts` (pure, unit-tested; `note`/`folder` map to the v2 keys, `daily_reports` broad-refreshes). Tables must be on the `supabase_realtime` publication (migration 0060 added the NotesV2 tables).
 
 ### Types (src/types/index.ts)
 

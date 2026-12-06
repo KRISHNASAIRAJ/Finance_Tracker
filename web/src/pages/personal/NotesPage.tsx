@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Folder, FolderOpen, Pin, PinOff, Plus, Search, Trash2, Undo2, X } from 'lucide-react'
+import { Folder, FolderOpen, Lock, Pin, PinOff, Plus, Search, Trash2, Undo2, X } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { useNotes, useUpsertNote, useDeleteNote } from '../../hooks/data/usePersonal'
+import { useNotesV2, useNoteFolders, useUpsertNoteV2, useDeleteNoteV2, useCreateFolder } from '../../hooks/data/useNotesV2'
 import { PageHeader, EmptyState, Skeleton } from '../../components/ui/Shared'
 import { cn } from '../../lib/utils'
 import type { Note } from '../../types'
@@ -27,9 +28,50 @@ function timeLabel(iso?: string | null): string {
 export function NotesPage() {
   const { user } = useAuth()
   const userId = user?.id ?? ''
-  const { data: notes, isLoading } = useNotes(userId)
+  const { data: legacyNotes, isLoading: legacyLoading } = useNotes(userId)
   const upsert = useUpsertNote(userId)
   const del = useDeleteNote(userId)
+
+  // Dual-store sync: the phone writes NotesV2 (`note`/`folder`) when its
+  // feature flag is on, legacy `notes` otherwise. Prefer v2 whenever it has
+  // rows so web edits land where the phone reads them — no silent divergence.
+  const { data: v2Rows, isLoading: v2Loading } = useNotesV2(userId)
+  const { data: v2Folders } = useNoteFolders(userId)
+  const upsertV2 = useUpsertNoteV2(userId)
+  const deleteV2 = useDeleteNoteV2(userId)
+  const createFolder = useCreateFolder(userId)
+  const useV2 = (v2Rows ?? []).length > 0
+  const isLoading = legacyLoading || v2Loading
+
+  const lockedIds = useMemo(
+    () => new Set((v2Rows ?? []).filter((n) => n.locked).map((n) => n.id)),
+    [v2Rows],
+  )
+  const folderNameById = useMemo(() => {
+    const m = new Map<string, string>()
+    for (const f of v2Folders ?? []) m.set(f.id, f.name)
+    return m
+  }, [v2Folders])
+  const folderIdByName = useMemo(() => {
+    const m = new Map<string, string>()
+    for (const f of v2Folders ?? []) m.set(f.name, f.id)
+    return m
+  }, [v2Folders])
+
+  const notes: Note[] = useMemo(() => {
+    if (!useV2) return legacyNotes ?? []
+    return (v2Rows ?? []).map((n) => ({
+      id: n.id,
+      user_id: n.user_id,
+      title: n.title || 'New Note',
+      content: n.locked ? '' : n.body_md,
+      folder: (n.folder_id && folderNameById.get(n.folder_id)) || 'Notes',
+      pinned: n.pinned,
+      deleted_at: n.deleted_at ?? null,
+      created_at: n.created_at,
+      updated_at: n.updated_at,
+    }))
+  }, [useV2, v2Rows, legacyNotes, folderNameById])
 
   const [openFolder, setOpenFolder] = useState<string>(ALL)
   const [selected, setSelected] = useState<string | null>(null)
@@ -69,25 +111,47 @@ export function NotesPage() {
   const [draft, setDraft] = useState<{ title: string; content: string }>({ title: '', content: '' })
   const [dirty, setDirty] = useState(false)
 
+  /** Save title+body to whichever store is active (v2 preferred when present). */
+  const saveNoteBody = (id: string, title: string, content: string) => {
+    if (useV2) {
+      if (lockedIds.has(id)) return
+      upsertV2.mutate({ id, row: { title: title || 'New Note', body_md: content } })
+    } else {
+      upsert.mutate({
+        id,
+        row: { title: title || 'New Note', content, updated_at: new Date().toISOString() },
+      })
+    }
+  }
+
+  const patchNote = (id: string, patch: { pinned?: boolean; deleted_at?: string | null }) => {
+    if (useV2) {
+      upsertV2.mutate({
+        id,
+        row: {
+          ...(patch.pinned !== undefined ? { pinned: patch.pinned, pinned_at: patch.pinned ? new Date().toISOString() : null } : {}),
+          ...(patch.deleted_at !== undefined ? { deleted_at: patch.deleted_at } : {}),
+        },
+      })
+    } else {
+      upsert.mutate({ id, row: { ...patch, updated_at: new Date().toISOString() } })
+    }
+  }
+
   // Debounced autosave while typing (Apple Notes parity)
   useEffect(() => {
     if (!dirty || !current) return
     const t = window.setTimeout(() => {
-      upsert.mutate({
-        id: current.id,
-        row: { title: draft.title || 'New Note', content: draft.content, updated_at: new Date().toISOString() },
-      })
+      saveNoteBody(current.id, draft.title, draft.content)
       setDirty(false)
     }, 1200)
     return () => window.clearTimeout(t)
-  }, [draft, dirty, current, upsert])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, dirty, current, useV2])
 
   const select = (n: Note | null) => {
     if (dirty && current) {
-      upsert.mutate({
-        id: current.id,
-        row: { title: draft.title || 'New Note', content: draft.content, updated_at: new Date().toISOString() },
-      })
+      saveNoteBody(current.id, draft.title, draft.content)
     }
     setSelected(n?.id ?? null)
     setDraft({ title: n?.title ?? '', content: n?.content ?? '' })
@@ -97,28 +161,52 @@ export function NotesPage() {
   const newNote = () => {
     const folder = openFolder !== ALL && openFolder !== DELETED ? openFolder : 'Notes'
     select(null)
-    upsert.mutate(
-      { row: { title: 'New Note', content: '', folder, pinned: false, updated_at: new Date().toISOString() } },
-      {
-        onSuccess: (rowId) => {
-          if (rowId) setSelected(rowId as string)
+    if (useV2) {
+      upsertV2.mutate(
+        { row: { title: 'New Note', body_md: '', folder_id: folderIdByName.get(folder) ?? null, pinned: false } },
+        {
+          onSuccess: (rowId) => {
+            if (rowId) setSelected(rowId)
+          },
         },
-      }
-    )
+      )
+    } else {
+      upsert.mutate(
+        { row: { title: 'New Note', content: '', folder, pinned: false, updated_at: new Date().toISOString() } },
+        {
+          onSuccess: (rowId) => {
+            if (rowId) setSelected(rowId as string)
+          },
+        },
+      )
+    }
   }
 
-  const togglePin = (n: Note) =>
-    upsert.mutate({ id: n.id, row: { pinned: !n.pinned, updated_at: new Date().toISOString() } })
+  const togglePin = (n: Note) => patchNote(n.id, { pinned: !n.pinned })
 
   const trash = (n: Note) => {
-    upsert.mutate({ id: n.id, row: { deleted_at: new Date().toISOString(), pinned: false } })
+    patchNote(n.id, { deleted_at: new Date().toISOString(), pinned: false })
     if (selected === n.id) setSelected(null)
   }
-  const restore = (n: Note) =>
-    upsert.mutate({ id: n.id, row: { deleted_at: null } })
+  const restore = (n: Note) => patchNote(n.id, { deleted_at: null })
   const purge = (n: Note) => {
-    del.mutate(n.id)
+    if (useV2) deleteV2.mutate(n.id)
+    else del.mutate(n.id)
     if (selected === n.id) setSelected(null)
+  }
+
+  const [newFolderName, setNewFolderName] = useState('')
+  const [addingFolder, setAddingFolder] = useState(false)
+  const submitFolder = () => {
+    const name = newFolderName.trim()
+    if (!name) return
+    createFolder.mutate(name, {
+      onSuccess: (folder) => {
+        setNewFolderName('')
+        setAddingFolder(false)
+        setOpenFolder(folder.name)
+      },
+    })
   }
 
   if (isLoading) return <Skeleton className="h-96 w-full" />
@@ -127,7 +215,7 @@ export function NotesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Notes"
-        subtitle="Folders · pinned · recently deleted · autosave"
+        subtitle={useV2 ? 'Folders · pinned · recently deleted · synced with phone Notes' : 'Folders · pinned · recently deleted · autosave'}
         action={
           <button
             onClick={newNote}
@@ -159,6 +247,35 @@ export function NotesPage() {
               <span className="text-xs text-white/30 tnum">{f.count}</span>
             </button>
           ))}
+          {useV2 && (
+            <div className="pt-2">
+              {addingFolder ? (
+                <div className="flex items-center gap-1.5 px-1">
+                  <input
+                    autoFocus
+                    value={newFolderName}
+                    onChange={(e) => setNewFolderName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') submitFolder()
+                      if (e.key === 'Escape') setAddingFolder(false)
+                    }}
+                    placeholder="Folder name"
+                    className="h-8 min-w-0 flex-1 rounded-lg border border-white/10 bg-white/5 px-2 text-sm text-white outline-none"
+                  />
+                  <button onClick={submitFolder} className="rounded-lg bg-[#9B8CFF]/20 px-2 py-1.5 text-xs font-semibold text-white">
+                    Add
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setAddingFolder(true)}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-white/40 transition-colors hover:bg-white/5 hover:text-white"
+                >
+                  <Plus className="h-3.5 w-3.5" /> New folder
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Notes list pane */}
@@ -193,6 +310,7 @@ export function NotesPage() {
                 )}
               >
                 <div className="flex items-center gap-1.5">
+                  {lockedIds.has(n.id) && <Lock className="h-3 w-3 shrink-0 text-[#FFB547]" />}
                   {n.pinned && <Pin className="h-3 w-3 shrink-0 text-[#FFB547]" />}
                   <span className="flex-1 truncate text-sm font-semibold text-white/85">{n.title || 'New Note'}</span>
                   <span className="text-[10px] text-white/30">{timeLabel(n.updated_at ?? n.created_at)}</span>
@@ -260,17 +378,25 @@ export function NotesPage() {
                 </div>
               </div>
               <div className="flex-1 space-y-3 p-5">
+                {lockedIds.has(current.id) && (
+                  <div className="flex items-center gap-2 rounded-xl bg-[#FFB547]/10 px-3 py-2 text-xs font-medium text-[#FFB547]">
+                    <Lock className="h-3.5 w-3.5 shrink-0" />
+                    Locked on your phone — unlock it there to read or edit. The web never sees the cipher text.
+                  </div>
+                )}
                 <input
                   value={draft.title}
+                  disabled={lockedIds.has(current.id)}
                   onChange={(e) => { setDraft((d) => ({ ...d, title: e.target.value })); setDirty(true) }}
-                  className="w-full bg-transparent text-xl font-bold text-white outline-none"
+                  className="w-full bg-transparent text-xl font-bold text-white outline-none disabled:opacity-60"
                   placeholder="Title"
                 />
                 <textarea
                   value={draft.content}
+                  disabled={lockedIds.has(current.id)}
                   onChange={(e) => { setDraft((d) => ({ ...d, content: e.target.value })); setDirty(true) }}
-                  className="min-h-[280px] w-full resize-none bg-transparent text-sm leading-relaxed text-white/80 outline-none"
-                  placeholder="Start writing…"
+                  className="min-h-[280px] w-full resize-none bg-transparent text-sm leading-relaxed text-white/80 outline-none disabled:opacity-60"
+                  placeholder={lockedIds.has(current.id) ? 'Locked note' : 'Start writing…'}
                 />
               </div>
               {dirty && (

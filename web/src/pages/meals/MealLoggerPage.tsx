@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Trash2, ChevronLeft, ChevronRight, Sparkles, BarChart3, UtensilsCrossed, CalendarDays } from 'lucide-react'
+import { Plus, Trash2, ChevronLeft, ChevronRight, Sparkles, BarChart3, UtensilsCrossed, CalendarDays, MessagesSquare } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { useMealLogs, useUpsertMealLog, useDeleteMealLog } from '../../hooks/data/usePersonal'
 import { useAnalyzeMealText, useDailyReport } from '../../hooks/useAI'
@@ -209,6 +209,9 @@ export function MealLoggerPage() {
             </Button>
             <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => navigate('/meals/planner')}>
               <CalendarDays className="h-4 w-4" /> Planner
+            </Button>
+            <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => navigate('/meals/chat')}>
+              <MessagesSquare className="h-4 w-4" /> Meal chat
             </Button>
             <Button size="sm" className="gap-1.5" onClick={() => { setAddOpen(true); setItems([]); setAddNotes('') }}>
               <Plus className="h-4 w-4" /> Add meal
