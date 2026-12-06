@@ -5,7 +5,7 @@
  * a floating button on the Finance screen only.)
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ArrowLeft, Bell, Mic, Search } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
@@ -86,28 +86,54 @@ function SyncPill({ status }: { status: SyncStatus }) {
 
   if (!online) {
     return (
-      <span className="hidden items-center gap-1.5 rounded-full bg-[#3A0A14] px-2.5 py-1 text-[11px] font-medium text-[#FF4D66] sm:inline-flex">
-        <span className="h-1.5 w-1.5 rounded-full bg-[#FF4D66]" /> Offline
+      <span className="hidden items-center gap-1.5 rounded-full bg-[#2E1215] px-2.5 py-1 text-[11px] font-medium text-[#FF7A7A] sm:inline-flex">
+        <span className="h-1.5 w-1.5 rounded-full bg-[#FF7A7A]" /> Offline
       </span>
     )
   }
   if (status === 'live') {
     return (
-      <span className="hidden items-center gap-1.5 rounded-full bg-[#0E2A22] px-2.5 py-1 text-[11px] font-medium text-[#3EE6B0] sm:inline-flex" title="Realtime sync with the mobile app is connected">
-        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#3EE6B0]" /> Synced live
+      <span className="hidden items-center gap-1.5 rounded-full bg-[#0C2620] px-2.5 py-1 text-[11px] font-medium text-[#5BE49B] sm:inline-flex" title="Realtime sync with the mobile app is connected">
+        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#5BE49B]" /> Synced live
       </span>
     )
   }
   if (status === 'error') {
     return (
-      <span className="hidden items-center gap-1.5 rounded-full bg-[#3A2A0A] px-2.5 py-1 text-[11px] font-medium text-[#FFB547] sm:inline-flex">
-        <span className="h-1.5 w-1.5 rounded-full bg-[#FFB547]" /> Reconnecting…
+      <span className="hidden items-center gap-1.5 rounded-full bg-[#2E2410] px-2.5 py-1 text-[11px] font-medium text-[#F6C462] sm:inline-flex">
+        <span className="h-1.5 w-1.5 rounded-full bg-[#F6C462]" /> Reconnecting…
       </span>
     )
   }
   return (
-    <span className="hidden items-center gap-1.5 rounded-full bg-raised px-2.5 py-1 text-[11px] font-medium text-[#8E8E96] sm:inline-flex">
-      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#8E8E96]" /> Connecting…
+    <span className="hidden items-center gap-1.5 rounded-full bg-raised px-2.5 py-1 text-[11px] font-medium text-[#A6A8B1] sm:inline-flex">
+      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#A6A8B1]" /> Connecting…
+    </span>
+  )
+}
+
+function OdometerNumber({ value }: { value: number }) {
+  const reduce = useReducedMotion()
+  if (reduce) return <>{value}</>
+  const digits = String(value).split('')
+  return (
+    <span className="inline-flex h-5 items-center overflow-hidden" aria-label={String(value)} role="img">
+      {digits.map((d, i) => (
+        <span key={i} className="relative h-5 w-[1ch] overflow-hidden">
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.span
+              key={d}
+              initial={{ y: 11, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: -11, opacity: 0 }}
+              transition={{ type: 'spring', stiffness: 520, damping: 34 }}
+              className="absolute inset-0 flex items-center justify-center"
+            >
+              {d}
+            </motion.span>
+          </AnimatePresence>
+        </span>
+      ))}
     </span>
   )
 }
@@ -217,7 +243,7 @@ export function Topbar({ title, syncStatus = 'connecting' }: { title?: string; s
             <Bell className="h-5 w-5" strokeWidth={1.75} />
             {dueCount > 0 && (
               <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#EB0028] px-1 text-[10px] font-bold text-white tnum">
-                {dueCount}
+                <OdometerNumber value={dueCount} />
               </span>
             )}
           </Link>

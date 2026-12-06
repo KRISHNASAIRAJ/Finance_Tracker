@@ -1,11 +1,13 @@
 /**
- * Rise — the staggered card entrance.
+ * Rise — the card entrance micro-animation.
  *
- * Cards fade up 14px in sequence (50ms apart, 600ms each) exactly like the
- * reference keyframes. Honours the system "reduce motion" setting.
+ * Cards pop in together with a spring (scale + rise + fade) and only a
+ * whisper of stagger (36ms, capped at 4 steps) — the reference feel is
+ * cards settling as one lively group, not one-by-one drops. Honours the
+ * system "reduce motion" setting.
  */
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 
 import { mm } from '../../theme/meridian';
 import useReducedMotion from './useReducedMotion';
@@ -39,11 +41,12 @@ export default function Rise({
       return;
     }
     anim.setValue(0);
-    Animated.timing(anim, {
+    Animated.spring(anim, {
       toValue: 1,
-      duration,
-      delay: Math.min(index, 8) * step,
-      easing: Easing.out(Easing.cubic),
+      delay: Math.min(index, 4) * 36,
+      stiffness: 190,
+      damping: 21,
+      mass: 0.85,
       useNativeDriver: true,
     }).start();
   }, [anim, index, step, duration, reduced]);
@@ -56,6 +59,7 @@ export default function Rise({
           opacity: anim,
           transform: [
             { translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [distance, 0] }) },
+            { scale: anim.interpolate({ inputRange: [0, 1], outputRange: [0.965, 1] }) },
           ],
         },
         style,

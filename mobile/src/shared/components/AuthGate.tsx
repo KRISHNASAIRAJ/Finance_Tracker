@@ -12,6 +12,7 @@ import {
   Platform,
   StatusBar,
   KeyboardAvoidingView,
+  AppState,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
@@ -21,6 +22,15 @@ import EKGLoader from './EKGLoader';
 
 interface Props {
   children: React.ReactNode;
+}
+
+function hideSplash(): void {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    require('expo-splash-screen').hideAsync?.().catch(() => {});
+  } catch (e) {
+    __DEV__ && console.warn('[AuthGate] suppressed error', e);
+  }
 }
 
 export default function AuthGate({ children }: Props) {
@@ -39,6 +49,20 @@ export default function AuthGate({ children }: Props) {
     const timer = setTimeout(() => setAuthTimedOut(true), 5000);
     return () => clearTimeout(timer);
   }, []);
+
+  // Hide the held native splash once the first real UI (app children or
+  // this gate) is ready to show — hiding it earlier caused blank flashes.
+  useEffect(() => {
+    if (!loading || authTimedOut) hideSplash();
+  }, [loading, authTimedOut]);
+
+  // Activity recreations (returning from Recents) can reshow the splash.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active' && (!loading || authTimedOut)) hideSplash();
+    });
+    return () => sub.remove();
+  }, [loading, authTimedOut]);
 
   if (loading && !authTimedOut) {
     // The launch overlay (LoadingScreen) covers the auth check — nothing to

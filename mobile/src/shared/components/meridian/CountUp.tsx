@@ -40,7 +40,6 @@ export default function CountUp({
       const next = Math.round(v * 100) / 100;
       setShown((prev) => (Math.abs(prev - next) >= 0.01 ? next : prev));
     });
-    anim.setValue(0);
     Animated.timing(anim, {
       toValue: value,
       duration,
