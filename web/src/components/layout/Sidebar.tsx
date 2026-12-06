@@ -19,7 +19,6 @@ import {
   ListChecks,
   Flag,
   Mic,
-  Landmark,
   LogOut,
   Plus,
 } from 'lucide-react'
@@ -27,6 +26,7 @@ import { cn } from '../../lib/utils'
 import { useAuth } from '../../hooks/useAuth'
 import { useBankAccounts } from '../../hooks/data/useBankAccounts'
 import { paiseToRupeesCompact } from '../../lib/format'
+import { BrandMark } from '../ui/BrandMark'
 
 const NAV_ITEMS = [
   { to: '/', icon: Home, label: 'Home' },
@@ -109,7 +109,7 @@ export function Sidebar() {
                 to="/finance/accounts"
                 className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-[13px] transition-colors hover:bg-raised"
               >
-                <Landmark className="h-3.5 w-3.5 shrink-0 text-[#4DA3FF]" strokeWidth={1.75} />
+                <BrandMark name={a.title} kind="bank" size="sm" />
                 <span className="min-w-0 flex-1 truncate text-[#8E8E96]">{a.title}</span>
                 <span className="font-medium text-[#F2F2F4] tnum">{paiseToRupeesCompact(a.amount ?? 0)}</span>
               </Link>

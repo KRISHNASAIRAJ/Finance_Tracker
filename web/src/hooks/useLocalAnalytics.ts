@@ -29,8 +29,9 @@ export function useLocalAnalytics() {
       const counts = read()
       counts[location.pathname] = (counts[location.pathname] ?? 0) + 1
       window.localStorage.setItem(KEY, JSON.stringify(counts))
-    } catch {
+    } catch (e) {
       /* storage unavailable */
+      if (import.meta.env.DEV) console.warn('[useLocalAnalytics] storage unavailable', e)
     }
   }, [location.pathname])
 }

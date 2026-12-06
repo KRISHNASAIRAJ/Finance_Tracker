@@ -10,6 +10,7 @@ import { Plus } from 'lucide-react'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
 import { BottomNav } from './BottomNav'
+import { FinanceQuickActions } from './FinanceQuickActions'
 import { useAuth } from '../../hooks/useAuth'
 import { useRealtimeSync, type SyncStatus } from '../../hooks/useRealtimeSync'
 import { useLocalAnalytics } from '../../hooks/useLocalAnalytics'
@@ -26,6 +27,7 @@ const TITLES: Record<string, string> = {
   '/wealth': 'Wealth',
   '/meals': 'Meals',
   '/sleep': 'Sleep',
+  '/sleep/history': 'Sleep history',
   '/career': 'Career',
   '/career/goals': 'Career Goals',
   '/diary': 'Diary',
@@ -105,6 +107,7 @@ export function AppShell() {
       <Sidebar />
       <div className="relative z-10 pl-0 lg:pl-60">
         <Topbar title={title} syncStatus={syncStatus} />
+        <FinanceQuickActions />
         <main className="mx-auto max-w-6xl px-4 pb-32 pt-6 sm:px-6 lg:px-10 lg:pb-16 lg:pt-8">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div

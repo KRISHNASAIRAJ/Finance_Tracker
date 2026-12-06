@@ -7,7 +7,8 @@ import { Plus, MessageCircle, ArrowRight, Pencil } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { useCreditCards, useCreateCard, useUpdateCard, useDeleteCard } from '../../hooks/data/useCreditCards'
 import { usePayCardBill, useTransactions } from '../../hooks/data/useTransactions'
-import { PageHeader, EmptyState, Skeleton, Badge } from '../../components/ui/Shared'
+import { PageHeader, EmptyState, Skeleton } from '../../components/ui/Shared'
+import { BrandMark } from '../../components/ui/BrandMark'
 import { Button } from '../../components/ui/Button'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
 import { ConfirmDialog, Modal } from '../../components/ui/Modal'
@@ -120,10 +121,11 @@ export function CreditCardsPage() {
               <Link key={c.id} to={`/finance/cards/${c.id}`}>
                 <Card className="p-5 group hover:border-white/25 transition-colors">
                   <div className="flex items-start justify-between">
-                    <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                      <BrandMark kind="card" network={c.network} bank={c.bank} name={c.name} size="lg" />
+                      <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <p className="text-sm font-semibold text-white">{c.name}</p>
-                        <Badge className="text-[10px]">{c.network}</Badge>
+                        <p className="truncate text-sm font-semibold text-white">{c.name}</p>
                       </div>
                       <p className="mt-0.5 text-xs text-white/40">•••• {c.ending_with}{c.bank ? ` · ${c.bank}` : ''}</p>
                       <p className="mt-3 text-2xl font-bold text-white tnum">{paiseToRupees(outstanding)}</p>
@@ -141,6 +143,7 @@ export function CreditCardsPage() {
                           {reward.rule.directCashback ? 'cashback' : 'rewards'} ({reward.rule.label})
                         </p>
                       )}
+                      </div>
                     </div>
                     <ArrowRight className="mt-1 h-4 w-4 text-white/20 group-hover:text-white/50 transition-colors" />
                   </div>
@@ -277,9 +280,12 @@ function CreditCardDetailInner({ cardId, userId }: { cardId?: string; userId: st
   return (
     <div className="fade-up space-y-5">
       <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-white">{card.name}</h1>
-          <p className="text-sm text-white/40">{card.network} · •••• {card.ending_with}{card.bank ? ` · ${card.bank}` : ''}</p>
+        <div className="flex items-center gap-3">
+          <BrandMark kind="card" network={card.network} bank={card.bank} name={card.name} size="lg" />
+          <div>
+            <h1 className="text-2xl font-bold text-white">{card.name}</h1>
+            <p className="text-sm text-white/40">{card.network} · •••• {card.ending_with}{card.bank ? ` · ${card.bank}` : ''}</p>
+          </div>
         </div>
         <div className="flex gap-2">
           <Link to={`/finance/cards/${card.id}/chat`}>

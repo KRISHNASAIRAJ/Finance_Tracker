@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Plus, Pencil, Trash2, Moon, Sparkles } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Plus, Pencil, Trash2, Moon, Sparkles, ChevronRight } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { useSleepLogs, useUpsertSleepLog, useDeleteSleepLog } from '../../hooks/data/usePersonal'
 import { useSleepInsight } from '../../hooks/useAI'
@@ -240,7 +241,7 @@ export function SleepTrackerPage() {
                 </tr>
               </thead>
               <tbody>
-                {sorted.map((e) => {
+                {sorted.slice(0, 3).map((e) => {
                   const dur = durationHours(e)
                   return (
                     <tr key={e.id} className="border-b border-white/5 last:border-0 group">
@@ -271,6 +272,17 @@ export function SleepTrackerPage() {
                 })}
               </tbody>
             </table>
+            {sorted.length > 3 && (
+              <div className="flex items-center justify-between border-t border-white/10 px-5 py-3">
+                <span className="text-xs text-white/40">{sorted.length} nights logged</span>
+                <Link
+                  to="/sleep/history"
+                  className="flex items-center gap-1 text-xs font-semibold text-[#9B8CFF] transition-colors hover:text-white"
+                >
+                  View more <ChevronRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            )}
           </CardBody>
         </Card>
       )}

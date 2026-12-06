@@ -14,16 +14,18 @@ export function CookieBanner() {
   useEffect(() => {
     try {
       if (!window.localStorage.getItem(KEY)) setVisible(true)
-    } catch {
+    } catch (e) {
       /* private mode */
+      if (import.meta.env.DEV) console.warn('[CookieBanner] storage unavailable', e)
     }
   }, [])
 
   const accept = () => {
     try {
       window.localStorage.setItem(KEY, '1')
-    } catch {
+    } catch (e) {
       /* ignore */
+      if (import.meta.env.DEV) console.warn('[CookieBanner] could not persist choice', e)
     }
     setVisible(false)
   }

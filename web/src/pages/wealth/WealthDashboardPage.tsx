@@ -295,7 +295,8 @@ export function WealthDashboardPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+      <div className="columns-1 gap-4 md:columns-2">
+        <div className="mb-4 break-inside-avoid">
         <Card>
           <CardHeader title="Asset allocation" subtitle="By allocation category" />
           <CardBody>
@@ -318,7 +319,8 @@ export function WealthDashboardPage() {
             </div>
           </CardBody>
         </Card>
-
+        </div>
+        <div className="mb-4 break-inside-avoid">
         <Card>
           <CardHeader
             title="Goals"
@@ -362,8 +364,8 @@ export function WealthDashboardPage() {
             )}
           </CardBody>
         </Card>
-      </div>
-
+        </div>
+        <div className="mb-4 break-inside-avoid">
       {/* Realized P&L — closed trades only (Trendlyne import); holdings above stay Kite-live */}
       <Card>
         <CardHeader
@@ -421,9 +423,9 @@ export function WealthDashboardPage() {
           )}
         </CardBody>
       </Card>
-
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        </div>
         {(loans ?? []).length > 0 && (
+          <div className="mb-4 break-inside-avoid">
           <Card>
             <CardHeader
               title="Loans"
@@ -448,8 +450,10 @@ export function WealthDashboardPage() {
               </div>
             </CardBody>
           </Card>
+          </div>
         )}
         {(fds ?? []).length > 0 && (
+          <div className="mb-4 break-inside-avoid">
           <Card>
             <CardHeader
               title="Fixed Deposits"
@@ -474,9 +478,9 @@ export function WealthDashboardPage() {
               </div>
             </CardBody>
           </Card>
+          </div>
         )}
-      </div>
-
+        <div className="mb-4 break-inside-avoid">
       <Card>
         <CardHeader
           title="Action plan"
@@ -495,6 +499,8 @@ export function WealthDashboardPage() {
           />
         </CardBody>
       </Card>
+        </div>
+      </div>
     </div>
   )
 }

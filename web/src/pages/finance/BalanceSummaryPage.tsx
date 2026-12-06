@@ -9,6 +9,7 @@ import { PageHeader, Skeleton } from '../../components/ui/Shared'
 import { Card, CardHeader, CardBody } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { paiseToRupees, paiseToRupeesCompact } from '../../lib/format'
+import { BrandMark } from '../../components/ui/BrandMark'
 import { istMonthKey } from '../../lib/istDate'
 
 export function BalanceSummaryPage() {
@@ -125,7 +126,10 @@ export function BalanceSummaryPage() {
             {(accounts ?? []).length === 0 && <p className="text-sm text-white/30 py-4 text-center">No bank accounts</p>}
             {(accounts ?? []).map((a) => (
               <div key={a.id} className="flex items-center justify-between rounded-xl border border-white/10 px-4 py-3">
-                <p className="text-sm text-white/80">{a.title}</p>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <BrandMark name={a.title} kind="bank" size="sm" />
+                  <p className="truncate text-sm text-white/80">{a.title}</p>
+                </div>
                 <p className="text-sm font-semibold text-white tnum">{paiseToRupees(a.amount)}</p>
               </div>
             ))}
@@ -149,9 +153,12 @@ export function BalanceSummaryPage() {
             )}
             {visibleWallets.map((w) => (
               <div key={w.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 px-4 py-3">
-                <div>
-                  <p className="text-sm text-white/80">{w.name}</p>
-                  <p className="text-xs text-white/35">Wallet</p>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <BrandMark id={w.id} name={w.name} kind="wallet" size="sm" />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm text-white/80">{w.name}</p>
+                    <p className="text-xs text-white/35">Wallet</p>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <p className="text-sm font-semibold text-white tnum">{paiseToRupees(w.amount)}</p>
