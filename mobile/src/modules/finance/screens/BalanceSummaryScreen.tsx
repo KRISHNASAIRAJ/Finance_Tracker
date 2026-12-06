@@ -25,7 +25,7 @@ import { useFinanceStore, getMinBalanceForAccount } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import MonthPickerModal from '../components/MonthPickerModal';
 import WalletBalanceEditor from '../components/WalletBalanceEditor';
-import BankLogo from '../../../shared/components/BankLogo';
+import BankLogo, { WalletLogo } from '../../../shared/components/BankLogo';
 
 const ordinalSuffix = (n: number): string => {
   if (n >= 11 && n <= 13) return 'th';
@@ -139,6 +139,7 @@ export default function BalanceSummaryScreen() {
       key: w.id,
       label: w.name,
       bank: undefined as string | undefined,
+      walletId: w.id as string | undefined,
       value: w.amount,
       subtitle: w.amount > 0 ? 'Wallet · tap to update' : 'Wallet · tap to set balance',
       alert: false,
@@ -151,7 +152,7 @@ export default function BalanceSummaryScreen() {
     .map((c) => ({
       key: c.id ?? `${c.name}-${c.endingWith}`,
       label: `${c.name} •••• ${c.endingWith}`,
-      bank: undefined as string | undefined,
+      bank: (c.bank || undefined) as string | undefined,
       value: c.balance,
       subtitle: formatDueDate(c.dueDate),
       alert: false,
@@ -184,6 +185,7 @@ export default function BalanceSummaryScreen() {
     key: string;
     label: string;
     bank?: string;
+    walletId?: string;
     value: number;
     subtitle: string;
     alert: boolean;
@@ -198,7 +200,11 @@ export default function BalanceSummaryScreen() {
       style={styles.itemRow}
     >
       <View style={styles.itemLeft}>
-        {item.bank ? <BankLogo title={item.bank} size={30} /> : null}
+        {item.walletId ? (
+          <WalletLogo id={item.walletId} name={item.label} size={30} />
+        ) : item.bank ? (
+          <BankLogo title={item.bank} size={30} />
+        ) : null}
         <View style={{ flex: 1 }}>
           <Text style={styles.itemLabel} numberOfLines={1}>{item.label}</Text>
           {item.subtitle ? (

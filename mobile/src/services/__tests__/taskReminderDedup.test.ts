@@ -56,6 +56,10 @@ function alarm(id: string, fireAt: Date, data: Record<string, string> = { dedupK
   };
 }
 
+const expectOneScheduleCall = () => expect(N.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+const expectNoScheduleCall = () => expect(N.scheduleNotificationAsync).not.toHaveBeenCalled();
+const scheduleForDue = (due: Date) => scheduleTaskReminder({ ...TASK, dueDate: due.toISOString() });
+
 beforeEach(() => {
   N.__reset();
   jest.clearAllMocks();
@@ -81,10 +85,10 @@ describe('scheduleTaskReminder', () => {
     const due = new Date(Date.now() + 60_000);
     N.__scheduled.push(alarm('existing', due));
 
-    await scheduleTaskReminder({ ...TASK, dueDate: due.toISOString() });
+    await scheduleForDue(due);
 
     expect(N.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
-    expect(N.scheduleNotificationAsync).not.toHaveBeenCalled();
+    expectNoScheduleCall();
     expect(N.__scheduled).toHaveLength(1);
   });
 
@@ -96,7 +100,7 @@ describe('scheduleTaskReminder', () => {
     await scheduleTaskReminder({ ...TASK, dueDate: newDue.toISOString() });
 
     expect(N.cancelScheduledNotificationAsync).toHaveBeenCalledWith('stale');
-    expect(N.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+    expectOneScheduleCall();
     expect(N.__scheduled).toHaveLength(1);
     expect(N.__scheduled[0].content.data.dedupKey).toBe(taskAlarmKey(TASK.name, newDue.getTime()));
   });
@@ -109,7 +113,7 @@ describe('scheduleTaskReminder', () => {
       scheduleTaskReminder({ ...TASK, dueDate: due }),
     ]);
 
-    expect(N.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+    expectOneScheduleCall();
     expect(N.__scheduled).toHaveLength(1);
   });
 
@@ -119,7 +123,7 @@ describe('scheduleTaskReminder', () => {
       ...TASK, id: `row-${i}`, dueDate: due,
     })));
 
-    expect(N.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+    expectOneScheduleCall();
     expect(N.__scheduled).toHaveLength(1);
   });
 
@@ -131,10 +135,10 @@ describe('scheduleTaskReminder', () => {
       alarm('legacy-3', due, { dedupKey: 'task_laundry' }),
     );
 
-    await scheduleTaskReminder({ ...TASK, dueDate: due.toISOString() });
+    await scheduleForDue(due);
 
     expect(N.__scheduled).toHaveLength(1);
-    expect(N.scheduleNotificationAsync).not.toHaveBeenCalled();
+    expectNoScheduleCall();
   });
 
   it('collapses duplicate imminent alarms whose triggers are imprecise', async () => {
@@ -145,10 +149,10 @@ describe('scheduleTaskReminder', () => {
       alarm('copy-2', fuzzy, { taskId: 'laundry' }),
     );
 
-    await scheduleTaskReminder({ ...TASK, dueDate: due.toISOString() });
+    await scheduleForDue(due);
 
     expect(N.__scheduled).toHaveLength(1);
-    expect(N.scheduleNotificationAsync).not.toHaveBeenCalled();
+    expectNoScheduleCall();
   });
 
   it('cancels the alarm when the task is completed', async () => {

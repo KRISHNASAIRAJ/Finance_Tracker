@@ -20,11 +20,11 @@ jobs:
         env:
           EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
-          EXPO_PUBLIC_KITE_API_KEY: ${{ secrets.EXPO_PUBLIC_KITE_API_KEY }}
+          EXPO_PUBLIC_KITE_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_KITE_API_KEY }}
         run: |
           test -n "$EXPO_PUBLIC_SUPABASE_URL"      || { echo "::error::EXPO_PUBLIC_SUPABASE_URL missing"; exit 1; }
           test -n "$EXPO_PUBLIC_SUPABASE_ANON_KEY" || { echo "::error::EXPO_PUBLIC_SUPABASE_ANON_KEY missing"; exit 1; }
-          test -n "$EXPO_PUBLIC_KITE_API_KEY"      || { echo "::error::EXPO_PUBLIC_KITE_API_KEY missing"; exit 1; }
+          test -n "$EXPO_PUBLIC_KITE_CLIENT_ID"    || { echo "::error::EXPO_PUBLIC_KITE_CLIENT_ID missing"; exit 1; }
 
   migrate-db:
     name: 1 — Database Migration
@@ -190,17 +190,17 @@ jobs:
         env:
           EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
-          EXPO_PUBLIC_KITE_API_KEY: ${{ secrets.EXPO_PUBLIC_KITE_API_KEY }}
+          EXPO_PUBLIC_KITE_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_KITE_API_KEY }}
         run: |
           test -n "$EXPO_PUBLIC_SUPABASE_URL"      || { echo "::error::EXPO_PUBLIC_SUPABASE_URL is empty"; exit 1; }
           test -n "$EXPO_PUBLIC_SUPABASE_ANON_KEY" || { echo "::error::EXPO_PUBLIC_SUPABASE_ANON_KEY is empty"; exit 1; }
-          test -n "$EXPO_PUBLIC_KITE_API_KEY"      || { echo "::error::EXPO_PUBLIC_KITE_API_KEY is empty"; exit 1; }
+          test -n "$EXPO_PUBLIC_KITE_CLIENT_ID"    || { echo "::error::EXPO_PUBLIC_KITE_CLIENT_ID is empty"; exit 1; }
 
       - name: Build release APK
         env:
           EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
-          EXPO_PUBLIC_KITE_API_KEY: ${{ secrets.EXPO_PUBLIC_KITE_API_KEY }}
+          EXPO_PUBLIC_KITE_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_KITE_API_KEY }}
         run: |
           cd android
           set -o pipefail

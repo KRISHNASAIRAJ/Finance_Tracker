@@ -41,7 +41,7 @@ Deno.serve(async (req: Request) => {
         body: JSON.stringify({}),
       });
       const refreshBody = await refreshResp.json();
-      console.log("refresh-portfolio-prices:", JSON.stringify(refreshBody).substring(0, 300));
+      console.info("refresh-portfolio-prices:", JSON.stringify(refreshBody).substring(0, 300));
     } catch (refreshErr) {
       console.warn("refresh-portfolio-prices failed (snapshot continues with existing prices):", (refreshErr as Error).message);
     }

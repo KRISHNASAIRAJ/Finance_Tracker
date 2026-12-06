@@ -29,6 +29,7 @@ import { mc } from '../theme/meridian';
 import { useDrawerStore } from '../useDrawerStore';
 import { RootStackParamList } from '../../navigation/RootNavigator';
 import { navigationRef, getActiveRouteNameFromRef } from '../../navigation/navigationRef';
+import { navigateToMoreScreen, navigateToTabScreen } from '../../navigation/deepNavigate';
 import { useAuth } from '../../services/AuthProvider';
 import { isFeatureEnabled } from '../featureFlags';
 
@@ -69,6 +70,8 @@ const ACTIVE_MAP: Record<string, string> = {
   CareerGoals: 'goals',
   WeeklyDiary: 'diary',
   BuyList: 'buylist',
+  RoutineEssentials: 'routine-essentials',
+  Assistant: 'assistant',
   Offers: 'offers',
   PersonalNotes: 'notes',
 };
@@ -279,7 +282,7 @@ export default function DrawerMenu() {
         icon: 'home-outline',
         color: mc.white,
         bg: mc.red,
-        onPress: () => go(() => navigation.navigate('MainTabs', { screen: 'HomeTab', params: { screen: 'MainHome' } })),
+        onPress: () => go(() => navigateToTabScreen('HomeTab', 'MainHome')),
       },
       {
         id: 'meals',
@@ -287,7 +290,7 @@ export default function DrawerMenu() {
         icon: 'restaurant-outline',
         color: mc.amber,
         bg: mc.amberDim,
-        onPress: () => go(() => navigation.navigate('MoreStack', { screen: 'MealLogger' })),
+        onPress: () => go(() => navigateToMoreScreen('MealLogger')),
       },
       {
         id: 'sleep',
@@ -295,7 +298,7 @@ export default function DrawerMenu() {
         icon: 'moon-outline',
         color: mc.violet,
         bg: mc.violetDim,
-        onPress: () => go(() => navigation.navigate('MoreStack', { screen: 'SleepTracker' })),
+        onPress: () => go(() => navigateToMoreScreen('SleepTracker')),
       },
       {
         id: 'occipital',
@@ -303,7 +306,7 @@ export default function DrawerMenu() {
         icon: 'medkit-outline',
         color: mc.mint,
         bg: mc.mintDim,
-        onPress: () => go(() => navigation.navigate('MoreStack', { screen: 'OccipitalCare' })),
+        onPress: () => go(() => navigateToMoreScreen('OccipitalCare')),
       },
       {
         id: 'diary',
@@ -311,7 +314,7 @@ export default function DrawerMenu() {
         icon: 'journal-outline',
         color: mc.sky,
         bg: mc.skyDim,
-        onPress: () => go(() => navigation.navigate('MoreStack', { screen: 'WeeklyDiary' })),
+        onPress: () => go(() => navigateToMoreScreen('WeeklyDiary')),
       },
       {
         id: 'notes',
@@ -319,9 +322,7 @@ export default function DrawerMenu() {
         icon: 'document-text-outline',
         color: mc.mint,
         bg: mc.mintDim,
-        onPress: () => go(() => navigation.navigate('MoreStack', {
-          screen: notesV2 ? 'NotesV2List' : 'PersonalNotes',
-        })),
+        onPress: () => go(() => navigateToMoreScreen(notesV2 ? 'NotesV2List' : 'PersonalNotes')),
       },
     ];
 
@@ -332,7 +333,7 @@ export default function DrawerMenu() {
         icon: 'briefcase-outline',
         color: mc.sky,
         bg: mc.skyDim,
-        onPress: () => go(() => navigation.navigate('MoreStack', { screen: 'CareerTracker' })),
+        onPress: () => go(() => navigateToMoreScreen('CareerTracker')),
       },
       {
         id: 'goals',
@@ -340,7 +341,7 @@ export default function DrawerMenu() {
         icon: 'flag-outline',
         color: mc.redSoft,
         bg: mc.redDim,
-        onPress: () => go(() => navigation.navigate('MoreStack', { screen: 'CareerGoals' })),
+        onPress: () => go(() => navigateToMoreScreen('CareerGoals')),
       },
       {
         id: 'people',
@@ -348,7 +349,7 @@ export default function DrawerMenu() {
         icon: 'people-outline',
         color: mc.violet,
         bg: mc.violetDim,
-        onPress: () => go(() => navigation.navigate('MoreStack', { screen: 'People' })),
+        onPress: () => go(() => navigateToMoreScreen('People')),
       },
     ];
 
@@ -359,7 +360,23 @@ export default function DrawerMenu() {
         icon: 'cart-outline',
         color: mc.amber,
         bg: mc.amberDim,
-        onPress: () => go(() => navigation.navigate('MoreStack', { screen: 'BuyList' })),
+        onPress: () => go(() => navigateToMoreScreen('BuyList')),
+      },
+      {
+        id: 'routine-essentials',
+        label: 'Routine Essentials',
+        icon: 'sparkles-outline',
+        color: mc.violet,
+        bg: mc.violetDim,
+        onPress: () => go(() => navigateToMoreScreen('RoutineEssentials')),
+      },
+      {
+        id: 'assistant',
+        label: 'AI Assistant',
+        icon: 'mic-outline',
+        color: mc.violet,
+        bg: mc.violetDim,
+        onPress: () => go(() => navigateToMoreScreen('Assistant')),
       },
       {
         id: 'offers',
@@ -367,7 +384,7 @@ export default function DrawerMenu() {
         icon: 'pricetags-outline',
         color: mc.mint,
         bg: mc.mintDim,
-        onPress: () => go(() => navigation.navigate('MoreStack', { screen: 'Offers' })),
+        onPress: () => go(() => navigateToMoreScreen('Offers')),
       },
     ];
 
@@ -378,7 +395,7 @@ export default function DrawerMenu() {
         icon: 'settings-outline',
         color: mc.textDim,
         bg: mc.raised,
-        onPress: () => go(() => navigation.navigate('MoreStack', { screen: 'MoreMenu' })),
+        onPress: () => go(() => navigateToMoreScreen('MoreMenu')),
       },
       ...(user
         ? [

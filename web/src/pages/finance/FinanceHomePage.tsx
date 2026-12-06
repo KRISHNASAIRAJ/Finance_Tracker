@@ -15,7 +15,6 @@ import { Card, CardBody, CardHeader } from '../../components/ui/Card'
 import { Modal } from '../../components/ui/Modal'
 import { Field } from '../../components/ui/Field'
 import { TrendArea, Donut } from '../../components/charts/Charts'
-import { Button } from '../../components/ui/Button'
 import { getCategory, getCategoryIcon } from '../../lib/categoryMap'
 import { formatDate, paiseToRupees, paiseToRupeesCompact } from '../../lib/format'
 import { istMonthKey } from '../../lib/istDate'
@@ -169,23 +168,7 @@ export function FinanceHomePage() {
 
   return (
     <div className="space-y-6 fade-up">
-      {/* Quick actions */}
-      <div className="flex flex-wrap gap-3">
-        <Link to="/finance/transactions/new">
-          <Button size="sm" className="gap-1.5">
-            <Plus className="h-4 w-4" /> Add expense
-          </Button>
-        </Link>
-        <Link to="/finance/accounts">
-          <Button variant="secondary" size="sm">Accounts</Button>
-        </Link>
-        <Link to="/finance/cards">
-          <Button variant="secondary" size="sm">Cards</Button>
-        </Link>
-        <Link to="/finance/lent">
-          <Button variant="secondary" size="sm">Lent / Borrowed</Button>
-        </Link>
-      </div>
+      {/* Quick actions now live in the sticky Finance pill bar (AppShell) */}
 
       {/* Stat row */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -213,11 +196,11 @@ export function FinanceHomePage() {
       </div>
 
       {/* Charts row */}
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader title="Monthly spend trend" />
           <CardBody>
-            <TrendArea data={trend} height={160} color="#9B8CFF" formatter={paiseToRupeesCompact} />
+            <TrendArea data={trend} height={240} color="#9B8CFF" formatter={paiseToRupeesCompact} />
           </CardBody>
         </Card>
         <Card>
@@ -239,7 +222,7 @@ export function FinanceHomePage() {
 
       {/* Recent transactions + Category limits side by side */}
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-5">
-      <Card className="lg:col-span-3">
+      <Card className="lg:col-span-2">
         <CardHeader
           title="Recent transactions"
           action={
@@ -269,7 +252,7 @@ export function FinanceHomePage() {
       </Card>
 
       {/* Category limits */}
-      <Card className="lg:col-span-2">
+      <Card className="lg:col-span-3">
         <CardHeader
           title="Category limits"
           action={
@@ -285,37 +268,36 @@ export function FinanceHomePage() {
           {budgetRows.length === 0 && (
             <p className="text-sm text-white/30 py-4 text-center">No category limits set — add one to track spending.</p>
           )}
+          <div className="grid gap-x-6 sm:grid-cols-2">
           {budgetRows.map((row) => {
             const cat = getCategory(row.category)
             return (
-              <div key={row.category} className="border-b border-white/5 py-2 last:border-0">
-                <div className="flex items-center gap-3">
-                  <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm text-white/80">{row.category}</p>
-                    <p className="text-xs text-white/35 tnum">
-                      {paiseToRupeesCompact(row.used)} / {paiseToRupeesCompact(row.limit)} this month
-                    </p>
-                  </div>
-                  <span className={`text-xs font-medium tnum ${row.over ? 'text-[#FF4D66]' : 'text-white/60'}`}>
-                    {row.over ? 'Over limit' : `${Math.round(row.pct)}%`}
+              <div key={row.category} className="min-w-0 border-b border-white/5 py-2 last:border-0">
+                <div className="flex items-center gap-2">
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: cat.color }} />
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium text-white/85">{row.category}</span>
+                  <span className={`shrink-0 text-xs font-semibold tnum ${row.over ? 'text-[#FF4D66]' : 'text-white/60'}`}>
+                    {row.over ? 'Over' : `${Math.round(row.pct)}%`}
                   </span>
                   <button
                     onClick={() => openBudgetModal(row.category)}
-                    className="rounded-lg p-1.5 text-white/40 transition-colors hover:bg-white/10 hover:text-white"
+                    className="shrink-0 rounded-md p-1 text-white/40 transition-colors hover:bg-white/10 hover:text-white"
                     aria-label={`Edit ${row.category} limit`}
                   >
-                    <Settings2 className="h-4 w-4" />
+                    <Settings2 className="h-3.5 w-3.5" />
                   </button>
                   <button
                     onClick={() => deleteBudget.mutate(row.category)}
-                    className="rounded-lg p-1.5 text-white/40 transition-colors hover:bg-white/10 hover:text-[#FF4D66]"
+                    className="shrink-0 rounded-md p-1 text-white/40 transition-colors hover:bg-white/10 hover:text-[#FF4D66]"
                     aria-label={`Delete ${row.category} limit`}
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
-                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                <p className="mt-0.5 whitespace-nowrap text-xs text-white/35 tnum">
+                  {paiseToRupeesCompact(row.used)} / {paiseToRupeesCompact(row.limit)} this month
+                </p>
+                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
                   <div
                     className="h-full rounded-full transition-all"
                     style={{
@@ -327,6 +309,7 @@ export function FinanceHomePage() {
               </div>
             )
           })}
+          </div>
         </CardBody>
       </Card>
       </div>

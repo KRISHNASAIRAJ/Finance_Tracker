@@ -341,7 +341,7 @@ const financeStorage: PersistStorage<any> = {
       try {
         const previous = await jsonStorage.getItem(key);
         if (previous) return previous;
-      } catch { /* try the next older key */ }
+      } catch (e) { /* try the next older key */  __DEV__ && console.warn('[store] suppressed error', e); }
     }
     return null;
   },
@@ -1025,7 +1025,7 @@ export async function seedFixedExpenseFixes(): Promise<void> {
 
     if (changed) {
       useFinanceStore.setState({ fixedExpenses });
-      console.log('[FinanceStore] Applied fixed expense fixes (rent 10.4k, SIPs due 1st, Electricity Bill, ordered)');
+      console.warn('[FinanceStore] Applied fixed expense fixes (rent 10.4k, SIPs due 1st, Electricity Bill, ordered)');
     }
     await AsyncStorage.setItem(FIXED_EXPENSES_FIX_FLAG, 'done');
   } catch (e) {
@@ -1133,7 +1133,7 @@ export async function seedFixedExpenseFixesV3(userId?: string): Promise<void> {
 
     if (changes.length > 0) {
       useFinanceStore.setState({ fixedExpenses });
-      console.log('[FinanceStore] Applied fixed expense fixes v3 (due 1st / last-day, Emergency Fund SIP ₹120)');
+      console.warn('[FinanceStore] Applied fixed expense fixes v3 (due 1st / last-day, Emergency Fund SIP ₹120)');
       for (const c of changes) {
         enqFlush('fixed_expenses', c.action, { ...c.data, user_id: userId || null });
       }
@@ -1253,7 +1253,7 @@ export async function seedFixedExpenseFixesV4(userId?: string): Promise<void> {
     }
 
     await AsyncStorage.setItem(FIXED_EXPENSES_FIX_V4_FLAG, 'done');
-    console.log('[FinanceStore] Applied fixed expense fixes v4 (no Emergency SIP, +Invesco/Motilal, 2027 schedule armed)');
+    console.warn('[FinanceStore] Applied fixed expense fixes v4 (no Emergency SIP, +Invesco/Motilal, 2027 schedule armed)');
   } catch (e) {
     console.warn('[FinanceStore] seedFixedExpenseFixesV4 failed:', e);
   }
@@ -1338,7 +1338,7 @@ export async function activateInvescoFlexiCapSIP(userId?: string): Promise<void>
     for (const c of changes) enqFlush('fixed_expenses', c.action, c.data);
 
     await AsyncStorage.setItem(INVESCO_SIP_FLAG, 'done');
-    console.log('[FinanceStore] Activated Invesco Flexi Cap SIP (₹1,000, due 1st monthly)');
+    console.warn('[FinanceStore] Activated Invesco Flexi Cap SIP (₹1,000, due 1st monthly)');
   } catch (e) {
     console.warn('[FinanceStore] activateInvescoFlexiCapSIP failed:', e);
   }
@@ -1466,7 +1466,7 @@ export async function applyScheduledFixedExpenseChanges(userId?: string): Promis
       }
     }
     await AsyncStorage.setItem(FIXED_EXPENSE_SCHEDULE_V4_FLAG, 'done');
-    console.log('[FinanceStore] Applied scheduled 2027 fixed expense changes (mid/small ₹500, motilal ₹1,000)');
+    console.warn('[FinanceStore] Applied scheduled 2027 fixed expense changes (mid/small ₹500, motilal ₹1,000)');
   } catch (e) {
     console.warn('[FinanceStore] applyScheduledFixedExpenseChanges failed:', e);
   }
@@ -1531,7 +1531,7 @@ export async function seedCardAmcFixes(): Promise<void> {
 
     if (changed) {
       useFinanceStore.setState({ cards });
-      console.log('[FinanceStore] Applied card AMC fixes (SBI Cashback ₹1,180 on Dec 2; others LTF Jan 1)');
+      console.warn('[FinanceStore] Applied card AMC fixes (SBI Cashback ₹1,180 on Dec 2; others LTF Jan 1)');
     }
     await AsyncStorage.setItem(CARD_AMC_FIX_FLAG, 'done');
   } catch (e) {

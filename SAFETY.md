@@ -115,6 +115,25 @@ Shared Groq client: `supabase/functions/_shared/groq.ts` — text models `openai
 - Push payloads carry only a short summary string + trigger ID (no account-level detail)
 - Report generation failure must surface an honest error in-app, never a fabricated report
 
+### 2.5 Use Case E: Assistant Parsing — `ai-assistant`
+
+**What it does**: Parses one typed/voice-transcribed utterance into a structured action (intent + typed fields) for the in-app assistant. The client validates the result, asks for missing required details, shows a preview, and executes only after explicit confirmation through the existing stores.
+
+**Allowed inputs**:
+- The user's utterance text (max 500 chars) — never raw audio
+- Current IST date/time for relative-date resolution
+- Capped name lists for reference resolution (open task names+ids, vehicle names, people names, fixed-expense names, category/screen lists)
+
+**Prohibited inputs**:
+- Account/card numbers, balances, transaction history or amounts
+- Any payload beyond the capped name lists above
+
+**Rules**:
+- Output is structured JSON only (intent/fields/missing/confidence); temperature 0
+- No writes happen server-side — the function never touches the DB
+- The client re-validates every field (enums, ranges, ISO dates) and requires preview confirmation before any write; failures surface honest errors, never fabricated success
+- Daily cap: 200 calls/day (in-memory edge-function counter)
+
 ---
 
 ## 3. Data Sanitization Checklist

@@ -123,8 +123,9 @@ export async function deleteBackup(uri: string): Promise<void> {
   try {
     const file = new File(uri);
     if (file.exists) file.delete();
-  } catch {
+  } catch (e) {
     // Non-fatal — stale backup file may remain
+    __DEV__ && console.warn('[backupService] suppressed error', e);
   }
 }
 

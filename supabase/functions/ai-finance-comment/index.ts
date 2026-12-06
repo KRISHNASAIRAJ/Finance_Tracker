@@ -64,7 +64,16 @@ interface Context {
   borrowedRupees?: number | null;
 }
 
-Deno.serve(async (req: Request) => {
+// CORS: browsers send an OPTIONS preflight before the POST; without these
+// headers the browser blocks the call (web Money Note stayed empty while
+// mobile — which sends no preflight — worked).
+const corsHeaders: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") {
     return new Response("Method not allowed", { status: 405 });
   }
@@ -155,4 +164,15 @@ Deno.serve(async (req: Request) => {
       { status: 500, headers: { "Content-Type": "application/json" } }
     );
   }
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders });
+  }
+  const res = await handle(req);
+  for (const [key, value] of Object.entries(corsHeaders)) {
+    res.headers.set(key, value);
+  }
+  return res;
 });

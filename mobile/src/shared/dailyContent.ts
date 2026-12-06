@@ -99,3 +99,54 @@ export const PRINCIPLES: Principle[] = [
     body: 'You are like an app: if you have bugs, fix and resolve them. You can learn things faster than you think — be extraordinary at adapting.',
   },
 ];
+
+/**
+ * Daily Manifestation & Imagination — the user's two motivation practices.
+ *
+ * Shown on Home under Today's Quote; rotate deterministically by day-of-year
+ * so a fresh pair appears every day with no notifications/reminders added.
+ * Manifestations are present-tense "I am" statements; Imaginations are
+ * short visualization prompts to picture for a few seconds.
+ */
+export const MANIFESTATIONS: string[] = [
+  'I am becoming the person my goals need — one focused day at a time.',
+  'I build wealth with patience, skill and consistency. No shortcuts.',
+  'My discipline compounds. Small daily wins are adding up.',
+  'I am capable of learning anything I truly commit to.',
+  'I protect my energy and spend it only on what grows me.',
+  'I take my goals as a personal mission, and I finish what I start.',
+  'Every day I raise my growth rate a little — like a good stock.',
+  'I am surrounded by people who are growing, and I grow with them.',
+  'I fix my bugs daily. Problems are just versions waiting to ship.',
+  'I am calm, confident and clear-headed under pressure.',
+  'My habits are quietly building the life I want.',
+  'I turn consistency into freedom — slowly, then suddenly.',
+  'I am worthy of the goals I set, because I do the work.',
+  'Today I choose progress over comfort, again.',
+];
+
+export const IMAGINATIONS: string[] = [
+  'Imagine waking up a year from now, looking back at today and thanking yourself for not quitting.',
+  'Imagine your money working quietly in the background while your skills keep compounding.',
+  'Imagine explaining your system to someone younger — simple, calm, repeatable.',
+  'Imagine the version of you who already solved this. What would they do in the next hour?',
+  'Imagine opening your portfolio and seeing years of patience turned into steady growth.',
+  'Imagine a calm morning: plan set, phone away, first deep-work hour done before the world wakes.',
+  'Imagine your future energy — focus protected, habits automatic, goals on track.',
+  'Imagine telling your story: sacrificed distractions, built skills, kept promises to yourself.',
+  'Imagine handling a hard day with a steady mind — breathe, fix the bug, ship the next version.',
+  'Imagine the compounding curve bending upward because you refused to interrupt it.',
+  'Imagine the people you admire nodding at your consistency — then keep going anyway.',
+  'Imagine your goal already achieved, and how your today-self would act to deserve it.',
+  'Imagine learning so fast that last month\'s hard topic feels obvious now.',
+];
+
+export function manifestationForDate(d: Date = new Date()): string {
+  return MANIFESTATIONS[dayOfYearIST(d) % MANIFESTATIONS.length];
+}
+
+export function imaginationForDate(d: Date = new Date()): string {
+  // Offset stride so the manifestation/imagination pairing keeps changing.
+  const idx = (dayOfYearIST(d) * 5 + 3) % IMAGINATIONS.length;
+  return IMAGINATIONS[idx];
+}

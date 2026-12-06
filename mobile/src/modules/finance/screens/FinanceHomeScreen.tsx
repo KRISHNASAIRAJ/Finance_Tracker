@@ -45,6 +45,7 @@ import { useGarageStore } from '../../garage/store';
 import { useInvestmentsStore } from '../../equity/store';
 import { useAuth } from '../../../services/AuthProvider';
 import { processSyncQueue } from '../../../services/syncQueue';
+import { navigateToTabScreen } from '../../../navigation/deepNavigate';
 
 type Nav = NativeStackNavigationProp<any>;
 
@@ -617,10 +618,7 @@ export default function FinanceHomeScreen() {
                     formatAmount={formatCurrencyDetailed}
                     onPressEdit={() => {
                       if (tx.id?.startsWith('fill-')) {
-                        navigation.navigate('GarageTab' as any, {
-                          screen: 'EditFuelFill',
-                          params: { fillId: tx.id.replace('fill-', '') },
-                        });
+                        navigateToTabScreen('GarageTab', 'EditFuelFill', { fillId: tx.id.replace('fill-', '') });
                       } else {
                         navigation.navigate('EditTransaction', { transactionId: tx.id });
                       }

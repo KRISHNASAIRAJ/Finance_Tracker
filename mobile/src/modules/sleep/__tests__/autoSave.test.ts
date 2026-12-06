@@ -63,13 +63,16 @@ function enableTracker(store: typeof import('../store').useSleepStore) {
 }
 
 describe('autoSaveLastNight', () => {
+  let autoSaveLastNight: ReturnType<typeof freshModules>['autoSaveLastNight'];
+  let useSleepStore: ReturnType<typeof freshModules>['useSleepStore'];
+
   beforeEach(() => {
     jest.clearAllMocks();
     buildNight();
+    ({ autoSaveLastNight, useSleepStore } = freshModules());
   });
 
   it('logs the night once it has settled and does not double-log', async () => {
-    const { autoSaveLastNight, useSleepStore } = freshModules();
     enableTracker(useSleepStore);
     const now = WAKE_MIN * MINUTE + 10 * MINUTE; // 10 min after wake
 
@@ -84,7 +87,6 @@ describe('autoSaveLastNight', () => {
   });
 
   it('does not log while the night is still running', async () => {
-    const { autoSaveLastNight, useSleepStore } = freshModules();
     enableTracker(useSleepStore);
     const id = await autoSaveLastNight(WAKE_MIN * MINUTE - MINUTE); // 1 min before wake
     expect(id).toBeNull();
@@ -93,7 +95,6 @@ describe('autoSaveLastNight', () => {
 
   it('remembers a 7-minute wake-up and still auto-saves the night', async () => {
     buildNight({ awakeFrom: 200, awakeTo: 206 }); // 7 consecutive awake minutes
-    const { autoSaveLastNight, useSleepStore } = freshModules();
     enableTracker(useSleepStore);
     const id = await autoSaveLastNight(WAKE_MIN * MINUTE + 10 * MINUTE);
     expect(id).not.toBeNull();
@@ -107,7 +108,6 @@ describe('autoSaveLastNight', () => {
   });
 
   it('does nothing when auto-tracking is disabled', async () => {
-    const { autoSaveLastNight, useSleepStore } = freshModules();
     useSleepStore.setState({ autoConfig: { ...DEFAULT_SLEEP_MOTION_CONFIG, enabled: false, autoSave: true } });
     const id = await autoSaveLastNight(WAKE_MIN * MINUTE + 10 * MINUTE);
     expect(id).toBeNull();

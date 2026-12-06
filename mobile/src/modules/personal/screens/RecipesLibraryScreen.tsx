@@ -72,8 +72,9 @@ export default function RecipesLibraryScreen() {
     lines.push('', 'Shared from Meridian');
     try {
       await Share.share({ message: lines.join('\n') });
-    } catch {
+    } catch (e) {
       // user cancelled or share unavailable
+      __DEV__ && console.warn('[RecipesLibraryScreen] suppressed error', e);
     }
   };
 

@@ -20,8 +20,9 @@ export function loadReadIds(): Set<string> {
 export function saveReadIds(ids: Set<string>): void {
   try {
     localStorage.setItem(READ_KEY, JSON.stringify([...ids]))
-  } catch {
+  } catch (e) {
     /* private mode — read state just won't persist */
+    if (import.meta.env.DEV) console.warn('[notificationsRead] could not persist read state', e)
   }
   window.dispatchEvent(new Event(NOTIFICATIONS_READ_EVENT))
 }

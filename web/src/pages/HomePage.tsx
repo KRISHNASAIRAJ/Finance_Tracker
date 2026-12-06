@@ -101,6 +101,7 @@ export function HomePage() {
 
   // AI finance commentary
   const [financeNote, setFinanceNote] = useState<string | null>(null)
+  const [noteExpanded, setNoteExpanded] = useState(false)
   const [financeLoading, setFinanceLoading] = useState(false)
   const [financeFetchedAt, setFinanceFetchedAt] = useState(0)
 
@@ -161,9 +162,18 @@ export function HomePage() {
       if (!error && data?.comment) {
         setFinanceNote(data.comment as string)
         setFinanceFetchedAt(Date.now())
+      } else {
+        // AI unreachable — still show a useful local summary, never an empty card.
+        const localTotal = Math.round(monthTxns.reduce((s, t) => s + t.amount / 100, 0))
+        const localPrev = Math.round(prevTxns.reduce((s, t) => s + t.amount / 100, 0))
+        const top = categories[0]
+        setFinanceNote((prev) =>
+          prev ??
+          `You spent ₹${localTotal.toLocaleString('en-IN')} this month${top ? `, mostly on ${top.category} (₹${top.amountRupees.toLocaleString('en-IN')})` : ''}${localPrev > 0 ? ` — ${localTotal <= localPrev ? 'down' : 'up'} vs ₹${localPrev.toLocaleString('en-IN')} last month` : ''}.`,
+        )
       }
     } catch {
-      /* keep old note */
+      setFinanceNote((prev) => prev ?? 'Your money note could not load right now — your stats below are up to date.')
     } finally {
       setFinanceLoading(false)
     }
@@ -300,26 +310,6 @@ export function HomePage() {
       .sort((a, b) => b.value - a.value)
       .slice(0, 6)
   }, [monthTxns, fixed])
-
-  // Last month's spend (same rules as monthSpend) — fills the Money Note card.
-  const prevMonthSpend = useMemo(() => {
-    const now = istNow()
-    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1)
-    const prevKey = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`
-    const excluded = new Set([
-      'rent', 'sip', 'investments', 'housing', 'wallet loads', 'wallet load',
-      ...(fixed ?? []).map((f) => f.name.toLowerCase()),
-    ])
-    const spendTypes = new Set(['expense', 'fuel_purchase', 'vehicle_service'])
-    return (txns ?? [])
-      .filter(
-        (t) =>
-          t.date.slice(0, 7) === prevKey &&
-          spendTypes.has(t.type) &&
-          !excluded.has(t.category.toLowerCase()),
-      )
-      .reduce((s, t) => s + t.amount, 0)
-  }, [txns, fixed])
 
   const manifestation = manifestationForDate()
   const imagination = imaginationForDate()
@@ -460,24 +450,26 @@ export function HomePage() {
                 </svg>
               </button>
             </div>
-            <p className="text-sm leading-relaxed text-white/75">
-              {financeLoading && !financeNote
-                ? 'Reading your spends…'
-                : financeNote ?? 'Log a few transactions and AI will comment on your spending.'}
-            </p>
-            </div>
-            <div className="space-y-2 border-t border-white/8 pt-3">
-              {[
-                ['Spend · this month', paiseToRupeesCompact(monthSpend)],
-                ['Income · this month', paiseToRupeesCompact(monthIncome)],
-                ['Top category', monthDonut[0] ? `${monthDonut[0].name} · ${paiseToRupeesCompact(monthDonut[0].value)}` : '—'],
-                ['Spend · last month', paiseToRupeesCompact(prevMonthSpend)],
-              ].map(([label, value]) => (
-                <div key={label} className="flex items-center justify-between gap-3 text-xs">
-                  <span className="text-white/40">{label}</span>
-                  <span className="font-semibold text-white tnum">{value}</span>
-                </div>
-              ))}
+            <button
+              type="button"
+              onClick={() => setNoteExpanded((v) => !v)}
+              className="block w-full text-left"
+              aria-expanded={noteExpanded}
+              title={noteExpanded ? 'Show less' : 'Tap to read the full note'}
+            >
+              <span
+                className={`block text-sm leading-relaxed text-white/75 ${noteExpanded ? '' : 'line-clamp-4'}`}
+              >
+                {financeLoading && !financeNote
+                  ? 'Reading your spends…'
+                  : financeNote ?? 'Log a few transactions and AI will comment on your spending.'}
+              </span>
+              {financeNote && financeNote.length > 200 && (
+                <span className="mt-1.5 block text-[11px] font-semibold text-[#FFB547]">
+                  {noteExpanded ? 'Show less' : 'Tap to read more'}
+                </span>
+              )}
+            </button>
             </div>
           </div>
         </Card>

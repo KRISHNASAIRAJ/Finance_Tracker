@@ -47,7 +47,7 @@ function flush() {
     try {
       const { processSyncQueue } = require('../../services/syncQueue');
       processSyncQueue().catch((_e: Error) => { /* best-effort */ });
-    } catch (_e) { /* best-effort */ }
+    } catch (_e) { /* best-effort */  __DEV__ && console.warn('[plannerStore] suppressed error', _e); }
   }, 300);
   if (typeof t === 'object' && t && typeof (t as any).unref === 'function') {
     (t as any).unref();
@@ -59,7 +59,7 @@ async function enq(entity: string, action: string, data: Record<string, unknown>
     const { enqueue } = require('../../services/syncQueue');
     await enqueue(entity, action as 'create' | 'update' | 'delete', data);
     flush();
-  } catch (_e) { /* best-effort */ }
+  } catch (_e) { /* best-effort */  __DEV__ && console.warn('[plannerStore] suppressed error', _e); }
 }
 
 export const useMealPlannerStore = create<MealPlannerState>()(

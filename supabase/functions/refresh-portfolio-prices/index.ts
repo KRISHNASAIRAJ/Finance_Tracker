@@ -181,8 +181,9 @@ Deno.serve(async (req: Request) => {
     try {
       const body = await req.json();
       targetUserId = body?.user_id || null;
-    } catch {
+    } catch (e) {
       // no body — refresh everyone
+      console.warn('[index] suppressed error', e);
     }
 
     let query = supabase

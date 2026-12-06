@@ -3,6 +3,7 @@ import { Plus, Wallet } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { useTransactions, useCreateTransaction } from '../../hooks/data/useTransactions'
 import { PageHeader, EmptyState, Skeleton, StatCard } from '../../components/ui/Shared'
+import { BrandMark } from '../../components/ui/BrandMark'
 import { Button } from '../../components/ui/Button'
 import { Card, CardHeader, CardBody } from '../../components/ui/Card'
 import { Modal } from '../../components/ui/Modal'
@@ -101,7 +102,7 @@ export function PayzappWalletPage() {
           <CardBody className="divide-y divide-white/5 p-0">
             {monthLoads.map((t) => (
               <div key={t.id} className="flex items-center gap-3 px-5 py-3">
-                <Wallet className="h-4 w-4 shrink-0 text-white/30" />
+                <BrandMark id="payzapp" name="Payzapp" kind="wallet" size="sm" />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm text-white/80">Wallet load</p>
                   <p className="text-xs text-white/40">{formatDate(t.date)}</p>

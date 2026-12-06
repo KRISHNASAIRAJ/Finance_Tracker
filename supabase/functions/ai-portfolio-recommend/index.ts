@@ -122,8 +122,9 @@ Deno.serve(async (req: Request) => {
       const cleaned = text.replace(/```json|```/g, "").trim();
       try {
         return JSON.parse(cleaned);
-      } catch {
+      } catch (e) {
         // fall through to brace extraction
+        console.warn('[index] suppressed error', e);
       }
       const start = text.indexOf("{");
       if (start === -1) {

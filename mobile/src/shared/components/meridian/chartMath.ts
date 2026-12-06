@@ -76,6 +76,24 @@ export function toPoints(
   }));
 }
 
+/**
+ * Index of the chart point nearest to a touch x — used by tap/drag scrubbing
+ * on interactive charts. Returns 0 for an empty series.
+ */
+export function nearestIndexByX(points: Point[], x: number): number {
+  if (points.length === 0) return 0;
+  let best = 0;
+  let bestDist = Math.abs(points[0].x - x);
+  for (let i = 1; i < points.length; i++) {
+    const d = Math.abs(points[i].x - x);
+    if (d < bestDist) {
+      bestDist = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
 /** The value at a given y (inverse of `toPoints`). */
 export function valueAtY(
   y: number,

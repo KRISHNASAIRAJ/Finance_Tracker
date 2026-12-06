@@ -53,7 +53,7 @@ export function createHFClient(config?: { apiKey?: string }) {
       };
 
       const imgKB = Math.round(params.imageBase64.length / 1024);
-      console.log(`[HF] Calling ${VISION_MODEL} — image: ${imgKB}KB`);
+      console.info(`[HF] Calling ${VISION_MODEL} — image: ${imgKB}KB`);
 
       const resp = await fetch(HF_CHAT_URL, {
         method: "POST",
@@ -95,7 +95,7 @@ export function createHFClient(config?: { apiKey?: string }) {
         throw new Error("HF returned empty response. The model may still be loading (cold start).");
       }
 
-      console.log(`[HF] Success — ${content.length} chars`);
+      console.info(`[HF] Success — ${content.length} chars`);
       return { content };
     },
   };

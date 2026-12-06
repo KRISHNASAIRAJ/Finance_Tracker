@@ -52,9 +52,11 @@ export function stripMarkdown(input: string): string {
   return out.replace(/\s+/g, ' ').trim();
 }
 
+const toLines = (bodyMd: string): string[] => String(bodyMd || '').split('\n');
+
 /** Title = first non-empty line, markdown stripped. */
 export function titleFromBody(bodyMd: string): string {
-  const lines = String(bodyMd || '').split('\n');
+  const lines = toLines(bodyMd);
   for (const line of lines) {
     const cleaned = stripMarkdown(line);
     if (cleaned) return cleaned;
@@ -64,7 +66,7 @@ export function titleFromBody(bodyMd: string): string {
 
 /** Preview = the following lines, markdown stripped, collapsed to one line. */
 export function previewFromBody(bodyMd: string, maxLines = 2): string {
-  const lines = String(bodyMd || '').split('\n');
+  const lines = toLines(bodyMd);
   let seenTitle = false;
   const picked: string[] = [];
   for (const line of lines) {
@@ -96,7 +98,7 @@ export function checklistProgress(bodyMd: string): ChecklistProgress {
 
 /** Toggle the checklist marker on a single line. Returns the full body. */
 export function toggleChecklistItem(bodyMd: string, lineIndex: number): string {
-  const lines = String(bodyMd || '').split('\n');
+  const lines = toLines(bodyMd);
   if (lineIndex < 0 || lineIndex >= lines.length) return bodyMd;
   const line = lines[lineIndex];
   if (/\[[xX]\]/.test(line)) {
@@ -109,7 +111,7 @@ export function toggleChecklistItem(bodyMd: string, lineIndex: number): string {
 
 /** Checked items move to the bottom only when the user enables it. */
 export function moveCheckedToBottom(bodyMd: string): string {
-  const lines = String(bodyMd || '').split('\n');
+  const lines = toLines(bodyMd);
   const open: string[] = [];
   const checked: string[] = [];
   for (const line of lines) {

@@ -16,6 +16,7 @@ import {
   TouchableOpacity,
   TextInput,
   Modal,
+  KeyboardAvoidingView,
   Alert,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
@@ -55,6 +56,10 @@ export default function PillReminderScreen() {
     setShowModal(true);
   };
 
+  const rescheduleReminders = () => {
+    scheduleMedicationReminders().catch(() => {});
+  };
+
   const save = () => {
     const name = draft.name.trim();
     const times = parseDoseTimes(draft.times);
@@ -75,7 +80,7 @@ export default function PillReminderScreen() {
     }
     setShowModal(false);
     setDraft(emptyDraft);
-    scheduleMedicationReminders().catch(() => {});
+    rescheduleReminders();
   };
 
   const confirmDelete = (med: Medication) => {
@@ -86,7 +91,7 @@ export default function PillReminderScreen() {
         style: 'destructive',
         onPress: () => {
           deleteMedication(med.id);
-          scheduleMedicationReminders().catch(() => {});
+          rescheduleReminders();
         },
       },
     ]);
@@ -94,7 +99,7 @@ export default function PillReminderScreen() {
 
   const toggleActive = (med: Medication) => {
     updateMedication(med.id, { active: !med.active });
-    scheduleMedicationReminders().catch(() => {});
+    rescheduleReminders();
   };
 
   const activeCount = useMemo(() => medications.filter((m) => m.active).length, [medications]);
@@ -175,8 +180,10 @@ export default function PillReminderScreen() {
       </ScrollView>
 
       <Modal visible={showModal} transparent animationType="fade" onRequestClose={() => setShowModal(false)}>
+        <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <Text style={styles.modalTitle}>{editing ? 'Edit medicine' : 'Add medicine'}</Text>
 
             <Text style={styles.label}>NAME</Text>
@@ -225,8 +232,10 @@ export default function PillReminderScreen() {
                 <Text style={styles.modalSaveText}>{editing ? 'Save' : 'Add'}</Text>
               </TouchableOpacity>
             </View>
+            </ScrollView>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );
@@ -282,6 +291,7 @@ const styles = StyleSheet.create({
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', padding: 24 },
   modalContent: {
     backgroundColor: colors.surface,
+    maxHeight: '92%',
     borderRadius: 20,
     padding: 20,
     gap: 6,

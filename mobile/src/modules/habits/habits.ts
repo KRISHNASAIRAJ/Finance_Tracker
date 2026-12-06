@@ -1,3 +1,5 @@
+export { istDayKey, todayKey, shiftDayKey, dayRange, daysInMonth, monthOf, shiftMonth, monthLabel } from './habitsDates';
+export { habitBestStreak, habitStreak } from './habitsStreak';
 /**
  * habits — canonical habit definitions + date/streak/progress helpers.
  * Pure functions, no imports — safe for Jest and the web mirror.
@@ -51,20 +53,6 @@ export function dayProgress(ticked: string[], habitsList: HabitDef[] = HABITS): 
   return Math.min(1, valid.length / habitsList.length);
 }
 
-/**
- * IST calendar day key (YYYY-MM-DD) for a Date or ISO string.
- * Pure UTC math — correct from any runtime timezone (device or CI server).
- */
-export function istDayKey(d: Date | string): string {
-  const date = typeof d === 'string' ? new Date(d) : d;
-  const ist = new Date(date.getTime() + 5.5 * 60 * 60 * 1000);
-  return ist.toISOString().slice(0, 10);
-}
-
-export function todayKey(): string {
-  return istDayKey(new Date());
-}
-
 /** Parse a stored habits JSON string safely into a key set. */
 export function parseHabits(raw: string | string[] | null | undefined): string[] {
   if (!raw) return [];
@@ -86,103 +74,4 @@ export function dayPercent(ticked: string[], habitsList: HabitDef[] = HABITS): s
 export function progressBlocks(ticked: string[], habitsList: HabitDef[] = HABITS): string {
   const filled = Math.round(dayProgress(ticked, habitsList) * 10);
   return '⬛'.repeat(filled) + '⬜'.repeat(10 - filled) + ` ${Math.round(dayProgress(ticked, habitsList) * 100)}%`;
-}
-
-/** All day-keys between two day keys inclusive (ISO order). */
-export function dayRange(fromKey: string, toKey: string): string[] {
-  const out: string[] = [];
-  const start = new Date(`${fromKey}T00:00:00Z`).getTime();
-  const end = new Date(`${toKey}T00:00:00Z`).getTime();
-  if (isNaN(start) || isNaN(end) || end < start) return out;
-  for (let t = start; t <= end; t += 86400000) {
-    out.push(new Date(t).toISOString().slice(0, 10));
-  }
-  return out;
-}
-
-/** Number of days in a month key "YYYY-MM". */
-export function daysInMonth(monthKey: string): number {
-  const [y, m] = monthKey.split('-').map(Number);
-  if (!y || !m) return 30;
-  return new Date(y, m, 0).getDate();
-}
-
-/** Month key of a day key. */
-export function monthOf(dayKey: string): string {
-  return dayKey.slice(0, 7);
-}
-
-/** Shift a month key by n months. */
-export function shiftMonth(monthKey: string, n: number): string {
-  const [y, m] = monthKey.split('-').map(Number);
-  const d = new Date(Date.UTC(y, m - 1 + n, 1));
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-}
-
-/** Month display label: "September 2026". */
-export function monthLabel(monthKey: string): string {
-  const [y, m] = monthKey.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-IN', {
-    month: 'long', year: 'numeric', timeZone: 'UTC',
-  });
-}
-
-/**
- * The all-time longest streak for a habit.
- *
- * `habitStreak` only knows about the CURRENT streak. The home screen shows
- * the best streak ever, which is derivable from the logged days alone — no
- * extra data is stored.
- *
- * @param habitKey  the habit to measure
- * @param loggedDays every IST day key on which the habit WAS ticked
- */
-export function habitBestStreak(habitKey: string, loggedDays: string[]): number {
-  if (loggedDays.length === 0) return 0;
-  const set = new Set(loggedDays);
-  let best = 0;
-  for (const key of loggedDays) {
-    // Only start counting on the first day of a run.
-    const prev = shiftDayKey(key, -1);
-    if (set.has(prev)) continue;
-    let run = 0;
-    let cursor = key;
-    while (set.has(cursor)) {
-      run += 1;
-      cursor = shiftDayKey(cursor, 1);
-    }
-    if (run > best) best = run;
-  }
-  return best;
-}
-
-/** Shift an IST day key (YYYY-MM-DD) by n days. */
-export function shiftDayKey(dayKey: string, n: number): string {
-  const t = new Date(`${dayKey}T00:00:00Z`).getTime() + n * 86400000;
-  return new Date(t).toISOString().slice(0, 10);
-}
-
-/**
- * Current streak for a habit: consecutive days (ending today or yesterday)
- * where the habit was ticked. Starts at 0.
- */
-export function habitStreak(habitKey: string, logsByDay: (dayKey: string) => string[]): number {
-  let streak = 0;
-  const today = new Date();
-  const day = new Date(today);
-  // If today isn't ticked, streak can still be alive counting back from yesterday.
-  const todayK = istDayKey(day);
-  if (!logsByDay(todayK).includes(habitKey)) {
-    day.setDate(day.getDate() - 1);
-  }
-  for (let guard = 0; guard < 365; guard++) {
-    const k = istDayKey(day);
-    if (logsByDay(k).includes(habitKey)) {
-      streak += 1;
-      day.setDate(day.getDate() - 1);
-    } else {
-      break;
-    }
-  }
-  return streak;
 }

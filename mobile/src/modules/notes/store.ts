@@ -47,6 +47,11 @@ export const useNotesStore = create<NotesV2State>()((set, get) => {
     await persist(next, events);
   };
 
+  const commitNoteUpdate = async (next: NotesState, id: string, userId: string) => {
+    const note = next.notes.find((n) => n.id === id);
+    await commit(next, note ? [{ entity: 'note', action: 'create', data: noteToRow(note, userId) }] : []);
+  };
+
   return {
     ...emptyNotesState(),
     hydrated: false,
@@ -68,22 +73,19 @@ export const useNotesStore = create<NotesV2State>()((set, get) => {
     updateBody: async (id, bodyMd) => {
       const { userId, deviceId } = get();
       const next = ops.updateNoteBody(get(), id, bodyMd, new Date().toISOString(), deviceId);
-      const note = next.notes.find((n) => n.id === id);
-      await commit(next, note ? [{ entity: 'note', action: 'create', data: noteToRow(note, userId) }] : []);
+      await commitNoteUpdate(next, id, userId);
     },
 
     trash: async (id) => {
       const { userId, deviceId } = get();
       const next = ops.trashNote(get(), id, new Date().toISOString(), deviceId);
-      const note = next.notes.find((n) => n.id === id);
-      await commit(next, note ? [{ entity: 'note', action: 'create', data: noteToRow(note, userId) }] : []);
+      await commitNoteUpdate(next, id, userId);
     },
 
     restore: async (id) => {
       const { userId, deviceId } = get();
       const next = ops.restoreNote(get(), id, new Date().toISOString(), deviceId);
-      const note = next.notes.find((n) => n.id === id);
-      await commit(next, note ? [{ entity: 'note', action: 'create', data: noteToRow(note, userId) }] : []);
+      await commitNoteUpdate(next, id, userId);
     },
 
     purge: async (id) => {
@@ -116,8 +118,7 @@ export const useNotesStore = create<NotesV2State>()((set, get) => {
     move: async (id, folderId) => {
       const { userId, deviceId } = get();
       const next = ops.moveNote(get(), id, folderId, new Date().toISOString(), deviceId);
-      const note = next.notes.find((n) => n.id === id);
-      await commit(next, note ? [{ entity: 'note', action: 'create', data: noteToRow(note, userId) }] : []);
+      await commitNoteUpdate(next, id, userId);
     },
 
     addFolder: async (name) => {

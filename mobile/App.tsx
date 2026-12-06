@@ -1,14 +1,15 @@
 /**
  * App — Root component: providers, background task registration, notification setup, and navigation.
  */
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  AppState, AppStateStatus, LogBox, Linking, ScrollView, Text,
+  AppState, AppStateStatus, LogBox, Linking, ScrollView, StyleSheet, Text,
   ToastAndroid, TouchableOpacity,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { CommonActions, NavigationContainer } from '@react-navigation/native';
+import { Ionicons } from '@expo/vector-icons';
 import * as TaskManager from 'expo-task-manager';
 import * as BackgroundFetch from 'expo-background-fetch';
 
@@ -45,6 +46,101 @@ import {
 import { seedGarageData } from './src/modules/garage/store';
 import { seedFixedExpenseFixes, seedCardAmcFixes, applyScheduledFixedExpenseChanges } from './src/modules/finance/store';
 
+/**
+ * Mic FAB bottom offset per tab-root screen. Finance/Tasks/Garage roots
+ * have their own red add FAB at bottom:92 right:18 — the mic stacks above
+ * it instead of overlapping. Tab names are included as fallbacks for the
+ * brief moment before a tab's nested stack state exists.
+ */
+const ASSISTANT_FAB_BOTTOM: Record<string, number> = {
+  FinanceHome: 168,
+  FinanceTab: 168,
+  TasksDashboard: 168,
+  TasksTab: 168,
+  GarageDashboard: 168,
+  GarageTab: 168,
+  MainHome: 96,
+  HomeTab: 96,
+  InvestmentsDashboard: 96,
+  InvestmentsTab: 96,
+};
+
+/**
+ * AssistantFab — floating mic button on tab-root screens that opens the
+ * AI voice/text assistant. Hidden on detail/form screens so it never
+ * covers their own actions.
+ *
+ * NOTE: this renders as a sibling of the navigators inside
+ * NavigationContainer, so navigation hooks (useNavigationState etc.)
+ * throw — track the focused route via navigationRef + its 'state' event
+ * instead.
+ */
+function AssistantFab() {
+  const [routeName, setRouteName] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    const update = () => {
+      const nav: any = navigationRef as any;
+      const state = nav.getRootState?.() ?? nav.getState?.();
+      let route: any = state?.routes?.[state.index ?? 0];
+      while (route?.state) {
+        const nested = route.state;
+        route = nested.routes[nested.index ?? 0];
+        if (!route) break;
+      }
+      setRouteName(route?.name as string | undefined);
+    };
+    update();
+    const nav: any = navigationRef as any;
+    const unsubscribe = nav.addListener?.('state', update);
+    // Belt-and-braces re-reads: covers tabs whose nested state wasn't
+    // ready when the listener attached (e.g. first visit to Wealth).
+    const interval = setInterval(update, 2500);
+    return () => {
+      clearInterval(interval);
+      try {
+        unsubscribe?.();
+      } catch (e) {
+        /* ref already torn down */
+        __DEV__ && console.warn('[App] suppressed error', e);
+      }
+    };
+  }, []);
+
+  const bottom = routeName ? ASSISTANT_FAB_BOTTOM[routeName] : undefined;
+  if (bottom === undefined) return null;
+  return (
+    <TouchableOpacity
+      onPress={() => (navigationRef as any).navigate('MoreStack', { screen: 'Assistant' })}
+      accessibilityRole="button"
+      accessibilityLabel="Open AI assistant"
+      style={[assistantFabStyles.fab, { bottom }]}
+      activeOpacity={0.85}
+    >
+      <Ionicons name="mic-outline" size={24} color="#0A0A0C" />
+    </TouchableOpacity>
+  );
+}
+
+const assistantFabStyles = StyleSheet.create({
+  fab: {
+    position: 'absolute',
+    right: 16,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#9B8CFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 24,
+    shadowColor: '#000',
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    zIndex: 999,
+  },
+});
+
 TaskManager.defineTask(TASK_NAME, async () => {
   try {
     await exportAllData();
@@ -61,8 +157,9 @@ const MEDICATION_ACTION_TASK = 'meridian-medication-action';
 TaskManager.defineTask(MEDICATION_ACTION_TASK, async ({ data, actionIdentifier }: any) => {
   try {
     await handleMedicationAction(actionIdentifier, data ?? {});
-  } catch {
+  } catch (e) {
     /* best-effort */
+    __DEV__ && console.warn('[App] suppressed error', e);
   }
   return BackgroundFetch.BackgroundFetchResult.NoData;
 });
@@ -78,7 +175,7 @@ async function refreshWeather(): Promise<void> {
     const reading = await getWeather();
     if (!reading) return;
     await pushSleepWidget();
-  } catch (_e) { /* the weather is optional — never break the app */ }
+  } catch (_e) { /* the weather is optional — never break the app */  __DEV__ && console.warn('[App] suppressed error', _e); }
 }
 
 LogBox.ignoreLogs([
@@ -193,7 +290,7 @@ export default function App() {
           setTimeout(() => startMotionTracking({ ...auto, enabled: true }).catch(() => {}), 800);
         }
       }
-    } catch (_e) { /* the tracker is unavailable (iOS / Expo Go) */ }
+    } catch (_e) { /* the tracker is unavailable (iOS / Expo Go) */  __DEV__ && console.warn('[App] suppressed error', _e); }
 
     // The weather (the temperature in the widget) is refreshed when the app
     // is opened and every time it comes back to the foreground — the reading
@@ -206,7 +303,7 @@ export default function App() {
       if (typeof Notifications.registerTaskAsync === 'function') {
         Notifications.registerTaskAsync(MEDICATION_ACTION_TASK).catch(() => {});
       }
-    } catch (_e) { /* notifications unavailable (Expo Go) */ }
+    } catch (_e) { /* notifications unavailable (Expo Go) */  __DEV__ && console.warn('[App] suppressed error', _e); }
 
     setupNotificationHandler(async (data: Record<string, string>, actionIdentifier?: string, notificationId?: string) => {
       // Pill-reminder action buttons (Skip / Remind in 30 min) are handled
@@ -251,7 +348,7 @@ export default function App() {
               const { useTasksStore } = require('./src/modules/tasks/store');
               useTasksStore.getState().toggleTaskCompleted(id);
               ToastAndroid.show('Task completed', ToastAndroid.SHORT);
-            } catch (_e) { /* best-effort */ }
+            } catch (_e) { /* best-effort */  __DEV__ && console.warn('[App] suppressed error', _e); }
           }
           if (nav.canGoBack()) nav.goBack();
         } else if (url.includes('add-expense')) {
@@ -336,7 +433,7 @@ export default function App() {
       try {
         const cfg = useSleepStore.getState().autoConfig;
         if (cfg?.enabled) startMotionTracking(cfg);
-      } catch (_e) { /* best-effort */ }
+      } catch (_e) { /* best-effort */  __DEV__ && console.warn('[App] suppressed error', _e); }
       // Did last night's sleep get logged? The tracker records all night, but
       // only this check writes the entry into the log — so it runs on every
       // open, whatever screen the user lands on.
@@ -411,6 +508,7 @@ export default function App() {
               <RestorePrompt />
               <RootNavigator />
               <DrawerMenu />
+              <AssistantFab />
             </NavigationContainer>
           </SafeAreaProvider>
         </AuthGate>

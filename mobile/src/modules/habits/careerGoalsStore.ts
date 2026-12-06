@@ -18,7 +18,7 @@ function flush() {
     try {
       const { processSyncQueue } = require('../../services/syncQueue');
       processSyncQueue().catch((_e: Error) => { /* best-effort */ });
-    } catch (_e) { /* best-effort */ }
+    } catch (_e) { /* best-effort */  __DEV__ && console.warn('[careerGoalsStore] suppressed error', _e); }
   }, 300);
   if (typeof t === 'object' && t && typeof (t as any).unref === 'function') {
     (t as any).unref();
@@ -40,7 +40,7 @@ export const useCareerGoalsStore = create<CareerGoalsState>()(
             career_goals_json: goals ? JSON.stringify(goals) : null,
             updated_at: new Date().toISOString(),
           }).then(flush).catch(() => { /* best-effort */ });
-        } catch (_e) { /* best-effort */ }
+        } catch (_e) { /* best-effort */  __DEV__ && console.warn('[careerGoalsStore] suppressed error', _e); }
       },
     }),
     {

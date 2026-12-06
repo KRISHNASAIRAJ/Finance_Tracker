@@ -511,7 +511,7 @@ EXPO_PUSH_TOKEN / project refs as needed
 # Mobile .env (EXPO_PUBLIC_* — no secrets, public values only)
 EXPO_PUBLIC_SUPABASE_URL=https://rkmouoglorsnijmemmcd.supabase.co
 EXPO_PUBLIC_SUPABASE_ANON_KEY=<anon_key>
-EXPO_PUBLIC_KITE_API_KEY=<kite_api_key>   # OAuth launch only
+EXPO_PUBLIC_KITE_CLIENT_ID=<kite_client_id>   # OAuth launch only
 
 # Web .env (VITE_*)
 VITE_SUPABASE_URL=https://rkmouoglorsnijmemmcd.supabase.co

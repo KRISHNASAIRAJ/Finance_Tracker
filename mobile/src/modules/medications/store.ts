@@ -103,7 +103,7 @@ function flush() {
     try {
       const { processSyncQueue } = require('../../services/syncQueue');
       processSyncQueue().catch((_e: Error) => {});
-    } catch (_e) { /* best-effort */ }
+    } catch (_e) { /* best-effort */  __DEV__ && console.warn('[store] suppressed error', _e); }
   }, 300);
   if (typeof t === 'object' && t && typeof (t as any).unref === 'function') {
     (t as any).unref();
@@ -115,7 +115,7 @@ async function enq(entity: string, action: string, data: Record<string, unknown>
     const { enqueue } = require('../../services/syncQueue');
     await enqueue(entity, action as 'create' | 'update' | 'delete', data);
     flush();
-  } catch (_e) { /* best-effort */ }
+  } catch (_e) { /* best-effort */  __DEV__ && console.warn('[store] suppressed error', _e); }
 }
 
 /** Best-effort refresh of the medication reminders after a change. */
@@ -123,7 +123,7 @@ function refreshReminders() {
   try {
     const { scheduleMedicationReminders } = require('../../services/medicationReminders');
     scheduleMedicationReminders().catch((_e: Error) => {});
-  } catch (_e) { /* best-effort */ }
+  } catch (_e) { /* best-effort */  __DEV__ && console.warn('[store] suppressed error', _e); }
 }
 
 function normalize(med: Medication): Medication {

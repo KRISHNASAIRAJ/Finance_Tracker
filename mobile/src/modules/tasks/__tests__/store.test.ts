@@ -40,9 +40,12 @@ describe('Tasks Store — reminder wiring', () => {
     jest.clearAllMocks();
   });
 
+  const addSampleTask = (store: ReturnType<typeof freshModules>['store']) =>
+    store.getState().addTask(TASK_INPUT, 'user-1');
+
   it('addTask schedules the due-time reminder', () => {
     const { store, svc } = freshModules();
-    store.getState().addTask(TASK_INPUT, 'user-1');
+    addSampleTask(store);
     const task = store.getState().tasks[0];
     expect(svc.scheduleTaskReminder).toHaveBeenCalledTimes(1);
     expect(svc.scheduleTaskReminder).toHaveBeenCalledWith(expect.objectContaining({ id: task.id }));
@@ -50,7 +53,7 @@ describe('Tasks Store — reminder wiring', () => {
 
   it('completing a task cancels its reminder; re-opening reschedules', () => {
     const { store, svc } = freshModules();
-    store.getState().addTask(TASK_INPUT, 'user-1');
+    addSampleTask(store);
     const id = store.getState().tasks[0].id;
 
     store.getState().toggleTaskCompleted(id, 'user-1');
@@ -65,7 +68,7 @@ describe('Tasks Store — reminder wiring', () => {
 
   it('editing the due date reschedules an open task', () => {
     const { store, svc } = freshModules();
-    store.getState().addTask(TASK_INPUT, 'user-1');
+    addSampleTask(store);
     const id = store.getState().tasks[0].id;
     svc.scheduleTaskReminder.mockClear();
 
@@ -88,7 +91,7 @@ describe('Tasks Store — reminder wiring', () => {
 
   it('deleting a task cancels its reminder', () => {
     const { store, svc } = freshModules();
-    store.getState().addTask(TASK_INPUT, 'user-1');
+    addSampleTask(store);
     const id = store.getState().tasks[0].id;
 
     store.getState().deleteTask(id, 'user-1');

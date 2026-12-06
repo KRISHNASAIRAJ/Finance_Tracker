@@ -38,6 +38,9 @@ import {
 import { useFinanceStore, Receivable, ExpectedIncome, ReceiveLogEntry } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
+
+const toPaise = (rupees: number) => Math.round(rupees * 100);
+
 export default function LentBorrowedScreen() {
   const navigation = useNavigation();
   const { receivables, addReceivable, editReceivable, markReceivablePayment, deleteReceivable, expectedIncomes, addExpectedIncome, editExpectedIncome, deleteExpectedIncome, receiveLog, addReceiveLog } = useFinanceStore();
@@ -235,7 +238,7 @@ export default function LentBorrowedScreen() {
       return;
     }
 
-    const paiseAmount = Math.round(rawAmount * 100);
+    const paiseAmount = toPaise(rawAmount);
 
     if (selectedItem) {
       editReceivable(selectedItem.id, {
@@ -273,7 +276,7 @@ export default function LentBorrowedScreen() {
       alert('Please enter a valid payment amount');
       return;
     }
-    const paiseAmount = Math.round(rawAmount * 100);
+    const paiseAmount = toPaise(rawAmount);
     markReceivablePayment(paymentItem.id, paiseAmount, user?.id);
     setPaymentModalVisible(false);
   };
@@ -355,7 +358,7 @@ export default function LentBorrowedScreen() {
     const rawAmount = parseFloat(incomeAmount);
     if (!incomeName.trim()) { alert('Enter a name'); return; }
     if (isNaN(rawAmount) || rawAmount <= 0) { alert('Enter valid amount'); return; }
-    const paiseAmount = Math.round(rawAmount * 100);
+    const paiseAmount = toPaise(rawAmount);
 
     if (incomeEditItem) {
       editExpectedIncome(incomeEditItem.id, {

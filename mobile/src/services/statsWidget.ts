@@ -240,7 +240,8 @@ export async function pushStatsWidget(stats?: WidgetStats): Promise<void> {
   if (!isStatsWidgetAvailable()) return;
   try {
     await StatsWidgetModule!.setStats(JSON.stringify(stats ?? readWidgetStats()));
-  } catch {
+  } catch (e) {
     /* best-effort */
+    __DEV__ && console.warn('[statsWidget] suppressed error', e);
   }
 }

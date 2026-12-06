@@ -40,7 +40,7 @@ export default function NoteActionsMenuFull({
     onClose();
     try {
       await Share.share({ message: getShareText(), title: note.title });
-    } catch { /* user cancelled */ }
+    } catch (e) { /* user cancelled */  __DEV__ && console.warn('[NoteActionsMenuFull] suppressed error', e); }
   };
 
   return (

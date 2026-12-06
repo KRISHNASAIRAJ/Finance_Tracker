@@ -263,6 +263,7 @@ export function buildForecastEvents(args: {
   endKey: string;
 }): ForecastEvent[] {
   const { fixedExpenses, cards, receivables, startKey, endKey } = args;
+  const outsideWindow = (k: string) => k < startKey || k > endKey;
   const events: ForecastEvent[] = [];
 
   const rollToNextMonth = (dateKey: string, billingDay: number): string => {
@@ -279,7 +280,7 @@ export function buildForecastEvents(args: {
     if (f.lastPaidMonth && f.lastPaidMonth >= dateKey.slice(0, 7)) {
       dateKey = rollToNextMonth(dateKey, f.billingDay);
     }
-    if (dateKey < startKey || dateKey > endKey) continue;
+    if (outsideWindow(dateKey)) continue;
     const isSip =
       (f.category || '').toLowerCase() === 'investments' ||
       f.name.toLowerCase().includes('sip');
@@ -300,7 +301,7 @@ export function buildForecastEvents(args: {
     if (statement <= 0) continue;
     const dateKey = asDayKey(c.dueDate);
     if (!dateKey) continue;
-    if (dateKey < startKey || dateKey > endKey) continue;
+    if (outsideWindow(dateKey)) continue;
     events.push({
       id: `card_${c.id}`,
       dateKey,
@@ -317,7 +318,7 @@ export function buildForecastEvents(args: {
     if (remaining <= 0) continue;
     const dateKey = asDayKey(r.dueDate);
     if (!dateKey) continue;
-    if (dateKey < startKey || dateKey > endKey) continue;
+    if (outsideWindow(dateKey)) continue;
     events.push({
       id: `lent_${r.id}`,
       dateKey,

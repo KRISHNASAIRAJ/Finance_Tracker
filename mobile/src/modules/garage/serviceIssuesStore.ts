@@ -42,7 +42,7 @@ function flush() {
     try {
       const { processSyncQueue } = require('../../services/syncQueue');
       processSyncQueue().catch((_e: Error) => { /* best-effort */ });
-    } catch { /* offline */ }
+    } catch (e) { /* offline */  __DEV__ && console.warn('[serviceIssuesStore] suppressed error', e); }
   }, 300);
   if (typeof t === 'object' && t && typeof (t as any).unref === 'function') (t as any).unref();
 }
@@ -52,7 +52,7 @@ async function enq(entity: string, action: string, data: Record<string, unknown>
     const { enqueue } = require('../../services/syncQueue');
     await enqueue(entity, action as 'create' | 'update' | 'delete', data);
     flush();
-  } catch { /* queued on next CRUD/pull */ }
+  } catch (e) { /* queued on next CRUD/pull */  __DEV__ && console.warn('[serviceIssuesStore] suppressed error', e); }
 }
 
 export const useServiceIssuesStore = create<ServiceIssuesState>()(

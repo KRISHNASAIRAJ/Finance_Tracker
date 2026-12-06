@@ -10,6 +10,10 @@ import { usePersonalStore } from '../modules/personal/store';
 import { isExpoGo } from '../shared/isExpoGo';
 import { quoteForDate } from '../shared/dailyContent';
 
+function warnSuppressed(e: unknown): void {
+  if (__DEV__) console.warn('[notificationService] suppressed error', e);
+}
+
 const WALLET_TARGET = 4000000;
 
 /** Notification category + actions for the pill reminders. */
@@ -248,7 +252,7 @@ async function finishRebuild(): Promise<void> {
   if (!snapshot || !Notifications) return;
   for (const n of snapshot) {
     if (kept.has(scheduledId(n) as string)) continue;
-    try { await Notifications.cancelScheduledNotificationAsync(scheduledId(n) as string); }
+    try { await cancelScheduledNotification(n); }
     catch (e) { console.warn('[notificationService] stale alarm cancel failed:', e); }
   }
 }
@@ -261,6 +265,14 @@ async function finishRebuild(): Promise<void> {
  */
 function scheduledId(n: any): string | undefined {
   return n?.identifier ?? n?.id;
+}
+
+async function listScheduled() {
+  return Notifications.getAllScheduledNotificationsAsync();
+}
+
+async function cancelScheduledNotification(n: any): Promise<void> {
+  await Notifications.cancelScheduledNotificationAsync(scheduledId(n) as string);
 }
 
 /** Absolute fire time of an already-scheduled notification, if discoverable. */
@@ -371,7 +383,6 @@ function ensureInit() {
       },
     });
     setupChannels();
-    console.log('[notificationService] Initialized successfully');
     return true;
   } catch (e) {
     console.warn('[notificationService] Init failed:', e);
@@ -441,7 +452,7 @@ export async function scheduleLocal(
   // triggerDate is an absolute instant — compare with the real clock, not the
   // IST-shifted wall-clock helper used to build calendar times.
   if (triggerDate.getTime() <= Date.now()) {
-    console.log('[notificationService] Skipping past trigger:', title, triggerDate.toISOString());
+    console.warn('[notificationService] Skipping past trigger:', title, triggerDate.toISOString());
     return;
   }
 
@@ -452,7 +463,7 @@ export async function scheduleLocal(
     const dedupKey = data?.dedupKey;
     if (dedupKey) {
       try {
-        const source = rebuildSnapshot ?? await Notifications.getAllScheduledNotificationsAsync();
+        const source = rebuildSnapshot ?? await listScheduled();
         const decision = chooseAlarmsToKeep(source, dedupKey, triggerDate.getTime());
         for (const id of decision.cancelIds) {
           try { await Notifications.cancelScheduledNotificationAsync(id); }
@@ -498,13 +509,13 @@ export async function scheduleImmediate(
   try {
     const dedupKey = data?.dedupKey ?? `imm_${title}_${new Date().toISOString().slice(0, 13)}`;
     try {
-      const existing = await Notifications.getAllScheduledNotificationsAsync();
+      const existing = await listScheduled();
       for (const n of existing) {
         if (n?.content?.data?.dedupKey === dedupKey) {
-          await Notifications.cancelScheduledNotificationAsync(scheduledId(n) as string);
+          await cancelScheduledNotification(n);
         }
       }
-    } catch { /* dedup scan is best-effort */ }
+    } catch (e) { /* dedup scan is best-effort */  warnSuppressed(e); }
 
     await Notifications.scheduleNotificationAsync({
       content: {
@@ -531,13 +542,62 @@ export async function cancelNotificationByDedupKey(dedupKey: string): Promise<vo
   if (rebuildSnapshot) return;
   if (!dedupKey || !ensureInit() || !Notifications) return;
   try {
-    const existing = await Notifications.getAllScheduledNotificationsAsync();
+    const existing = await listScheduled();
     for (const n of existing) {
       if (n?.content?.data?.dedupKey === dedupKey) {
-        await Notifications.cancelScheduledNotificationAsync(scheduledId(n) as string);
+        await cancelScheduledNotification(n);
       }
     }
   } catch (e) { console.warn('[notificationService] cancel by dedupKey failed:', dedupKey, e); }
+}
+
+/**
+ * Dismiss already-posted notifications (the ones sitting in the phone's
+ * notification panel) matching a predicate over their payload data.
+ * Scheduled-alarm cancellation alone leaves the posted copy behind — a
+ * resolved task must clear BOTH. Best-effort; never throws.
+ */
+async function dismissPresentedNotifications(predicate: (data: any) => boolean): Promise<void> {
+  if (!ensureInit() || !Notifications) return;
+  if (
+    typeof Notifications.getAllPresentedNotificationsAsync !== 'function' ||
+    typeof Notifications.dismissNotificationAsync !== 'function'
+  ) {
+    return;
+  }
+  try {
+    const presented = await Notifications.getAllPresentedNotificationsAsync();
+    if (!Array.isArray(presented)) return;
+    for (const n of presented) {
+      const data = n?.content?.data ?? {};
+      if (!predicate(data)) continue;
+      const nid = scheduledId(n);
+      if (nid) {
+        try { await Notifications.dismissNotificationAsync(nid); } catch (e) { /* already gone */  warnSuppressed(e); }
+      }
+    }
+  } catch (e) {
+    /* panel state unavailable — nothing to clear */
+    warnSuppressed(e);
+  }
+}
+
+/** Dismiss every posted notification carrying this dedupKey. */
+export async function dismissPresentedByDedupKey(dedupKey: string): Promise<void> {
+  if (!dedupKey) return;
+  await dismissPresentedNotifications((data) => data?.dedupKey === dedupKey);
+}
+
+/** Dismiss one posted notification by its request identifier (panel tap). */
+export async function dismissNotificationByIdentifier(identifier?: string | null): Promise<void> {
+  if (!identifier || !ensureInit() || !Notifications) return;
+  if (typeof Notifications.dismissNotificationAsync !== 'function') return;
+  try {
+    await Notifications.dismissNotificationAsync(identifier);
+  } catch (e) {
+    /* already dismissed by the system on tap */
+    warnSuppressed(e);
+  }
 }
 
 /** Cancel every due/overdue alarm for one lent-borrowed record. */
@@ -545,11 +605,11 @@ export async function cancelReceivableReminders(id: string): Promise<void> {
   if (!id) return;
   if (!ensureInit() || !Notifications) return;
   try {
-    const existing = await Notifications.getAllScheduledNotificationsAsync();
+    const existing = await listScheduled();
     for (const n of existing) {
       const key = n?.content?.data?.dedupKey;
       if (typeof key === 'string' && key.startsWith(`recv_${id}_`)) {
-        await Notifications.cancelScheduledNotificationAsync(scheduledId(n) as string);
+        await cancelScheduledNotification(n);
       }
     }
   } catch (e) { console.warn('[notificationService] receivable cancel failed:', id, e); }
@@ -562,23 +622,31 @@ export async function cancelReceivableReminders(id: string): Promise<void> {
 export async function cancelTaskReminder(
   task: string | { id: string; name: string; dueDate?: string },
 ): Promise<void> {
-  if (rebuildSnapshot) return; // the reconciliation pass owns cancellations
   const id = typeof task === 'string' ? task : task.id;
   const stableKey = typeof task === 'string' || !task.dueDate
     ? ''
     : taskAlarmKey(task.name, new Date(task.dueDate).getTime());
 
+  // Resolved/deleted task: also clear the copy already posted in the
+  // notification panel (scheduled-alarm cancellation alone leaves it there).
+  // This runs even during a rebuild — it never touches scheduled alarms.
+  await dismissPresentedNotifications(
+    (data) => data?.taskId === id || data?.dedupKey === `task_${id}` || (!!stableKey && data?.dedupKey === stableKey),
+  );
+
+  if (rebuildSnapshot) return; // the reconciliation pass owns cancellations
+
   await runExclusiveForTask(`cancel_${id}`, async () => {
     if (!ensureInit() || !Notifications) return;
     let existing: any[] = [];
     try {
-      const listed = await Notifications.getAllScheduledNotificationsAsync();
+      const listed = await listScheduled();
       if (Array.isArray(listed)) existing = listed;
     } catch { return; }
     for (const n of existing) {
       const data = n?.content?.data ?? {};
       if (data.taskId !== id && data.dedupKey !== `task_${id}` && data.dedupKey !== stableKey) continue;
-      try { await Notifications.cancelScheduledNotificationAsync(scheduledId(n) as string); }
+      try { await cancelScheduledNotification(n); }
       catch (e) { console.warn('[notificationService] task cancel failed:', e); }
     }
   });
@@ -608,7 +676,7 @@ export async function scheduleTaskReminder(task: {
       ? (rebuildSnapshot || [])
       : await (async () => {
           try {
-            const listed = await Notifications.getAllScheduledNotificationsAsync();
+            const listed = await listScheduled();
             return Array.isArray(listed) ? listed : [];
           } catch { return []; }
         })();
@@ -616,7 +684,7 @@ export async function scheduleTaskReminder(task: {
     const mine = existing.filter((n) => isTaskAlarmFor(n, task, dueMs));
     const cancel = async (n: any) => {
       if (rebuildSnapshot) return; // reconciler will drop unkept alarms
-      try { await Notifications.cancelScheduledNotificationAsync(scheduledId(n) as string); }
+      try { await cancelScheduledNotification(n); }
       catch (e) { console.warn('[notificationService] task dedup cancel failed:', e); }
     };
 
@@ -689,11 +757,11 @@ export async function refreshOfferReminders(): Promise<void> {
 
   if (!rebuildSnapshot) {
     try {
-      const existing = await Notifications.getAllScheduledNotificationsAsync();
+      const existing = await listScheduled();
       for (const n of existing) {
         const key = n?.content?.data?.dedupKey;
         if (typeof key === 'string' && key.startsWith('offer_')) {
-          await Notifications.cancelScheduledNotificationAsync(scheduledId(n) as string);
+          await cancelScheduledNotification(n);
         }
       }
     } catch (e) { console.warn('[notificationService] offer cancel failed:', e); }
@@ -750,11 +818,11 @@ export async function schedulePeopleDigest(): Promise<void> {
     // the reconciliation pass owns cancellations, so leave it untouched.
     if (!rebuildSnapshot) {
       try {
-        const existing = await Notifications.getAllScheduledNotificationsAsync();
+        const existing = await listScheduled();
         for (const n of existing) {
           const key = n?.content?.data?.dedupKey;
           if (typeof key === 'string' && key.startsWith('people_digest_')) {
-            await Notifications.cancelScheduledNotificationAsync(scheduledId(n) as string);
+            await cancelScheduledNotification(n);
           }
         }
       } catch (e) { console.warn('[notificationService] people digest cancel failed:', e); }
@@ -786,7 +854,7 @@ export async function schedulePeopleDigest(): Promise<void> {
 export async function scheduleAllReminders(force = false) {
   if (isScheduling) return;
   if (!force && Date.now() - lastScheduleRun < RESCHEDULE_COOLDOWN_MS) {
-    console.log('[notificationService] scheduleAllReminders: cooldown active, skipping');
+    console.warn('[notificationService] scheduleAllReminders: cooldown active, skipping');
     return;
   }
   isScheduling = true;
@@ -806,10 +874,10 @@ export async function scheduleAllReminders(force = false) {
     }
 
     if (!Notifications) return;
-    console.log('[notificationService] Rebuilding scheduled notifications...');
+    console.warn('[notificationService] Rebuilding scheduled notifications...');
     let existing: any[] | null = null;
     try {
-      const listed = await Notifications.getAllScheduledNotificationsAsync();
+      const listed = await listScheduled();
       if (Array.isArray(listed)) existing = listed;
     } catch (e) { console.warn('[notificationService] scheduled scan failed:', e); }
 
@@ -1079,6 +1147,48 @@ export async function scheduleAllReminders(force = false) {
           { screen: entity === 'grocery_items' ? 'GroceryList' : 'BuyList', dedupKey: `${entity}_${item.id}_${item.itemDate}` }
         );
       }
+    }
+
+    // Routine Essentials reminders — ONE alarm per item at its chosen
+    // date/time (default 9:00 AM). Finished items never alarm; an overdue
+    // (or due-today-but-time-passed) item re-nudges once the next morning.
+    // The dedupKey carries the item's reminder date, so rebuilds and edits
+    // never stack duplicates.
+    try {
+      const routineItems = (usePersonalStore.getState() as any).routineEssentials || [];
+      const nowR = istNow();
+      for (const item of routineItems) {
+        if (!item || item.status === 'Finished' || !item.reminderDate) continue;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(item.reminderDate)) continue;
+        const itemDay = new Date(item.reminderDate + 'T00:00:00');
+        if (isNaN(itemDay.getTime())) continue;
+        const [hhRaw, mmRaw] = String(item.reminderTime || '09:00').split(':').map(Number);
+        const hh = Number.isFinite(hhRaw) ? hhRaw : 9;
+        const mm = Number.isFinite(mmRaw) ? mmRaw : 0;
+        const trigger = new Date(itemDay.getFullYear(), itemDay.getMonth(), itemDay.getDate(), hh, mm, 0);
+        const daysAhead = Math.ceil((itemDay.getTime() - nowR.getTime()) / 86400000);
+        let at = trigger;
+        if (trigger <= nowR) {
+          if (daysAhead < -30) continue; // long overdue — stop nagging daily
+          at = new Date(nowR.getFullYear(), nowR.getMonth(), nowR.getDate() + 1, hh, mm, 0);
+        } else if (daysAhead > 90) {
+          continue;
+        }
+        await scheduleLocal(
+          item.name,
+          'Due today. Tap to mark purchased.',
+          at,
+          'bills_due',
+          {
+            screen: 'RoutineEssentials',
+            essentialId: item.id,
+            dedupKey: `routine_essential_${item.id}_${item.reminderDate}`,
+          }
+        );
+      }
+    } catch (e) {
+      /* best-effort — reminders must never break the rebuild */
+      warnSuppressed(e);
     }
 
     // Task reminders — one alarm per chore. Duplicate task rows with the

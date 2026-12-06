@@ -18,8 +18,7 @@ import {
   View,
   TouchableOpacity,
 } from 'react-native';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
-import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { mc, mr } from '../../../shared/theme/meridian';
@@ -34,7 +33,7 @@ import {
   Sparkline,
 } from '../../../shared/components/meridian';
 import DrawerTrigger from '../../../shared/components/DrawerTrigger';
-import { quoteForDate, stressTechniquesForDate, PRINCIPLES } from '../../../shared/dailyContent';
+import { quoteForDate, stressTechniquesForDate, PRINCIPLES, manifestationForDate, imaginationForDate } from '../../../shared/dailyContent';
 import {
   todayKey,
   dayProgress,
@@ -53,9 +52,7 @@ import {
   type WeatherFailure,
   type WeatherIcon,
 } from '../../../services/weather';
-import { RootStackParamList } from '../../../navigation/RootNavigator';
-
-type Nav = NativeStackNavigationProp<RootStackParamList>;
+import { navigateToMoreScreen, navigateToTabScreen } from '../../../navigation/deepNavigate';
 
 interface FinanceComment {
   comment: string;
@@ -74,6 +71,12 @@ const WEATHER_ICONS: Record<WeatherIcon, keyof typeof Ionicons.glyphMap> = {
   storm: 'thunderstorm',
 };
 
+/** Clear sky at night is a moon, not a sun. */
+function weatherIconName(w: { icon: WeatherIcon; isDay: boolean }): keyof typeof Ionicons.glyphMap {
+  if (w.icon === 'sun' && !w.isDay) return 'moon';
+  return WEATHER_ICONS[w.icon];
+}
+
 const WEATHER_FAILURE_TEXT: Record<WeatherFailure, string> = {
   'permission-denied': 'Location is off for Meridian. Enable it or use a city.',
   'location-off': 'Location services are off on this phone. Turn them on or use a city.',
@@ -84,7 +87,6 @@ const WEATHER_FAILURE_TEXT: Record<WeatherFailure, string> = {
 };
 
 export default function MainHomeScreen() {
-  const navigation = useNavigation<Nav>();
   const days = useHabitStore((s) => s.days);
   const sleepEntries = useSleepStore((s) => s.entries);
   const tasks = useTasksStore((s) => s.tasks);
@@ -147,6 +149,8 @@ export default function MainHomeScreen() {
   }, [days, HABITS]);
 
   const quote = quoteForDate();
+  const manifestation = manifestationForDate();
+  const imagination = imaginationForDate();
   const techniques = stressTechniquesForDate();
 
   // ---- Sleep info ----
@@ -285,8 +289,9 @@ export default function MainHomeScreen() {
         };
         setFinanceComment({ comment: data.comment as string, fetchedAt: Date.now() });
       }
-    } catch {
+    } catch (e) {
       /* offline-friendly: keep last comment */
+      __DEV__ && console.warn('[MainHomeScreen] suppressed error', e);
     } finally {
       setFinanceLoading(false);
     }
@@ -401,7 +406,7 @@ export default function MainHomeScreen() {
                 <>
                   <Text style={styles.avatarTemp}>{formatTemp(weather.tempC)}</Text>
                   <Ionicons
-                    name={WEATHER_ICONS[weather.icon]}
+                    name={weatherIconName(weather)}
                     size={10}
                     color={mc.white}
                     style={styles.avatarIcon}
@@ -421,7 +426,7 @@ export default function MainHomeScreen() {
         <Rise index={1} style={styles.habitsCell}>
           <TouchableOpacity
             activeOpacity={0.92}
-            onPress={() => navigation.navigate('MoreStack', { screen: 'HabitTracker' })}
+            onPress={() => navigateToMoreScreen('HabitTracker')}
           >
             <Card style={styles.habitsCard}>
               <Label>HABITS</Label>
@@ -470,7 +475,7 @@ export default function MainHomeScreen() {
           <TouchableOpacity
             style={styles.fillTap}
             activeOpacity={0.92}
-            onPress={() => navigation.navigate('MoreStack', { screen: 'SleepTracker' })}
+            onPress={() => navigateToMoreScreen('SleepTracker')}
           >
             <Card style={styles.rightCard}>
               <Label>SLEEP</Label>
@@ -497,7 +502,7 @@ export default function MainHomeScreen() {
           <TouchableOpacity
             style={styles.fillTap}
             activeOpacity={0.92}
-            onPress={() => navigation.navigate('MainTabs', { screen: 'TasksTab', params: { screen: 'TasksDashboard' } })}
+            onPress={() => navigateToTabScreen('TasksTab', 'TasksDashboard')}
           >
             <Card style={styles.rightCard}>
               <Label>DUE TODAY</Label>
@@ -530,6 +535,28 @@ export default function MainHomeScreen() {
             <Label>TODAY'S QUOTE</Label>
             <Text style={styles.quoteText}>{quote.text}</Text>
             <Text style={styles.quoteSource}>— {quote.source}</Text>
+          </View>
+        </Card>
+      </Rise>
+
+      {/* Daily manifestation & imagination — rotates each day; intentionally
+          no notification/reminder attached, it simply greets you on Home. */}
+      <Rise index={5}>
+        <Card>
+          <View style={styles.focusRow}>
+            <IconTile icon="sparkles-outline" color={mc.violet} size={34} radius={11} />
+            <View style={styles.focusText}>
+              <Label small color={mc.violet}>MANIFESTATION</Label>
+              <Text style={styles.focusBody}>{manifestation}</Text>
+            </View>
+          </View>
+          <View style={styles.focusDivider} />
+          <View style={styles.focusRow}>
+            <IconTile icon="bulb-outline" color={mc.amber} size={34} radius={11} />
+            <View style={styles.focusText}>
+              <Label small color={mc.amber}>IMAGINATION</Label>
+              <Text style={styles.focusBody}>{imagination}</Text>
+            </View>
           </View>
         </Card>
       </Rise>
@@ -637,7 +664,7 @@ export default function MainHomeScreen() {
             <View style={weatherStyles.nowRow}>
               <View style={weatherStyles.nowIcon}>
                 <Ionicons
-                  name={weather ? WEATHER_ICONS[weather.icon] : 'cloudy-outline'}
+                  name={weather ? weatherIconName(weather) : 'cloudy-outline'}
                   size={30}
                   color={mc.red}
                 />
@@ -929,6 +956,25 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: mc.textDim,
     marginTop: 6,
+  },
+  focusRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  focusText: {
+    flex: 1,
+  },
+  focusBody: {
+    fontSize: 14,
+    color: mc.text,
+    lineHeight: 20,
+    marginTop: 3,
+  },
+  focusDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: mc.line,
+    marginVertical: 12,
   },
 
   noteCard: {

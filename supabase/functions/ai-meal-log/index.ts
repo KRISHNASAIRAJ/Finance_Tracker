@@ -183,7 +183,7 @@ async function analyzeWithVision(
 ): Promise<string> {
   // Attempt 1: Hugging Face free serverless inference
   try {
-    console.log("ai-meal-log: Trying HF Qwen VL...");
+    console.info("ai-meal-log: Trying HF Qwen VL...");
     const hf = createHFClient();
     const result = await hf.completeVision({
       systemPrompt: SYSTEM_PROMPT,
@@ -193,14 +193,14 @@ async function analyzeWithVision(
       maxTokens: 1500,
       temperature: 0.3,
     });
-    console.log("ai-meal-log: HF success —", result.content.length, "chars");
+    console.info("ai-meal-log: HF success —", result.content.length, "chars");
     return result.content;
   } catch (hfErr: any) {
     console.warn("ai-meal-log: HF failed —", hfErr?.message);
   }
 
   // Attempt 2: Groq — two-step: vision describes, text model structures
-  console.log("ai-meal-log: Falling back to Groq 2-step...");
+  console.info("ai-meal-log: Falling back to Groq 2-step...");
 
   // Step A: Vision model describes the food in natural language
   const groq = createGroqClient();
@@ -220,7 +220,7 @@ async function analyzeWithVision(
   });
 
   const foodDescription = visionResult.content;
-  console.log("ai-meal-log: Vision description:", foodDescription.substring(0, 150), "...");
+  console.info("ai-meal-log: Vision description:", foodDescription.substring(0, 150), "...");
 
   // Step B: Text model parses the description into structured JSON
   const jsonPrompt = `${SYSTEM_PROMPT}
@@ -237,7 +237,7 @@ Parse this into the JSON format. Estimate nutrition for each item based on the d
     temperature: 0.2,
   });
 
-  console.log("ai-meal-log: JSON parser output length:", jsonResult.length);
+  console.info("ai-meal-log: JSON parser output length:", jsonResult.length);
   return jsonResult;
 }
 
@@ -271,7 +271,7 @@ Deno.serve(async (req: Request) => {
 
     if (manageMode && text) {
       // MANAGE mode — user asks to add/delete/modify items in today's log.
-      console.log("ai-meal-log: manage mode");
+      console.info("ai-meal-log: manage mode");
       const groqText = createGroqClient();
       const contextBlock = [
         healthProfile ? `HEALTH PROFILE:\n${healthProfile}` : "",
@@ -332,7 +332,7 @@ Decide what to add/delete/modify. Estimate nutrition yourself — never ask the 
         { headers: { "Content-Type": "application/json" } }
       );
     } else if (hasImage) {
-      console.log("ai-meal-log: processing image, length:", image.length);
+      console.info("ai-meal-log: processing image, length:", image.length);
 
       const contextBlock = [
         healthProfile ? `HEALTH PROFILE:\n${healthProfile}` : "",

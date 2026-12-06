@@ -65,6 +65,7 @@ import { MealPlannerPage } from './pages/meals/MealPlannerPage'
 
 // Sleep
 import { SleepTrackerPage } from './pages/sleep/SleepTrackerPage'
+import { SleepHistoryPage } from './pages/sleep/SleepHistoryPage'
 
 // Habits
 import { HabitsPage } from './pages/habits/HabitsPage'
@@ -182,6 +183,7 @@ export default function App() {
 
             {/* Sleep */}
             <Route path="/sleep" element={<SleepTrackerPage />} />
+            <Route path="/sleep/history" element={<SleepHistoryPage />} />
 
             {/* Habits */}
             <Route path="/habits" element={<HabitsPage />} />

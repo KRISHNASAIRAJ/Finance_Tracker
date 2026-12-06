@@ -53,6 +53,7 @@ export default function ExerciseDemo({ motion, playing = true, size = 132 }: Exe
     return () => loop.stop();
   }, [playing, reduced, drive]);
 
+  const flatInterp = () => drive.interpolate({ inputRange: [0, 1], outputRange: [1, 1] });
   const center = size / 2;
   const headShiftX = pulse(drive, motion === 'chinTuck' ? -12 : motion === 'turn' ? 4 : 0);
   const headRotate = motion === 'tilt'
@@ -64,14 +65,14 @@ export default function ExerciseDemo({ motion, playing = true, size = 132 }: Exe
     : drive.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '0deg'] });
   const headScaleX = motion === 'turn'
     ? pulse(drive, 0.72, 1)
-    : drive.interpolate({ inputRange: [0, 1], outputRange: [1, 1] });
+    : flatInterp();
   const shoulderLift = pulse(drive, motion === 'shoulder' ? -6 : 0);
   const shoulderWidth = motion === 'shoulder'
     ? pulse(drive, 1.07, 1)
-    : drive.interpolate({ inputRange: [0, 1], outputRange: [1, 1] });
+    : flatInterp();
   const ringScale = motion === 'breathe'
     ? pulse(drive, 1.16, 0.86)
-    : drive.interpolate({ inputRange: [0, 1], outputRange: [1, 1] });
+    : flatInterp();
   const ringOpacity = motion === 'breathe'
     ? pulse(drive, 0.85, 0.25)
     : drive.interpolate({ inputRange: [0, 1], outputRange: [0, 0] });

@@ -55,7 +55,7 @@ function flush() {
     try {
       const { processSyncQueue } = require('../../services/syncQueue');
       processSyncQueue().catch((_e: Error) => {});
-    } catch (_e) { /* no-op */}
+    } catch (_e) { /* no-op */ __DEV__ && console.warn('[store] suppressed error', _e); }
   }, 300);
 }
 
@@ -64,7 +64,7 @@ async function enq(entity: string, action: string, data: Record<string, unknown>
     const { enqueue } = require('../../services/syncQueue');
     await enqueue(entity, action as 'create' | 'update' | 'delete', data);
     flush();
-  } catch (_e) { /* no-op */}
+  } catch (_e) { /* no-op */ __DEV__ && console.warn('[store] suppressed error', _e); }
 }
 
 export const useMealStore = create<MealState>()(

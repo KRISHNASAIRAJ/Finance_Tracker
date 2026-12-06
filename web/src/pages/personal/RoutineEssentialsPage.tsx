@@ -210,8 +210,10 @@ export function RoutineEssentialsPage() {
         await navigator.clipboard.writeText(text)
         toast.success('Copied to clipboard')
       }
-    } catch {
+    } catch (e) {
       /* user dismissed the share sheet */
+      const dismissed = e instanceof DOMException && e.name === 'AbortError'
+      if (import.meta.env.DEV && !dismissed) console.warn('[RoutineEssentials] share failed', e)
     }
   }
 

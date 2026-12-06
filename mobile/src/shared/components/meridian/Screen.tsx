@@ -3,13 +3,22 @@
  *
  * One canvas, the Android status-bar inset handled once, and a scroll view
  * with the Meridian gutters.
+ *
+ * Keyboard behaviour: with `adjustResize` the window shrinks when the
+ * keyboard opens, but RN's ScrollView does not scroll the focused input
+ * into view on Android — lower form fields ended up hidden behind the
+ * keyboard. Screen therefore tracks scroll offset and, whenever the
+ * keyboard shows (and shortly after a focus lands), measures the focused
+ * input in window coordinates and scrolls it above the keyboard.
  */
-import React, { forwardRef } from 'react';
+import React, { forwardRef, useCallback, useEffect, useRef } from 'react';
 import {
+  Keyboard,
   Platform,
   ScrollView,
   StatusBar,
   StyleSheet,
+  TextInput,
   View,
   type StyleProp,
   type ViewStyle,
@@ -46,6 +55,67 @@ const Screen = forwardRef<ScrollView | null, ScreenProps>(function Screen(
   }: ScreenProps,
   ref
 ) {
+  const innerRef = useRef<ScrollView | null>(null);
+  const scrollOffset = useRef(0);
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const setRefs = useCallback(
+    (node: ScrollView | null) => {
+      innerRef.current = node;
+      if (typeof ref === 'function') {
+        (ref as (instance: ScrollView | null) => void)(node);
+      } else if (ref) {
+        (ref as React.MutableRefObject<ScrollView | null>).current = node;
+      }
+    },
+    [ref],
+  );
+
+  const scrollFocusedIntoView = useCallback(() => {
+    const sv: any = innerRef.current;
+    if (!sv) return;
+    let input: any = null;
+    try {
+      input = (TextInput as any)?.State?.currentlyFocusedInput?.() ?? null;
+    } catch {
+      input = null;
+    }
+    if (!input?.measureInWindow || !sv.measureInWindow) return;
+    input.measureInWindow((_ix: number, iy: number, _iw: number, _ih: number) => {
+      sv.measureInWindow((_sx: number, sy: number, _sw: number, _sh: number) => {
+        // Keep the input ~110dp below the visible top edge of the (shrunk)
+        // scroll viewport, i.e. comfortably above the keyboard.
+        const targetTop = sy + 110;
+        const delta = iy - targetTop;
+        if (delta > 0) {
+          sv.scrollTo({ y: Math.max(0, scrollOffset.current + delta), animated: true });
+        } else if (iy < sy + 24) {
+          sv.scrollTo({ y: Math.max(0, scrollOffset.current + delta), animated: true });
+        }
+      });
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!scroll) return undefined;
+    const showSub = Keyboard.addListener('keyboardDidShow', () => {
+      if (focusTimer.current) clearTimeout(focusTimer.current);
+      focusTimer.current = setTimeout(scrollFocusedIntoView, 80);
+    });
+    return () => {
+      showSub.remove();
+      if (focusTimer.current) clearTimeout(focusTimer.current);
+    };
+  }, [scroll, scrollFocusedIntoView]);
+
+  const handleScroll = useCallback(
+    (e: any) => {
+      scrollOffset.current = e?.nativeEvent?.contentOffset?.y ?? scrollOffset.current;
+      onScroll?.(e);
+    },
+    [onScroll],
+  );
+
   const pad = {
     paddingHorizontal: 18,
     paddingBottom: bottomInset,
@@ -67,12 +137,14 @@ const Screen = forwardRef<ScrollView | null, ScreenProps>(function Screen(
     <View style={[styles.root, style]}>
       <ScreenEnter style={styles.flex}>
         <ScrollView
-          ref={ref as any}
+          ref={setRefs}
           style={styles.flex}
           contentContainerStyle={[styles.content, pad, contentStyle]}
           showsVerticalScrollIndicator={false}
-          onScroll={onScroll}
-          scrollEventThrottle={scrollEventThrottle}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+          onScroll={handleScroll}
+          scrollEventThrottle={Math.max(16, scrollEventThrottle)}
         >
           {children}
         </ScrollView>

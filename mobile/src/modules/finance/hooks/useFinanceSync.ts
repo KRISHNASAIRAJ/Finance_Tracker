@@ -101,18 +101,21 @@ export async function syncNow(userId: string): Promise<SyncState> {
   return state;
 }
 
+function processSyncQueueNow() {
+  const { processSyncQueue } = require("../../../services/syncQueue");
+  return processSyncQueue(true);
+}
+
 async function flushQueueForce() {
   try {
-    const { processSyncQueue } = require("../../../services/syncQueue");
-    await processSyncQueue(true);
-  } catch (_e) { /* will retry on next pull / CRUD */ }
+    await processSyncQueueNow();
+  } catch (_e) { /* will retry on next pull / CRUD */  __DEV__ && console.warn('[useFinanceSync] suppressed error', _e); }
 }
 
 async function doFullSync(userId: string) {
   try {
-    const { processSyncQueue } = require("../../../services/syncQueue");
-    await processSyncQueue(true);
-  } catch (_e) { /* sync attempt fails silently — will retry on next CRUD */ }
+    await processSyncQueueNow();
+  } catch (_e) { /* sync attempt fails silently — will retry on next CRUD */  __DEV__ && console.warn('[useFinanceSync] suppressed error', _e); }
   await doPull(userId);
   // Apply one-time fixed-expense due-date fixes (1st / last-day, Emergency
   // Fund SIP) AFTER the cloud pull so they edit real data, then flush the
@@ -130,9 +133,8 @@ async function doFullSync(userId: string) {
     // Collapse same-name duplicates (e.g. two "Electricity Bill" rows from a
     // cross-device restore) after all seeds, keeping the paid/current row.
     await dedupeFixedExpenses(userId);
-    const { processSyncQueue } = require("../../../services/syncQueue");
-    await processSyncQueue(true);
-  } catch (_e) { /* seed is guarded by its own flag */ }
+    await processSyncQueueNow();
+  } catch (_e) { /* seed is guarded by its own flag */  __DEV__ && console.warn('[useFinanceSync] suppressed error', _e); }
 }
 
 async function doPull(userId: string) {
@@ -147,7 +149,7 @@ async function doPull(userId: string) {
   try {
     const { getPendingEntityIds } = require("../../../services/syncQueue");
     pendingIds = await getPendingEntityIds();
-  } catch (_e) { /* no pending protection available — proceed */ }
+  } catch (_e) { /* no pending protection available — proceed */  __DEV__ && console.warn('[useFinanceSync] suppressed error', _e); }
 
   for (const table of TABLE_MAP) {
     const { data, error } = await supabase

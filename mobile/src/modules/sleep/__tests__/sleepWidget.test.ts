@@ -11,6 +11,7 @@ import type { MotionBucket } from '../sleepMotion';
 
 const START = 21 * 60 + 30; // 21:30
 const END = 9 * 60 + 30; // 09:30
+const NOW_MS = Date.parse('2026-11-11T12:00:00.000Z');
 
 /** Epoch minute for a local wall-clock time. */
 function minute(y: number, m: number, d: number, h: number, min: number): number {
@@ -54,7 +55,7 @@ function entry(start: string, end: string, id = 'e1'): SleepEntry {
 
 describe('latestSleepEntry', () => {
   it('picks the most recent night', () => {
-    const now = new Date('2026-11-11T12:00:00.000Z');
+    const now = new Date(NOW_MS);
     const entries = [
       entry('2026-11-08T14:00:00.000Z', '2026-11-09T06:00:00.000Z', 'old'),
       entry('2026-11-09T14:00:00.000Z', '2026-11-10T06:00:00.000Z', 'new'),
@@ -70,7 +71,7 @@ describe('latestSleepEntry', () => {
 
 describe('computeSleepWidgetPayload', () => {
   it('is empty without sleep data', () => {
-    const payload = computeSleepWidgetPayload([], new Date('2026-11-11T12:00:00.000Z'));
+    const payload = computeSleepWidgetPayload([], new Date(NOW_MS));
     expect(payload.hasSleep).toBe(false);
     expect(payload.durationMin).toBe(0);
     expect(payload.interruptions).toBe(0);
@@ -78,7 +79,7 @@ describe('computeSleepWidgetPayload', () => {
   });
 
   it('passes the realtime-weather extras through to the widget', () => {
-    const payload = computeSleepWidgetPayload([], new Date('2026-11-11T12:00:00.000Z'), {
+    const payload = computeSleepWidgetPayload([], new Date(NOW_MS), {
       tempC: 31,
       weatherLat: 12.97,
       weatherLon: 77.59,
@@ -91,7 +92,7 @@ describe('computeSleepWidgetPayload', () => {
   });
 
   it('builds the duration and the two REM windows', () => {
-    const now = new Date('2026-11-11T12:00:00.000Z');
+    const now = new Date(NOW_MS);
     const entries = [entry('2026-11-10T16:00:00.000Z', '2026-11-11T00:20:00.000Z')];
     const payload = computeSleepWidgetPayload(entries, now);
 
@@ -109,7 +110,7 @@ describe('computeSleepWidgetPayload', () => {
   });
 
   it('carries the wake-ups and the rating of the night', () => {
-    const now = new Date('2026-11-11T12:00:00.000Z');
+    const now = new Date(NOW_MS);
     const night = {
       ...entry('2026-11-10T16:00:00.000Z', '2026-11-11T00:20:00.000Z'),
       interruptions: 2,
@@ -121,7 +122,7 @@ describe('computeSleepWidgetPayload', () => {
   });
 
   it('never reports a rating outside 1–5', () => {
-    const now = new Date('2026-11-11T12:00:00.000Z');
+    const now = new Date(NOW_MS);
     const night = {
       ...entry('2026-11-10T16:00:00.000Z', '2026-11-11T00:20:00.000Z'),
       quality: 9,

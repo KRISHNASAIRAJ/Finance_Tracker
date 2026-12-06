@@ -20,6 +20,10 @@ import {
   type ServiceIssue,
 } from '../modules/garage/serviceIssuesStore';
 
+function warnSuppressed(e: unknown): void {
+  if (__DEV__) console.warn('[useUniversalSync] suppressed error', e);
+}
+
 interface Spec<T> {
   table: string;
   map: (row: Record<string, unknown>) => T;
@@ -130,16 +134,18 @@ export async function pull(userId: string) {
   try {
     const { processSyncQueue } = require('../services/syncQueue');
     await processSyncQueue(true);
-  } catch {
+  } catch (e) {
     /* offline — the next launch / CRUD retries */
+    warnSuppressed(e);
   }
 
   let pendingIds: Set<string> = new Set();
   try {
     const { getPendingEntityIds } = require('../services/syncQueue');
     pendingIds = await getPendingEntityIds();
-  } catch {
+  } catch (e) {
     /* proceed without pending protection */
+    warnSuppressed(e);
   }
 
   for (const spec of SPECS) {
@@ -172,8 +178,9 @@ export async function pull(userId: string) {
         for (const item of missing) {
           await enqueue(spec.table, 'create', spec.toRow(item, userId));
         }
-      } catch {
+      } catch (e) {
         /* best-effort */
+        warnSuppressed(e);
       }
     }
   }

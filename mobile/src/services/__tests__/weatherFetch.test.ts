@@ -19,6 +19,7 @@ jest.mock('expo-location', () => ({
     getProviderStatusAsync: jest.fn(),
     getLastKnownPositionAsync: jest.fn(),
     getCurrentPositionAsync: jest.fn(),
+    reverseGeocodeAsync: jest.fn(async () => []),
     Accuracy: { Balanced: 3 },
   },
 }));
@@ -29,6 +30,7 @@ const loc = Location as unknown as {
   getProviderStatusAsync: jest.Mock;
   getLastKnownPositionAsync: jest.Mock;
   getCurrentPositionAsync: jest.Mock;
+  reverseGeocodeAsync: jest.Mock;
 };
 
 const forecast = (overrides: Record<string, unknown> = {}) => ({
@@ -80,6 +82,44 @@ describe('getWeather', () => {
     const result = await getWeather();
     expect(result?.tempC).toBe(26);
     expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('refetches when the cached reading is older than the freshness window', async () => {
+    // Regression: the window used to be 3 hours, so a cold app start showed
+    // the old temperature without ever fetching. A 2-hour-old reading must
+    // now be refreshed even on a non-force load.
+    await AsyncStorage.setItem('meridian_weather_cache', JSON.stringify({
+      tempC: 26, feelsLikeC: 27, humidity: 50, condition: 'Clear sky', icon: 'sun',
+      isDay: true, minC: 20, maxC: 30, precipChance: 0, lat: 12.97, lon: 77.59,
+      placeName: 'Bengaluru', fetchedAt: Date.now() - 2 * 60 * 60 * 1000,
+    }));
+    const result = await getWeather();
+    expect(result?.tempC).toBe(28.4);
+    expect(global.fetch).toHaveBeenCalled();
+  });
+
+  it('resolves a new place name after the GPS fix moves', async () => {
+    await AsyncStorage.setItem('meridian_weather_cache', JSON.stringify({
+      tempC: 26, feelsLikeC: 27, humidity: 50, condition: 'Clear sky', icon: 'sun',
+      isDay: true, minC: 20, maxC: 30, precipChance: 0, lat: 12.97, lon: 77.59,
+      placeName: 'Bengaluru', fetchedAt: Date.now() - 60 * 60 * 1000,
+    }));
+    grantGps(17.38, 78.49); // Hyderabad — far from the cached Bengaluru fix
+    loc.reverseGeocodeAsync.mockResolvedValue([{ city: 'Hyderabad' }]);
+    const result = await getWeather(true);
+    expect(result?.placeName).toBe('Hyderabad');
+    expect(loc.reverseGeocodeAsync).toHaveBeenCalled();
+  });
+
+  it('keeps the cached place name while still near that place', async () => {
+    await AsyncStorage.setItem('meridian_weather_cache', JSON.stringify({
+      tempC: 26, feelsLikeC: 27, humidity: 50, condition: 'Clear sky', icon: 'sun',
+      isDay: true, minC: 20, maxC: 30, precipChance: 0, lat: 12.97, lon: 77.59,
+      placeName: 'Bengaluru', fetchedAt: Date.now() - 60 * 60 * 1000,
+    }));
+    const result = await getWeather(true);
+    expect(result?.placeName).toBe('Bengaluru');
+    expect(loc.reverseGeocodeAsync).not.toHaveBeenCalled();
   });
 
   it('force refresh bypasses the cache and fetches from GPS', async () => {

@@ -79,6 +79,15 @@ function makeTaskPayload(id: string, userId: string | undefined | null, name: st
   };
 }
 
+function findTaskById(tasks: Task[], id: string): Task | undefined {
+  return tasks.find((t) => t.id === id);
+}
+
+function syncTask(task: Task, userId?: string): void {
+  enqueueThenFlush('tasks', 'create', makeTaskPayload(task.id, userId, task.name, task.description, task.priority, task.dueDate, task.completed, task.subtasks, task.recurrence));
+  syncTaskReminder(task);
+}
+
 interface TasksState {
   tasks: Task[];
   addTask: (task: Omit<Task, 'id' | 'completed' | 'completedAt' | 'subtasks' | 'recurrence'> & { subtasks: string[]; recurrence?: RecurrenceType }, userId?: string) => void;
@@ -117,10 +126,9 @@ export const useTasksStore = create<TasksState>()(
       },
       updateTask: (id, updatedFields, userId) => {
         set((state) => ({ tasks: state.tasks.map((t) => (t.id === id ? { ...t, ...updatedFields } : t)) }));
-        const task = get().tasks.find((t) => t.id === id);
+        const task = findTaskById(get().tasks, id);
         if (task) {
-          enqueueThenFlush('tasks', 'create', makeTaskPayload(task.id, userId, task.name, task.description, task.priority, task.dueDate, task.completed, task.subtasks, task.recurrence));
-          syncTaskReminder(task);
+          syncTask(task, userId);
         }
       },
       editTask: (id, data, userId) => {
@@ -135,14 +143,13 @@ export const useTasksStore = create<TasksState>()(
             t.id === id ? { ...t, name: data.name, description: data.description, priority: data.priority, dueDate: data.dueDate, subtasks, recurrence: data.recurrence } : t
           ),
         }));
-        const task = get().tasks.find((t) => t.id === id);
+        const task = findTaskById(get().tasks, id);
         if (task) {
-          enqueueThenFlush('tasks', 'create', makeTaskPayload(task.id, userId, task.name, task.description, task.priority, task.dueDate, task.completed, task.subtasks, task.recurrence));
-          syncTaskReminder(task);
+          syncTask(task, userId);
         }
       },
       toggleTaskCompleted: (id, userId) => {
-        const task = get().tasks.find((t) => t.id === id);
+        const task = findTaskById(get().tasks, id);
         if (!task) return;
         const newCompleted = !task.completed;
         const completedAt = newCompleted ? new Date().toISOString() : null;
@@ -177,7 +184,7 @@ export const useTasksStore = create<TasksState>()(
         syncTaskReminder({ ...task, completed: newCompleted });
       },
       deleteTask: (id, userId) => {
-        const task = get().tasks.find((t) => t.id === id);
+        const task = findTaskById(get().tasks, id);
         set((state) => ({ tasks: state.tasks.filter((t) => t.id !== id) }));
         enqueueThenFlush('tasks', 'delete', { id, user_id: userId || null });
         syncTaskReminder(task, true);

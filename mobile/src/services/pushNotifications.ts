@@ -128,10 +128,17 @@ export function setupNotificationHandler(
 
     N.addNotificationResponseReceivedListener((response: any) => {
       const data = response?.notification?.request?.content?.data;
+      const notificationId = response?.notification?.request?.identifier;
+      // Tapping a notification clears it from the panel. Android usually
+      // auto-dismisses, but OEM builds keep some posted — dismiss explicitly
+      // (best-effort, fire-and-forget) whatever the destination.
+      if (notificationId && typeof N.dismissNotificationAsync === 'function') {
+        N.dismissNotificationAsync(notificationId).catch(() => {});
+      }
       void emit(
         data,
         response?.actionIdentifier,
-        response?.notification?.request?.identifier,
+        notificationId,
       );
     });
 

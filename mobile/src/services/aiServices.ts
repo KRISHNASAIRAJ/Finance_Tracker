@@ -136,13 +136,25 @@ export interface ConversationTurn {
 const RATE_LIMIT_KEY_MEAL = 'meridian_ai_meal_calls';
 const DAILY_LIMIT_MEAL = 50;
 
+async function checkMealLimit(): Promise<boolean> {
+  return checkDailyLimit(RATE_LIMIT_KEY_MEAL, DAILY_LIMIT_MEAL);
+}
+
+async function mealInvoke(body: Record<string, unknown>) {
+  const { data, error } = await supabase.functions.invoke('ai-meal-log', { body });
+  if (error || !data) {
+    return { data: null, errMsg: error?.message || 'No data returned' };
+  }
+  return { data, errMsg: null };
+}
+
 export async function analyzeMealImage(
   base64Image: string,
   conversation?: ConversationTurn[],
   healthProfile?: string,
   todayContext?: string,
 ): Promise<MealAnalysisResult> {
-  const allowed = await checkDailyLimit(RATE_LIMIT_KEY_MEAL, DAILY_LIMIT_MEAL);
+  const allowed = await checkMealLimit();
   if (!allowed) {
     return { items: [], message: 'Daily AI query limit reached (50/day). Try again tomorrow.', hasQuestions: false, isComplete: true };
   }
@@ -157,14 +169,12 @@ export async function analyzeMealImage(
       body.conversation = conversation;
     }
 
-    const { data, error } = await supabase.functions.invoke('ai-meal-log', { body });
-
-    if (error || !data) {
-      const errMsg = error?.message || 'No data returned';
-      return { items: [], message: `AI analysis failed: ${errMsg}`, hasQuestions: false, isComplete: true, error: errMsg };
+    const r = await mealInvoke(body);
+    if (r.errMsg || !r.data) {
+      return { items: [], message: `AI analysis failed: ${r.errMsg}`, hasQuestions: false, isComplete: true, error: r.errMsg };
     }
 
-    return data as MealAnalysisResult;
+    return r.data as MealAnalysisResult;
   } catch (e: any) {
     return { items: [], message: `AI service error: ${e?.message || 'Unknown error'}`, hasQuestions: false, isComplete: true, error: e?.message };
   }
@@ -176,7 +186,7 @@ export async function analyzeMealText(
   healthProfile?: string,
   todayContext?: string,
 ): Promise<MealAnalysisResult> {
-  const allowed = await checkDailyLimit(RATE_LIMIT_KEY_MEAL, DAILY_LIMIT_MEAL);
+  const allowed = await checkMealLimit();
   if (!allowed) {
     return { items: [], message: 'Daily AI query limit reached (50/day). Try again tomorrow.', hasQuestions: false, isComplete: true };
   }
@@ -191,14 +201,12 @@ export async function analyzeMealText(
       body.conversation = conversation;
     }
 
-    const { data, error } = await supabase.functions.invoke('ai-meal-log', { body });
-
-    if (error || !data) {
-      const errMsg = error?.message || 'No data returned';
-      return { items: [], message: `AI analysis failed: ${errMsg}`, hasQuestions: false, isComplete: true, error: errMsg };
+    const r = await mealInvoke(body);
+    if (r.errMsg || !r.data) {
+      return { items: [], message: `AI analysis failed: ${r.errMsg}`, hasQuestions: false, isComplete: true, error: r.errMsg };
     }
 
-    return data as MealAnalysisResult;
+    return r.data as MealAnalysisResult;
   } catch (e: any) {
     return { items: [], message: `AI service error: ${e?.message || 'Unknown error'}`, hasQuestions: false, isComplete: true, error: e?.message };
   }
@@ -211,7 +219,7 @@ export async function analyzeMealManage(
   conversation?: ConversationTurn[],
   currentItems?: MealFoodItem[],
 ): Promise<MealManageResult> {
-  const allowed = await checkDailyLimit(RATE_LIMIT_KEY_MEAL, DAILY_LIMIT_MEAL);
+  const allowed = await checkMealLimit();
   if (!allowed) {
     return { message: 'Daily AI query limit reached (50/day). Try again tomorrow.', proposedChanges: [], hasQuestions: false, isComplete: true };
   }
@@ -230,14 +238,12 @@ export async function analyzeMealManage(
       body.currentItems = currentItems;
     }
 
-    const { data, error } = await supabase.functions.invoke('ai-meal-log', { body });
-
-    if (error || !data) {
-      const errMsg = error?.message || 'No data returned';
-      return { message: `AI analysis failed: ${errMsg}`, proposedChanges: [], hasQuestions: false, isComplete: true, error: errMsg };
+    const r = await mealInvoke(body);
+    if (r.errMsg || !r.data) {
+      return { message: `AI analysis failed: ${r.errMsg}`, proposedChanges: [], hasQuestions: false, isComplete: true, error: r.errMsg };
     }
 
-    return data as MealManageResult;
+    return r.data as MealManageResult;
   } catch (e: any) {
     return { message: `AI service error: ${e?.message || 'Unknown error'}`, proposedChanges: [], hasQuestions: false, isComplete: true, error: e?.message };
   }

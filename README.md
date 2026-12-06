@@ -125,7 +125,7 @@ Copy `.env.example` to `mobile/.env` and configure:
 |---|---|
 | `EXPO_PUBLIC_SUPABASE_URL` | Supabase project URL |
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | Supabase anonymous (publishable) key |
-| `EXPO_PUBLIC_KITE_API_KEY` | Kite Connect API key (for equity sync) |
+| `EXPO_PUBLIC_KITE_CLIENT_ID` | Kite Connect API key (for equity sync) |
 
 ## Data Sync Architecture
 

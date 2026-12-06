@@ -77,8 +77,9 @@ async function markNotified(key: string): Promise<void> {
     keys.push(key);
     const trimmed = keys.slice(-MAX_KEYS);
     await AsyncStorage.setItem(NOTIFIED_KEY, JSON.stringify(trimmed));
-  } catch {
+  } catch (e) {
     /* best-effort */
+    __DEV__ && console.warn('[sleepSummaryNotify] suppressed error', e);
   }
 }
 

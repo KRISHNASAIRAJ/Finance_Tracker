@@ -6,6 +6,10 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { purchasedPatch, type RoutineEssentialItem } from './routineUtils';
+
+export type { RoutineEssentialItem } from './routineUtils';
+
 export interface PersonalGoal {
   id: string;
   name: string;
@@ -63,9 +67,34 @@ export interface GroceryItem {
   completed: boolean;
 }
 
+/** snake_case row for the sync queue (Routine Essentials). */
+function routineRow(userId: string | null | undefined, item: RoutineEssentialItem): Record<string, unknown> {
+  return {
+    id: item.id,
+    user_id: userId ?? null,
+    name: item.name,
+    category: item.category,
+    brand: item.brand ?? '',
+    price: item.price ?? 0,
+    link: item.link || null,
+    reminder_date: item.reminderDate ?? null,
+    reminder_time: item.reminderTime || '09:00',
+    repeat_days: item.repeatDays ?? 0,
+    notes: item.notes || null,
+    status: item.status,
+    last_purchased_date: item.lastPurchasedDate ?? null,
+    created_at: item.createdAt,
+    updated_at: item.updatedAt || new Date().toISOString(),
+  };
+}
+
 type BuyOrGrocery = Partial<BuyListItem & GroceryItem> & { id: string };
 
 /** snake_case row for the sync queue (unknown camelCase keys are dropped by syncQueue). */
+function genId(): string {
+  return Math.random().toString(36).substring(2, 15);
+}
+
 function listRow(userId: string | null | undefined, item: BuyOrGrocery): Record<string, unknown> {
   const row: Record<string, unknown> = { id: item.id, user_id: userId ?? null };
   if (item.name !== undefined) row.name = item.name;
@@ -108,6 +137,7 @@ interface PersonalState extends PersonalSyncMeta {
   meals: MealPlan[];
   buyListItems: BuyListItem[];
   groceryItems: GroceryItem[];
+  routineEssentials: RoutineEssentialItem[];
   toggleGoal: (id: string, userId?: string) => void;
   addGoal: (name: string, userId?: string) => PersonalGoal;
   deleteGoal: (id: string, userId?: string) => void;
@@ -133,6 +163,12 @@ interface PersonalState extends PersonalSyncMeta {
   updateGroceryItem: (id: string, item: Partial<GroceryItem>, userId?: string) => void;
   deleteGroceryItem: (id: string, userId?: string) => void;
   toggleGroceryItem: (id: string, userId?: string) => void;
+  addRoutineEssential: (item: Omit<RoutineEssentialItem, 'id' | 'createdAt' | 'updatedAt'>, userId?: string) => string;
+  updateRoutineEssential: (id: string, item: Partial<RoutineEssentialItem>, userId?: string) => void;
+  deleteRoutineEssential: (id: string, userId?: string) => void;
+  /** Mark purchased: status → Using, last purchased = today, reminder rolls
+   *  forward by the repeat cycle (or clears). Returns the updated item. */
+  markRoutinePurchased: (id: string, userId?: string) => RoutineEssentialItem | null;
 }
 
 export const usePersonalStore = create<PersonalState>()(
@@ -145,6 +181,7 @@ export const usePersonalStore = create<PersonalState>()(
       recipes: [],
       buyListItems: [],
       groceryItems: [],
+      routineEssentials: [],
       meals: [
         { day: 'Monday', breakfast: 'Overnight oats: Greek yoghurt, fruit, walnuts, peanut butter, seed dose', lunch: 'Rice + rasam + airfryer chicken (double batch) + sautéed cabbage (tiffin)', dinner: 'Reheat chicken + 2 ragi dosa with chutney', snack: 'Roasted chana + nuts (10:45) | Peanuts + seeds (5:30pm)' },
         { day: 'Tuesday', breakfast: 'Dosa + tomato chutney + 1 boiled egg, seed dose', lunch: 'Rice + sambar + airfryer chicken + carrot poriyal (tiffin)', dinner: 'Reheat chicken + fresh chapati', snack: 'Protein smoothie (10:45) | Makhana in ghee + seeds (5:30pm)' },
@@ -326,7 +363,7 @@ export const usePersonalStore = create<PersonalState>()(
       },
       // --- BUY LIST ---
       addBuyItem: (item, userId) => {
-        const id = Math.random().toString(36).substring(2, 15);
+        const id = genId();
         const newItem: BuyListItem = { ...item, id, completed: false };
         set((state) => ({ buyListItems: [newItem, ...state.buyListItems] }));
         enqueueSync('buy_list_items', 'create', listRow(userId, newItem));
@@ -356,7 +393,7 @@ export const usePersonalStore = create<PersonalState>()(
       },
       // --- GROCERY LIST ---
       addGroceryItem: (item, userId) => {
-        const id = Math.random().toString(36).substring(2, 15);
+        const id = genId();
         const newItem: GroceryItem = { ...item, id, completed: false };
         set((state) => ({ groceryItems: [newItem, ...state.groceryItems] }));
         enqueueSync('grocery_items', 'create', listRow(userId, newItem));
@@ -383,6 +420,44 @@ export const usePersonalStore = create<PersonalState>()(
         }));
         const updated = get().groceryItems.find((i) => i.id === id);
         if (updated) enqueueSync('grocery_items', 'create', listRow(userId, updated));
+      },
+      // --- ROUTINE ESSENTIALS ---
+      addRoutineEssential: (item, userId) => {
+        const id = genId();
+        const now = new Date().toISOString();
+        const newItem: RoutineEssentialItem = { ...item, id, createdAt: now, updatedAt: now };
+        set((state) => ({ routineEssentials: [newItem, ...state.routineEssentials] }));
+        enqueueSync('routine_essentials', 'create', routineRow(userId, newItem));
+        return id;
+      },
+      updateRoutineEssential: (id, item, userId) => {
+        const now = new Date().toISOString();
+        set((state) => ({
+          routineEssentials: state.routineEssentials.map((i) =>
+            i.id === id ? { ...i, ...item, id: i.id, updatedAt: now } : i
+          ),
+        }));
+        const updated = get().routineEssentials.find((i) => i.id === id);
+        if (updated) enqueueSync('routine_essentials', 'create', routineRow(userId, updated));
+      },
+      deleteRoutineEssential: (id, userId) => {
+        set((state) => ({
+          routineEssentials: state.routineEssentials.filter((i) => i.id !== id),
+        }));
+        enqueueSync('routine_essentials', 'delete', { id, user_id: userId || null });
+      },
+      markRoutinePurchased: (id, userId) => {
+        const current = get().routineEssentials.find((i) => i.id === id);
+        if (!current) return null;
+        const patch = purchasedPatch(current);
+        set((state) => ({
+          routineEssentials: state.routineEssentials.map((i) =>
+            i.id === id ? { ...i, ...patch } : i
+          ),
+        }));
+        const updated = get().routineEssentials.find((i) => i.id === id) ?? null;
+        if (updated) enqueueSync('routine_essentials', 'create', routineRow(userId, updated));
+        return updated;
       },
     }),
     {

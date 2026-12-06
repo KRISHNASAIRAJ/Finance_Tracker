@@ -20,6 +20,7 @@ import { ConfirmDialog, Modal } from '../../components/ui/Modal'
 import { Field } from '../../components/ui/Field'
 import { paiseToRupees, parseRupees, rupeesToPaise } from '../../lib/format'
 import { toast } from '../../components/ui/Toast'
+import { BrandMark } from '../../components/ui/BrandMark'
 
 export function BankAccountsPage() {
   const { user } = useAuth()
@@ -37,6 +38,10 @@ export function BankAccountsPage() {
   const [balance, setBalance] = useState('')
   const [deleting, setDeleting] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [walletModalOpen, setWalletModalOpen] = useState(false)
+  const [walletName, setWalletName] = useState('')
+  const [walletAmount, setWalletAmount] = useState('')
+  const [savingWallet, setSavingWallet] = useState(false)
 
   const openNew = () => {
     setEditing(null)
@@ -74,6 +79,31 @@ export function BankAccountsPage() {
       toast.error('Failed to save account')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const saveWallet = async () => {
+    const name = walletName.trim()
+    if (!name) {
+      toast.error('Wallet name required')
+      return
+    }
+    setSavingWallet(true)
+    try {
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'wallet'
+      await upsertWallet.mutateAsync({
+        id: `custom_${slug}_${Date.now().toString(36)}`,
+        name,
+        amount: rupeesToPaise(parseRupees(walletAmount)),
+      })
+      toast.success('Wallet added')
+      setWalletModalOpen(false)
+      setWalletName('')
+      setWalletAmount('')
+    } catch {
+      toast.error('Failed to add wallet')
+    } finally {
+      setSavingWallet(false)
     }
   }
 
@@ -122,9 +152,12 @@ export function BankAccountsPage() {
           {(accounts ?? []).map((a) => (
             <Card key={a.id} className="p-5 group">
               <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-sm font-medium text-white/70">{a.title}</p>
-                  <p className="mt-1 text-2xl font-bold text-white tnum">{paiseToRupees(a.amount)}</p>
+                <div className="flex min-w-0 items-center gap-3">
+                  <BrandMark name={a.title} kind="bank" size="lg" />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-white/70">{a.title}</p>
+                    <p className="mt-1 text-2xl font-bold text-white tnum">{paiseToRupees(a.amount)}</p>
+                  </div>
                 </div>
                 <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                   <button onClick={() => openEdit(a.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-white">
@@ -147,7 +180,12 @@ export function BankAccountsPage() {
             <Wallet className="h-4 w-4 text-[#3EE6B0]" />
             <p className="text-sm font-semibold text-white">Wallets</p>
           </div>
-          <p className="text-xs text-white/40">{paiseToRupees(walletTotal)} total</p>
+          <div className="flex items-center gap-3">
+            <p className="text-xs text-white/40 tnum">{paiseToRupees(walletTotal)} total</p>
+            <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => setWalletModalOpen(true)}>
+              <Plus className="h-3.5 w-3.5" /> Add wallet
+            </Button>
+          </div>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {(wallets ?? []).length === 0 && (
@@ -155,7 +193,10 @@ export function BankAccountsPage() {
           )}
           {(wallets ?? []).map((w) => (
             <div key={w.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 px-4 py-3">
-              <p className="text-sm text-white/80">{w.name}</p>
+              <div className="flex min-w-0 items-center gap-2.5">
+                <BrandMark id={w.id} name={w.name} kind="wallet" size="sm" />
+                <p className="truncate text-sm text-white/80">{w.name}</p>
+              </div>
               <input
                 type="number"
                 min={0}
@@ -176,7 +217,7 @@ export function BankAccountsPage() {
               onClick={() => upsertWallet.mutate({ id: p.id, name: p.name, amount: 0 })}
               className="flex items-center gap-2 rounded-xl border border-dashed border-white/10 px-4 py-3 text-left text-sm text-white/40 hover:border-white/20 hover:text-white/70"
             >
-              <Plus className="h-3.5 w-3.5" /> {p.name}
+              <BrandMark id={p.id} name={p.name} kind="wallet" size="sm" /> {p.name}
             </button>
           ))}
         </div>
@@ -197,6 +238,24 @@ export function BankAccountsPage() {
         <div className="space-y-4">
           <Field.Input label="Account name" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. HDFC Savings" />
           <Field.Input label="Current balance (₹)" type="number" step="0.01" value={balance} onChange={(e) => setBalance(e.target.value)} placeholder="0.00" />
+        </div>
+      </Modal>
+
+      <Modal
+        open={walletModalOpen}
+        onClose={() => setWalletModalOpen(false)}
+        title="Add wallet"
+        subtitle="A cash wallet you hold — any name works"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setWalletModalOpen(false)}>Cancel</Button>
+            <Button loading={savingWallet} onClick={saveWallet}>Add wallet</Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <Field.Input label="Wallet name" value={walletName} onChange={(e) => setWalletName(e.target.value)} placeholder="e.g. Cash, Paytm, Jupiter" autoFocus />
+          <Field.Input label="Balance (₹)" type="number" step="0.01" value={walletAmount} onChange={(e) => setWalletAmount(e.target.value)} placeholder="0.00" />
         </div>
       </Modal>
 

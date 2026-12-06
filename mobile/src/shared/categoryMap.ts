@@ -46,6 +46,35 @@ export const INCOME_CATEGORIES: Category[] = [
   { name: "Others", icon: "dots-horizontal", color: "#d0bcff" },
 ];
 
+/**
+ * Rank categories by how often the user actually uses them.
+ *
+ * Counts transactions per category (case-insensitive) for the given kind:
+ * expense ranking counts every non-income transaction (expenses, fuel,
+ * vehicle service, fixed expenses…), income ranking counts income only.
+ * Most-used first; ties keep the canonical list order (stable). Categories
+ * with no usage keep their relative order at the end, and unknown/custom
+ * category names in history simply never match a canonical entry.
+ */
+export function rankCategoriesByUsage<T extends Category>(
+  categories: T[],
+  transactions: ReadonlyArray<{ category?: string | null; type?: string }>,
+  kind: 'expense' | 'income',
+): T[] {
+  const counts = new Map<string, number>();
+  for (const tx of transactions || []) {
+    if (!tx?.category) continue;
+    if (kind === 'income' && tx.type !== 'income') continue;
+    if (kind === 'expense' && tx.type === 'income') continue;
+    const key = tx.category.toLowerCase().trim();
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return categories
+    .map((cat, index) => ({ cat, index, count: counts.get(cat.name.toLowerCase()) ?? 0 }))
+    .sort((a, b) => (b.count - a.count) || (a.index - b.index))
+    .map(({ cat }) => cat);
+}
+
 export function getCategoryIcon(category: string): string {
   const name = category.toLowerCase().trim();
   const found =
@@ -85,103 +114,49 @@ export function getCategoryColor(category: string, isIncome?: boolean): string {
   return PALETTE[hashString(name) % PALETTE.length];
 }
 
+const INCOME_RULES: Array<[string[], string]> = [
+  [["salary", "paycheck"], "Salary"],
+  [["freelance", "project", "consulting"], "Freelance"],
+];
+
+const EXPENSE_RULES: Array<[string[], string]> = [
+  [["instamart", "zepto", "blinkit", "bigbasket", "amazonnow", "grocery", "kirana", "vegetables", "market"], "Grocery"],
+  [["swiggy", "zomato", "restaurant", "food", "pizza", "burger", "cafe", "tiffin", "lunch", "dinner", "breakfast", "dosa", "biryani", "idly", "chapati", "rice", "kachori", "samosa", "puri", "paratha", "starbucks", "coffee", "tea", "ccd", "costa", "chaayos", "chai"], "Food & Dining"],
+  [["petrol", "fuel", "diesel", "hp", "bpcl", "ioc"], "Fuel"],
+  [["service", "oil change", "engine oil", "spare", "puncture", "chain lube", "brake", "tyre", "battery", "puc"], "Vehicle Maintenance"],
+  [["rent", "pg", "apartment", "flat"], "Rent"],
+  [["amazon", "flipkart", "myntra", "shopping", "mall", "fashion"], "Shopping"],
+  [["sip", "mutual fund", "mf"], "SIP"],
+  [["equity", "stock", "share", "zerodha", "kite", "nse", "bse"], "Equity Investment"],
+  [["netflix", "prime", "hotstar", "zee5", "sonyliv", "jio cinema", "ott"], "OTT"],
+  [["youtube"], "Youtube Premium"],
+  [["electricity", "mobile", "broadband", "recharge", "bill", "postpaid"], "Bills & Recharge"],
+  [["emi", "loan"], "EMI"],
+  [["doctor", "hospital", "medicine", "pharmacy", "clinic"], "Medical"],
+  [["gym", "health", "wellness", "yoga"], "Health & Wellness"],
+  [["insurance", "lic", "policy"], "Insurance"],
+  [["travel", "flight", "train", "bus", "irctc", "rapido", "ola", "uber", "metro"], "Travel"],
+  [["movie", "bookmyshow", "pvr", "inox", "entertainment"], "Entertainment"],
+  // Special two-part rule (card + annual/fee/charge), kept in the original
+  // precedence position between Entertainment and Education.
+  [["card"], "Card Annual Charges"],
+  [["education", "course", "udemy", "book", "school", "college"], "Education"],
+  [["atm", "withdraw", "cash"], "Cash Withdrawal"],
+  [["paytm", "phonepe", "gpay", "wallet", "payzapp", "pazapp"], "Wallet Loads"],
+  [["cleaning", "plumbing", "electrician", "repair"], "Professional Service"],
+];
+
 export function autoDetectCategory(text: string, type: "expense" | "income"): string {
   const n = text.toLowerCase().trim();
-  if (!n) return type === "expense" ? "Others" : "Others";
+  if (!n) return "Others";
 
-  if (type === "income") {
-    if (n.includes("salary") || n.includes("paycheck")) return "Salary";
-    if (n.includes("freelance") || n.includes("project") || n.includes("consulting")) return "Freelance";
-    return "Others";
+  const rules = type === "income" ? INCOME_RULES : EXPENSE_RULES;
+  for (const [keywords, category] of rules) {
+    if (category === "Card Annual Charges") {
+      if (n.includes("card") && (n.includes("annual") || n.includes("fee") || n.includes("charge"))) return category;
+      continue;
+    }
+    if (keywords.some((k) => n.includes(k))) return category;
   }
-
-  if (n.includes("instamart") || n.includes("zepto") || n.includes("blinkit") || n.includes("bigbasket") ||
-    n.includes("amazonnow") || n.includes("grocery") || n.includes("kirana") ||
-    n.includes("vegetables") || n.includes("market"))
-    return "Grocery";
-
-  if (
-    n.includes("swiggy") || n.includes("zomato") || n.includes("restaurant") || n.includes("food") ||
-    n.includes("pizza") || n.includes("burger") || n.includes("cafe") || n.includes("tiffin") ||
-    n.includes("lunch") || n.includes("dinner") || n.includes("breakfast") ||
-    n.includes("dosa") || n.includes("biryani") || n.includes("idly") || n.includes("chapati") || n.includes("rice") ||
-    n.includes("kachori") || n.includes("samosa") || n.includes("puri") || n.includes("paratha") ||
-    n.includes("starbucks") || n.includes("coffee") || n.includes("tea") || n.includes("ccd") ||
-    n.includes("costa") || n.includes("chaayos") || n.includes("chai")
-  )
-    return "Food & Dining";
-
-  if (n.includes("petrol") || n.includes("fuel") || n.includes("diesel") || n.includes("hp") ||
-    n.includes("bpcl") || n.includes("ioc"))
-    return "Fuel";
-
-  if (n.includes("service") || n.includes("oil change") || n.includes("engine oil") ||
-    n.includes("spare") || n.includes("puncture") || n.includes("chain lube") ||
-    n.includes("brake") || n.includes("tyre") || n.includes("battery") || n.includes("puc"))
-    return "Vehicle Maintenance";
-
-  if (n.includes("rent") || n.includes("pg") || n.includes("apartment") || n.includes("flat"))
-    return "Rent";
-
-  if (n.includes("amazon") || n.includes("flipkart") || n.includes("myntra") || n.includes("shopping") ||
-    n.includes("mall") || n.includes("fashion"))
-    return "Shopping";
-
-  if (n.includes("sip") || n.includes("mutual fund") || n.includes("mf"))
-    return "SIP";
-
-  if (n.includes("equity") || n.includes("stock") || n.includes("share") || n.includes("zerodha") ||
-      n.includes("kite") || n.includes("nse") || n.includes("bse"))
-    return "Equity Investment";
-
-  if (n.includes("netflix") || n.includes("prime") || n.includes("hotstar") || n.includes("zee5") ||
-      n.includes("sonyliv") || n.includes("jio cinema") || n.includes("ott"))
-    return "OTT";
-
-  if (n.includes("youtube"))
-    return "Youtube Premium";
-
-  if (n.includes("electricity") || n.includes("mobile") || n.includes("broadband") || n.includes("recharge") ||
-      n.includes("bill") || n.includes("postpaid"))
-    return "Bills & Recharge";
-
-  if (n.includes("emi") || n.includes("loan"))
-    return "EMI";
-
-  if (n.includes("doctor") || n.includes("hospital") || n.includes("medicine") || n.includes("pharmacy") ||
-      n.includes("clinic"))
-    return "Medical";
-
-  if (n.includes("gym") || n.includes("health") || n.includes("wellness") || n.includes("yoga"))
-    return "Health & Wellness";
-
-  if (n.includes("insurance") || n.includes("lic") || n.includes("policy"))
-    return "Insurance";
-
-  if (n.includes("travel") || n.includes("flight") || n.includes("train") || n.includes("bus") ||
-      n.includes("irctc") || n.includes("rapido") || n.includes("ola") || n.includes("uber") ||
-      n.includes("metro"))
-    return "Travel";
-
-  if (n.includes("movie") || n.includes("bookmyshow") || n.includes("pvr") || n.includes("inox") ||
-      n.includes("entertainment"))
-    return "Entertainment";
-
-  if (n.includes("card") && (n.includes("annual") || n.includes("fee") || n.includes("charge")))
-    return "Card Annual Charges";
-
-  if (n.includes("education") || n.includes("course") || n.includes("udemy") || n.includes("book") ||
-      n.includes("school") || n.includes("college"))
-    return "Education";
-
-  if (n.includes("atm") || n.includes("withdraw") || n.includes("cash"))
-    return "Cash Withdrawal";
-
-  if (n.includes("paytm") || n.includes("phonepe") || n.includes("gpay") || n.includes("wallet") || n.includes("payzapp") || n.includes("pazapp"))
-    return "Wallet Loads";
-
-  if (n.includes("cleaning") || n.includes("plumbing") || n.includes("electrician") || n.includes("repair"))
-    return "Professional Service";
-
   return "Others";
 }

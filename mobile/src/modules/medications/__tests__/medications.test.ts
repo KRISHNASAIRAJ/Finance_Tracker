@@ -96,6 +96,8 @@ describe('medication store — skips', () => {
   });
 });
 
+const scheduleAt6 = () => scheduleMedicationReminders(new Date('2026-11-11T06:00:00'));
+
 describe('medication reminders — scheduling', () => {
   beforeEach(() => {
     useMedicationsStore.setState({
@@ -109,7 +111,7 @@ describe('medication reminders — scheduling', () => {
   });
 
   it('schedules only active medications', async () => {
-    await scheduleMedicationReminders(new Date('2026-11-11T06:00:00'));
+    await scheduleAt6();
     const calls = mockSchedule.mock.calls;
     expect(calls.length).toBeGreaterThan(0);
     const bodies = calls.map((c) => c[0]);
@@ -119,13 +121,13 @@ describe('medication reminders — scheduling', () => {
 
   it('does not schedule a dose that was skipped', async () => {
     useMedicationsStore.getState().skipDose('m1', '2026-11-11', '08:00');
-    await scheduleMedicationReminders(new Date('2026-11-11T06:00:00'));
+    await scheduleAt6();
     const today = mockSchedule.mock.calls.filter((c) => c[4]?.dateKey === '2026-11-11');
     expect(today).toHaveLength(0);
   });
 
   it('passes the medication category so the action buttons show', async () => {
-    await scheduleMedicationReminders(new Date('2026-11-11T06:00:00'));
+    await scheduleAt6();
     const call = mockSchedule.mock.calls[0];
     expect(call[3]).toBe('medication-reminders');
     expect(call[5]).toBe('medication-reminder');

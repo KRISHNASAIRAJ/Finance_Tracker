@@ -33,6 +33,7 @@ import { getCategoryColor } from '../../../shared/categoryMap';
 import CategoryIcon from '../../../shared/CategoryIcon';
 import { useFinanceStore } from '../store';
 import { FinanceStackParamList } from '../../../navigation/RootNavigator';
+import { navigateToTabScreen } from '../../../navigation/deepNavigate';
 import { useGarageStore } from '../../garage/store';
 import { useAuth } from '../../../services/AuthProvider';
 
@@ -385,10 +386,7 @@ export default function MonthlySpendScreen() {
                   formatAmount={formatCurrencyDetailed}
                   onPressEdit={() => {
                     if (tx.id?.startsWith('fill-')) {
-                      navigation.navigate('GarageTab' as any, {
-                        screen: 'EditFuelFill',
-                        params: { fillId: (tx.id as string).replace('fill-', '') },
-                      });
+                      navigateToTabScreen('GarageTab', 'EditFuelFill', { fillId: (tx.id as string).replace('fill-', '') });
                     } else {
                       navigation.navigate('EditTransaction', { transactionId: tx.id });
                     }

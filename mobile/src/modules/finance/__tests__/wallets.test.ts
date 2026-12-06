@@ -11,24 +11,25 @@ jest.mock('../../../services/syncQueue', () => ({
 import { useFinanceStore, WALLET_PROVIDERS } from '../store';
 
 const reset = () => useFinanceStore.setState({ wallets: [] });
+const seedWallets = () => useFinanceStore.getState().seedWallets('u1');
 
 describe('Finance store — wallets', () => {
   beforeEach(reset);
 
   it('seeds every standard provider once, with a zero balance', () => {
-    useFinanceStore.getState().seedWallets('u1');
+    seedWallets();
     const wallets = useFinanceStore.getState().wallets;
     expect(wallets).toHaveLength(WALLET_PROVIDERS.length);
     expect(wallets.map((w) => w.name)).toEqual(WALLET_PROVIDERS.map((p) => p.name));
     expect(wallets.every((w) => w.amount === 0)).toBe(true);
 
     // Seeding again must not duplicate rows
-    useFinanceStore.getState().seedWallets('u1');
+    seedWallets();
     expect(useFinanceStore.getState().wallets).toHaveLength(WALLET_PROVIDERS.length);
   });
 
   it('updates a wallet balance in paise', () => {
-    useFinanceStore.getState().seedWallets('u1');
+    seedWallets();
     const amazon = useFinanceStore.getState().wallets.find((w) => w.id === 'amazon_pay');
     expect(amazon).toBeDefined();
 
@@ -37,7 +38,7 @@ describe('Finance store — wallets', () => {
   });
 
   it('never stores a negative or non-finite balance', () => {
-    useFinanceStore.getState().seedWallets('u1');
+    seedWallets();
     useFinanceStore.getState().setWalletAmount('phonepe', -500, 'u1');
     expect(useFinanceStore.getState().wallets.find((w) => w.id === 'phonepe')?.amount).toBe(0);
 
@@ -46,7 +47,7 @@ describe('Finance store — wallets', () => {
   });
 
   it('deletes a wallet row', () => {
-    useFinanceStore.getState().seedWallets('u1');
+    seedWallets();
     useFinanceStore.getState().deleteWallet('zepto', 'u1');
     expect(useFinanceStore.getState().wallets.find((w) => w.id === 'zepto')).toBeUndefined();
   });
@@ -68,7 +69,7 @@ describe('Finance store — wallets', () => {
       ],
     });
 
-    useFinanceStore.getState().seedWallets('u1');
+    seedWallets();
 
     const wallets = useFinanceStore.getState().wallets;
     expect(wallets.find((w) => w.id === 'paypal')).toBeUndefined();

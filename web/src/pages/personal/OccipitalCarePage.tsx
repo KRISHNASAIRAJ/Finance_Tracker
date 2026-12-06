@@ -150,8 +150,9 @@ export function OccipitalCarePage() {
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(days))
-    } catch {
+    } catch (e) {
       /* storage full/blocked — checklist stays in-memory for the session */
+      if (import.meta.env.DEV) console.warn('[OccipitalCare] could not persist checklist', e)
     }
   }, [days])
 

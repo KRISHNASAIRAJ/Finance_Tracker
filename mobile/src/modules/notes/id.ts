@@ -34,14 +34,16 @@ export async function getDeviceId(): Promise<string> {
       cachedDeviceId = stored;
       return stored;
     }
-  } catch {
+  } catch (e) {
     // fall through to a fresh id
+    __DEV__ && console.warn('[id] suppressed error', e);
   }
   cachedDeviceId = newId();
   try {
     await AsyncStorage.setItem(DEVICE_ID_KEY, cachedDeviceId);
-  } catch {
+  } catch (e) {
     // non-fatal
+    __DEV__ && console.warn('[id] suppressed error', e);
   }
   return cachedDeviceId;
 }
