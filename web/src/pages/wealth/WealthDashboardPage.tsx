@@ -223,7 +223,7 @@ export function WealthDashboardPage() {
             className="pointer-events-none absolute -top-24 -left-16 h-64 w-[420px] rounded-full opacity-70"
             style={{
               background:
-                'radial-gradient(closest-side, rgba(79,219,204,0.16), rgba(123,142,255,0.08), transparent)',
+                'radial-gradient(closest-side, rgba(62,230,176,0.15), rgba(155,140,255,0.09), transparent)',
             }}
           />
           <div className="relative flex flex-wrap items-start justify-between gap-3">

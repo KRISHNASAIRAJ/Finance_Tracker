@@ -72,7 +72,15 @@ export function StatCard({
     compact ? 'text-2xl' : 'text-[28px]'
   )
   return (
-    <div className={cn('rounded-card border border-line-soft bg-card', compact ? 'p-4' : 'p-5')}>
+    <div
+      className={cn('glass-card rounded-card border border-line-soft transition-transform duration-200 hover:-translate-y-0.5', compact ? 'p-4' : 'p-5')}
+      onMouseMove={(e) => {
+        const el = e.currentTarget
+        const rect = el.getBoundingClientRect()
+        el.style.setProperty('--mx', `${e.clientX - rect.left}px`)
+        el.style.setProperty('--my', `${e.clientY - rect.top}px`)
+      }}
+    >
       <p className="app-label">{label}</p>
       {typeof value === 'number' ? (
         <AnimatedNumber

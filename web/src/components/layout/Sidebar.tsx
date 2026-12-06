@@ -51,7 +51,7 @@ export function Sidebar() {
   const total = (accounts ?? []).reduce((s, a) => s + (a.amount ?? 0), 0)
 
   return (
-    <aside className="fixed left-0 top-0 z-40 flex h-screen w-60 flex-col border-r border-line-soft bg-canvas max-lg:hidden">
+    <aside className="fixed left-0 top-0 z-40 flex h-screen w-60 flex-col border-r border-line-soft bg-canvas/75 backdrop-blur-xl max-lg:hidden">
       {/* Brand */}
       <div className="flex h-16 items-center gap-2.5 px-5">
         <div className="relative flex h-9 w-9 items-center justify-center rounded-tile bg-[#F2F2F4]">

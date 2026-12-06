@@ -83,8 +83,26 @@ export function AppShell() {
         path={location.pathname}
         noIndex
       />
+      {/* Ambient OxygenOS glow field — the glass cards blur over this */}
+      <div aria-hidden className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        <div
+          className="hero-breathe absolute -top-48 left-[6%] h-[420px] w-[620px] rounded-full"
+          style={{ background: 'radial-gradient(closest-side, rgba(155,140,255,0.13), transparent)' }}
+        />
+        <div
+          className="hero-breathe absolute -bottom-56 right-[2%] h-[460px] w-[640px] rounded-full"
+          style={{
+            background: 'radial-gradient(closest-side, rgba(62,230,176,0.07), transparent)',
+            animationDelay: '-4s',
+          }}
+        />
+        <div
+          className="absolute right-[30%] top-[38%] h-[320px] w-[420px] rounded-full"
+          style={{ background: 'radial-gradient(closest-side, rgba(77,163,255,0.05), transparent)' }}
+        />
+      </div>
       <Sidebar />
-      <div className="pl-0 lg:pl-60">
+      <div className="relative z-10 pl-0 lg:pl-60">
         <Topbar title={title} syncStatus={syncStatus} />
         <main className="mx-auto max-w-6xl px-4 pb-32 pt-6 sm:px-6 lg:px-10 lg:pb-16 lg:pt-8">
           <AnimatePresence mode="wait" initial={false}>

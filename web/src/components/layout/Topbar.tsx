@@ -149,7 +149,7 @@ export function Topbar({ title, syncStatus = 'connecting' }: { title?: string; s
   }, [])
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line-soft bg-canvas/90 backdrop-blur-md">
+    <header className="sticky top-0 z-30 border-b border-line-soft bg-canvas/70 backdrop-blur-xl">
       <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-10">
         <div className="flex min-w-0 items-center gap-2">
           {isSubPage && (
@@ -257,7 +257,7 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
           <motion.div
             role="dialog"
             aria-label="Search pages"
-            className="relative w-full max-w-lg overflow-hidden rounded-card border border-line-soft bg-card shadow-2xl"
+            className="glass-card relative w-full max-w-lg overflow-hidden rounded-card border border-line-soft shadow-2xl"
             initial={{ opacity: 0, y: 12, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.98 }}

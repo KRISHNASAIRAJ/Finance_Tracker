@@ -45,7 +45,7 @@ export function Modal({
           />
           <motion.div
             className={cn(
-              'relative w-full rounded-card border border-line-soft bg-card shadow-2xl',
+              'glass-card relative w-full rounded-card border border-line-soft shadow-2xl',
               wide ? 'max-w-2xl' : 'max-w-md'
             )}
             initial={{ opacity: 0, y: 12, scale: 0.97 }}

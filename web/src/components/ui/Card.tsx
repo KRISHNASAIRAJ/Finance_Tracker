@@ -1,32 +1,47 @@
 import { cn } from '../../lib/utils'
-import { motion } from 'framer-motion'
-import type { ReactNode } from 'react'
+import { motion, useReducedMotion } from 'framer-motion'
+import type { MouseEvent, ReactNode } from 'react'
 
+/**
+ * Card — OxygenOS glass surface. Every card lifts 3px on hover (primary
+ * motion, ease-out-expo via framer) while the glass sheen follows the
+ * cursor and the shadow deepens a beat later (secondary motion, CSS).
+ * Pass `hover={false}` to opt a card out of the lift.
+ */
 export function Card({
   children,
   className,
   onClick,
-  hover = false,
+  hover,
 }: {
   children: ReactNode
   className?: string
   onClick?: () => void
   hover?: boolean
 }) {
-  const interactive = hover || Boolean(onClick)
+  const reduce = useReducedMotion()
+  const interactive = Boolean(onClick)
+  const lift = hover !== false && !reduce
+
+  const onMouseMove = (e: MouseEvent<HTMLDivElement>) => {
+    const el = e.currentTarget
+    const rect = el.getBoundingClientRect()
+    el.style.setProperty('--mx', `${e.clientX - rect.left}px`)
+    el.style.setProperty('--my', `${e.clientY - rect.top}px`)
+  }
+
   return (
     <motion.div
       onClick={onClick}
+      onMouseMove={onMouseMove}
       className={cn(
-        // OxygenOS flat instrument card: one surface (#131316), hairline
-        // border (#26262C), 26px radius — color by meaning, never decoration.
-        'rounded-card border border-line-soft bg-card',
-        interactive && 'cursor-pointer transition-colors hover:border-checkbox',
+        'glass-card rounded-card border border-line-soft',
+        interactive && 'cursor-pointer',
         className
       )}
-      whileHover={interactive ? { y: -2 } : undefined}
+      whileHover={lift ? { y: -3 } : undefined}
       whileTap={interactive ? { scale: 0.99 } : undefined}
-      transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
     >
       {children}
     </motion.div>

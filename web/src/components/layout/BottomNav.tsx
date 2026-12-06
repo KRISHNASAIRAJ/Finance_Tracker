@@ -20,7 +20,7 @@ const ITEMS = [
 export function BottomNav() {
   return (
     <nav
-      className="fixed inset-x-3 bottom-3 z-40 rounded-[30px] border border-line-soft bg-card/95 shadow-[0_12px_40px_rgba(0,0,0,0.55)] backdrop-blur-md lg:hidden"
+      className="glass-card fixed inset-x-3 bottom-3 z-40 rounded-[30px] border border-line-soft shadow-[0_12px_40px_rgba(0,0,0,0.55)] lg:hidden"
       aria-label="Primary"
     >
       <div className="relative grid grid-cols-7 items-center px-2 py-2">
