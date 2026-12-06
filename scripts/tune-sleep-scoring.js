@@ -19,6 +19,7 @@
  * project's own TypeScript compiler, so there is one source of truth.
  */
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -40,10 +41,13 @@ function loadScoring() {
       target: TS.ScriptTarget.ES2019,
     },
   }).outputText;
-  const module = { exports: {} };
-  // The scoring module is pure and has no imports — a bare Function is enough.
-  new Function('exports', 'module', 'require', js)(module.exports, module, require);
-  return module.exports;
+  // The scoring module is pure and has no imports — load the transpiled
+  // output as a regular CommonJS module via a temp file (no dynamic
+  // code evaluation of the source text).
+  const tmpFile = path.join(os.tmpdir(), 'meridian-sleep-scoring.cjs');
+  fs.writeFileSync(tmpFile, js);
+  delete require.cache[require.resolve(tmpFile)];
+  return require(tmpFile);
 }
 
 function readNights(file) {
@@ -88,9 +92,9 @@ function main() {
     (a, b) => Math.max(...b.map((x) => x.m)) - Math.max(...a.map((x) => x.m))
   );
   const cutoff = personalCutoff(ordered.slice(0, 7), 'medium');
-  console.log(`nights: ${ordered.length}   personal cutoff: ${cutoff.toFixed(2)} s`);
-  console.log(`preset medium: ${DEFAULT_CUTOFF.medium} s`);
-  console.log('');
+  console.info(`nights: ${ordered.length}   personal cutoff: ${cutoff.toFixed(2)} s`);
+  console.info(`preset medium: ${DEFAULT_CUTOFF.medium} s`);
+  console.info('');
 
   let totalWakeUps = 0;
   let totalMicro = 0;
@@ -115,15 +119,15 @@ function main() {
           })}:${w.minutes}m`
       )
       .join(', ');
-    console.log(
+    console.info(
       `${label}  clock=${fmtMinutes(wakeMin - bedMin + 1)}  ` +
         `scored=${fmtMinutes(res.sleepMinutes)}  unknown=${res.unknownMinutes}m  ` +
         `wakeUps=${res.wakeUps.length}  micro=${res.microArousals}` +
         (wakes ? `  [${wakes}]` : '')
     );
   }
-  console.log('');
-  console.log(
+  console.info('');
+  console.info(
     `average: ${(totalWakeUps / ordered.length).toFixed(1)} wake-ups, ` +
       `${(totalMicro / ordered.length).toFixed(1)} micro-arousals per night`
   );
