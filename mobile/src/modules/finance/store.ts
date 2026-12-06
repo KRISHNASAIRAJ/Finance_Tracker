@@ -1345,6 +1345,75 @@ export async function activateInvescoFlexiCapSIP(userId?: string): Promise<void>
 }
 
 /**
+ * Collapses duplicate fixed-expense rows (same normalised name) left behind
+ * by cross-device/cloud restores, where each device created its own id for
+ * e.g. "Electricity Bill". Keeps the row that is paid for the current month
+ * (falling back to the furthest due date), deletes the extras locally and via
+ * the sync queue, and re-pushes the surviving row. Safe to run on every sync:
+ * it does nothing when every name is unique.
+ */
+export async function dedupeFixedExpenses(userId?: string): Promise<void> {
+  try {
+    const now = new Date();
+    const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const groups = new Map<string, FixedExpense[]>();
+    for (const f of useFinanceStore.getState().fixedExpenses) {
+      const key = (f.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      if (!key) continue;
+      const group = groups.get(key) ?? [];
+      group.push(f);
+      groups.set(key, group);
+    }
+
+    const changes: Array<{
+      action: 'create' | 'update' | 'delete';
+      data: Record<string, unknown>;
+    }> = [];
+    let survivors: FixedExpense[] | null = null;
+
+    for (const group of groups.values()) {
+      if (group.length < 2) continue;
+      const isPaid = (f: FixedExpense) => !!f.lastPaidMonth && f.lastPaidMonth >= currentMonth;
+      const dueMs = (f: FixedExpense) => {
+        const t = new Date(f.dueDate).getTime();
+        return Number.isFinite(t) ? t : 0;
+      };
+      // Best row = paid this month, then furthest due date, then stable id.
+      const best = [...group].sort((a, b) => {
+        if (isPaid(a) !== isPaid(b)) return isPaid(a) ? -1 : 1;
+        if (dueMs(a) !== dueMs(b)) return dueMs(b) - dueMs(a);
+        return a.id.localeCompare(b.id);
+      })[0];
+      const dropIds = group.filter((f) => f.id !== best.id).map((f) => f.id);
+
+      if (survivors === null) survivors = [...useFinanceStore.getState().fixedExpenses];
+      survivors = survivors.filter((f) => !dropIds.includes(f.id));
+
+      for (const id of dropIds) {
+        changes.push({ action: 'delete', data: { id, user_id: userId || null } });
+      }
+      changes.push({
+        action: 'update',
+        data: {
+          id: best.id, name: best.name, amount: best.amount,
+          billing_day: best.billingDay, category: best.category,
+          last_paid_month: best.lastPaidMonth, due_date: best.dueDate,
+          user_id: userId || null,
+        },
+      });
+    }
+
+    if (survivors !== null && changes.length > 0) {
+      useFinanceStore.setState({ fixedExpenses: survivors });
+      for (const c of changes) enqFlush('fixed_expenses', c.action, c.data);
+      console.log(`[FinanceStore] Collapsed ${changes.length} duplicate fixed-expense rows`);
+    }
+  } catch (e) {
+    console.warn('[FinanceStore] dedupeFixedExpenses failed:', e);
+  }
+}
+
+/**
  * Applies the scheduled 2027-01-01 fixed-expense amount changes on the
  * first boot on/after the effective date. Cheap to call every boot: it
  * exits immediately once applied (flag) and before the effective date.

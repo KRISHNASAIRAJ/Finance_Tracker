@@ -6,8 +6,9 @@
  * priority chip + mark-complete chip, a tinted task card with the due row
  * and the subtasks checklist (including the inline add-subtask field).
  */
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  BackHandler,
   StyleSheet,
   Text,
   View,
@@ -15,7 +16,7 @@ import {
   TextInput,
   Alert,
 } from 'react-native';
-import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
+import { CommonActions, useIsFocused, useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -24,6 +25,8 @@ import { Card, Chip, EmptyState, IconTile, Label, PressScale, Screen, TopBar } f
 import { useTasksStore } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { TasksStackParamList } from '../../../navigation/RootNavigator';
+import { navigationRef } from '../../../navigation/navigationRef';
+import { tasksDashboardNavigationState } from '../../../navigation/notificationNavigation';
 import { scheduleAllReminders } from '../../../services/notificationService';
 
 type TaskDetailRouteProp = RouteProp<TasksStackParamList, 'TaskDetail'>;
@@ -48,11 +51,38 @@ export default function TaskDetailScreen() {
   const { tasks, toggleSubtaskCompleted, toggleTaskCompleted, deleteTask, editTask } = useTasksStore();
   const task = tasks.find((t) => t.id === taskId);
   const [subtaskInput, setSubtaskInput] = useState('');
+  const isFocused = useIsFocused();
+
+  // Back must land on the Tasks list. Normally this screen sits on top of
+  // TasksDashboard in the Tasks stack and goBack() pops to it. But when the
+  // screen was opened from a notification/widget deep link it can be the
+  // only route in its stack (index 0), where goBack() would bubble up to
+  // the tab navigator and land on Home — reset to the Tasks list instead.
+  const handleBack = useCallback(() => {
+    const stackIndex = navigation.getState().index ?? 0;
+    if (stackIndex > 0) {
+      navigation.goBack();
+    } else {
+      navigationRef.dispatch(CommonActions.reset(tasksDashboardNavigationState() as any));
+    }
+  }, [navigation]);
+
+  // Android hardware/gesture back gets the same treatment.
+  useEffect(() => {
+    if (!isFocused) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      const stackIndex = navigation.getState().index ?? 0;
+      if (stackIndex > 0) return false; // default pop → Tasks list
+      handleBack();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [isFocused, navigation, handleBack]);
 
   if (!task) {
     return (
       <Screen scroll={false} bottomInset={0}>
-        <TopBar title="Task details" onBack={() => navigation.goBack()} variant="center" />
+        <TopBar title="Task details" onBack={handleBack} variant="center" />
         <View style={styles.errorState}>
           <Text style={styles.errorText}>Task not found</Text>
         </View>
@@ -89,7 +119,7 @@ export default function TaskDetailScreen() {
         onPress: () => {
           deleteTask(task.id, user?.id);
           scheduleAllReminders(true);
-          setTimeout(() => navigation.goBack(), 50);
+          setTimeout(() => handleBack(), 50);
         },
       },
     ]);
@@ -117,7 +147,7 @@ export default function TaskDetailScreen() {
     <Screen bottomInset={36}>
       <TopBar
         title="Task details"
-        onBack={() => navigation.goBack()}
+        onBack={handleBack}
         variant="center"
         right={
           <View style={styles.topBarActions}>
