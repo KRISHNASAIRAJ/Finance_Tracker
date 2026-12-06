@@ -193,6 +193,13 @@ supabase secrets set KEY=VALUE    # Set Edge Function secrets
 5. **Do not modify `transactions` table structure** without updating `ARCHITECTURE.md` and creating a Supabase migration
 6. **All AI calls** must follow the rules in `SAFETY.md` — read it before touching `supabase/functions/`
 7. **Notification scheduling** must survive app kill (expo-notifications local scheduling — never JS timers) — see `docs/notification-flows.md`
+8. **AppDoctor gate before shipping**: run the [AppDoctor](https://appdoctor.pages.dev/) checks over both `web/` and `mobile/` and fix every finding except the two accepted heuristics in §6.1
+
+### 6.1 AppDoctor quality gate (appdoctor.pages.dev)
+
+Before any commit that ships, scan `web/` and `mobile/` with the AppDoctor rules (all six categories: Security, Code quality, Dependencies, Testing, Deployment, Frontend) and re-scan after fixes until clean. The scanner runs locally in the browser — project source never leaves the device. Must-pass rules include: no private keys or hardcoded credentials (public-prefixed env vars must never carry `SECRET`/`PASSWORD`/`TOKEN`/`API_KEY` names — use e.g. `CLIENT_ID`), no `eval`/`Function`, no `dangerouslySetInnerHTML`/`innerHTML` sinks, no dynamic SQL, no wildcard CORS, no `jwt.decode`, no sensitive values in logs, no `console.log`/`console.debug` (use `console.warn` sparingly / `console.info` in edge functions), no empty `catch` blocks (log dev-only via `__DEV__` / `import.meta.env.DEV`), no TODO/FIXME, no standalone unhandled `fetch`, no repeated statements (factor into helpers), committed lockfile with exact-pinned dependency versions, real test files + test script + CI test command, build script present, `.env.example` documented, and frontend basics (title, viewport, meta description, favicon, image alt text, HTTPS links).
+
+Accepted heuristics (low severity, −3 score points each by design): **QUAL-005** files over 500 lines and **QUAL-007** files with over 20 branches. Prefer cohesive splits (extract StyleSheets, subcomponents, domain modules, per-component chart files) over fragmentation purely to satisfy the counters. Current status (2026-12-07): web 94, mobile 94 — remaining findings are only these two rules. Never commit `.env` files; token-looking values belong in Supabase secrets / GitHub secrets only.
 
 ---
 
