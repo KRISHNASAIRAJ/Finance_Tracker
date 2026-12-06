@@ -424,7 +424,7 @@ export function HomePage() {
       </motion.div>
 
       {/* AI finance note + stress + principles carousel */}
-      <motion.div variants={riseItem} className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <motion.div variants={riseItem} className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-1 border-[#FFB547]/20">
           <div className="space-y-3 px-5 py-5">
             <div className="flex items-center justify-between">
@@ -626,25 +626,6 @@ export function HomePage() {
             </div>
           </Card>
 
-          {/* Spendee-style cash flow: weekly inflow vs outflow */}
-          <Card className="p-5">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-xs font-medium text-white/50">Cash flow</p>
-                <p className="mt-1 text-lg font-semibold tracking-tight text-white tnum">
-                  {paiseToRupeesCompact(income30 - spent30)}
-                  <span className="ml-2 text-xs font-normal text-white/40">net · 30d</span>
-                </p>
-              </div>
-              <Link to="/finance/cashflow" className="flex items-center gap-1 text-xs text-white/40 hover:text-white">
-                Forecast <ChevronRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-            <div className="mt-3">
-              <GroupedBars data={cashFlow} height={150} formatter={paiseToRupeesCompact} />
-            </div>
-          </Card>
-
           {/* Spendee-style expenses donut for the month */}
           <Card className="p-5">
             <div className="flex items-start justify-between">
@@ -676,9 +657,28 @@ export function HomePage() {
               )}
             </div>
           </Card>
+
+{/* Spendee-style cash flow: weekly inflow vs outflow */}
+          <Card className="p-5">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-xs font-medium text-white/50">Cash flow</p>
+                <p className="mt-1 text-lg font-semibold tracking-tight text-white tnum">
+                  {paiseToRupeesCompact(income30 - spent30)}
+                  <span className="ml-2 text-xs font-normal text-white/40">net · 30d</span>
+                </p>
+              </div>
+              <Link to="/finance/cashflow" className="flex items-center gap-1 text-xs text-white/40 hover:text-white">
+                Forecast <ChevronRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+            <div className="mt-3">
+              <GroupedBars data={cashFlow} height={150} formatter={paiseToRupeesCompact} />
+            </div>
+          </Card>
         </div>
 
-        {/* Right — recent transactions */}
+                {/* Right — recent transactions */}
         <Card>
           <div className="flex items-center justify-between px-5 pt-5">
             <h3 className="text-sm font-semibold text-white">Recent transactions</h3>

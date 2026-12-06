@@ -361,6 +361,16 @@ export function FinanceHomePage() {
           placeholder="e.g. 6000"
         />
       </Modal>
+
+      {/* Floating add-transaction — Finance screen only, bottom-right.
+          Lifted above the mobile bottom nav on small screens. */}
+      <Link
+        to="/finance/transactions/new"
+        aria-label="Add transaction"
+        className="fixed bottom-24 right-4 z-40 inline-flex h-12 items-center gap-1.5 rounded-full bg-[#3EE6B0] px-4 text-sm font-semibold text-[#0A0A0C] shadow-[0_16px_40px_rgba(62,230,176,0.35)] transition-all hover:brightness-110 active:scale-95 sm:right-6 lg:bottom-6 lg:right-10"
+      >
+        <Plus className="h-4 w-4" strokeWidth={2.5} /> Add transaction
+      </Link>
     </div>
   )
 }
