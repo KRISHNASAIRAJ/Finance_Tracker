@@ -16,7 +16,8 @@ import {
 } from '../../hooks/data/useMisc'
 import { useQueryClient } from '@tanstack/react-query'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
-import { Donut } from '../../components/charts/Charts'
+import { Donut, TrendArea } from '../../components/charts/Charts'
+import { useRealizedTrades, realizedCumulative } from '../../hooks/data/useRealized'
 import { Button } from '../../components/ui/Button'
 import { PageHeader, Skeleton, StatCard } from '../../components/ui/Shared'
 import { Field } from '../../components/ui/Field'
@@ -60,6 +61,8 @@ export function WealthDashboardPage() {
 
   const [draft, setDraft] = useState('')
   const [savingPlan, setSavingPlan] = useState(false)
+  const { data: realizedTrades } = useRealizedTrades(userId)
+  const [realizedRange, setRealizedRange] = useState<'all' | '1Y' | '6M' | '3M'>('all')
 
   useEffect(() => {
     setDraft(plan ?? '')
@@ -123,6 +126,27 @@ export function WealthDashboardPage() {
       .sort((a, b) => b[1] - a[1])
       .map(([name, value]) => ({ name, value, color: ALLOC_COLORS[idx++ % ALLOC_COLORS.length] }))
   }, [holdings])
+
+  // Realized (closed-trade) P&L from the Trendlyne import — cumulative by sell date.
+  const realized = useMemo(() => {
+    const trades = realizedTrades ?? []
+    const since =
+      realizedRange === 'all'
+        ? undefined
+        : new Date(Date.now() - (realizedRange === '1Y' ? 365 : realizedRange === '6M' ? 183 : 92) * 86400000)
+            .toISOString()
+            .slice(0, 10)
+    const series = realizedCumulative(trades, since).map((p) => ({
+      label: p.label === 'Start' ? 'Start' : formatDate(p.label),
+      value: p.value,
+    }))
+    const windowTrades = since ? trades.filter((t) => t.sell_date >= since) : trades
+    const total = windowTrades.reduce((s, t) => s + t.profit_paise, 0)
+    const wins = windowTrades.filter((t) => t.profit_paise > 0).length
+    const best = windowTrades.reduce((m, t) => (t.profit_paise > (m?.profit_paise ?? -Infinity) ? t : m), windowTrades[0])
+    const worst = windowTrades.reduce((m, t) => (t.profit_paise < (m?.profit_paise ?? Infinity) ? t : m), windowTrades[0])
+    return { series, total, wins, count: windowTrades.length, best, worst }
+  }, [realizedTrades, realizedRange])
 
   const handleRefresh = async () => {
     try {
@@ -199,7 +223,7 @@ export function WealthDashboardPage() {
             className="pointer-events-none absolute -top-24 -left-16 h-64 w-[420px] rounded-full opacity-70"
             style={{
               background:
-                'radial-gradient(closest-side, rgba(79,219,204,0.16), rgba(123,142,255,0.08), transparent)',
+                'radial-gradient(closest-side, rgba(62,230,176,0.15), rgba(155,140,255,0.09), transparent)',
             }}
           />
           <div className="relative flex flex-wrap items-start justify-between gap-3">
@@ -339,6 +363,64 @@ export function WealthDashboardPage() {
           </CardBody>
         </Card>
       </div>
+
+      {/* Realized P&L — closed trades only (Trendlyne import); holdings above stay Kite-live */}
+      <Card>
+        <CardHeader
+          title="Realized P&L"
+          subtitle={`${realized.count} closed trades · cumulative by sell date`}
+          action={
+            <div className="flex gap-1 rounded-full bg-raised p-1">
+              {(['all', '1Y', '6M', '3M'] as const).map((r) => (
+                <button
+                  key={r}
+                  onClick={() => setRealizedRange(r)}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    realizedRange === r ? 'bg-[#F2F2F4] text-[#0A0A0C]' : 'text-[#8E8E96] hover:text-[#F2F2F4]'
+                  }`}
+                >
+                  {r === 'all' ? 'All' : r}
+                </button>
+              ))}
+            </div>
+          }
+        />
+        <CardBody>
+          {(realizedTrades ?? []).length === 0 ? (
+            <p className="py-6 text-center text-sm text-white/30">
+              No closed trades imported yet — realized P&L appears here after a Trendlyne import on the phone.
+            </p>
+          ) : (
+            <>
+              <div className="mb-4 flex flex-wrap items-baseline gap-x-6 gap-y-2">
+                <p className={`text-2xl font-medium tracking-tight tnum ${realized.total >= 0 ? 'text-[#3EE6B0]' : 'text-[#FF4D66]'}`}>
+                  {realized.total >= 0 ? '+' : '−'}
+                  {paiseToRupees(Math.abs(realized.total))}
+                </p>
+                <span className="text-xs text-white/45 tnum">
+                  {realized.count > 0 ? `${Math.round((realized.wins / realized.count) * 100)}% win rate` : '—'}
+                </span>
+                {realized.best && (
+                  <span className="text-xs text-white/45">
+                    Best <span className="font-semibold text-[#3EE6B0] tnum">+{paiseToRupees(realized.best.profit_paise)}</span> · {realized.best.stock}
+                  </span>
+                )}
+                {realized.worst && (
+                  <span className="text-xs text-white/45">
+                    Worst <span className="font-semibold text-[#FF4D66] tnum">−{paiseToRupees(Math.abs(realized.worst.profit_paise))}</span> · {realized.worst.stock}
+                  </span>
+                )}
+              </div>
+              <TrendArea
+                data={realized.series}
+                height={180}
+                color={realized.total >= 0 ? '#3EE6B0' : '#FF4D66'}
+                formatter={paiseToRupeesCompact}
+              />
+            </>
+          )}
+        </CardBody>
+      </Card>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {(loans ?? []).length > 0 && (

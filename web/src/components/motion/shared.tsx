@@ -5,6 +5,13 @@ import { motion, useInView, useMotionValue, useReducedMotion, useSpring, useTran
 import { useEffect, useRef, type CSSProperties } from 'react'
 import type { Variants } from 'framer-motion'
 
+/**
+ * Brand motion identity (motion-design-skill): ONE signature easing —
+ * ease-out-expo [0.22, 1, 0.36, 1], the MD3 "emphasized decelerate" — with a
+ * 3-step duration palette: press 140ms · card rise 300ms (page) / 600ms
+ * (hero) · chart draw 1200-1300ms. Overshoot ≈ 0% (instrument personality;
+ * springs elsewhere settle within ~3%). Stagger budgets stay under 500ms.
+ */
 export const easeOut: [number, number, number, number] = [0.22, 1, 0.36, 1]
 
 export const staggerContainer = (stagger = 0.06, delayChildren = 0): Variants => ({
@@ -16,6 +23,9 @@ export const riseItem: Variants = {
   hidden: { opacity: 0, y: 12 },
   show: { opacity: 1, y: 0, transition: { duration: 0.3, ease: easeOut } },
 }
+
+/** Wave stagger for bar/data visualizations: 35ms per item, capped < 500ms total. */
+export const barDelay = (index: number) => Math.min(index * 0.035, 0.5)
 
 /**
  * Count-up number that springs to its target when scrolled into view.
@@ -36,7 +46,9 @@ export function AnimatedNumber({
   const reduce = useReducedMotion()
   const inView = useInView(ref, { once: true, margin: '-32px' })
   const raw = useMotionValue(0)
-  const spring = useSpring(raw, { damping: 28, stiffness: 110, restDelta: 0.4 })
+  // Settles in ~700-800ms with no visible overshoot, synced to the chart
+  // sweep beside it (motion-design: secondary layer lands with the primary).
+  const spring = useSpring(raw, { damping: 30, stiffness: 120, restDelta: 0.4 })
   const text = useTransform(spring, (v) => (format ?? ((n: number) => n.toLocaleString('en-IN')))(Math.round(v)))
 
   useEffect(() => {

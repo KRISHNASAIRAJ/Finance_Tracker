@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* Dark only — Meridian web ships in the OxygenOS dark palette on every
+   platform. `color-scheme: dark` also forces native date/time/select
+   popovers and scrollbars into their dark variants. */
+:root {
+  color-scheme: dark;
+}
+
 /* ─── Meridian Web — OxygenOS-style Meridian v2 design tokens ────────────
    EXACT port of mobile/src/shared/theme/meridian.ts (mc / mr / mtx).
    Colour is used by MEANING, never by decoration:
@@ -176,4 +183,116 @@ body {
 }
 .pop-in {
   animation: popIn 0.18s ease-out both;
+}
+
+/* ─── Chart tooltips + motion (LottieFiles motion-design-skill applied) ────
+   Meridian motion personality: Corporate/Premium instrument — decisive
+   deceleration entrances, tiny overshoot only on emphasis, wave stagger
+   under 500ms total, numbers settle with the chart sweep. The tooltip is a
+   "light" element: 120ms fade+scale settle, never linear spatial motion. */
+@keyframes chartTipIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.chart-tip {
+  animation: chartTipIn 0.12s cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+/* Ambient layer for hero panels: a breath-slow OxygenOS tint drift behind
+   the primary chart. Purely decorative and disabled under reduced motion. */
+@keyframes heroBreathe {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+.hero-breathe {
+  animation: heroBreathe 9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-breathe,
+  .chart-tip {
+    animation: none;
+  }
+  .fade-up,
+  .pop-in,
+  .backdrop-in {
+    animation-duration: 0.01ms;
+  }
+}
+
+/* ─── Glass cards (OxygenOS surfaces over the ambient glow) ───────────────
+   Translucent raised surface + backdrop blur + top inner highlight. The
+   ::before sheen is secondary motion: a soft highlight that follows the
+   cursor (set via --mx/--my on mousemove) and fades in on hover while the
+   card itself lifts (framer whileHover in Card.tsx) — primary lift leads,
+   secondary sheen + shadow deepen arrive a beat later (50ms), per the
+   motion-design skill's card-entrance/hover choreography. */
+.glass-card {
+  background: linear-gradient(145deg, rgba(27, 27, 32, 0.82), rgba(19, 19, 22, 0.68));
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  backdrop-filter: blur(14px) saturate(1.25);
+  box-shadow:
+    inset 0 1px 0 rgba(242, 242, 244, 0.06),
+    0 8px 32px rgba(0, 0, 0, 0.35);
+  transition:
+    box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1) 0.05s,
+    border-color 0.2s ease-out;
+}
+.glass-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    260px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(155, 140, 255, 0.13),
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity 0.25s ease-out;
+}
+.glass-card:hover::before {
+  opacity: 1;
+}
+.glass-card:hover {
+  border-color: #3a3a42;
+  box-shadow:
+    inset 0 1px 0 rgba(242, 242, 244, 0.09),
+    0 18px 48px rgba(0, 0, 0, 0.5);
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-card {
+    transition: none;
+  }
+  .glass-card::before {
+    transition: none;
+  }
+}
+
+/* Editorial display headings (Bartenderfy-style hierarchy, OxygenOS type):
+   big tight Inter with the eyebrow label above — used on Home/Overview. */
+.display-title {
+  font-size: clamp(28px, 4vw, 40px);
+  line-height: 1.08;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  color: var(--color-text);
+}
+.eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
 }

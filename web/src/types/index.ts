@@ -463,3 +463,164 @@ export interface Offer {
   created_at?: string
   updated_at?: string
 }
+
+// ─── Buy / Grocery lists ───────────────────────────────────
+
+export interface BuyListItem {
+  id: string
+  user_id: string
+  name: string
+  /** paise (0 = no price) */
+  price: number
+  /** optional reminder/buy-by date YYYY-MM-DD */
+  item_date?: string | null
+  link?: string | null
+  notes?: string | null
+  completed: boolean
+  created_at?: string
+  updated_at?: string
+}
+
+export interface GroceryItem {
+  id: string
+  user_id: string
+  name: string
+  quantity: string
+  /** paise (0 = no price) */
+  price: number
+  item_date?: string | null
+  link?: string | null
+  notes?: string | null
+  completed: boolean
+  created_at?: string
+  updated_at?: string
+}
+
+// ─── Routine Essentials ────────────────────────────────────
+
+export type RoutineStatus = 'Using' | 'Low stock' | 'Need to buy' | 'Finished'
+
+export interface RoutineEssential {
+  id: string
+  user_id: string
+  name: string
+  category: string
+  brand: string
+  /** paise (0 = no price) */
+  price: number
+  link?: string | null
+  reminder_date?: string | null
+  /** local HH:mm */
+  reminder_time: string
+  /** 0 = no repeat cycle */
+  repeat_days: number
+  notes?: string | null
+  status: RoutineStatus | string
+  last_purchased_date?: string | null
+  created_at?: string
+  updated_at?: string
+}
+
+// ─── Medications (pill reminders) ──────────────────────────
+
+export interface Medication {
+  id: string
+  user_id: string
+  name: string
+  dosage?: string | null
+  /** daily dose times ["08:00","20:00"] — JSONB in DB */
+  times: string[]
+  notes?: string | null
+  active: boolean
+  created_at?: string
+  updated_at?: string
+}
+
+// ─── People (keep in touch) ────────────────────────────────
+
+export type PeopleCadence = 'weekly' | 'monthly' | 'days_45' | 'custom'
+
+export interface Person {
+  id: string
+  user_id: string
+  name: string
+  phone?: string | null
+  email?: string | null
+  notes?: string | null
+  cadence: PeopleCadence | string
+  interval_days?: number | null
+  last_contacted_at?: string | null
+  next_due_at: string
+  sort_order: number
+  created_at?: string
+  updated_at?: string
+}
+
+// ─── Vehicle service issues ────────────────────────────────
+
+export interface ServiceIssue {
+  id: string
+  user_id: string
+  vehicle: string
+  title: string
+  notes: string
+  severity: 'low' | 'medium' | 'high' | string
+  status: 'open' | 'fixed' | string
+  odometer_km?: number | null
+  created_at?: string
+  fixed_at?: string | null
+  updated_at?: string
+}
+
+// ─── Realized (closed) trades — Trendlyne import ───────────
+
+export interface RealizedTrade {
+  id: string
+  user_id: string
+  stock: string
+  account?: string | null
+  buy_date: string
+  /** per-unit price × 100 */
+  buy_price_paise: number
+  quantity: number
+  /** total buy cost × 100 */
+  cost_paise: number
+  sell_date: string
+  /** per-unit price × 100 */
+  sell_price_paise: number
+  /** realized P&L × 100 (may be negative) */
+  profit_paise: number
+  cagr_pct?: number | null
+  source: string
+  created_at?: string
+  updated_at?: string
+}
+
+// ─── Notes v2 (mobile NotesV2 tables) ──────────────────────
+
+export interface NoteFolderRow {
+  id: string
+  user_id: string
+  name: string
+  color?: string | null
+  sort: number
+  deleted_at?: string | null
+  created_at?: string
+  updated_at?: string
+}
+
+export interface NoteRowV2 {
+  id: string
+  user_id: string
+  title: string
+  body_md: string
+  folder_id?: string | null
+  pinned: boolean
+  pinned_at?: string | null
+  locked: boolean
+  cipher_blob?: string | null
+  version: number
+  deleted_at?: string | null
+  created_at?: string
+  updated_at?: string
+}

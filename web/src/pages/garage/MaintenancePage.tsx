@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Car, Pencil, Plus, Trash2, Wrench } from 'lucide-react'
+import { AlertTriangle, Car, Check, Pencil, Plus, Trash2, Wrench } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import {
   useDeleteMaintenance,
@@ -11,7 +11,10 @@ import {
 import { EmptyState, LoadingSpinner, PageHeader, Skeleton } from '../../components/ui/Shared'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
-import { ConfirmDialog } from '../../components/ui/Modal'
+import { ConfirmDialog, Modal } from '../../components/ui/Modal'
+import { useServiceIssues, useUpsertServiceIssue, useDeleteServiceIssue } from '../../hooks/data/useServiceIssues'
+import { cn } from '../../lib/utils'
+import type { ServiceIssue } from '../../types'
 import { Field } from '../../components/ui/Field'
 import {
   formatDate,
@@ -134,6 +137,8 @@ export function MaintenancePage() {
           </div>
         </Card>
       )}
+
+      <ServiceIssuesSection userId={userId} />
 
       <ConfirmDialog
         open={!!deleting}
@@ -330,5 +335,194 @@ function MaintenanceFields({
         </Link>
       </div>
     </form>
+  )
+}
+
+/**
+ * ServiceIssuesSection — issues spotted on a vehicle that must be reported
+ * at the next service. Not a financial event (no transactions row), mirrors
+ * the mobile vehicle_service_issues list exactly.
+ */
+const SEVERITY_CLS: Record<string, string> = {
+  high: 'bg-[#EB0028]/15 text-[#FF4D66]',
+  medium: 'bg-[#FFB547]/15 text-[#FFB547]',
+  low: 'bg-raised text-[#8E8E96]',
+}
+
+function ServiceIssuesSection({ userId }: { userId: string }) {
+  const { data: issues, isLoading } = useServiceIssues(userId)
+  const { data: vehicles } = useVehicles(userId)
+  const upsert = useUpsertServiceIssue(userId)
+  const remove = useDeleteServiceIssue(userId)
+
+  const [formOpen, setFormOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [vehicle, setVehicle] = useState('')
+  const [title, setTitle] = useState('')
+  const [notes, setNotes] = useState('')
+  const [severity, setSeverity] = useState('medium')
+  const [odometer, setOdometer] = useState('')
+
+  const open = (issues ?? []).filter((i) => i.status === 'open')
+  const fixed = (issues ?? []).filter((i) => i.status === 'fixed')
+
+  const save = async () => {
+    if (!title.trim()) {
+      toast.error('Issue title required')
+      return
+    }
+    if (!vehicle && !(vehicles ?? []).length) {
+      toast.error('Add a vehicle first')
+      return
+    }
+    setSaving(true)
+    try {
+      await upsert.mutateAsync({
+        row: {
+          vehicle: vehicle || (vehicles ?? [])[0]?.name || '',
+          title: title.trim(),
+          notes: notes.trim(),
+          severity,
+          status: 'open',
+          odometer_km: odometer.trim() ? parseInt(odometer, 10) || null : null,
+        },
+      })
+      toast.success('Issue noted for next service')
+      setFormOpen(false)
+      setTitle('')
+      setNotes('')
+      setSeverity('medium')
+      setOdometer('')
+    } catch {
+      toast.error('Failed to save issue')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const toggleStatus = async (issue: ServiceIssue) => {
+    try {
+      await upsert.mutateAsync({
+        id: issue.id,
+        row: {
+          status: issue.status === 'open' ? 'fixed' : 'open',
+          fixed_at: issue.status === 'open' ? new Date().toISOString() : null,
+        },
+      })
+    } catch {
+      toast.error('Failed to update issue')
+    }
+  }
+
+  const renderIssue = (issue: ServiceIssue) => (
+    <div key={issue.id} className="flex items-center gap-3 border-b border-line px-5 py-3 last:border-0">
+      <button
+        onClick={() => void toggleStatus(issue)}
+        aria-label={issue.status === 'open' ? 'Mark fixed' : 'Reopen'}
+        className={cn(
+          'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors',
+          issue.status === 'fixed'
+            ? 'border-transparent bg-[#3EE6B0] text-[#0A0A0C]'
+            : 'border-checkbox text-transparent hover:border-[#3EE6B0] hover:text-[#3EE6B0]/60',
+        )}
+      >
+        <Check className="h-3.5 w-3.5" strokeWidth={3} />
+      </button>
+      <div className="min-w-0 flex-1">
+        <p className={cn('truncate text-sm font-medium text-white/90', issue.status === 'fixed' && 'line-through opacity-60')}>
+          {issue.title}
+        </p>
+        <p className="truncate text-xs text-white/40">
+          {issue.vehicle}
+          {issue.odometer_km ? ` · ${issue.odometer_km} km` : ''}
+          {issue.notes ? ` · ${issue.notes}` : ''}
+          {issue.fixed_at ? ` · fixed ${formatDate(issue.fixed_at)}` : ''}
+        </p>
+      </div>
+      <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize', SEVERITY_CLS[issue.severity] ?? SEVERITY_CLS.medium)}>
+        {issue.severity}
+      </span>
+      <button
+        onClick={() => void remove.mutateAsync(issue.id).catch(() => toast.error('Failed to delete'))}
+        className="shrink-0 rounded-lg p-1.5 text-white/30 transition-colors hover:bg-white/10 hover:text-[#FF4D66]"
+        aria-label="Delete issue"
+      >
+        <Trash2 className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  )
+
+  return (
+    <Card>
+      <div className="flex items-center justify-between px-5 pt-5">
+        <div>
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
+            <AlertTriangle className="h-4 w-4 text-[#FFB547]" /> Report at next service
+          </h3>
+          <p className="mt-0.5 text-xs text-white/50">
+            {open.length} open issue{open.length === 1 ? '' : 's'} to mention at the garage
+          </p>
+        </div>
+        <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => setFormOpen(true)}>
+          <Plus className="h-4 w-4" /> Note issue
+        </Button>
+      </div>
+
+      {isLoading ? (
+        <Skeleton className="m-5 h-20" />
+      ) : (
+        <div className="px-5 py-3">
+          {open.length === 0 && fixed.length === 0 && (
+            <p className="py-4 text-center text-sm text-white/30">
+              Nothing to report — note anything odd you spot on the vehicle.
+            </p>
+          )}
+          {open.map(renderIssue)}
+          {fixed.length > 0 && (
+            <>
+              <p className="app-label-sm mt-4">Fixed ({fixed.length})</p>
+              {fixed.map(renderIssue)}
+            </>
+          )}
+        </div>
+      )}
+
+      <Modal
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        title="Note a service issue"
+        subtitle="Shown at the next service — not a spend"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setFormOpen(false)}>Cancel</Button>
+            <Button loading={saving} onClick={save}>Note issue</Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <Field.Select
+              label="Vehicle"
+              value={vehicle || (vehicles ?? [])[0]?.name || ''}
+              onChange={(e) => setVehicle(e.target.value)}
+              options={(vehicles ?? []).map((v) => ({ value: v.name, label: v.name }))}
+            />
+            <Field.Select
+              label="Severity"
+              value={severity}
+              onChange={(e) => setSeverity(e.target.value)}
+              options={[
+                { value: 'low', label: 'Low' },
+                { value: 'medium', label: 'Medium' },
+                { value: 'high', label: 'High' },
+              ]}
+            />
+          </div>
+          <Field.Input label="Issue" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Front brake squeaks when stopping" autoFocus />
+          <Field.Input label="Odometer (km, optional)" value={odometer} onChange={(e) => setOdometer(e.target.value)} inputMode="numeric" placeholder="e.g. 45210" />
+          <Field.Textarea label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="When it happens, since when…" />
+        </div>
+      </Modal>
+    </Card>
   )
 }

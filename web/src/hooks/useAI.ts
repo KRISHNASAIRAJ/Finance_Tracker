@@ -45,6 +45,47 @@ export function useAnalyzeMealText() {
   })
 }
 
+export interface ProposedMealChange {
+  type: 'add' | 'modify' | 'delete'
+  entryId?: string
+  mealType?: 'breakfast' | 'lunch' | 'snack' | 'dinner'
+  reason: string
+  items: Array<{ name: string; quantity: string; calories: number; protein: number; carbs: number; fat: number }>
+}
+
+export interface MealManageResult {
+  message: string
+  proposedChanges: ProposedMealChange[]
+  hasQuestions: boolean
+  isComplete: boolean
+  error?: string
+}
+
+/** Conversational meal-log management (mobile MealChat parity): the AI
+ * proposes structured changes; the page reviews and only then applies them. */
+export function useMealManage() {
+  return useMutation({
+    mutationFn: async ({
+      text,
+      todayContext,
+      conversation,
+      currentItems,
+    }: {
+      text: string
+      todayContext: string
+      conversation?: Array<{ role: 'user' | 'assistant'; content: string }>
+      currentItems?: Array<{ name: string; quantity: string; calories: number; protein: number; carbs: number; fat: number }>
+    }) => {
+      const body: Record<string, unknown> = { manageMode: true, text, todayContext, healthProfile: '' }
+      if (conversation?.length) body.conversation = conversation
+      if (currentItems?.length) body.currentItems = currentItems
+      const { data, error } = await supabase.functions.invoke('ai-meal-log', { body })
+      if (error) throw error
+      return data as MealManageResult
+    },
+  })
+}
+
 export function useMealSuggest() {
   return useMutation({
     mutationFn: async ({ mealType, preferences }: { mealType: string; preferences?: string }) => {
@@ -65,6 +106,44 @@ export function useDailyReport() {
       })
       if (error) throw error
       return data as { report?: string; disclaimer?: string }
+    },
+  })
+}
+
+export interface AssistantParseResult {
+  intent: string
+  fields: Record<string, unknown>
+  missingFields: string[]
+  confidence: number
+}
+
+export interface AssistantContextPayload {
+  nowISO?: string
+  expenseCategories?: string[]
+  incomeCategories?: string[]
+  essentialCategories?: string[]
+  vehicles?: string[]
+  tasks?: Array<{ id: string; name: string; due?: string }>
+  people?: string[]
+  essentials?: string[]
+  fixedExpenses?: string[]
+  screens?: string[]
+}
+
+/**
+ * Parse one utterance (typed or voice-transcribed) into a structured action
+ * via the deployed `ai-assistant` edge function — the same parser the mobile
+ * Assistant uses. The function only extracts intent + fields; it never sees
+ * balances or transaction history and never writes anything itself.
+ */
+export function useAssistantParse() {
+  return useMutation({
+    mutationFn: async ({ transcript, context }: { transcript: string; context: AssistantContextPayload }) => {
+      const { data, error } = await supabase.functions.invoke('ai-assistant', {
+        body: { transcript, context },
+      })
+      if (error) throw error
+      return data as AssistantParseResult
     },
   })
 }

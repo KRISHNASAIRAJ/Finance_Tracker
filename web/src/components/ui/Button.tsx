@@ -44,7 +44,9 @@ export function Button({
   return (
     <motion.button
       className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-chip font-medium transition-colors',
+        // Pill CTAs (Spendee "Add Transaction" / Bartenderfy create pill),
+        // press feedback 140ms with a 200ms settle — motion-design press recipe.
+        'inline-flex items-center justify-center gap-2 rounded-full font-medium transition-colors',
         'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9B8CFF]/40 disabled:opacity-50 disabled:pointer-events-none',
         variants[variant],
         sizes[size],
