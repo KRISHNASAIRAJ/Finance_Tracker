@@ -32,16 +32,7 @@ const KIND_COLORS: Record<Notice['kind'], string> = {
   Medicine: '#FF4D66',
 }
 
-const READ_KEY = 'meridian-notifications-read-v1'
-
-function loadRead(): Set<string> {
-  try {
-    const raw = localStorage.getItem(READ_KEY)
-    return raw ? new Set(JSON.parse(raw) as string[]) : new Set()
-  } catch {
-    return new Set()
-  }
-}
+import { loadReadIds, saveReadIds } from '../../lib/notificationsRead'
 
 function istDayOffset(days: number): Date {
   const d = new Date(Date.now() + days * 86400000)
@@ -59,15 +50,11 @@ export function NotificationsPage() {
   const { data: people } = usePeople(userId)
   const { data: offers } = useOffers(userId)
 
-  const [readIds, setReadIds] = useState<Set<string>>(loadRead)
+  const [readIds, setReadIds] = useState<Set<string>>(loadReadIds)
 
   const persist = (next: Set<string>) => {
     setReadIds(next)
-    try {
-      localStorage.setItem(READ_KEY, JSON.stringify([...next]))
-    } catch {
-      /* private mode — read state just won't persist */
-    }
+    saveReadIds(next)
   }
 
   const notices = useMemo<Notice[]>(() => {
@@ -177,17 +164,22 @@ export function NotificationsPage() {
   const today = unread.filter((n) => new Date(n.when).getTime() <= todayCutoff.getTime())
   const later = unread.filter((n) => new Date(n.when).getTime() > todayCutoff.getTime())
 
+  const readItems = notices.filter((n) => readIds.has(n.id))
+
   const markAllRead = () => persist(new Set(notices.map((n) => n.id)))
   const clearRead = () => persist(new Set())
 
-  const renderNotice = (n: Notice) => {
+  const renderNotice = (n: Notice, isRead = false) => {
     const color = KIND_COLORS[n.kind]
     return (
       <Link
         key={n.id}
         to={n.href}
         onClick={() => persist(new Set(readIds).add(n.id))}
-        className="group flex items-center gap-3 rounded-2xl border border-line-soft bg-card px-4 py-3.5 transition-colors hover:border-checkbox"
+        className={cn(
+          'group flex items-center gap-3 rounded-2xl border border-line-soft bg-card px-4 py-3.5 transition-all hover:border-checkbox',
+          isRead && 'opacity-50 saturate-50 hover:opacity-75',
+        )}
       >
         <span
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-tile text-[11px] font-bold"
@@ -201,7 +193,11 @@ export function NotificationsPage() {
             {n.detail} · {formatDate(n.when)}
           </p>
         </div>
-        <ChevronRight className="h-4 w-4 shrink-0 text-[#55555C] transition-transform group-hover:translate-x-0.5" />
+        {isRead ? (
+          <CheckCheck className="h-4 w-4 shrink-0 text-[#3EE6B0]" />
+        ) : (
+          <ChevronRight className="h-4 w-4 shrink-0 text-[#55555C] transition-transform group-hover:translate-x-0.5" />
+        )}
       </Link>
     )
   }
@@ -213,7 +209,7 @@ export function NotificationsPage() {
       <PageHeader
         eyebrow="Inbox"
         title="Notifications"
-        subtitle={`${unread.length} need attention · derived live from your tasks, bills, cards, and lists`}
+        subtitle={`${unread.length} unread · ${readItems.length} read · derived live from your tasks, bills, cards, and lists`}
         action={
           <div className="flex gap-2">
             <Button size="sm" variant="secondary" className="gap-1.5" onClick={markAllRead} disabled={unread.length === 0}>
@@ -228,7 +224,7 @@ export function NotificationsPage() {
 
       {isLoading ? (
         <Skeleton className="h-40 w-full" />
-      ) : unread.length === 0 ? (
+      ) : notices.length === 0 ? (
         <EmptyState
           icon={Bell}
           title="All clear"
@@ -236,22 +232,28 @@ export function NotificationsPage() {
         />
       ) : (
         <div className="space-y-6">
+          {unread.length === 0 && (
+            <p className="flex items-center gap-2 rounded-2xl border border-[#3EE6B0]/25 bg-[#3EE6B0]/8 px-4 py-3 text-sm text-[#3EE6B0]">
+              <CheckCheck className="h-4 w-4 shrink-0" /> All caught up — everything below is read.
+            </p>
+          )}
           {today.length > 0 && (
             <div className="space-y-2.5">
               <p className="app-label">Today ({today.length})</p>
-              {today.map(renderNotice)}
+              {today.map((n) => renderNotice(n))}
             </div>
           )}
           {later.length > 0 && (
             <div className="space-y-2.5">
               <p className="app-label">Coming up ({later.length})</p>
-              {later.map(renderNotice)}
+              {later.map((n) => renderNotice(n))}
             </div>
           )}
-          {readIds.size > 0 && (
-            <p className={cn('text-center text-[11px] text-[#55555C]')}>
-              {readIds.size} marked read on this browser · Reset to show them again
-            </p>
+          {readItems.length > 0 && (
+            <div className="space-y-2.5">
+              <p className="app-label">Read ({readItems.length})</p>
+              {readItems.map((n) => renderNotice(n, true))}
+            </div>
           )}
         </div>
       )}

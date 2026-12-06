@@ -9,6 +9,7 @@ import { ArrowLeft, Bell, Mic, Plus, Search } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { useTasks } from '../../hooks/data/useTasks'
+import { loadReadIds, NOTIFICATIONS_READ_EVENT } from '../../lib/notificationsRead'
 import type { SyncStatus } from '../../hooks/useRealtimeSync'
 import { cn } from '../../lib/utils'
 
@@ -118,13 +119,31 @@ export function Topbar({ title, syncStatus = 'connecting' }: { title?: string; s
   const [paletteOpen, setPaletteOpen] = useState(false)
 
   const { data: tasks } = useTasks(userId)
+
+  // Bell badge = due tasks that are still UNREAD in the inbox (shared read
+  // state in lib/notificationsRead; updates live via event + storage).
+  const [readIds, setReadIds] = useState<Set<string>>(loadReadIds)
+  useEffect(() => {
+    const refresh = () => setReadIds(loadReadIds())
+    window.addEventListener(NOTIFICATIONS_READ_EVENT, refresh)
+    window.addEventListener('storage', refresh)
+    return () => {
+      window.removeEventListener(NOTIFICATIONS_READ_EVENT, refresh)
+      window.removeEventListener('storage', refresh)
+    }
+  }, [])
+
   const dueCount = useMemo(() => {
     const todayEnd = new Date()
     todayEnd.setHours(23, 59, 59, 999)
     return (tasks ?? []).filter(
-      (t) => !t.is_completed && t.due_date && new Date(t.due_date).getTime() <= todayEnd.getTime(),
+      (t) =>
+        !t.is_completed &&
+        t.due_date &&
+        new Date(t.due_date).getTime() <= todayEnd.getTime() &&
+        !readIds.has(`task-${t.id}`),
     ).length
-  }, [tasks])
+  }, [tasks, readIds])
 
   const isSubPage = !TOP_LEVEL.has(location.pathname)
 
