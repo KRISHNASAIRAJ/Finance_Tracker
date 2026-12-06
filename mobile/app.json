@@ -6,9 +6,6 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "plugins": [
-      "expo-speech-recognition"
-    ],
     "extra": {
       "eas": {
         "projectId": "cf70f456-c860-412c-8692-d26ee19926c3"
