@@ -16,7 +16,7 @@ import { Modal } from '../../components/ui/Modal'
 import { Field } from '../../components/ui/Field'
 import { TrendArea, Donut } from '../../components/charts/Charts'
 import { Button } from '../../components/ui/Button'
-import { getCategory } from '../../lib/categoryMap'
+import { getCategory, getCategoryIcon } from '../../lib/categoryMap'
 import { formatDate, paiseToRupees, paiseToRupeesCompact } from '../../lib/format'
 import { istMonthKey } from '../../lib/istDate'
 import type { FixedExpense, FuelFill, Transaction } from '../../types'
@@ -130,7 +130,7 @@ export function FinanceHomePage() {
     return days
   }, [txns, fixedExpenses])
 
-  const recentTxns = (txns ?? []).filter((t) => t.type !== 'credit_card_bill').slice(0, 6)
+  const recentTxns = (txns ?? []).filter((t) => t.type !== 'credit_card_bill').slice(0, 5)
 
   // Category limits: spent this month vs limit, with progress
   const budgetRows = useMemo(() => {
@@ -213,7 +213,7 @@ export function FinanceHomePage() {
       </div>
 
       {/* Charts row */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader title="Monthly spend trend" />
           <CardBody>
@@ -237,8 +237,9 @@ export function FinanceHomePage() {
         </Card>
       </div>
 
-      {/* Recent transactions */}
-      <Card>
+      {/* Recent transactions + Category limits side by side */}
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-5">
+      <Card className="lg:col-span-3">
         <CardHeader
           title="Recent transactions"
           action={
@@ -249,22 +250,26 @@ export function FinanceHomePage() {
         />
         <CardBody>
           {recentTxns.length === 0 && <p className="text-sm text-white/30 py-4 text-center">No transactions</p>}
-          {recentTxns.map((t) => (
-            <div key={t.id} className="flex items-center gap-3 border-b border-white/5 py-2.5 last:border-0">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm text-white/80">{t.category}</p>
-                <p className="text-xs text-white/35">{formatDate(t.date)}</p>
+          {recentTxns.map((t) => {
+            const CatIcon = getCategoryIcon(t.category)
+            return (
+              <div key={t.id} className="flex items-center gap-3 border-b border-white/5 px-1 py-2 last:border-0">
+                <CatIcon className="h-4 w-4 shrink-0 text-white/35" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-white/85">{t.notes || t.category}</p>
+                  <p className="truncate text-xs text-white/35">{t.category} · {formatDate(t.date)}</p>
+                </div>
+                <span className={`text-sm font-semibold tnum ${t.type === 'income' ? 'text-[#3EE6B0]' : 'text-white'}`}>
+                  {t.type === 'income' ? '+' : '−'}{paiseToRupees(t.amount)}
+                </span>
               </div>
-              <span className={`text-sm font-medium tnum ${t.type === 'income' ? 'text-[#3EE6B0]' : 'text-white'}`}>
-                {t.type === 'income' ? '+' : '−'}{paiseToRupees(t.amount)}
-              </span>
-            </div>
-          ))}
+            )
+          })}
         </CardBody>
       </Card>
 
       {/* Category limits */}
-      <Card>
+      <Card className="lg:col-span-2">
         <CardHeader
           title="Category limits"
           action={
@@ -283,7 +288,7 @@ export function FinanceHomePage() {
           {budgetRows.map((row) => {
             const cat = getCategory(row.category)
             return (
-              <div key={row.category} className="border-b border-white/5 py-2.5 last:border-0">
+              <div key={row.category} className="border-b border-white/5 py-2 last:border-0">
                 <div className="flex items-center gap-3">
                   <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
                   <div className="min-w-0 flex-1">
@@ -324,6 +329,7 @@ export function FinanceHomePage() {
           })}
         </CardBody>
       </Card>
+      </div>
 
       <Modal
         open={budgetModalOpen}
@@ -361,16 +367,8 @@ export function FinanceHomePage() {
           placeholder="e.g. 6000"
         />
       </Modal>
-
-      {/* Floating add-transaction — Finance screen only, bottom-right.
-          Lifted above the mobile bottom nav on small screens. */}
-      <Link
-        to="/finance/transactions/new"
-        aria-label="Add transaction"
-        className="fixed bottom-24 right-4 z-40 inline-flex h-12 items-center gap-1.5 rounded-full bg-[#3EE6B0] px-4 text-sm font-semibold text-[#0A0A0C] shadow-[0_16px_40px_rgba(62,230,176,0.35)] transition-all hover:brightness-110 active:scale-95 sm:right-6 lg:bottom-6 lg:right-10"
-      >
-        <Plus className="h-4 w-4" strokeWidth={2.5} /> Add transaction
-      </Link>
+      {/* Add-transaction FAB lives in AppShell (route /finance only) so it
+          stays viewport-fixed — a transformed ancestor here would trap it. */}
     </div>
   )
 }

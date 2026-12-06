@@ -267,13 +267,13 @@ export function MealLoggerPage() {
       </Card>
 
       {isLoading ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
           {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-40 w-full" />)}
         </div>
       ) : dayLogs.length === 0 ? (
         <EmptyState icon={UtensilsCrossed} title="No meals logged" subtitle={`Nothing logged for ${selectedDate}`} action={<Button variant="secondary" size="sm" onClick={() => setAddOpen(true)}>Add meal</Button>} />
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
           {SLOTS.map(({ key, label }) => {
             const entries = dayLogs.filter((l) => l.meal_type === key)
             const slotTotal = sumMacros(entries.flatMap((l) => parseItems(l.items)))

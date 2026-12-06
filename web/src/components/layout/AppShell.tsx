@@ -5,7 +5,8 @@
  */
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Outlet, useLocation } from 'react-router-dom'
+import { Link, Outlet, useLocation } from 'react-router-dom'
+import { Plus } from 'lucide-react'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
 import { BottomNav } from './BottomNav'
@@ -119,6 +120,18 @@ export function AppShell() {
         </main>
       </div>
       <BottomNav />
+      {/* Floating Add-transaction — Finance screen only, viewport-fixed.
+          Rendered here (outside every transformed/animated ancestor) so
+          `fixed` anchors to the viewport, not a page box. */}
+      {location.pathname === '/finance' && (
+        <Link
+          to="/finance/transactions/new"
+          aria-label="Add transaction"
+          className="fixed bottom-24 right-4 z-40 inline-flex h-12 items-center gap-1.5 rounded-full bg-[#3EE6B0] px-4 text-sm font-semibold text-[#0A0A0C] shadow-[0_16px_40px_rgba(62,230,176,0.35)] transition-all hover:brightness-110 active:scale-95 sm:right-6 lg:bottom-6 lg:right-10"
+        >
+          <Plus className="h-4 w-4" strokeWidth={2.5} /> Add transaction
+        </Link>
+      )}
     </div>
   )
 }

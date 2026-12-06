@@ -105,7 +105,7 @@ export function FinanceReportsPage() {
         <Skeleton className="h-64 w-full" />
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader title="Spend by category" subtitle={formatMonthKey(selectedMonth)} />
               <CardBody className="space-y-3">
@@ -199,7 +199,7 @@ export function FinanceReportsPage() {
             </Card>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader title="Fixed expenses due" subtitle={formatMonthKey(selectedMonth)} />
               <CardBody className="space-y-2.5">
