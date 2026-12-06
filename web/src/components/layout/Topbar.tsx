@@ -1,11 +1,12 @@
 /**
  * Topbar — Spendee-style header: back + title, centered search (Ctrl+K
- * command palette that actually navigates), live sync status, notification
- * bell with a real due-count badge, and the primary "Add transaction" pill.
+ * command palette that actually navigates), live sync status, and the
+ * notification bell with a real due-count badge. (Add-transaction lives as
+ * a floating button on the Finance screen only.)
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowLeft, Bell, Mic, Plus, Search } from 'lucide-react'
+import { ArrowLeft, Bell, Mic, Search } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { useTasks } from '../../hooks/data/useTasks'
@@ -221,12 +222,6 @@ export function Topbar({ title, syncStatus = 'connecting' }: { title?: string; s
             )}
           </Link>
 
-          <Link
-            to="/finance/transactions/new"
-            className="hidden h-10 items-center gap-1.5 rounded-full bg-[#3EE6B0] px-4 text-sm font-semibold text-[#0A0A0C] transition-transform hover:brightness-110 active:scale-95 sm:inline-flex"
-          >
-            <Plus className="h-4 w-4" strokeWidth={2.5} /> Add transaction
-          </Link>
         </div>
       </div>
 
