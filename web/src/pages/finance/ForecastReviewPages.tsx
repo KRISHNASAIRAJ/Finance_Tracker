@@ -293,7 +293,7 @@ export function WeeklyReviewPage() {
             </CardBody>
           </Card>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader title="Top categories" />
               <CardBody className="space-y-3">

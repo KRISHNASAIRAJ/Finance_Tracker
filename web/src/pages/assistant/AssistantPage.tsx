@@ -573,8 +573,9 @@ export function AssistantPage() {
         pushMsg('bot', 'Here is what I understood — check it, then confirm:')
       }
       scrollBottom()
-    } catch {
-      pushMsg('bot', 'The assistant could not be reached. Check your connection and try again.')
+    } catch (e) {
+      const detail = e instanceof Error ? e.message : 'network error'
+      pushMsg('bot', `The assistant could not be reached (${detail}). Check your connection and try again.`)
       scrollBottom()
     }
   }

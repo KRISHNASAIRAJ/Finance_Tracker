@@ -29,15 +29,25 @@ import { HABITS, todayKey, parseHabits, dayProgress, habitStreak } from '../lib/
 import { supabase } from '../lib/supabase'
 import type { Transaction } from '../types'
 
-function getLast30DaysTotals(transactions: Transaction[] | undefined) {
+function getLast30DaysTotals(
+  transactions: Transaction[] | undefined,
+  fixedExpenses?: Array<{ name: string }>,
+) {
   const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000
+  // Spend side follows the same rules as the headline/monthly spend:
+  // wallet loads and other transfers never count as spending.
+  const spendTypes = new Set(['expense', 'fuel_purchase', 'vehicle_service'])
+  const excluded = new Set([
+    'rent', 'sip', 'investments', 'housing', 'wallet loads', 'wallet load',
+    ...(fixedExpenses ?? []).map((f) => f.name.toLowerCase()),
+  ])
   let spent = 0
   let income = 0
   for (const t of transactions ?? []) {
     const d = new Date(t.date).getTime()
     if (d < cutoff) continue
     if (t.type === 'income' || t.type === 'lent') income += t.amount
-    else if (t.type !== 'credit_card_bill') spent += t.amount
+    else if (spendTypes.has(t.type) && !excluded.has(t.category.toLowerCase())) spent += t.amount
   }
   return { spent, income }
 }
@@ -242,7 +252,7 @@ export function HomePage() {
     return days
   }, [txns, fixed])
 
-  const { spent: spent30, income: income30 } = getLast30DaysTotals(txns)
+  const { spent: spent30, income: income30 } = getLast30DaysTotals(txns, fixed)
 
   // Spendee-style cash flow: weekly inflow vs outflow buckets (last 5 weeks)
   const cashFlow = useMemo(() => {
@@ -291,6 +301,26 @@ export function HomePage() {
       .slice(0, 6)
   }, [monthTxns, fixed])
 
+  // Last month's spend (same rules as monthSpend) — fills the Money Note card.
+  const prevMonthSpend = useMemo(() => {
+    const now = istNow()
+    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1)
+    const prevKey = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`
+    const excluded = new Set([
+      'rent', 'sip', 'investments', 'housing', 'wallet loads', 'wallet load',
+      ...(fixed ?? []).map((f) => f.name.toLowerCase()),
+    ])
+    const spendTypes = new Set(['expense', 'fuel_purchase', 'vehicle_service'])
+    return (txns ?? [])
+      .filter(
+        (t) =>
+          t.date.slice(0, 7) === prevKey &&
+          spendTypes.has(t.type) &&
+          !excluded.has(t.category.toLowerCase()),
+      )
+      .reduce((s, t) => s + t.amount, 0)
+  }, [txns, fixed])
+
   const manifestation = manifestationForDate()
   const imagination = imaginationForDate()
 
@@ -325,18 +355,6 @@ export function HomePage() {
         description="Your whole life, one dark dashboard: daily quotes, habits, sleep, AI money notes, finance, wealth, and more."
         path="/"
       />
-      {/* Editorial hero — lined up across phone + web */}
-      <motion.div variants={riseItem}>
-        <p className="eyebrow text-[#9B8CFF]">
-          {istNow().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}
-        </p>
-        <h2 className="display-title mt-2">Your whole life, one dark dashboard.</h2>
-        <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#8E8E96]">
-          Money, wealth, habits, sleep, meals and everything between — synced live between your
-          phone and this browser.
-        </p>
-      </motion.div>
-
       {/* Daily quote + habit progress + sleep hero */}
       <motion.div variants={riseItem} className="grid grid-cols-1 gap-4 lg:grid-cols-4">
         <Card className="lg:col-span-2">
@@ -424,9 +442,10 @@ export function HomePage() {
       </motion.div>
 
       {/* AI finance note + stress + principles carousel */}
-      <motion.div variants={riseItem} className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+      <motion.div variants={riseItem} className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:auto-rows-fr">
         <Card className="lg:col-span-1 border-[#FFB547]/20">
-          <div className="space-y-3 px-5 py-5">
+          <div className="flex h-full flex-col justify-between gap-4 px-5 py-5">
+            <div className="space-y-3">
             <div className="flex items-center justify-between">
               <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#FFB547]">
                 ✨ Money note · AI
@@ -446,6 +465,20 @@ export function HomePage() {
                 ? 'Reading your spends…'
                 : financeNote ?? 'Log a few transactions and AI will comment on your spending.'}
             </p>
+            </div>
+            <div className="space-y-2 border-t border-white/8 pt-3">
+              {[
+                ['Spend · this month', paiseToRupeesCompact(monthSpend)],
+                ['Income · this month', paiseToRupeesCompact(monthIncome)],
+                ['Top category', monthDonut[0] ? `${monthDonut[0].name} · ${paiseToRupeesCompact(monthDonut[0].value)}` : '—'],
+                ['Spend · last month', paiseToRupeesCompact(prevMonthSpend)],
+              ].map(([label, value]) => (
+                <div key={label} className="flex items-center justify-between gap-3 text-xs">
+                  <span className="text-white/40">{label}</span>
+                  <span className="font-semibold text-white tnum">{value}</span>
+                </div>
+              ))}
+            </div>
           </div>
         </Card>
 
@@ -514,10 +547,10 @@ export function HomePage() {
         />
       </motion.div>
 
-      {/* 3-column main grid */}
-      <motion.div variants={riseItem} className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {/* Left — upcoming */}
-        <div className="space-y-4">
+      {/* 3-column main grid — items-start so the Recent transactions card
+          sizes to its list instead of stretching to the tallest column */}
+      <motion.div variants={riseItem} className="columns-1 gap-4 md:columns-2 xl:columns-3">
+        <div className="mb-4 break-inside-avoid">
           <Card>
             <div className="flex items-center justify-between px-5 pt-5">
               <h3 className="text-sm font-semibold text-white">Upcoming bills</h3>
@@ -547,7 +580,8 @@ export function HomePage() {
               })}
             </div>
           </Card>
-
+        </div>
+        <div className="mb-4 break-inside-avoid">
           <Card>
             <div className="flex items-center justify-between px-5 pt-5">
               <h3 className="text-sm font-semibold text-white">Lent / borrowed</h3>
@@ -579,9 +613,40 @@ export function HomePage() {
             </div>
           </Card>
         </div>
-
-        {/* Center — balance + trend */}
-        <div className="space-y-4 lg:col-span-1">
+        <div className="mb-4 break-inside-avoid">
+          {/* Spendee-style expenses donut for the month */}
+          <Card className="p-5">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-xs font-medium text-white/50">Expenses</p>
+                <AnimatedNumber
+                  value={monthSpend}
+                  format={paiseToRupeesCompact}
+                  className="mt-1 text-xl font-semibold tracking-tight text-white tnum"
+                />
+              </div>
+              <Link to="/finance/monthly" className="flex items-center gap-1 text-xs text-white/40 hover:text-white">
+                More <ChevronRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+            <div className="mt-2">
+              <Donut data={monthDonut} height={170} formatter={paiseToRupeesCompact} centerLabel="This month" />
+            </div>
+            <div className="mt-2 space-y-1.5">
+              {monthDonut.slice(0, 4).map((c) => (
+                <div key={c.name} className="flex items-center gap-2 text-xs">
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
+                  <span className="flex-1 truncate text-white/60">{c.name}</span>
+                  <span className="font-medium text-white tnum">{paiseToRupeesCompact(c.value)}</span>
+                </div>
+              ))}
+              {monthDonut.length === 0 && (
+                <p className="py-2 text-center text-xs text-white/30">No spending logged this month</p>
+              )}
+            </div>
+          </Card>
+        </div>
+        <div className="mb-4 break-inside-avoid">
           <Card>
             <div className="px-5 pt-5">
               <div className="flex items-baseline justify-between">
@@ -625,40 +690,9 @@ export function HomePage() {
               </div>
             </div>
           </Card>
-
-          {/* Spendee-style expenses donut for the month */}
-          <Card className="p-5">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-xs font-medium text-white/50">Expenses</p>
-                <AnimatedNumber
-                  value={monthSpend}
-                  format={paiseToRupeesCompact}
-                  className="mt-1 text-xl font-semibold tracking-tight text-white tnum"
-                />
-              </div>
-              <Link to="/finance/monthly" className="flex items-center gap-1 text-xs text-white/40 hover:text-white">
-                More <ChevronRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-            <div className="mt-2">
-              <Donut data={monthDonut} height={170} formatter={paiseToRupeesCompact} centerLabel="This month" />
-            </div>
-            <div className="mt-2 space-y-1.5">
-              {monthDonut.slice(0, 4).map((c) => (
-                <div key={c.name} className="flex items-center gap-2 text-xs">
-                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
-                  <span className="flex-1 truncate text-white/60">{c.name}</span>
-                  <span className="font-medium text-white tnum">{paiseToRupeesCompact(c.value)}</span>
-                </div>
-              ))}
-              {monthDonut.length === 0 && (
-                <p className="py-2 text-center text-xs text-white/30">No spending logged this month</p>
-              )}
-            </div>
-          </Card>
-
-{/* Spendee-style cash flow: weekly inflow vs outflow */}
+        </div>
+        <div className="mb-4 break-inside-avoid">
+          {/* Spendee-style cash flow: weekly inflow vs outflow */}
           <Card className="p-5">
             <div className="flex items-start justify-between">
               <div>
@@ -677,8 +711,7 @@ export function HomePage() {
             </div>
           </Card>
         </div>
-
-                {/* Right — recent transactions */}
+        <div className="mb-4 break-inside-avoid">
         <Card>
           <div className="flex items-center justify-between px-5 pt-5">
             <h3 className="text-sm font-semibold text-white">Recent transactions</h3>
@@ -712,6 +745,7 @@ export function HomePage() {
             })}
           </div>
         </Card>
+        </div>
       </motion.div>
     </motion.div>
   )

@@ -276,7 +276,7 @@ export function GarageDashboardPage() {
               <CardBody>
                 {spendDonut.length > 0 ? (
                   <>
-                    <Donut data={spendDonut} height={150} formatter={paiseToRupeesCompact} />
+                    <Donut data={spendDonut} height={190} formatter={paiseToRupeesCompact} />
                     <div className="mt-2 space-y-1.5">
                       {spendDonut.map((d) => (
                         <div key={d.name} className="flex items-center gap-2 text-xs">
@@ -294,7 +294,7 @@ export function GarageDashboardPage() {
             </Card>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader
                 title="Recent fuel fills"

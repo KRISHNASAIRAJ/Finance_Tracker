@@ -295,7 +295,7 @@ export function WealthDashboardPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader title="Asset allocation" subtitle="By allocation category" />
           <CardBody>
@@ -422,7 +422,7 @@ export function WealthDashboardPage() {
         </CardBody>
       </Card>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         {(loans ?? []).length > 0 && (
           <Card>
             <CardHeader
