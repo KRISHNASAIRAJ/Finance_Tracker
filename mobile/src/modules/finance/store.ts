@@ -1406,7 +1406,7 @@ export async function dedupeFixedExpenses(userId?: string): Promise<void> {
     if (survivors !== null && changes.length > 0) {
       useFinanceStore.setState({ fixedExpenses: survivors });
       for (const c of changes) enqFlush('fixed_expenses', c.action, c.data);
-      console.log(`[FinanceStore] Collapsed ${changes.length} duplicate fixed-expense rows`);
+      console.warn(`[FinanceStore] Collapsed ${changes.length} duplicate fixed-expense rows`);
     }
   } catch (e) {
     console.warn('[FinanceStore] dedupeFixedExpenses failed:', e);

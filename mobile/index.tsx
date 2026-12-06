@@ -2,7 +2,7 @@
  * index — Expo root registration with boot error capture for crash visibility.
  */
 import { registerRootComponent } from 'expo';
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   SafeAreaView,
   ScrollView,
@@ -36,6 +36,13 @@ try {
 }
 
 function BootErrorScreen({ error }: { error: Error }) {
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      require('expo-splash-screen').hideAsync?.().catch(() => {});
+    } catch (e) { __DEV__ && console.warn('[index] suppressed error', e); }
+  }, []);
+
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
@@ -85,11 +92,12 @@ function Root() {
 
 registerRootComponent(Root);
 
-// If Android recreates the activity when returning from Recents, the native
-// splash window can otherwise stay up over the React root. Always dismiss it.
+// Hold the native splash until the first real UI commits (AuthGate hides
+// it once auth resolves; BootErrorScreen hides it on boot failure) —
+// hiding it here flashed a blank frame on launch and on login.
 try {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  require('expo-splash-screen').hideAsync?.();
+  require('expo-splash-screen').preventAutoHideAsync?.().catch(() => {});
 } catch (e) { /* the native splash is not available in this build */  __DEV__ && console.warn('[index] suppressed error', e); }
 
 const styles = StyleSheet.create({

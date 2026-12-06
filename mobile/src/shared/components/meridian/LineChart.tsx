@@ -13,6 +13,7 @@ import useReducedMotion from './useReducedMotion';
 import { estimateLength, nearestIndexByX, smoothPath, toPoints, type Point } from './chartMath';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 interface LineChartProps {
   data: number[];
@@ -83,11 +84,16 @@ export default function LineChart({
     setLen(typeof measured === 'number' && measured > 0 ? measured : estimateLength(points));
   }, [path, points.length]);
 
+  const hasDrawnRef = useRef(false);
   useEffect(() => {
-    if (reduced) {
+    if (reduced || hasDrawnRef.current) {
+      // Data updates after the first draw snap to the final state instead
+      // of restarting the draw — restarting flickered on every sync.
       anim.setValue(1);
+      hasDrawnRef.current = true;
       return;
     }
+    hasDrawnRef.current = true;
     anim.setValue(0);
     Animated.timing(anim, {
       toValue: 1,
@@ -149,7 +155,7 @@ export default function LineChart({
           />
         ) : null}
 
-        {area && areaPath ? <Path d={areaPath} fill={`url(#${gradientId})`} /> : null}
+        {area && areaPath ? <AnimatedPath d={areaPath} fill={`url(#${gradientId})`} opacity={anim.interpolate({ inputRange: [0.15, 1], outputRange: [0, 1] })} /> : null}
 
         {points.length > 1 ? (
           <AnimatedPath
@@ -169,11 +175,12 @@ export default function LineChart({
         ) : null}
 
         {endDot && points.length > 0 ? (
-          <Circle
+          <AnimatedCircle
             cx={points[points.length - 1].x}
             cy={points[points.length - 1].y}
             r={5}
             fill={color}
+            opacity={anim.interpolate({ inputRange: [0.85, 1], outputRange: [0, 1] })}
           />
         ) : null}
 

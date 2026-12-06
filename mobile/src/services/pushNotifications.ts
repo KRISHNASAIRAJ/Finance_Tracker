@@ -87,8 +87,9 @@ async function rememberHandledNotificationId(key: string): Promise<Set<string>> 
   const capped = Array.from(ids).slice(-HANDLED_NOTIFICATION_IDS_CAP);
   try {
     await AsyncStorage.setItem(HANDLED_NOTIFICATION_IDS_KEY, JSON.stringify(capped));
-  } catch {
+  } catch (e) {
     /* storage unavailable — the in-session set still dedupes */
+    __DEV__ && console.warn('[pushNotifications] suppressed error', e);
   }
   return ids;
 }

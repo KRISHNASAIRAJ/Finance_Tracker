@@ -6,7 +6,6 @@
 import React, { useRef } from 'react';
 import {
   Animated,
-  Easing,
   Pressable,
   StyleSheet,
   type GestureResponderEvent,
@@ -53,10 +52,11 @@ export default function PressScale({
   const reduced = useReducedMotion();
   const to = (v: number) => {
     if (reduced) return;
-    Animated.timing(anim, {
+    Animated.spring(anim, {
       toValue: v,
-      duration: 140,
-      easing: Easing.out(Easing.quad),
+      stiffness: 340,
+      damping: 22,
+      mass: 0.7,
       useNativeDriver: true,
     }).start();
   };

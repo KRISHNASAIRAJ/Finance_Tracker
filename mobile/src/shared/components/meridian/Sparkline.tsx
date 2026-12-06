@@ -36,11 +36,14 @@ export default function Sparkline({
     return smoothPath(toPoints(data, width, height, 3, 3));
   }, [data, width, height]);
 
+  const hasDrawnRef = useRef(false);
   useEffect(() => {
-    if (reduced) {
+    if (reduced || hasDrawnRef.current) {
       anim.setValue(1);
+      hasDrawnRef.current = true;
       return;
     }
+    hasDrawnRef.current = true;
     anim.setValue(0);
     Animated.timing(anim, {
       toValue: 1,

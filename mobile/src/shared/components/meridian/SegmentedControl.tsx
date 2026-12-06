@@ -5,9 +5,9 @@
  * active label turns white on the accent.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { Animated, StyleSheet, Text, View } from 'react-native';
 
-import { mc, mm, mr } from '../../theme/meridian';
+import { mc, mr } from '../../theme/meridian';
 import useReducedMotion from './useReducedMotion';
 
 export interface SegmentOption {
@@ -44,10 +44,11 @@ export default function SegmentedControl({
       anim.setValue(index);
       return;
     }
-    Animated.timing(anim, {
+    Animated.spring(anim, {
       toValue: index,
-      duration: mm.crossfade,
-      easing: Easing.out(Easing.cubic),
+      stiffness: 320,
+      damping: 28,
+      mass: 0.8,
       useNativeDriver: true,
     }).start();
   }, [index, anim, reduced]);

@@ -46,7 +46,6 @@ export default function Ring({
       anim.setValue(pct);
       return;
     }
-    anim.setValue(0);
     Animated.timing(anim, {
       toValue: pct,
       duration,
