@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { NavigationContainer } from '@react-navigation/native';
+import { CommonActions, NavigationContainer } from '@react-navigation/native';
 import * as TaskManager from 'expo-task-manager';
 import * as BackgroundFetch from 'expo-background-fetch';
 
@@ -35,6 +35,13 @@ import { autoSaveLastNight } from './src/modules/sleep/autoSave';
 import { useSleepStore } from './src/modules/sleep/store';
 import { pushSleepWidget } from './src/services/sleepWidget';
 import { navigationRef } from './src/navigation/navigationRef';
+import {
+  moreStackNavigationState,
+  navigationStateForNotificationData,
+  tabStackNavigationState,
+  taskDetailNavigationState,
+  tasksDashboardNavigationState,
+} from './src/navigation/notificationNavigation';
 import { seedGarageData } from './src/modules/garage/store';
 import { seedFixedExpenseFixes, seedCardAmcFixes, applyScheduledFixedExpenseChanges } from './src/modules/finance/store';
 
@@ -209,47 +216,18 @@ export default function App() {
         if (handled) return;
       }
 
-      const tryNavigate = () => {
+      // Route via an explicit reset state (see notificationNavigation.ts):
+      // the destination's parent/list screen is always underneath it, so
+      // Back from a notification-opened screen pops to its list instead of
+      // bubbling up to the Home tab.
+      const tryNavigate = (attempt = 0) => {
         if (!navigationRef.isReady()) {
-          setTimeout(tryNavigate, 300);
+          if (attempt < 30) setTimeout(() => tryNavigate(attempt + 1), 300);
           return;
         }
-        const nav = navigationRef as any;
-
-if (data.screen === 'TaskDetail' && data.taskId) {
-            nav.navigate('MainTabs', { screen: 'TasksTab', params: { screen: 'TaskDetail', params: { taskId: data.taskId } } });
-          } else if (data.screen === 'LentBorrowed') {
-            nav.navigate('MainTabs', { screen: 'FinanceTab', params: { screen: 'LentBorrowed' } });
-          } else if (data.screen === 'MealLogger') {
-            nav.navigate('MoreStack', { screen: 'MealLogger' });
-          } else if (data.screen === 'AllMaintenance') {
-            nav.navigate('MainTabs', { screen: 'GarageTab', params: { screen: 'AllMaintenance' } });
-          } else if (data.screen === 'DailyReport') {
-            nav.navigate('MoreStack', { screen: 'DailyReport' });
-          } else if (data.screen === 'BuyList') {
-            nav.navigate('MoreStack', { screen: 'BuyList' });
-          } else if (data.screen === 'GroceryList') {
-            nav.navigate('MoreStack', { screen: 'GroceryList' });
-          } else if (data.screen === 'Offers') {
-            nav.navigate('MoreStack', { screen: 'Offers' });
-          } else if (data.screen === 'SleepTracker') {
-            nav.navigate('MoreStack', { screen: 'SleepTracker' });
-          } else if (data.screen === 'MainHome') {
-            nav.navigate('MainTabs', { screen: 'HomeTab' });
-          } else if (data.screen === 'HabitTracker') {
-            nav.navigate('MoreStack', { screen: 'HabitTracker' });
-          } else if (data.screen === 'InvestmentsDashboard') {
-            nav.navigate('MainTabs', { screen: 'InvestmentsTab', params: { screen: 'InvestmentsDashboard' } });
-          } else if (data.screen === 'FixedExpenses') {
-            nav.navigate('MainTabs', { screen: 'FinanceTab', params: { screen: 'FixedExpenses' } });
-          } else if (data.screen === 'WeeklyReview') {
-            nav.navigate('MainTabs', { screen: 'FinanceTab', params: { screen: 'WeeklyReview' } });
-          } else if (data.screen === 'CashFlowForecast') {
-            nav.navigate('MainTabs', { screen: 'FinanceTab', params: { screen: 'CashFlowForecast' } });
-          } else if (data.screen === 'PillReminder') {
-            nav.navigate('MoreStack', { screen: 'PillReminder' });
-          } else if (data.type === 'PORTFOLIO_REPORT') {
-          nav.navigate('MainTabs', { screen: 'InvestmentsTab' });
+        const state = navigationStateForNotificationData(data);
+        if (state) {
+          navigationRef.dispatch(CommonActions.reset(state as any));
         }
       };
       tryNavigate();
@@ -277,41 +255,57 @@ if (data.screen === 'TaskDetail' && data.taskId) {
           }
           if (nav.canGoBack()) nav.goBack();
         } else if (url.includes('add-expense')) {
-          nav.navigate('MainTabs', { screen: 'FinanceTab', params: { screen: 'AddExpense' } });
+          nav.dispatch(CommonActions.reset(tabStackNavigationState('FinanceTab', [
+            { name: 'FinanceHome' }, { name: 'AddExpense' },
+          ]) as any));
         } else if (url.includes('add-fuel')) {
-          nav.navigate('MainTabs', { screen: 'GarageTab', params: { screen: 'AddFuelFill' } });
+          nav.dispatch(CommonActions.reset(tabStackNavigationState('GarageTab', [
+            { name: 'GarageDashboard' }, { name: 'AddFuelFill' },
+          ]) as any));
         } else if (url.includes('add-task')) {
-          nav.navigate('MainTabs', { screen: 'TasksTab', params: { screen: 'AddEditTask' } });
+          nav.dispatch(CommonActions.reset(tabStackNavigationState('TasksTab', [
+            { name: 'TasksDashboard' }, { name: 'AddEditTask' },
+          ]) as any));
         } else if (url.includes('task/')) {
-          // The Stats widget's task name: open that task.
+          // The Stats widget's task name: open that task (with the Tasks
+          // list underneath, so Back returns to it — not Home).
           const id = url.split('task/')[1]?.split('?')[0]?.trim();
-          nav.navigate('MainTabs', {
-            screen: 'TasksTab',
-            params: { screen: 'TaskDetail', params: { taskId: id } },
-          });
+          if (id) nav.dispatch(CommonActions.reset(taskDetailNavigationState(id) as any));
         } else if (url.includes('combined-report')) {
-          nav.navigate('MoreStack', { screen: 'CombinedReport' });
+          nav.dispatch(CommonActions.reset(moreStackNavigationState('CombinedReport') as any));
         } else if (url.includes('monthly-spend')) {
-          nav.navigate('MainTabs', { screen: 'FinanceTab', params: { screen: 'MonthlySpend' } });
+          nav.dispatch(CommonActions.reset(tabStackNavigationState('FinanceTab', [
+            { name: 'FinanceHome' }, { name: 'MonthlySpend' },
+          ]) as any));
         } else if (url.includes('credit-cards')) {
-          nav.navigate('MainTabs', { screen: 'FinanceTab', params: { screen: 'CreditCards' } });
+          nav.dispatch(CommonActions.reset(tabStackNavigationState('FinanceTab', [
+            { name: 'FinanceHome' }, { name: 'CreditCards' },
+          ]) as any));
         } else if (url.includes('bank-accounts')) {
-          nav.navigate('MainTabs', { screen: 'FinanceTab', params: { screen: 'BankAccounts' } });
+          nav.dispatch(CommonActions.reset(tabStackNavigationState('FinanceTab', [
+            { name: 'FinanceHome' }, { name: 'BankAccounts' },
+          ]) as any));
         } else if (url.includes('lent-borrowed')) {
-          nav.navigate('MainTabs', { screen: 'FinanceTab', params: { screen: 'LentBorrowed' } });
+          nav.dispatch(CommonActions.reset(tabStackNavigationState('FinanceTab', [
+            { name: 'FinanceHome' }, { name: 'LentBorrowed' },
+          ]) as any));
         } else if (url.includes('tasks')) {
-          nav.navigate('MainTabs', { screen: 'TasksTab', params: { screen: 'TasksDashboard' } });
+          nav.dispatch(CommonActions.reset(tasksDashboardNavigationState() as any));
         } else if (url.includes('wealth')) {
-          nav.navigate('MainTabs', { screen: 'InvestmentsTab', params: { screen: 'InvestmentsDashboard' } });
+          nav.dispatch(CommonActions.reset(tabStackNavigationState('InvestmentsTab', [
+            { name: 'InvestmentsDashboard' },
+          ]) as any));
         } else if (url.includes('sleep')) {
           // Clock + Sleep / Sleep home-screen widgets
-          nav.navigate('MoreStack', { screen: 'SleepTracker' });
+          nav.dispatch(CommonActions.reset(moreStackNavigationState('SleepTracker') as any));
         } else if (url.includes('people')) {
           // The daily "keep in touch" digest
-          nav.navigate('MoreStack', { screen: 'People' });
+          nav.dispatch(CommonActions.reset(moreStackNavigationState('People') as any));
         } else if (url.includes('home')) {
           // The stats widget's long press
-          nav.navigate('MainTabs', { screen: 'HomeTab' });
+          nav.dispatch(CommonActions.reset(tabStackNavigationState('HomeTab', [
+            { name: 'MainHome' },
+          ]) as any));
         }
       };
       tryRoute();

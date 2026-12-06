@@ -39,7 +39,7 @@ jest.mock('../../../services/syncQueue', () => ({
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   useFinanceStore, seedFixedExpenseFixesV4, applyScheduledFixedExpenseChanges,
-  activateInvescoFlexiCapSIP, type FixedExpense,
+  activateInvescoFlexiCapSIP, dedupeFixedExpenses, type FixedExpense,
 } from '../store';
 
 const FIX_FLAG = 'meridian-fixed-expense-fixes-v4';
@@ -250,5 +250,69 @@ describe('Invesco Flexi Cap SIP activation', () => {
     await activateInvescoFlexiCapSIP('u1');
 
     expect(findByName('invesco')).toBeUndefined();
+  });
+});
+
+describe('Fixed expense de-duplication', () => {
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    seedRows();
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-02T10:00:00+05:30'));
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('keeps the electricity row paid this month and drops the duplicate', async () => {
+    useFinanceStore.setState({
+      fixedExpenses: [
+        ...rows(),
+        fx({ id: 'fx_elec_paid', name: 'Electricity Bill', amount: 28200,
+             lastPaidMonth: '2026-12', dueDate: new Date(2027, 1, 1).toISOString() }),
+        fx({ id: 'fx_elec_dup', name: 'Electricity Bill', amount: 26400,
+             lastPaidMonth: '', dueDate: new Date(2027, 0, 1).toISOString() }),
+      ],
+    });
+
+    await dedupeFixedExpenses('u1');
+
+    const elec = rows().filter((f) => (f.name || '').toLowerCase().includes('electricity'));
+    expect(elec).toHaveLength(1);
+    expect(elec[0].id).toBe('fx_elec_paid');
+    expect(elec[0].amount).toBe(28200);
+    expect(elec[0].lastPaidMonth).toBe('2026-12');
+  });
+
+  it('keeps the furthest due date when neither duplicate is paid', async () => {
+    useFinanceStore.setState({
+      fixedExpenses: [
+        ...rows(),
+        fx({ id: 'fx_a', name: 'Electricity Bill', amount: 10000,
+             dueDate: new Date(2027, 0, 1).toISOString() }),
+        fx({ id: 'fx_b', name: 'Electricity Bill', amount: 20000,
+             dueDate: new Date(2027, 1, 1).toISOString() }),
+      ],
+    });
+
+    await dedupeFixedExpenses('u1');
+
+    expect(rows().filter((f) => f.id === 'fx_a' || f.id === 'fx_b')).toHaveLength(1);
+    expect(rows().find((f) => f.id === 'fx_b')).toBeDefined();
+  });
+
+  it('does not merge different names', async () => {
+    const before = rows().length;
+    useFinanceStore.setState({
+      fixedExpenses: [
+        ...rows(),
+        fx({ id: 'fx_other', name: 'Water Bill', amount: 10000 }),
+      ],
+    });
+
+    await dedupeFixedExpenses('u1');
+
+    expect(rows()).toHaveLength(before + 1);
   });
 });
