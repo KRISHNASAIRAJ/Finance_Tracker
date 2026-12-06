@@ -110,7 +110,7 @@ export async function handleMedicationAction(
       try {
         const Notifications = require('expo-notifications');
         await Notifications.dismissNotificationAsync(notificationId);
-      } catch (_e) { /* already dismissed */ }
+      } catch (_e) { /* already dismissed */  __DEV__ && console.warn('[medicationReminders] suppressed error', _e); }
     }
 
     if (actionIdentifier === MEDICATION_ACTION_SKIP) {

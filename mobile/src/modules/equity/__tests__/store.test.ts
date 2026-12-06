@@ -44,26 +44,31 @@ const holding = (over: Partial<Holding> = {}): Holding =>
   } as Holding);
 
 describe('Equity — loan adjust', () => {
-  beforeEach(reset);
+  let addLoan: ReturnType<typeof useInvestmentsStore.getState>['addLoan'];
+  let adjustLoanAmount: ReturnType<typeof useInvestmentsStore.getState>['adjustLoanAmount'];
+
+  const addHomeLoan = () => useInvestmentsStore.getState().addLoan({ name: 'Home loan', amount: 5000000 });
+
+  beforeEach(() => {
+    reset();
+    ({ addLoan, adjustLoanAmount } = useInvestmentsStore.getState());
+  });
 
   it('adds to the outstanding amount', () => {
-    const { addLoan, adjustLoanAmount } = useInvestmentsStore.getState();
-    const id = addLoan({ name: 'Home loan', amount: 5000000 });
+    const id = addHomeLoan();
 
     adjustLoanAmount(id, 250000);
     expect(useInvestmentsStore.getState().loans[0].amount).toBe(5250000);
   });
 
   it('subtracts from the outstanding amount', () => {
-    const { addLoan, adjustLoanAmount } = useInvestmentsStore.getState();
-    const id = addLoan({ name: 'Home loan', amount: 5000000 });
+    const id = addHomeLoan();
 
     adjustLoanAmount(id, -1000000);
     expect(useInvestmentsStore.getState().loans[0].amount).toBe(4000000);
   });
 
   it('clamps at zero when the subtraction exceeds the outstanding', () => {
-    const { addLoan, adjustLoanAmount } = useInvestmentsStore.getState();
     const id = addLoan({ name: 'Bike loan', amount: 100000 });
 
     adjustLoanAmount(id, -500000);
@@ -71,8 +76,7 @@ describe('Equity — loan adjust', () => {
   });
 
   it('ignores zero, NaN and unknown-id adjustments', () => {
-    const { addLoan, adjustLoanAmount } = useInvestmentsStore.getState();
-    const id = addLoan({ name: 'Home loan', amount: 5000000 });
+    const id = addHomeLoan();
 
     adjustLoanAmount(id, 0);
     adjustLoanAmount(id, NaN);

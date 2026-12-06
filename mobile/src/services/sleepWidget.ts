@@ -24,6 +24,10 @@ import {
 import { sleepScore } from '../modules/sleep/sleepScore';
 import { nightKeyForMinute } from '../modules/sleep/sleepInference';
 
+function warnSuppressed(e: unknown): void {
+  if (__DEV__) console.warn('[sleepWidget] suppressed error', e);
+}
+
 const SleepWidgetModule = NativeModules.ClockSleepWidgetBridge as
   | { setSleep: (json: string) => Promise<void> }
   | undefined;
@@ -215,8 +219,7 @@ export function computeStageSegments(
   for (const s of segments) out[s.stage].push([s.start, s.len]);
   if (__DEV__) {
     // Verification for the widget chart — stage, start %, end % of the night.
-    // eslint-disable-next-line no-console
-    console.log(
+    console.warn(
       '[sleepWidget] segments:',
       segments.map((s) => ({
         stage: s.stage,
@@ -407,22 +410,25 @@ export async function pushSleepWidget(payload?: SleepWidgetPayload): Promise<voi
   if (SleepWidgetModule) {
     try {
       await SleepWidgetModule.setSleep(json);
-    } catch {
+    } catch (e) {
       /* best-effort */
+      warnSuppressed(e);
     }
   }
   if (SleepStatsWidgetModule) {
     try {
       await SleepStatsWidgetModule.setSleep(json);
-    } catch {
+    } catch (e) {
       /* best-effort */
+      warnSuppressed(e);
     }
   }
   // The same payload goes to KWGT, so a KWGT preset can show the same night.
   try {
     const { sendSleepDataToKwgt } = require('./kwgtBridge');
     await sendSleepDataToKwgt(data);
-  } catch {
+  } catch (e) {
     /* KWGT is optional */
+    warnSuppressed(e);
   }
 }

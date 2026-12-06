@@ -176,8 +176,9 @@ export default function SleepDashboardScreen() {
             startMotionTrackingAt(ms, autoConfig);
           }
         }
-      } catch {
+      } catch (e) {
         /* best-effort restore */
+        __DEV__ && console.warn('[SleepDashboardScreen] suppressed error', e);
       }
     })();
     // One-shot mount effect: `user` snapshot at open time is intentional —

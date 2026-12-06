@@ -43,8 +43,9 @@ export async function setFeatureFlag(flag: FeatureFlag, value: boolean): Promise
   cache = flags;
   try {
     await AsyncStorage.setItem(FLAGS_KEY, JSON.stringify(flags));
-  } catch {
+  } catch (e) {
     // non-fatal — flag stays on for this session
+    __DEV__ && console.warn('[featureFlags] suppressed error', e);
   }
 }
 

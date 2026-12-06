@@ -49,13 +49,13 @@ async function doPull(userId: string) {
   try {
     const { processSyncQueue } = require('../../../services/syncQueue');
     await processSyncQueue(true);
-  } catch (_e) { /* will retry on the next pull / CRUD */ }
+  } catch (_e) { /* will retry on the next pull / CRUD */  __DEV__ && console.warn('[usePeopleSync] suppressed error', _e); }
 
   let pendingIds: Set<string> = new Set();
   try {
     const { getPendingEntityIds } = require('../../../services/syncQueue');
     pendingIds = await getPendingEntityIds();
-  } catch (_e) { /* no pending protection available — proceed */ }
+  } catch (_e) { /* no pending protection available — proceed */  __DEV__ && console.warn('[usePeopleSync] suppressed error', _e); }
 
   const { data, error } = await supabase
     .from('people')

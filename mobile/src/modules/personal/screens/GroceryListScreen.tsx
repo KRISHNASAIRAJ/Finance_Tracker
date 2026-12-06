@@ -14,6 +14,7 @@ import {
   TouchableOpacity,
   TextInput,
   Modal,
+  KeyboardAvoidingView,
   Platform,
   StatusBar,
   Linking,
@@ -23,10 +24,10 @@ import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { colors } from '../../../shared/theme/colors';
-import { spacing } from '../../../shared/theme/spacing';
 import { usePersonalStore, GroceryItem } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
+import { styles } from './GroceryListScreen.styles';
 
 function fmtPrice(paise: number): string {
   if (!paise) return '';
@@ -212,8 +213,10 @@ export default function GroceryListScreen() {
 
       {/* Add/Edit Modal */}
       <Modal visible={modalVisible} transparent animationType="slide" onRequestClose={() => setModalVisible(false)}>
+        <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <Text style={styles.modalTitle}>{editingId ? 'Edit Item' : 'Add Grocery Item'}</Text>
 
             <View style={styles.inputGroup}>
@@ -316,8 +319,10 @@ export default function GroceryListScreen() {
                 <Text style={styles.cancelButtonText}>Cancel</Text>
               </TouchableOpacity>
             </View>
+            </ScrollView>
           </View>
         </View>
+        </KeyboardAvoidingView>
 
         <CalendarPicker
           visible={calendarVisible}
@@ -334,248 +339,3 @@ export default function GroceryListScreen() {
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
-  },
-  appBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.containerPadding,
-    paddingVertical: 12,
-  },
-  iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoText: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: colors.onSurface,
-  },
-  fabSmall: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scrollContent: {
-    padding: spacing.containerPadding,
-    paddingBottom: 40,
-    gap: 8,
-  },
-  totalCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.outline,
-    padding: 14,
-  },
-  totalLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1,
-    color: colors.textSecondary,
-  },
-  totalValue: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: colors.success,
-  },
-  sectionLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1,
-    color: colors.textSecondary,
-    marginTop: 8,
-    marginBottom: 2,
-  },
-  itemCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.outline,
-    padding: 14,
-    gap: 10,
-  },
-  itemCardDone: {
-    opacity: 0.55,
-  },
-  tickBtn: {
-    padding: 2,
-  },
-  itemMain: {
-    flex: 1,
-    gap: 4,
-  },
-  itemName: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.onSurface,
-  },
-  itemNameDone: {
-    textDecorationLine: 'line-through',
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  metaPrice: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.success,
-  },
-  metaBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: colors.background,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 8,
-  },
-  metaText: {
-    fontSize: 11,
-    color: colors.textSecondary,
-  },
-  itemNotes: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    lineHeight: 17,
-  },
-  itemActions: {
-    flexDirection: 'row',
-    gap: 4,
-  },
-  emptyState: {
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 48,
-  },
-  emptyText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.onSurface,
-  },
-  emptySubtext: {
-    fontSize: 13,
-    color: colors.textSecondary,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'flex-end',
-  },
-  modalContent: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
-    paddingBottom: 34,
-    gap: 12,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: colors.onSurface,
-  },
-  inputGroup: {
-    gap: 6,
-  },
-  inputLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1,
-    color: colors.textSecondary,
-  },
-  textInput: {
-    backgroundColor: colors.background,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.outline,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    color: colors.onSurface,
-    fontSize: 14,
-  },
-  notesInput: {
-    minHeight: 70,
-    paddingTop: 10,
-  },
-  row: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  dateTrigger: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.background,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.outline,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-  },
-  dateTriggerText: {
-    fontSize: 13,
-    color: colors.onSurface,
-    flex: 1,
-  },
-  clearDate: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    alignSelf: 'flex-start',
-  },
-  clearDateText: {
-    fontSize: 12,
-    color: colors.error,
-  },
-  buttonRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 6,
-  },
-  submitButton: {
-    flex: 2,
-    backgroundColor: colors.primary,
-    borderRadius: 12,
-    paddingVertical: 13,
-    alignItems: 'center',
-  },
-  submitButtonText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.onPrimary,
-  },
-  cancelButton: {
-    flex: 1,
-    borderRadius: 12,
-    paddingVertical: 13,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.outline,
-  },
-  cancelButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.textSecondary,
-  },
-});

@@ -25,6 +25,7 @@ import { Label, Screen } from '../../../shared/components/meridian';
 import { useFinanceStore } from '../../finance/store';
 import { triggerBackupNow } from '../../../services/backupScheduler';
 import { MoreStackParamList } from '../../../navigation/RootNavigator';
+import { navigateToTabScreen } from '../../../navigation/deepNavigate';
 import { useAuth } from '../../../services/AuthProvider';
 import { syncNow } from '../../finance/hooks/useFinanceSync';
 import { usePersonalSync, syncPersonalNow } from '../hooks/usePersonalSync';
@@ -206,6 +207,18 @@ export default function MoreMenuScreen() {
           onPress: () => navigation.navigate('BuyList'),
         },
         {
+          id: 'routine-essentials',
+          label: 'Routine Essentials',
+          icon: 'sparkles-outline',
+          onPress: () => navigation.navigate('RoutineEssentials', undefined),
+        },
+        {
+          id: 'assistant',
+          label: 'AI Assistant',
+          icon: 'mic-outline',
+          onPress: () => navigation.navigate('Assistant'),
+        },
+        {
           id: 'grocerylist',
           label: 'Grocery List',
           icon: 'basket-outline',
@@ -304,18 +317,16 @@ export default function MoreMenuScreen() {
   ];
 
   const handleConnectKite = () => {
-    const apiKey = process.env.EXPO_PUBLIC_KITE_API_KEY || '';
-    console.log('[KiteConnect] apiKey:', apiKey ? apiKey.substring(0, 6) + '...' : 'EMPTY');
-    if (!apiKey || apiKey === 'YOUR_KITE_API_KEY_HERE') {
-      setKiteSyncResult('Set EXPO_PUBLIC_KITE_API_KEY in .env');
+    const kiteClientId = process.env.EXPO_PUBLIC_KITE_CLIENT_ID || '';
+    if (!kiteClientId || kiteClientId === 'YOUR_KITE_CLIENT_ID_HERE') {
+      setKiteSyncResult('Set EXPO_PUBLIC_KITE_CLIENT_ID in .env');
       setTimeout(() => setKiteSyncResult(null), 3000);
       return;
     }
     const supabaseFnUrl = `${SUPABASE_URL}/functions/v1`;
     const redirectUri = `${supabaseFnUrl}/kite-callback`;
     const stateParam = user ? encodeURIComponent(user.id) : 'unknown';
-    const loginUrl = `https://kite.zerodha.com/connect/login?v=3&api_key=${apiKey}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${stateParam}`;
-    console.log('[KiteConnect] Opening:', loginUrl.substring(0, 80) + '...');
+    const loginUrl = `https://kite.zerodha.com/connect/login?v=3&api_key=${kiteClientId}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${stateParam}`;
     Linking.openURL(loginUrl);
   };
 
@@ -403,7 +414,7 @@ export default function MoreMenuScreen() {
       id: 'cardchat',
       label: 'AI Card Chat',
       icon: 'sparkles-outline',
-      onPress: () => (navigation as any).navigate('MainTabs', { screen: 'FinanceTab', params: { screen: 'CardChat' } }),
+      onPress: () => navigateToTabScreen('FinanceTab', 'CardChat'),
     },
     {
       id: 'report',

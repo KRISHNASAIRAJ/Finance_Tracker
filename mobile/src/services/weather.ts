@@ -18,6 +18,14 @@
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+function warnSuppressed(e: unknown): void {
+  if (__DEV__) console.warn('[weather] suppressed error', e);
+}
+
+function getLocationModule() {
+  return require('expo-location');
+}
+
 export type WeatherIcon = 'sun' | 'cloud' | 'rain' | 'snow' | 'storm';
 
 export interface WeatherNow {
@@ -61,8 +69,9 @@ export type WeatherFailure =
 const CACHE_KEY = 'meridian_weather_cache';
 const CITY_KEY = 'meridian_weather_city';
 const POSITION_KEY = 'meridian_weather_position';
-/** A fresh reading is reused for three hours. */
-const FRESH_MS = 3 * 60 * 60 * 1000;
+/** A fresh reading is reused for 30 minutes (Open-Meteo's current conditions
+ * only change hourly, so a longer window just shows a stale temperature). */
+const FRESH_MS = 30 * 60 * 1000;
 /** The cached reading is still shown as a fallback for a day. */
 const STALE_MAX_MS = 24 * 60 * 60 * 1000;
 /** A GPS fix is never awaited for longer than this. */
@@ -133,8 +142,9 @@ async function readCache(): Promise<WeatherNow | null> {
 async function writeCache(weather: WeatherNow): Promise<void> {
   try {
     await AsyncStorage.setItem(CACHE_KEY, JSON.stringify(weather));
-  } catch {
+  } catch (e) {
     /* best-effort */
+    warnSuppressed(e);
   }
 }
 
@@ -142,8 +152,9 @@ async function writeCache(weather: WeatherNow): Promise<void> {
 export async function clearWeatherCache(): Promise<void> {
   try {
     await AsyncStorage.removeItem(CACHE_KEY);
-  } catch {
+  } catch (e) {
     /* best-effort */
+    warnSuppressed(e);
   }
 }
 
@@ -167,8 +178,9 @@ export async function getManualCity(): Promise<string> {
 export async function setManualCity(city: string): Promise<void> {
   try {
     await AsyncStorage.setItem(CITY_KEY, city.trim());
-  } catch {
+  } catch (e) {
     /* best-effort */
+    warnSuppressed(e);
   }
 }
 
@@ -179,7 +191,7 @@ export async function setManualCity(city: string): Promise<void> {
 export async function ensureLocationPermission(): Promise<boolean> {
   if (Platform.OS !== 'android' && Platform.OS !== 'ios') return false;
   try {
-    const { Location } = require('expo-location');
+    const { Location } = getLocationModule();
     const current = (await Location.getForegroundPermissionsAsync())?.status;
     if (current === 'granted') return true;
     const next = (await Location.requestForegroundPermissionsAsync())?.status;
@@ -192,13 +204,14 @@ export async function ensureLocationPermission(): Promise<boolean> {
 /** True when the OS-level location services are switched on (unknown → true). */
 export async function locationServicesEnabled(): Promise<boolean> {
   try {
-    const { Location } = require('expo-location');
+    const { Location } = getLocationModule();
     const status = await Location.getProviderStatusAsync();
     if (status && typeof status.locationServicesEnabled === 'boolean') {
       return status.locationServicesEnabled;
     }
-  } catch {
+  } catch (e) {
     /* not available — do not block a GPS attempt */
+    warnSuppressed(e);
   }
   return true;
 }
@@ -244,8 +257,9 @@ async function writePositionCache(pos: { lat: number; lon: number }): Promise<vo
   try {
     const stored: StoredPosition = { lat: pos.lat, lon: pos.lon, at: Date.now() };
     await AsyncStorage.setItem(POSITION_KEY, JSON.stringify(stored));
-  } catch {
+  } catch (e) {
     /* best-effort */
+    warnSuppressed(e);
   }
 }
 
@@ -290,7 +304,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
 async function getGpsPosition(): Promise<{ lat: number; lon: number } | null> {
   if (Platform.OS !== 'android' && Platform.OS !== 'ios') return null;
   try {
-    const { Location } = require('expo-location');
+    const { Location } = getLocationModule();
     // 1. The last known position — instant.
     try {
       const last = await withTimeout<PositionLike>(
@@ -305,8 +319,9 @@ async function getGpsPosition(): Promise<{ lat: number; lon: number } | null> {
         await writePositionCache(rounded);
         return rounded;
       }
-    } catch {
+    } catch (e) {
       /* no last known position */
+      warnSuppressed(e);
     }
 
     // 2. A fresh fix — but never longer than 10 s.
@@ -324,6 +339,27 @@ async function getGpsPosition(): Promise<{ lat: number; lon: number } | null> {
     return await readPositionCache();
   } catch {
     return await readPositionCache();
+  }
+}
+
+/**
+ * The nearest place name for a GPS fix (reverse geocode, best-effort).
+ * Returns '' when unavailable so the caller can decide whether showing the
+ * previous location's name would be wrong.
+ */
+async function resolvePlaceName(lat: number, lon: number): Promise<string> {
+  try {
+    const { Location } = getLocationModule();
+    if (typeof Location.reverseGeocodeAsync !== 'function') return '';
+    const results = await withTimeout<any[]>(
+      Location.reverseGeocodeAsync({ latitude: lat, longitude: lon }),
+      4000
+    );
+    const first = results?.[0];
+    const name = first?.city || first?.subregion || first?.region || first?.name || '';
+    return typeof name === 'string' ? name : '';
+  } catch {
+    return '';
   }
 }
 
@@ -439,8 +475,19 @@ export async function getWeather(force = false): Promise<WeatherNow | null> {
     } else {
       const gps = await getGpsPosition();
       if (gps) {
-        const weather = await fetchForecast(gps.lat, gps.lon, cached?.placeName || '');
+        let weather = await fetchForecast(gps.lat, gps.lon, '');
         if (weather) {
+          // Keep the cached place name only while still near that place;
+          // after a move, resolve the new one instead of showing the old city.
+          const moved =
+            !cached ||
+            !cached.placeName ||
+            Math.abs(cached.lat - gps.lat) > 0.05 ||
+            Math.abs(cached.lon - gps.lon) > 0.05;
+          const placeName = moved
+            ? await resolvePlaceName(gps.lat, gps.lon)
+            : cached.placeName;
+          weather = { ...weather, placeName };
           await writeCache(weather);
           return weather;
         }

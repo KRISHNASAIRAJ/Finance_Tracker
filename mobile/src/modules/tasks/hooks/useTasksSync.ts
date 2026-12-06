@@ -52,7 +52,7 @@ async function flushQueueForce() {
   try {
     const { processSyncQueue } = require("../../../services/syncQueue");
     await processSyncQueue(true);
-  } catch (_e) { /* will retry on next pull / CRUD */ }
+  } catch (_e) { /* will retry on next pull / CRUD */  __DEV__ && console.warn('[useTasksSync] suppressed error', _e); }
 }
 
 function mapTaskRow(r: Record<string, unknown>): Task {
@@ -61,7 +61,7 @@ function mapTaskRow(r: Record<string, unknown>): Task {
     if (r.subtasks && typeof r.subtasks === 'string') {
       subtasks = JSON.parse(r.subtasks as string);
     }
-  } catch { /* no-op */ }
+  } catch (e) { /* no-op */  __DEV__ && console.warn('[useTasksSync] suppressed error', e); }
   return {
     id: r.id as string,
     name: r.title as string ?? "",
@@ -97,7 +97,7 @@ async function doPull(userId: string) {
   try {
     const { getPendingEntityIds } = require("../../../services/syncQueue");
     pendingIds = await getPendingEntityIds();
-  } catch (_e) { /* no pending protection available — proceed */ }
+  } catch (_e) { /* no pending protection available — proceed */  __DEV__ && console.warn('[useTasksSync] suppressed error', _e); }
 
   const { data, error } = await supabase
     .from("tasks")
@@ -147,7 +147,7 @@ async function doPull(userId: string) {
       if (r.subtasks && typeof r.subtasks === 'string') {
         subtasks = JSON.parse(r.subtasks as string);
       }
-    } catch { /* no-op */}
+    } catch (e) { /* no-op */ __DEV__ && console.warn('[useTasksSync] suppressed error', e); }
     return {
       id: r.id as string,
       name: r.title as string ?? "",
@@ -203,7 +203,7 @@ async function doInitialSync(
           if (r.subtasks && typeof r.subtasks === 'string') {
             subtasks = JSON.parse(r.subtasks as string);
           }
-        } catch { /* no-op */}
+        } catch (e) { /* no-op */ __DEV__ && console.warn('[useTasksSync] suppressed error', e); }
         return {
           id: r.id as string,
           name: r.title as string ?? "",

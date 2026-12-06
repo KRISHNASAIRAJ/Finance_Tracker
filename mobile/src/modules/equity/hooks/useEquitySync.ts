@@ -66,7 +66,7 @@ async function flushQueueForce() {
   try {
     const { processSyncQueue } = require("../../../services/syncQueue");
     await processSyncQueue(true);
-  } catch (_e) { /* will retry on next pull / CRUD */ }
+  } catch (_e) { /* will retry on next pull / CRUD */  __DEV__ && console.warn('[useEquitySync] suppressed error', _e); }
 }
 
 async function doPull(userId: string) {
@@ -78,7 +78,7 @@ async function doPull(userId: string) {
   try {
     const { getPendingEntityIds } = require("../../../services/syncQueue");
     pendingIds = await getPendingEntityIds();
-  } catch (_e) { /* no pending protection available — proceed */ }
+  } catch (_e) { /* no pending protection available — proceed */  __DEV__ && console.warn('[useEquitySync] suppressed error', _e); }
 
   const store = useInvestmentsStore;
 
@@ -200,6 +200,34 @@ async function doPull(userId: string) {
       allocation: (r.allocation_json as Record<string, number>) ?? {},
     }));
     store.setState({ snapshots: mapped });
+  }
+
+  // --- REALIZED TRADES (closed lots; Trendlyne import, read-only here) ---
+  // Holdings/unrealized are untouched by this — realized P&L is a separate
+  // dataset. Only replace local state when the cloud returns rows, so a
+  // transient empty/error response never wipes the persisted copy.
+  const { data: realizedData, error: realizedErr } = await supabase
+    .from("realized_trades")
+    .select("*")
+    .eq("user_id", userId)
+    .order("sell_date", { ascending: true });
+
+  if (!realizedErr && realizedData && realizedData.length > 0) {
+    const mapped = (realizedData as Array<Record<string, unknown>>).map((r) => ({
+      id: r.id as string,
+      stock: (r.stock as string) ?? "",
+      account: (r.account as string) ?? null,
+      buyDate: r.buy_date as string,
+      buyPricePaise: toFinite(r.buy_price_paise),
+      quantity: toFinite(r.quantity),
+      costPaise: toFinite(r.cost_paise),
+      sellDate: r.sell_date as string,
+      sellPricePaise: toFinite(r.sell_price_paise),
+      profitPaise: toFinite(r.profit_paise),
+      cagrPct: r.cagr_pct === null || r.cagr_pct === undefined ? null : toFinite(r.cagr_pct),
+      source: (r.source as string) ?? "trendlyne",
+    }));
+    store.setState({ realizedTrades: mapped });
   }
 
   // --- PORTFOLIO ACTION PLAN ---

@@ -35,8 +35,9 @@ export async function tombstoneDeletedNight(dayKey: string): Promise<void> {
     const keys = await readKeys();
     if (keys.includes(dayKey)) return;
     await AsyncStorage.setItem(KEY, JSON.stringify([...keys, dayKey].slice(-MAX_KEYS)));
-  } catch {
+  } catch (e) {
     /* best-effort — never block the delete itself */
+    __DEV__ && console.warn('[deletedNights] suppressed error', e);
   }
 }
 
@@ -59,8 +60,9 @@ export async function tombstoneDeletedNightRange(
     }
     if (add.size === keys.length) return;
     await AsyncStorage.setItem(KEY, JSON.stringify([...add].slice(-MAX_KEYS)));
-  } catch {
+  } catch (e) {
     /* best-effort — never block the delete itself */
+    __DEV__ && console.warn('[deletedNights] suppressed error', e);
   }
 }
 

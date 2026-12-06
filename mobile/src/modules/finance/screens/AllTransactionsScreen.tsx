@@ -37,6 +37,7 @@ import { useGarageStore } from '../../garage/store';
 import ExpandableTransactionCard from '../../../shared/components/ExpandableTransactionCard';
 import { useAuth } from '../../../services/AuthProvider';
 import { FinanceStackParamList } from '../../../navigation/RootNavigator';
+import { navigateToTabScreen } from '../../../navigation/deepNavigate';
 
 type NavigationProp = NativeStackNavigationProp<FinanceStackParamList, 'AllTransactions'>;
 
@@ -140,7 +141,7 @@ export default function AllTransactionsScreen() {
 
   const handleEdit = (tx: any) => {
     if (typeof tx.id === 'string' && tx.id.startsWith('fill-')) {
-      navigation.navigate('GarageTab' as any, { screen: 'EditFuelFill', params: { fillId: tx.id.replace('fill-', '') } });
+      navigateToTabScreen('GarageTab', 'EditFuelFill', { fillId: tx.id.replace('fill-', '') });
     } else {
       navigation.navigate('EditTransaction', { transactionId: tx.id });
     }

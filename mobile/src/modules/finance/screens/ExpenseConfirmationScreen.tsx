@@ -264,7 +264,12 @@ export default function ExpenseConfirmationScreen() {
                       <Text style={styles.stampText}>LOGGED</Text>
                     </Animated.View>
                   </View>
-                  <Text style={styles.amount}>
+                  <Text
+                    style={styles.amount}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.55}
+                  >
                     <Text style={styles.amountRupee}>₹</Text>
                     {amountBody}
                   </Text>
@@ -475,6 +480,7 @@ const styles = StyleSheet.create({
   title: {
     textAlign: 'center',
     fontSize: 11,
+    lineHeight: 15,
     letterSpacing: 1.5,
     fontWeight: '500',
     color: PAPER_LABEL,
@@ -487,6 +493,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 11,
+    lineHeight: 15,
     letterSpacing: 1.5,
     fontWeight: '500',
     color: PAPER_LABEL,
@@ -510,11 +517,13 @@ const styles = StyleSheet.create({
   stampText: {
     color: STAMP,
     fontSize: 12,
+    lineHeight: 16,
     fontWeight: '500',
     letterSpacing: 1.5,
   },
   amount: {
     fontSize: 46,
+    lineHeight: 54,
     fontWeight: '500',
     letterSpacing: -1,
     color: PAPER_INK,
@@ -524,29 +533,33 @@ const styles = StyleSheet.create({
   amountRupee: {
     color: RED,
   },
+  // Label stacked above its value, full paper width. Side-by-side label+
+  // value rows overlapped on Android: letter-spaced labels are
+  // under-measured by Yoga, so the value/chip sibling could be laid out
+  // on top of the label glyphs, and long values (date/method) squeezed
+  // past the paper edge on narrow screens.
   row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
     marginTop: 13,
-    gap: 12,
   },
   rowValue: {
-    flex: 1,
-    textAlign: 'right',
     fontSize: 15,
+    lineHeight: 20,
     fontWeight: '500',
     color: PAPER_INK,
+    marginTop: 3,
   },
   chip: {
+    alignSelf: 'flex-start',
     backgroundColor: PAPER_INK,
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 5,
+    marginTop: 5,
   },
   chipText: {
     color: PAPER,
     fontSize: 12,
+    lineHeight: 16,
     fontWeight: '500',
     letterSpacing: 1,
   },
@@ -572,6 +585,7 @@ const styles = StyleSheet.create({
   txn: {
     textAlign: 'center',
     fontSize: 11,
+    lineHeight: 15,
     letterSpacing: 2,
     fontWeight: '500',
     color: PAPER_LABEL,

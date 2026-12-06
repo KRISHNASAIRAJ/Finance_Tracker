@@ -46,6 +46,11 @@ const FIX_FLAG = 'meridian-fixed-expense-fixes-v4';
 const SCHEDULE_FLAG = 'meridian-fixed-expense-schedule-v4';
 const INVESCO_FLAG = 'meridian-invesco-flexicap-sip-v1';
 
+const freezeAt = (iso: string) => jest.setSystemTime(new Date(iso));
+const applySchedule = () => applyScheduledFixedExpenseChanges('u1');
+const expectOneInvesco = () =>
+  expect(rows().filter((f) => (f.name || '').toLowerCase().includes('invesco'))).toHaveLength(1);
+
 const fx = (over: Partial<FixedExpense>): FixedExpense =>
   ({
     id: 'fx',
@@ -84,7 +89,7 @@ describe('Fixed expense seed v4', () => {
     await AsyncStorage.clear();
     seedRows();
     jest.useFakeTimers();
-    jest.setSystemTime(new Date('2026-11-11T10:00:00+05:30'));
+    freezeAt('2026-11-11T10:00:00+05:30');
   });
 
   afterEach(() => {
@@ -115,7 +120,7 @@ describe('Fixed expense seed v4', () => {
     await seedFixedExpenseFixesV4('u1');
     await seedFixedExpenseFixesV4('u1');
 
-    expect(rows().filter((f) => (f.name || '').toLowerCase().includes('invesco'))).toHaveLength(1);
+    expectOneInvesco();
     expect(rows().filter((f) => (f.name || '').toLowerCase().includes('motilal'))).toHaveLength(1);
     expect(rows().filter((f) => (f.name || '').toLowerCase().includes('emergency'))).toHaveLength(0);
   });
@@ -133,10 +138,10 @@ describe('Scheduled 2027-01-01 fixed-expense changes', () => {
   });
 
   it('does nothing before the effective date', async () => {
-    jest.setSystemTime(new Date('2026-11-11T10:00:00+05:30'));
+    freezeAt('2026-11-11T10:00:00+05:30');
     await AsyncStorage.setItem(SCHEDULE_FLAG, 'pending');
 
-    await applyScheduledFixedExpenseChanges('u1');
+    await applySchedule();
 
     expect(findByName('mid cap')?.amount).toBe(100000);
     expect(findByName('small cap')?.amount).toBe(100000);
@@ -144,12 +149,12 @@ describe('Scheduled 2027-01-01 fixed-expense changes', () => {
   });
 
   it('applies mid/small cap ₹500 and Motilal ₹1,000 on the effective date', async () => {
-    jest.setSystemTime(new Date('2026-11-11T10:00:00+05:30'));
+    freezeAt('2026-11-11T10:00:00+05:30');
     await seedFixedExpenseFixesV4('u1');
     expect(findByName('motilal')?.amount).toBe(50000);
 
-    jest.setSystemTime(new Date('2027-01-05T10:00:00+05:30'));
-    await applyScheduledFixedExpenseChanges('u1');
+    freezeAt('2027-01-05T10:00:00+05:30');
+    await applySchedule();
 
     expect(findByName('mid cap')?.amount).toBe(50000);
     expect(findByName('small cap')?.amount).toBe(50000);
@@ -159,7 +164,7 @@ describe('Scheduled 2027-01-01 fixed-expense changes', () => {
   });
 
   it('bumps a pre-seeded Motilal row from ₹500 to ₹1,000', async () => {
-    jest.setSystemTime(new Date('2027-01-05T10:00:00+05:30'));
+    freezeAt('2027-01-05T10:00:00+05:30');
     await AsyncStorage.setItem(SCHEDULE_FLAG, 'pending');
     useFinanceStore.setState({
       fixedExpenses: [
@@ -168,17 +173,17 @@ describe('Scheduled 2027-01-01 fixed-expense changes', () => {
       ],
     });
 
-    await applyScheduledFixedExpenseChanges('u1');
+    await applySchedule();
 
     expect(rows().find((f) => f.id === 'fx_moti')?.amount).toBe(100000);
   });
 
   it('is a no-op once the schedule flag is done', async () => {
-    jest.setSystemTime(new Date('2027-01-05T10:00:00+05:30'));
+    freezeAt('2027-01-05T10:00:00+05:30');
     await AsyncStorage.setItem(SCHEDULE_FLAG, 'done');
     seedRows();
 
-    await applyScheduledFixedExpenseChanges('u1');
+    await applySchedule();
 
     expect(findByName('mid cap')?.amount).toBe(100000);
   });
@@ -225,7 +230,7 @@ describe('Invesco Flexi Cap SIP activation', () => {
   it('creates the row when no Invesco entry exists', async () => {
     await activateInvescoFlexiCapSIP('u1');
 
-    expect(rows().filter((f) => (f.name || '').toLowerCase().includes('invesco'))).toHaveLength(1);
+    expectOneInvesco();
     expect(findByName('invesco')?.amount).toBe(100000);
     expect(findByName('invesco')?.lastPaidMonth).toBe('');
   });
@@ -241,7 +246,7 @@ describe('Invesco Flexi Cap SIP activation', () => {
 
     await activateInvescoFlexiCapSIP('u1');
 
-    expect(rows().filter((f) => (f.name || '').toLowerCase().includes('invesco'))).toHaveLength(1);
+    expectOneInvesco();
   });
 
   it('is a no-op once its flag is done', async () => {

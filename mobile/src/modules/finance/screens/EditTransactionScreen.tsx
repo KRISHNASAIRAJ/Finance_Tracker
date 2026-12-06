@@ -26,7 +26,7 @@ import { spacing, rounded } from '../../../shared/theme/spacing';
 import { useFinanceStore } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { FinanceStackParamList } from '../../../navigation/RootNavigator';
-import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../../shared/categoryMap';
+import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, rankCategoriesByUsage } from '../../../shared/categoryMap';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import CategoryIcon from '../../../shared/CategoryIcon';
 
@@ -64,7 +64,12 @@ export default function EditTransactionScreen() {
   const [txDate, setTxDate] = useState(new Date(tx.date));
   const [calendarVisible, setCalendarVisible] = useState(false);
 
-  const categoriesList = transactionType === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
+  // Ranked by the user's own usage, same as the Add screen.
+  const categoriesList = rankCategoriesByUsage(
+    transactionType === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES,
+    transactions,
+    transactionType,
+  );
 
   const parsePaymentMode = () => {
     const pm = tx.paymentMode || 'bank';
@@ -147,13 +152,13 @@ export default function EditTransactionScreen() {
           <View style={styles.toggleRow}>
             <TouchableOpacity
               style={[styles.toggleButton, transactionType === 'expense' && styles.toggleActiveExpense]}
-              onPress={() => { setTransactionType('expense'); setSelectedCategory(EXPENSE_CATEGORIES[0].name); }}
+              onPress={() => { setTransactionType('expense'); setSelectedCategory(rankCategoriesByUsage(EXPENSE_CATEGORIES, transactions, 'expense')[0].name); }}
             >
               <Text style={[styles.toggleText, transactionType === 'expense' && styles.toggleTextActive]}>Expense</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.toggleButton, transactionType === 'income' && styles.toggleActiveIncome]}
-              onPress={() => { setTransactionType('income'); setSelectedCategory(INCOME_CATEGORIES[0].name); }}
+              onPress={() => { setTransactionType('income'); setSelectedCategory(rankCategoriesByUsage(INCOME_CATEGORIES, transactions, 'income')[0].name); }}
             >
               <Text style={[styles.toggleText, transactionType === 'income' && styles.toggleTextActive]}>Income</Text>
             </TouchableOpacity>

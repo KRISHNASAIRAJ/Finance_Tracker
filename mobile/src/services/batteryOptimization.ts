@@ -12,8 +12,9 @@ export async function promptBatteryOptimization(): Promise<void> {
   try {
     const prompted = await AsyncStorage.getItem(BATTERY_PROMPT_KEY);
     if (prompted === 'true') return;
-  } catch {
+  } catch (e) {
     // Storage unavailable — continue with the prompt
+    __DEV__ && console.warn('[batteryOptimization] suppressed error', e);
   }
 
   try {
@@ -50,7 +51,8 @@ export async function promptBatteryOptimization(): Promise<void> {
 
   try {
     await AsyncStorage.setItem(BATTERY_PROMPT_KEY, 'true');
-  } catch {
+  } catch (e) {
     // Non-fatal — prompt may show again next launch
+    __DEV__ && console.warn('[batteryOptimization] suppressed error', e);
   }
 }

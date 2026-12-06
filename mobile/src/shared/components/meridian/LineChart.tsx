@@ -10,7 +10,7 @@ import Svg, { Circle, Defs, LinearGradient, Line, Path, Stop } from 'react-nativ
 
 import { mc, mm } from '../../theme/meridian';
 import useReducedMotion from './useReducedMotion';
-import { estimateLength, smoothPath, toPoints, type Point } from './chartMath';
+import { estimateLength, nearestIndexByX, smoothPath, toPoints, type Point } from './chartMath';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
@@ -27,6 +27,13 @@ interface LineChartProps {
   referenceLabel?: string;
   /** Draw a dot on the last point. */
   endDot?: boolean;
+  /**
+   * Opt-in tap/drag scrubbing: when `onSelectPoint` is provided, touches on
+   * the chart report the nearest point index; `selectedIndex` draws the
+   * marker (vertical guide + dot) at that point. Omit both for a static chart.
+   */
+  selectedIndex?: number | null;
+  onSelectPoint?: (index: number) => void;
   paddingTop?: number;
   paddingBottom?: number;
   style?: StyleProp<ViewStyle>;
@@ -44,6 +51,8 @@ export default function LineChart({
   referenceColor = mc.sky,
   referenceLabel,
   endDot = false,
+  selectedIndex = null,
+  onSelectPoint,
   paddingTop = 8,
   paddingBottom = 8,
   style,
@@ -99,8 +108,24 @@ export default function LineChart({
 
   const gradientId = `ln${Math.abs(hashCode(color))}`;
 
+  const selectedPoint =
+    selectedIndex !== null && selectedIndex >= 0 && selectedIndex < points.length
+      ? points[selectedIndex]
+      : null;
+
+  const handleTouch = (e: any) => {
+    if (!onSelectPoint || points.length === 0) return;
+    const x = e?.nativeEvent?.locationX;
+    if (typeof x !== 'number') return;
+    onSelectPoint(nearestIndexByX(points, x));
+  };
+
   return (
-    <View style={[{ width, height }, style]}>
+    <View
+      style={[{ width, height }, style]}
+      onTouchStart={onSelectPoint ? handleTouch : undefined}
+      onTouchMove={onSelectPoint ? handleTouch : undefined}
+    >
       <Svg width={width} height={height}>
         {area ? (
           <Defs>
@@ -150,6 +175,23 @@ export default function LineChart({
             r={5}
             fill={color}
           />
+        ) : null}
+
+        {selectedPoint ? (
+          <>
+            <Line
+              x1={selectedPoint.x}
+              y1={paddingTop}
+              x2={selectedPoint.x}
+              y2={height - paddingBottom}
+              stroke={color}
+              strokeWidth={1}
+              strokeDasharray="3 3"
+              opacity={0.55}
+            />
+            <Circle cx={selectedPoint.x} cy={selectedPoint.y} r={6} fill={color} opacity={0.25} />
+            <Circle cx={selectedPoint.x} cy={selectedPoint.y} r={3.5} fill={color} />
+          </>
         ) : null}
       </Svg>
 

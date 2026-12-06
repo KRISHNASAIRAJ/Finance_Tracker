@@ -3,7 +3,7 @@
  *
  * Cached-first (instant paint), then a fresh reading on mount, on every
  * foreground, and every 30 minutes (the service itself reuses a reading for
- * three hours, so this is cheap). Every successful fetch re-pushes the widget
+ * 30 minutes, so this is cheap). Every successful fetch re-pushes the widget
  * so its GPS fix + temperature are never left behind.
  *
  * The hook never throws — failures are exposed as `failure` so the UI can
@@ -15,6 +15,7 @@ import { AppState, type AppStateStatus } from 'react-native';
 import {
   ensureLocationPermission,
   fetchWeatherForCity,
+  getCachedWeather,
   getLastWeatherFailure,
   getWeather,
   setManualCity,
@@ -41,6 +42,11 @@ export function useWeather(): WeatherViewController {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const mounted = useRef(true);
+  // Sequence + freshness guards: mount/foreground/interval loads can overlap
+  // (a slow GPS fix vs a fast cache hit), and a slower, older response must
+  // never overwrite a fresher reading already on screen.
+  const loadSeq = useRef(0);
+  const latestFetchedAt = useRef(0);
 
   useEffect(() => {
     mounted.current = true;
@@ -51,11 +57,20 @@ export function useWeather(): WeatherViewController {
 
   const load = useCallback(async (force: boolean) => {
     if (force) setRefreshing(true);
+    const seq = ++loadSeq.current;
     try {
       const reading = await getWeather(force);
       if (!mounted.current) return;
-      setWeather(reading);
-      setFailure(getLastWeatherFailure());
+      if (reading) {
+        if (reading.fetchedAt >= latestFetchedAt.current) {
+          latestFetchedAt.current = reading.fetchedAt;
+          setWeather(reading);
+        }
+      } else if (seq === loadSeq.current) {
+        latestFetchedAt.current = 0;
+        setWeather(null);
+      }
+      if (seq === loadSeq.current) setFailure(getLastWeatherFailure());
       // Refresh the widget on EVERY load, not just when weather succeeds.
       // The sleep stage bars come from the motion timeline, so a failed /
       // pending weather fetch must never leave the widget's DEEP / LIGHT
@@ -72,6 +87,16 @@ export function useWeather(): WeatherViewController {
   }, []);
 
   useEffect(() => {
+    // Prime with the last cached reading so the avatar never flashes the
+    // placeholder while the fresh fetch is in flight.
+    getCachedWeather()
+      .then((cached) => {
+        if (mounted.current && cached && cached.fetchedAt >= latestFetchedAt.current) {
+          latestFetchedAt.current = cached.fetchedAt;
+          setWeather(cached);
+        }
+      })
+      .catch(() => {});
     load(false);
     const timer = setInterval(() => load(false), CHECK_EVERY_MS);
     const onAppState = (next: AppStateStatus) => {
@@ -103,6 +128,7 @@ export function useWeather(): WeatherViewController {
     }
     await setManualCity(city);
     if (mounted.current) {
+      latestFetchedAt.current = reading.fetchedAt;
       setWeather(reading);
       setFailure(null);
     }

@@ -90,7 +90,7 @@ registerRootComponent(Root);
 try {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   require('expo-splash-screen').hideAsync?.();
-} catch { /* the native splash is not available in this build */ }
+} catch (e) { /* the native splash is not available in this build */  __DEV__ && console.warn('[index] suppressed error', e); }
 
 const styles = StyleSheet.create({
   safe: {

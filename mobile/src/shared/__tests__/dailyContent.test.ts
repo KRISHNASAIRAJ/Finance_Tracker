@@ -1,7 +1,17 @@
 /**
  * dailyContent.test.ts — deterministic quote/technique rotation.
  */
-import { QUOTES, quoteForDate, stressTechniquesForDate, dayOfYearIST, PRINCIPLES } from '../../shared/dailyContent';
+import {
+  QUOTES,
+  quoteForDate,
+  stressTechniquesForDate,
+  dayOfYearIST,
+  PRINCIPLES,
+  MANIFESTATIONS,
+  IMAGINATIONS,
+  manifestationForDate,
+  imaginationForDate,
+} from '../../shared/dailyContent';
 
 describe('dailyContent', () => {
   it('dayOfYearIST is stable and 1-based', () => {
@@ -44,5 +54,32 @@ describe('dailyContent', () => {
 
   it('quotes carry a source', () => {
     for (const q of QUOTES) expect(q.source.length).toBeGreaterThan(0);
+  });
+
+  it('manifestation rotates daily and deterministically (same IST day, same pick)', () => {
+    const a = manifestationForDate(new Date('2026-09-14T01:00:00Z'));
+    const b = manifestationForDate(new Date('2026-09-14T18:00:00Z'));
+    expect(a).toBe(b);
+    expect(MANIFESTATIONS).toContain(a);
+    const next = manifestationForDate(new Date('2026-09-15T05:00:00Z'));
+    expect(next).toBe(MANIFESTATIONS[(257 + 1) % MANIFESTATIONS.length]);
+  });
+
+  it('imagination rotates daily, deterministic, and is always from the list', () => {
+    const a = imaginationForDate(new Date('2026-09-14T01:00:00Z'));
+    const b = imaginationForDate(new Date('2026-09-14T18:00:00Z'));
+    expect(a).toBe(b);
+    expect(IMAGINATIONS).toContain(a);
+    const next = imaginationForDate(new Date('2026-09-15T05:00:00Z'));
+    expect(IMAGINATIONS).toContain(next);
+  });
+
+  it('manifestation/imagination lists are non-trivial and unique', () => {
+    expect(MANIFESTATIONS.length).toBeGreaterThanOrEqual(10);
+    expect(IMAGINATIONS.length).toBeGreaterThanOrEqual(10);
+    expect(new Set(MANIFESTATIONS).size).toBe(MANIFESTATIONS.length);
+    expect(new Set(IMAGINATIONS).size).toBe(IMAGINATIONS.length);
+    for (const m of MANIFESTATIONS) expect(m.length).toBeGreaterThan(10);
+    for (const m of IMAGINATIONS) expect(m.length).toBeGreaterThan(10);
   });
 });

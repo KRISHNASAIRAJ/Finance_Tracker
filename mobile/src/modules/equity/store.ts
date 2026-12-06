@@ -5,6 +5,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { RealizedTrade } from './realizedPnl';
 
 export interface Holding {
   id: string;
@@ -32,6 +33,10 @@ export interface Holding {
 
 /** Every mutual fund in this portfolio is a SIP, due on the 1st of the month. */
 export const MF_SIP_DAY = 1;
+
+function baseRowData(id: string, userId?: string | null): Record<string, unknown> {
+  return { id, user_id: userId || null };
+}
 
 /**
  * Display name for a holding — mutual funds carry a "SIP" suffix so the
@@ -89,6 +94,8 @@ interface InvestmentsState {
   loans: Loan[];
   fds: FixedDeposit[];
   snapshots: PortfolioSnapshot[];
+  /** Closed trades with realized P&L (Trendlyne import; read-only in-app). */
+  realizedTrades: RealizedTrade[];
   chatHistory: ChatMessage[];
   portfolioActionPlan: string;
   setPortfolioActionPlan: (content: string) => void;
@@ -108,6 +115,7 @@ interface InvestmentsState {
   deleteFD: (id: string, userId?: string) => void;
   setSnapshots: (snapshots: PortfolioSnapshot[]) => void;
   deleteSnapshot: (date: string) => void;
+  setRealizedTrades: (trades: RealizedTrade[]) => void;
   addChatMessage: (sender: 'user' | 'assistant', text: string) => void;
   clearChatHistory: () => void;
   getPortfolioValue: () => number;
@@ -241,6 +249,7 @@ export const useInvestmentsStore = create<InvestmentsState>()(
       holdings: [],
       goals: [],
       snapshots: [],
+      realizedTrades: [],
       chatHistory: [],
       portfolioActionPlan: '',
       loans: [],
@@ -259,7 +268,7 @@ export const useInvestmentsStore = create<InvestmentsState>()(
         try {
           const holding = get().holdings.find((h) => h.id === id);
           if (holding) {
-            const data: Record<string, unknown> = { id, user_id: userId || null };
+            const data = baseRowData(id, userId);
             if (holding.symbol !== undefined) data.symbol = holding.symbol;
             if (holding.name !== undefined) data.fund_name = holding.name;
             if (holding.type !== undefined) data.type = holding.type;
@@ -324,7 +333,7 @@ export const useInvestmentsStore = create<InvestmentsState>()(
         try {
           const loan = get().loans.find((l) => l.id === id);
           if (loan) {
-            const data: Record<string, unknown> = { id, user_id: userId || null };
+            const data = baseRowData(id, userId);
             if (loan.name !== undefined) data.name = loan.name;
             if (loan.amount !== undefined) data.amount = loan.amount;
             data.updated_at = new Date().toISOString();
@@ -362,7 +371,7 @@ export const useInvestmentsStore = create<InvestmentsState>()(
         try {
           const fd = get().fds.find((f) => f.id === id);
           if (fd) {
-            const data: Record<string, unknown> = { id, user_id: userId || null };
+            const data = baseRowData(id, userId);
             if (fd.name !== undefined) data.name = fd.name;
             if (fd.amount !== undefined) data.amount = fd.amount;
             data.updated_at = new Date().toISOString();
@@ -377,6 +386,7 @@ export const useInvestmentsStore = create<InvestmentsState>()(
         enqFlush('fixed_deposits', 'delete', { id, user_id: userId || null });
       },
       setSnapshots: (snapshots) => set({ snapshots }),
+      setRealizedTrades: (trades) => set({ realizedTrades: trades }),
       deleteSnapshot: (date) => set((state) => ({
         snapshots: state.snapshots.filter((s) => s.date !== date),
       })),

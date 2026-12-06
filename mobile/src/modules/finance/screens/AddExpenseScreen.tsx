@@ -39,6 +39,7 @@ import {
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
   autoDetectCategory,
+  rankCategoriesByUsage,
 } from '../../../shared/categoryMap';
 import { FinanceStackParamList } from '../../../navigation/RootNavigator';
 import DateTimePicker from '../../../shared/components/DateTimePicker';
@@ -106,7 +107,12 @@ export default function AddExpenseScreen() {
   const primaryAccount =
     accounts.find((a) => a.id === selectedPaymentAccount) ?? accounts[0];
 
-  const categoriesList = isExpense ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
+  // Most-used categories first (ranked from the user's own history), so the
+  // six visible chips are always the ones they reach for most.
+  const categoriesList = useMemo(
+    () => rankCategoriesByUsage(isExpense ? EXPENSE_CATEGORIES : INCOME_CATEGORIES, transactions, transactionType),
+    [isExpense, transactionType, transactions],
+  );
   const VISIBLE_CATEGORIES = 6;
   const shownCategories = categoriesExpanded ? categoriesList : categoriesList.slice(0, VISIBLE_CATEGORIES);
 
@@ -120,7 +126,7 @@ export default function AddExpenseScreen() {
   const handleTypeChange = (type: 'expense' | 'income') => {
     setTransactionType(type);
     setIsManualCategory(false);
-    const cats = type === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
+    const cats = rankCategoriesByUsage(type === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES, transactions, type);
     setSelectedCategory(expenseName ? autoDetectCategory(expenseName, type) : cats[0].name);
   };
 

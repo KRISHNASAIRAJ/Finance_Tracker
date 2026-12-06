@@ -36,8 +36,9 @@ export default function RestorePrompt() {
       } else {
         await AsyncStorage.setItem(RESTORE_PROMPT_FLAG, '1');
       }
-    } catch {
+    } catch (e) {
       // No backup available or FS unreadable — skip restore prompt
+      __DEV__ && console.warn('[RestorePrompt] suppressed error', e);
     }
   };
 
@@ -51,7 +52,7 @@ export default function RestorePrompt() {
     } catch {
       alert('Restore failed. Starting fresh.');
     } finally {
-      try { await AsyncStorage.setItem(RESTORE_PROMPT_FLAG, '1'); } catch { /* best-effort */ }
+      try { await AsyncStorage.setItem(RESTORE_PROMPT_FLAG, '1'); } catch (e) { /* best-effort */  __DEV__ && console.warn('[RestorePrompt] suppressed error', e); }
       setRestoring(false);
       setVisible(false);
     }

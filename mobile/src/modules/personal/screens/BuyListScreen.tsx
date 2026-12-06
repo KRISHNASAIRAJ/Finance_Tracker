@@ -16,6 +16,8 @@ import {
   TouchableOpacity,
   TextInput,
   Modal,
+  KeyboardAvoidingView,
+  ScrollView,
   Linking,
   Alert,
 } from 'react-native';
@@ -232,8 +234,10 @@ export default function BuyListScreen() {
 
       {/* Add / Edit Modal */}
       <Modal visible={modalVisible} transparent animationType="slide" onRequestClose={() => setModalVisible(false)}>
+        <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <View style={styles.sheetOverlay}>
           <View style={styles.sheet}>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <Text style={styles.sheetTitle}>{editingId ? 'Edit item' : 'Add to buy list'}</Text>
 
             <View style={styles.inputGroup}>
@@ -314,8 +318,10 @@ export default function BuyListScreen() {
                 <Text style={styles.sheetBtnSaveText}>{editingId ? 'Save changes' : 'Add item'}</Text>
               </TouchableOpacity>
             </View>
+            </ScrollView>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       <CalendarPicker
@@ -472,6 +478,7 @@ const styles = StyleSheet.create({
   },
   sheet: {
     backgroundColor: mc.card,
+    maxHeight: '92%',
     borderTopLeftRadius: 30,
     borderTopRightRadius: 30,
     paddingHorizontal: 16,

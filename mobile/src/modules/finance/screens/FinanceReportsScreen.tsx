@@ -27,6 +27,7 @@ import { useGarageStore } from '../../garage/store';
 import { useAuth } from '../../../services/AuthProvider';
 import MonthPickerModal from '../components/MonthPickerModal';
 import ExpandableTransactionCard from '../../../shared/components/ExpandableTransactionCard';
+import { navigateToTabScreen } from '../../../navigation/deepNavigate';
 
 const DONUT_R = 44;
 const DONUT_C = 2 * Math.PI * DONUT_R;
@@ -284,7 +285,7 @@ export default function FinanceReportsScreen() {
                   formatAmount={formatCurrencyDetailed}
                   onPressEdit={() => {
                     if (tx.id?.startsWith('fill-')) {
-                      navigation.navigate('GarageTab' as any, { screen: 'EditFuelFill', params: { fillId: (tx.id as string).replace('fill-', '') } });
+                      navigateToTabScreen('GarageTab', 'EditFuelFill', { fillId: (tx.id as string).replace('fill-', '') });
                     } else {
                       navigation.navigate('EditTransaction', { transactionId: tx.id });
                     }

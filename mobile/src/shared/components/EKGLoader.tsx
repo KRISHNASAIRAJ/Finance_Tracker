@@ -71,8 +71,9 @@ export default function EKGLoader({ size = 120, color = '#59D6C7', strokeWidth =
           const totalLen = pathRef.current.getTotalLength();
           const pt = pathRef.current.getPointAtLength(value * totalLen);
           setDotPos({ x: pt.x, y: pt.y });
-        } catch {
+        } catch (e) {
           // path not ready yet
+          __DEV__ && console.warn('[EKGLoader] suppressed error', e);
         }
       }
     });

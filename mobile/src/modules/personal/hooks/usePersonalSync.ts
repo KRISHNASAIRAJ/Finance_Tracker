@@ -7,6 +7,43 @@ import { supabase } from "../../../services/supabaseClient";
 import { useAuth } from "../../../services/AuthProvider";
 import { enqueue } from "../../../services/syncQueue";
 import { usePersonalStore, PersonalGoal, Note, Recipe, MealPlan, BuyListItem, GroceryItem } from "../store";
+import type { RoutineEssentialItem } from "../routineUtils";
+import { ROUTINE_CATEGORIES, ROUTINE_STATUSES } from "../routineUtils";
+
+function routineFromRow(r: Record<string, unknown>): RoutineEssentialItem {
+  const category = ROUTINE_CATEGORIES.includes(r.category as never)
+    ? (r.category as RoutineEssentialItem['category'])
+    : 'Personal Care';
+  const status = ROUTINE_STATUSES.includes(r.status as never)
+    ? (r.status as RoutineEssentialItem['status'])
+    : 'Using';
+  return {
+    id: r.id as string,
+    name: (r.name as string) ?? '',
+    category,
+    brand: (r.brand as string | null) ?? '',
+    price: Number(r.price ?? 0),
+    link: (r.link as string | null) ?? '',
+    reminderDate: (r.reminder_date as string | null) ?? null,
+    reminderTime: (r.reminder_time as string | null) || '09:00',
+    repeatDays: Number(r.repeat_days ?? 0),
+    notes: (r.notes as string | null) ?? '',
+    status,
+    lastPurchasedDate: (r.last_purchased_date as string | null) ?? null,
+    createdAt: (r.created_at as string) ?? new Date().toISOString(),
+    updatedAt: (r.updated_at as string) ?? '',
+  };
+}
+
+function routineToRow(userId: string, i: RoutineEssentialItem): Record<string, unknown> {
+  return {
+    id: i.id, user_id: userId, name: i.name, category: i.category, brand: i.brand || '',
+    price: i.price, link: i.link || null, reminder_date: i.reminderDate,
+    reminder_time: i.reminderTime || '09:00', repeat_days: i.repeatDays,
+    notes: i.notes || null, status: i.status, last_purchased_date: i.lastPurchasedDate,
+    created_at: i.createdAt, updated_at: i.updatedAt || new Date().toISOString(),
+  };
+}
 
 interface SyncState {
   loading: boolean;
@@ -118,6 +155,13 @@ export async function forcePullPersonal(userId: string): Promise<void> {
     });
   }
 
+  const routineRows = await read('routine_essentials');
+  if (routineRows.length > 0) {
+    store.setState({
+      routineEssentials: routineRows.map(routineFromRow),
+    });
+  }
+
   const grocery = await read('grocery_items');
   if (grocery.length > 0) {
     store.setState({
@@ -143,6 +187,10 @@ function uuid(): string {
   });
 }
 
+function buildIdMap<T extends { id: string }>(items: T[], data: Array<{ id: string }>): Map<string, string> {
+  return new Map(data.map((r, i) => [items[i].id, r.id]));
+}
+
 async function doFullSync(userId: string) {
   await doPull(userId);
   _hasPersonalSeeded = true;
@@ -152,7 +200,7 @@ async function flushQueueForce() {
   try {
     const { processSyncQueue } = require("../../../services/syncQueue");
     await processSyncQueue(true);
-  } catch (_e) { /* will retry on next pull / CRUD */ }
+  } catch (_e) { /* will retry on next pull / CRUD */  __DEV__ && console.warn('[usePersonalSync] suppressed error', _e); }
 }
 
 async function doPull(userId: string) {
@@ -164,7 +212,7 @@ async function doPull(userId: string) {
   try {
     const { getPendingEntityIds } = require("../../../services/syncQueue");
     pendingIds = await getPendingEntityIds();
-  } catch (_e) { /* no pending protection available — proceed */ }
+  } catch (_e) { /* no pending protection available — proceed */  __DEV__ && console.warn('[usePersonalSync] suppressed error', _e); }
 
   const store = usePersonalStore;
 
@@ -325,7 +373,7 @@ async function doPull(userId: string) {
       if (newEntries.length > 0) {
         mealStore.setState({ entries: [...newEntries, ...mealStore.getState().entries] });
       }
-    } catch (_e) { /* no-op */}
+    } catch (_e) { /* no-op */ __DEV__ && console.warn('[usePersonalSync] suppressed error', _e); }
   }
 
   // --- WEIGHT LOGS ---
@@ -352,7 +400,7 @@ async function doPull(userId: string) {
         merged.sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
         weightStore.setState({ entries: merged });
       }
-    } catch (_e) { /* no-op */}
+    } catch (_e) { /* no-op */ __DEV__ && console.warn('[usePersonalSync] suppressed error', _e); }
   }
 
   // --- HABIT LOGS ---
@@ -382,7 +430,7 @@ async function doPull(userId: string) {
         merged.sort((a: any, b: any) => (a.day < b.day ? 1 : -1));
         habitStore.setState({ days: merged });
       }
-    } catch (_e) { /* no-op */}
+    } catch (_e) { /* no-op */ __DEV__ && console.warn('[usePersonalSync] suppressed error', _e); }
   }
 
   // --- USER SETTINGS (editable habit defs + career goals) ---
@@ -406,7 +454,7 @@ async function doPull(userId: string) {
         } else {
           useHabitStore.setState({ habitOverrides: null });
         }
-      } catch (_e) { /* best-effort */ }
+      } catch (_e) { /* best-effort */  __DEV__ && console.warn('[usePersonalSync] suppressed error', _e); }
       try {
         const { useCareerGoalsStore } = require("../../habits/careerGoalsStore");
         const rawGoals = (settingsData as Record<string, unknown>).career_goals_json as string | null;
@@ -418,7 +466,7 @@ async function doPull(userId: string) {
         } else {
           useCareerGoalsStore.setState({ overrides: null });
         }
-      } catch (_e) { /* best-effort */ }
+      } catch (_e) { /* best-effort */  __DEV__ && console.warn('[usePersonalSync] suppressed error', _e); }
     }
   }
 
@@ -504,7 +552,7 @@ async function doPull(userId: string) {
         merged.sort((a: any, b: any) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
         sleepStore.setState({ entries: merged });
       }
-    } catch (_e) { /* no-op */}
+    } catch (_e) { /* no-op */ __DEV__ && console.warn('[usePersonalSync] suppressed error', _e); }
   }
 
   // --- MEAL PLANS (planner) ---
@@ -534,7 +582,7 @@ async function doPull(userId: string) {
         const merged = [...newPlans, ...plannerStore.getState().plans];
         plannerStore.setState({ plans: merged });
       }
-    } catch (_e) { /* best-effort */ }
+    } catch (_e) { /* best-effort */  __DEV__ && console.warn('[usePersonalSync] suppressed error', _e); }
   }
 
   // --- BUY LIST ITEMS ---
@@ -616,6 +664,42 @@ async function doPull(userId: string) {
     });
   }
 
+  // --- ROUTINE ESSENTIALS ---
+  // Merge by id + updated_at (not add-only): edits made on another device
+  // must win over the local copy, and queued local edits are protected.
+  const { data: routineData, error: routineErr } = await supabase
+    .from("routine_essentials")
+    .select("*")
+    .eq("user_id", userId);
+
+  if (!routineErr && routineData) {
+    const local = store.getState().routineEssentials;
+    const byId = new Map(local.map((i) => [i.id, i]));
+    const merged: RoutineEssentialItem[] = [...local];
+    for (const r of routineData as Array<Record<string, unknown>>) {
+      const row = routineFromRow(r);
+      if (pendingIds.has(`routine_essentials|${row.id}`)) continue;
+      const existing = byId.get(row.id);
+      if (!existing) {
+        merged.push(row);
+      } else if ((row.updatedAt || '') >= (existing.updatedAt || '')) {
+        const idx = merged.findIndex((i) => i.id === row.id);
+        if (idx >= 0) merged[idx] = row;
+      }
+    }
+    store.setState({ routineEssentials: merged });
+
+    // Push only essentials missing in cloud
+    const cloudIds = new Set((routineData ?? []).map((r: any) => r.id as string));
+    const localOnly = store.getState().routineEssentials.filter((i) => !cloudIds.has(i.id));
+    if (localOnly.length > 0) {
+      const rows = localOnly.map((i) => routineToRow(userId, i));
+      supabase.from("routine_essentials").upsert(rows, { onConflict: "id" }).then(({ error }) => {
+        if (error) console.warn('[PersonalSync] pushMissing routine_essentials:', error.message);
+      });
+    }
+  }
+
   store.getState().setLastPersonalSyncedAt(new Date().toISOString());
 }
 
@@ -630,7 +714,7 @@ async function seedGoals(userId: string) {
   }));
   const { data } = await supabase.from("goals").upsert(rows, { onConflict: "id" }).select("id");
   if (data) {
-    const idMap = new Map(data.map((r: any, i: number) => [items[i].id, r.id]));
+    const idMap = buildIdMap(items, data);
     const updated = items.map((g) => ({ ...g, id: idMap.get(g.id) ?? g.id }));
     usePersonalStore.setState({ goals: updated });
   }
@@ -645,7 +729,7 @@ async function seedNotes(userId: string) {
   }));
   const { data } = await supabase.from("notes").upsert(rows, { onConflict: "id" }).select("id");
   if (data) {
-    const idMap = new Map(data.map((r: any, i: number) => [items[i].id, r.id]));
+    const idMap = buildIdMap(items, data);
     const updated = items.map((n) => ({ ...n, id: idMap.get(n.id) ?? n.id }));
     usePersonalStore.setState({ notes: updated });
   }
@@ -664,7 +748,7 @@ async function seedRecipes(userId: string) {
   }));
   const { data } = await supabase.from("recipes").upsert(rows, { onConflict: "id" }).select("id");
   if (data) {
-    const idMap = new Map(data.map((r: any, i: number) => [items[i].id, r.id]));
+    const idMap = buildIdMap(items, data);
     const updated = items.map((r) => ({ ...r, id: idMap.get(r.id) ?? r.id }));
     usePersonalStore.setState({ recipes: updated });
   }

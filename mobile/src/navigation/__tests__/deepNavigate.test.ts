@@ -1,0 +1,183 @@
+/**
+ * deepNavigate builders — regression tests for the "Back from Monthly Spend
+ * lands on Home" bug.
+ *
+ * Root cause: a nested navigate to an unmounted tab stack creates a partial
+ * state containing ONLY the target route, so Back bubbles to the tab bar and
+ * jumps to the Home tab. The builders here always emit the full chain
+ * [tabRoot, target] so Back pops to the tab root.
+ */
+import {
+  buildStateForMoreScreen,
+  buildStateForTabScreen,
+  TAB_ORDER,
+  TAB_ROOTS,
+} from '../deepNavigate';
+
+const tabRoute = (state: any, tab: string) =>
+  state.routes[0].state.routes.find((r: any) => r.name === tab);
+const stackNames = (route: any) => route.state.routes.map((r: any) => r.name);
+const monthlySpendState = (current: any) => buildStateForTabScreen(current, 'FinanceTab', 'MonthlySpend');
+
+describe('buildStateForTabScreen', () => {
+  it('cold start (no current state): MonthlySpend has FinanceHome underneath', () => {
+    const state = buildStateForTabScreen(undefined, 'FinanceTab', 'MonthlySpend');
+    expect(state.index).toBe(0);
+    expect(state.routes.map((r: any) => r.name)).toEqual(['MainTabs']);
+    expect(state.routes[0].state.index).toBe(TAB_ORDER.indexOf('FinanceTab'));
+    const finance = tabRoute(state, 'FinanceTab');
+    expect(stackNames(finance)).toEqual(['FinanceHome', 'MonthlySpend']);
+    expect(finance.state.index).toBe(1);
+  });
+
+  it('every tab target gets its root underneath', () => {
+    const cases: Array<[string, string]> = [
+      ['FinanceTab', 'CreditCards'],
+      ['FinanceTab', 'AddExpense'],
+      ['GarageTab', 'EditFuelFill'],
+      ['GarageTab', 'AddFuelFill'],
+      ['TasksTab', 'TaskDetail'],
+      ['TasksTab', 'AddEditTask'],
+      ['InvestmentsTab', 'InvestmentsDashboard'],
+    ];
+    for (const [tab, screen] of cases) {
+      const state = buildStateForTabScreen(undefined, tab as any, screen);
+      const route = tabRoute(state, tab);
+      const names = stackNames(route);
+      expect(names[0]).toBe(TAB_ROOTS[tab as keyof typeof TAB_ROOTS]);
+      expect(names[names.length - 1]).toBe(screen);
+      expect(route.state.index).toBe(names.length - 1);
+      expect(state.routes[0].state.index).toBe(TAB_ORDER.indexOf(tab as any));
+    }
+  });
+
+  it('screen == tab root collapses to just the root (no duplicate)', () => {
+    const state = buildStateForTabScreen(undefined, 'TasksTab', 'TasksDashboard');
+    const tasks = tabRoute(state, 'TasksTab');
+    expect(stackNames(tasks)).toEqual(['TasksDashboard']);
+    expect(tasks.state.index).toBe(0);
+  });
+
+  it('omitted screen just opens the tab root', () => {
+    const state = buildStateForTabScreen(undefined, 'HomeTab');
+    expect(stackNames(tabRoute(state, 'HomeTab'))).toEqual(['MainHome']);
+  });
+
+  it('params land on the target route only', () => {
+    const state = buildStateForTabScreen(undefined, 'TasksTab', 'TaskDetail', { taskId: 't1' });
+    const tasks = tabRoute(state, 'TasksTab');
+    expect(tasks.state.routes[0].params).toBeUndefined();
+    expect(tasks.state.routes[1].params).toEqual({ taskId: 't1' });
+  });
+
+  it('unmounted tab (partial nested state undefined) still gets parent underneath', () => {
+    // Shape produced by a cold boot: FinanceTab route exists, no nested state.
+    const current: any = {
+      index: 0,
+      routes: [
+        {
+          key: 'MainTabs-x',
+          name: 'MainTabs',
+          state: {
+            index: 0,
+            routes: TAB_ORDER.map((name) => ({ key: `${name}-x`, name })),
+          },
+        },
+      ],
+    };
+    const state = monthlySpendState(current);
+    expect(stackNames(tabRoute(state, 'FinanceTab'))).toEqual(['FinanceHome', 'MonthlySpend']);
+  });
+
+  it('preserves other tabs\u2019 existing stacks and keys', () => {
+    const tasksStack = {
+      index: 1,
+      routes: [
+        { key: 'TasksDashboard-a', name: 'TasksDashboard' },
+        { key: 'TaskDetail-b', name: 'TaskDetail', params: { taskId: 't9' } },
+      ],
+    };
+    const current: any = {
+      index: 0,
+      routes: [
+        {
+          key: 'MainTabs-x',
+          name: 'MainTabs',
+          state: {
+            index: 3,
+            routes: TAB_ORDER.map((name) => ({
+              key: `${name}-x`,
+              name,
+              ...(name === 'TasksTab' ? { state: tasksStack } : {}),
+            })),
+          },
+        },
+      ],
+    };
+    const state = monthlySpendState(current);
+    const tasks = tabRoute(state, 'TasksTab');
+    expect(tasks.state).toEqual(tasksStack);
+    expect(tabRoute(state, 'FinanceTab').key).toBe('FinanceTab-x');
+    expect(stackNames(tabRoute(state, 'FinanceTab'))).toEqual(['FinanceHome', 'MonthlySpend']);
+  });
+
+  it('drops MoreStack/Notifications from the root (external jump semantics)', () => {
+    const current: any = {
+      index: 1,
+      routes: [
+        { key: 'MainTabs-x', name: 'MainTabs', state: { index: 0, routes: TAB_ORDER.map((name) => ({ key: `${name}-x`, name })) } },
+        { key: 'MoreStack-x', name: 'MoreStack', state: { index: 0, routes: [{ key: 'MoreMenu-x', name: 'MoreMenu' }] } },
+      ],
+    };
+    const state = monthlySpendState(current);
+    expect(state.routes).toHaveLength(1);
+    expect(state.routes[0].name).toBe('MainTabs');
+  });
+
+  it('route keys are unique within the built state', () => {
+    const state = buildStateForTabScreen(undefined, 'FinanceTab', 'MonthlySpend');
+    const keys: string[] = [];
+    const walk = (s: any) => {
+      for (const r of s.routes ?? []) {
+        keys.push(r.key);
+        if (r.state) walk(r.state);
+      }
+    };
+    walk(state);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe('buildStateForMoreScreen', () => {
+  it('cold start: target sits on MoreMenu, MainTabs underneath', () => {
+    const state = buildStateForMoreScreen(undefined, 'RoutineEssentials', { essentialId: 'e1' });
+    expect(state.index).toBe(1);
+    expect(state.routes.map((r: any) => r.name)).toEqual(['MainTabs', 'MoreStack']);
+    const more = state.routes[1];
+    expect(more.state.routes.map((r: any) => r.name)).toEqual(['MoreMenu', 'RoutineEssentials']);
+    expect(more.state.routes[1].params).toEqual({ essentialId: 'e1' });
+    expect(more.state.index).toBe(1);
+  });
+
+  it('MoreMenu itself collapses to a single route', () => {
+    const state = buildStateForMoreScreen(undefined, 'MoreMenu');
+    const more = state.routes[1];
+    expect(more.state.routes.map((r: any) => r.name)).toEqual(['MoreMenu']);
+    expect(more.state.index).toBe(0);
+  });
+
+  it('preserves the focused tab selection underneath', () => {
+    const current: any = {
+      index: 0,
+      routes: [
+        {
+          key: 'MainTabs-x',
+          name: 'MainTabs',
+          state: { index: 2, routes: TAB_ORDER.map((name) => ({ key: `${name}-x`, name })) },
+        },
+      ],
+    };
+    const state = buildStateForMoreScreen(current, 'BuyList');
+    expect(state.routes[0].state.index).toBe(2);
+  });
+});

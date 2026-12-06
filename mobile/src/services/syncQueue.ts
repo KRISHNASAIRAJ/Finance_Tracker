@@ -53,6 +53,10 @@ const getStorage = () => {
   return AsyncStorage;
 };
 
+async function readQueueRaw(storage: ReturnType<typeof getStorage>): Promise<string | null> {
+  return storage ? storage.getItem(SYNC_QUEUE_KEY) : null;
+}
+
 /**
  * Serializes queue writes. Two enqueues issued in the same tick (e.g. a fuel
  * edit enqueues both `fuel_fills` and its linked `transactions` row) used to
@@ -67,7 +71,7 @@ async function writeToQueue(item: SyncQueueItem): Promise<void> {
     console.warn('[SyncQueue] enqueue failed: AsyncStorage unavailable');
     return;
   }
-  const raw = await storage.getItem(SYNC_QUEUE_KEY);
+  const raw = await readQueueRaw(storage);
   const queue: SyncQueueItem[] = raw ? JSON.parse(raw) : [];
   queue.push(item);
   await storage.setItem(SYNC_QUEUE_KEY, JSON.stringify(queue));
@@ -91,7 +95,7 @@ export function enqueue(entity: string, action: SyncQueueItem["action"], data: R
 export async function dequeueAll(): Promise<SyncQueueItem[]> {
   const storage = getStorage();
   if (!storage) return [];
-  const raw = await storage.getItem(SYNC_QUEUE_KEY);
+  const raw = await readQueueRaw(storage);
   if (!raw) return [];
   await storage.removeItem(SYNC_QUEUE_KEY);
   return JSON.parse(raw);
@@ -100,7 +104,7 @@ export async function dequeueAll(): Promise<SyncQueueItem[]> {
 export async function getQueue(): Promise<SyncQueueItem[]> {
   const storage = getStorage();
   if (!storage) return [];
-  const raw = await storage.getItem(SYNC_QUEUE_KEY);
+  const raw = await readQueueRaw(storage);
   return raw ? JSON.parse(raw) : [];
 }
 
@@ -143,8 +147,9 @@ function emitStatus() {
   _statusListeners.forEach((cb) => {
     try {
       cb({ ..._status });
-    } catch {
+    } catch (e) {
       // Listener errors must not break the sync pipeline
+      __DEV__ && console.warn('[syncQueue] suppressed error', e);
     }
   });
 }
@@ -397,7 +402,7 @@ function compactQueue(items: SyncQueueItem[]): SyncQueueItem[] {
 export async function getPendingEntityIds(): Promise<Set<string>> {
   // Wait for any in-flight enqueue writes so a just-made local edit is
   // visible here (otherwise a pull could treat the row as clean).
-  try { await _enqueueChain; } catch { /* chain never rejects; be safe */ }
+  try { await _enqueueChain; } catch (e) { /* chain never rejects; be safe */  __DEV__ && console.warn('[syncQueue] suppressed error', e); }
   const items = await getQueue();
   const out = new Set<string>();
   for (const item of items) {
@@ -430,7 +435,7 @@ async function runSyncQueue(force = false): Promise<SyncRunResult> {
   try {
     // Let every enqueue that started before this run finish writing, so the
     // run reads a complete queue snapshot.
-    try { await _enqueueChain; } catch { /* noop */ }
+    try { await _enqueueChain; } catch (e) { /* noop */  __DEV__ && console.warn('[syncQueue] suppressed error', e); }
     const rawItems = await getQueue();
 
     if (rawItems.length === 0) {
@@ -450,8 +455,9 @@ async function runSyncQueue(force = false): Promise<SyncRunResult> {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       sessionUser = session?.user ?? null;
-    } catch {
+    } catch (e) {
       // Session read failed — try refreshing below
+      __DEV__ && console.warn('[syncQueue] suppressed error', e);
     }
 
     if (!sessionUser) {

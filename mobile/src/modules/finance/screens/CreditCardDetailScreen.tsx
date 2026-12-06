@@ -34,6 +34,7 @@ import { cardRewardValue } from '../cardRewards';
 import { FinanceStackParamList } from '../../../navigation/RootNavigator';
 import { getCategoryColor } from '../../../shared/categoryMap';
 import CategoryIcon from '../../../shared/CategoryIcon';
+import CardBrandLogo from '../../../shared/components/CardBrandLogo';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 
 type DetailRouteProp = RouteProp<FinanceStackParamList, 'CreditCardDetail'>;
@@ -199,11 +200,7 @@ export default function CreditCardDetailScreen() {
             <Text style={styles.heroName} numberOfLines={1}>{card.name}</Text>
             <Text style={styles.heroNumber}>•••• {card.endingWith}</Text>
           </View>
-          {card.network ? (
-            <View style={styles.networkBadge}>
-              <Text style={styles.networkBadgeText}>{card.network}</Text>
-            </View>
-          ) : null}
+          {card.network ? <CardBrandLogo network={card.network} size={44} /> : null}
         </View>
 
         <View style={styles.heroBottom}>

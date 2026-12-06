@@ -17,6 +17,8 @@ function withAwake(night: Bucket[], from: number, to: number, moving = 60): Buck
   return night.map((b, i) => (i >= from && i <= to ? { ...b, v: 1.5, s: moving } : b));
 }
 
+const analyze = (night: Bucket[]) => analyzeNight(night, BED, BED + N - 1, 'medium');
+
 describe('analyzeNight', () => {
   it('scores a fully still night as sleep with no wake-ups', () => {
     const res = analyzeNight(stillNight(), BED, BED + N - 1, 'medium');
@@ -30,7 +32,7 @@ describe('analyzeNight', () => {
   it('counts missing minutes as unknown, never as sleep', () => {
     const night = stillNight();
     night.splice(100, 3); // three minutes with no bucket at all
-    const res = analyzeNight(night, BED, BED + N - 1, 'medium');
+    const res = analyze(night);
     expect(res.unknownMinutes).toBe(3);
     expect(res.sleepMinutes).toBe(N - 3);
   });
@@ -39,21 +41,21 @@ describe('analyzeNight', () => {
     // s=24 is above the medium cutoff at the centre minute but too weak to
     // push its neighbours over it, so the awake run is exactly one minute.
     const night = withAwake(stillNight(), 120, 120, 24);
-    const res = analyzeNight(night, BED, BED + N - 1, 'medium');
+    const res = analyze(night);
     expect(res.microArousals).toBe(1);
     expect(res.wakeUps).toEqual([]);
   });
 
   it('keeps a screen-on minute awake even with no movement', () => {
     const night = stillNight().map((b, i) => (i === 120 ? { ...b, o: 60 } : b));
-    const res = analyzeNight(night, BED, BED + N - 1, 'medium');
+    const res = analyze(night);
     // Screen-on blips are excluded from micro-arousal absorption.
     expect(res.wakeUps.length + res.microArousals).toBeGreaterThanOrEqual(1);
   });
 
   it('reports an awake run of at least MIN_WAKEUP_MIN as a wake-up', () => {
     const night = withAwake(stillNight(), 100, 110);
-    const res = analyzeNight(night, BED, BED + N - 1, 'medium');
+    const res = analyze(night);
     expect(res.wakeUps).toHaveLength(1);
     expect(res.wakeUps[0].minutes).toBeGreaterThanOrEqual(MIN_WAKEUP_MIN);
     // The window can pull the edges a minute or two either side of the raw run.

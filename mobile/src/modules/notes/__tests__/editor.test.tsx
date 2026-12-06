@@ -50,6 +50,10 @@ function mount() {
   return tree!;
 }
 
+function editorInput(tree: renderer.ReactTestRenderer) {
+  return tree.root.findAllByType(TextInput)[0];
+}
+
 function textsOf(tree: renderer.ReactTestRenderer) {
   const out: string[] = [];
   const walk = (value: any) => {
@@ -76,7 +80,7 @@ describe('editor rendering', () => {
 describe('autosave and process death', () => {
   it('flushes the exact draft to local storage when the screen unmounts', async () => {
     const tree = mount();
-    const input = tree.root.findAllByType(TextInput)[0];
+    const input = editorInput(tree);
     const big = `Grocery list\n\n${'a'.repeat(100000)}`;
     act(() => input.props.onChangeText(big));
     await act(async () => { tree.unmount(); });
@@ -93,7 +97,7 @@ describe('autosave and process death', () => {
     jest.useFakeTimers();
     try {
       const tree = mount();
-      const input = tree.root.findAllByType(TextInput)[0];
+      const input = editorInput(tree);
       act(() => input.props.onChangeText('Grocery list\n\nnew text'));
       await act(async () => { jest.advanceTimersByTime(AUTOSAVE_MS - 1); });
       expect(mockState.updateBody).not.toHaveBeenCalled();
@@ -109,7 +113,7 @@ describe('autosave and process death', () => {
 describe('undo / redo toolbar', () => {
   it('restores the previous text on Undo', () => {
     const tree = mount();
-    const input = tree.root.findAllByType(TextInput)[0];
+    const input = editorInput(tree);
     act(() => input.props.onChangeText('Grocery list\n\nchanged'));
     const undoBtn = tree.root.findAll(
       (n) => n.props?.accessibilityLabel === 'Undo' && typeof n.props?.onPress === 'function'

@@ -39,8 +39,9 @@ async function saveRemindedCache(cache: Record<string, boolean | string>): Promi
   remindedCache = cache;
   try {
     await AsyncStorage.setItem(REMINDED_KEY, JSON.stringify(cache));
-  } catch {
+  } catch (e) {
     // Non-fatal — reminder cache kept in memory for this session
+    __DEV__ && console.warn('[dietNotifications] suppressed error', e);
   }
 }
 
@@ -87,8 +88,9 @@ export async function scheduleMealReminders(): Promise<void> {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { scheduleAllReminders } = require('./notificationService');
     await scheduleAllReminders(true);
-  } catch {
+  } catch (e) {
     // Notifications not available, silently skip
+    __DEV__ && console.warn('[dietNotifications] suppressed error', e);
   }
 }
 

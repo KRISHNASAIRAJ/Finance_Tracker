@@ -26,6 +26,7 @@ const baseOffer: Omit<Offer, 'id'> = {
 };
 
 const reset = () => useOffersStore.setState({ offers: [] });
+const getOffers = () => useOffersStore.getState().offers;
 
 describe('Offers store', () => {
   beforeEach(reset);
@@ -34,7 +35,7 @@ describe('Offers store', () => {
     const { addOffer } = useOffersStore.getState();
     const id = addOffer(baseOffer, 'u1');
 
-    const offers = useOffersStore.getState().offers;
+    const offers = getOffers();
     expect(offers).toHaveLength(1);
     expect(offers[0].id).toBe(id);
     expect(offers[0].title).toBe('Myntra 10% off');
@@ -78,7 +79,7 @@ describe('Offers store', () => {
     const id = addOffer(baseOffer);
     updateOffer('nope', { title: 'Ghost' });
 
-    const offers = useOffersStore.getState().offers;
+    const offers = getOffers();
     expect(offers).toHaveLength(1);
     expect(offers[0].id).toBe(id);
     expect(offers[0].title).toBe('Myntra 10% off');
@@ -90,7 +91,7 @@ describe('Offers store', () => {
     addOffer({ ...baseOffer, title: 'Second' });
     deleteOffer(a);
 
-    const offers = useOffersStore.getState().offers;
+    const offers = getOffers();
     expect(offers).toHaveLength(1);
     expect(offers[0].title).toBe('Second');
   });

@@ -74,6 +74,8 @@ import RecipesLibraryScreen from '../modules/personal/screens/RecipesLibraryScre
 import DailyReportScreen from '../modules/personal/screens/DailyReportScreen';
 import BuyListScreen from '../modules/personal/screens/BuyListScreen';
 import GroceryListScreen from '../modules/personal/screens/GroceryListScreen';
+import RoutineEssentialsScreen from '../modules/personal/screens/RoutineEssentialsScreen';
+import AssistantScreen from '../modules/assistant/screens/AssistantScreen';
 import OffersScreen from '../modules/offers/screens/OffersScreen';
 import PillReminderScreen from '../modules/medications/screens/PillReminderScreen';
 import PeopleScreen from '../modules/people/screens/PeopleScreen';
@@ -162,6 +164,8 @@ export type MoreStackParamList = {
   DailyReport: undefined;
   BuyList: undefined;
   GroceryList: undefined;
+  RoutineEssentials: { essentialId?: string } | undefined;
+  Assistant: undefined;
   Offers: undefined;
   PillReminder: undefined;
   People: undefined;
@@ -325,6 +329,8 @@ function MoreStackNavigator() {
       <MoreStack.Screen name="DailyReport" component={DailyReportScreen} />
       <MoreStack.Screen name="BuyList" component={BuyListScreen} />
       <MoreStack.Screen name="GroceryList" component={GroceryListScreen} />
+      <MoreStack.Screen name="RoutineEssentials" component={RoutineEssentialsScreen} />
+      <MoreStack.Screen name="Assistant" component={AssistantScreen} options={modalScreenOptions} />
       <MoreStack.Screen name="Offers" component={OffersScreen} />
       <MoreStack.Screen name="PillReminder" component={PillReminderScreen} />
       <MoreStack.Screen name="People" component={PeopleScreen} />

@@ -16,6 +16,7 @@ import {
   TouchableOpacity,
   TextInput,
   Modal,
+  KeyboardAvoidingView,
   Platform,
   StatusBar,
   Alert,
@@ -239,8 +240,10 @@ export default function PeopleScreen() {
 
       {/* Add / edit */}
       <Modal visible={showForm} transparent animationType="slide" onRequestClose={() => setShowForm(false)}>
+        <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <Text style={styles.modalTitle}>{editing ? 'Edit person' : 'Add a person'}</Text>
 
             <Text style={styles.fieldLabel}>NAME</Text>
@@ -309,8 +312,10 @@ export default function PeopleScreen() {
             <TouchableOpacity style={styles.cancelBtn} onPress={() => setShowForm(false)}>
               <Text style={styles.cancelBtnText}>Cancel</Text>
             </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );
@@ -408,6 +413,7 @@ const styles = StyleSheet.create({
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
   modalSheet: {
     backgroundColor: colors.surface,
+    maxHeight: '92%',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 20,

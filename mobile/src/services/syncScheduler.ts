@@ -35,8 +35,9 @@ function initTask() {
         return BackgroundFetch.BackgroundFetchResult.Failed;
       }
     });
-  } catch {
+  } catch (e) {
     // Background fetch unavailable in this environment
+    __DEV__ && console.warn('[syncScheduler] suppressed error', e);
   }
 }
 
@@ -61,8 +62,9 @@ export async function unregisterSyncTask(): Promise<void> {
   if (!ensure()) return;
   try {
     await BackgroundFetch.unregisterTaskAsync(SYNC_TASK);
-  } catch {
+  } catch (e) {
     // Task may already be unregistered
+    __DEV__ && console.warn('[syncScheduler] suppressed error', e);
   }
 }
 

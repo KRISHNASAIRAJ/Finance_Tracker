@@ -31,6 +31,10 @@ import { pushMotionNights } from './sleepMotionCloudSync';
 import { localDayKey } from '../modules/finance/financeFormat';
 import { supabase } from './supabaseClient';
 
+function warnSuppressed(e: unknown): void {
+  if (__DEV__) console.warn('[sleepLiveSync] suppressed error', e);
+}
+
 const LIVE_TASK = 'meridian-sleep-live-sync';
 const LIVE_ID = (dayKey: string) => `live_${dayKey}`;
 /** Fewer buckets than this and the night is not worth backing up. */
@@ -128,8 +132,9 @@ export async function pushLiveNight(now: number = Date.now()): Promise<LiveSyncR
       const ids = wakeDay !== dayKey ? [id, LIVE_ID(wakeDay)] : [id];
       try {
         await supabase.from('sleep_logs').delete().in('id', ids).eq('user_id', user.id);
-      } catch {
+      } catch (e) {
         /* best-effort */
+        warnSuppressed(e);
       }
       return 'none';
     }
@@ -174,8 +179,9 @@ export async function pushLiveNight(now: number = Date.now()): Promise<LiveSyncR
           await supabase.from('sleep_logs').delete().eq('id', row.id as string).eq('user_id', user.id);
         }
       }
-    } catch {
+    } catch (e) {
       /* best-effort cleanup */
+      warnSuppressed(e);
     }
     return 'pushed';
   } catch {
@@ -226,7 +232,8 @@ export function triggerSleepLiveSync(): void {
   try {
     const { pushSleepWidget } = require('./sleepWidget');
     pushSleepWidget().catch(() => {});
-  } catch {
+  } catch (e) {
     /* best-effort */
+    warnSuppressed(e);
   }
 }

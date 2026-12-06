@@ -246,7 +246,11 @@ class ClockSleepWidget : AppWidgetProvider() {
                 val payloadAt = spWeather.getLong(KEY_WEATHER_PAYLOAD_AT, 0L)
                 val nativeTemp = spWeather.getFloat(KEY_WEATHER_TEMP_C, Float.NaN)
                 val nativeAt = spWeather.getLong(KEY_WEATHER_AT, 0L)
-                val payloadOk = payloadAt > 0L && !payloadTemp.isNaN()
+                // The JS payload must be age-capped too — otherwise a reading
+                // pushed days ago (app not opened since) would be shown as
+                // live forever whenever the native fetch is failing.
+                val payloadOk = payloadAt > 0L && !payloadTemp.isNaN() &&
+                    System.currentTimeMillis() - payloadAt < WEATHER_NATIVE_MAX_AGE_MS
                 val nativeOk = nativeAt > 0L && !nativeTemp.isNaN() &&
                     System.currentTimeMillis() - nativeAt < WEATHER_NATIVE_MAX_AGE_MS
                 tempC = when {
@@ -254,9 +258,11 @@ class ClockSleepWidget : AppWidgetProvider() {
                     nativeOk -> nativeTemp.toDouble()
                     payloadOk -> payloadTemp.toDouble()
                     else -> {
-                        // Legacy payloads pushed before the weather extras.
+                        // Legacy payloads pushed before the weather extras
+                        // (no stored fetch time at all). A stale payload must
+                        // not sneak back in through this branch.
                         val tc = o.optDouble("tempC", Double.NaN)
-                        if (!tc.isNaN() && tc > -50.0 && tc < 60.0) tc else null
+                        if (payloadAt == 0L && !tc.isNaN() && tc > -50.0 && tc < 60.0) tc else null
                     }
                 }
                 val stages = o.optJSONObject("stages")

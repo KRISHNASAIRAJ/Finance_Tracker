@@ -46,7 +46,7 @@ export async function runOneTimeCloudRecovery(userId: string): Promise<void> {
     catch (e) { console.warn('[cloudRecovery] equity pull failed:', e); }
 
     await AsyncStorage.setItem(RECOVERY_FLAG, '1');
-    console.log('[cloudRecovery] local finance/tasks restored from cloud');
+    console.warn('[cloudRecovery] local finance/tasks restored from cloud');
   } catch (e) {
     console.warn('[cloudRecovery] failed (will retry next launch):', e);
   }

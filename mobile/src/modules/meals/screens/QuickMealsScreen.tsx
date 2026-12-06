@@ -138,8 +138,9 @@ Return ONLY JSON: {"name":"...","quantity":"1 serving","calories":N,"protein":N,
           fat: Math.round(full.fat * portion * 10) / 10,
         });
       }
-    } catch {
+    } catch (e) {
       // keep manual values
+      __DEV__ && console.warn('[QuickMealsScreen] suppressed error', e);
     }
     setEstimating(false);
   };

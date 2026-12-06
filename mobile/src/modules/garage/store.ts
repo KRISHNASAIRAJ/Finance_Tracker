@@ -474,7 +474,7 @@ export async function seedGarageData(): Promise<void> {
     ];
     useGarageStore.getState().seedMaintenanceLogs(vehicle, seeds);
     await AsyncStorage.setItem(SEED_FLAG_KEY, 'done');
-    console.log('[GarageStore] Seeded historical service logs:', seeds.length);
+    console.warn('[GarageStore] Seeded historical service logs:', seeds.length);
   } catch (e) {
     console.warn('[GarageStore] seedGarageData failed:', e);
   }

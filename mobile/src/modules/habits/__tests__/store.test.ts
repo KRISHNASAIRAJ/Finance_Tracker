@@ -26,14 +26,17 @@ describe('Habit Store', () => {
     return mod.useHabitStore as typeof import('../store').useHabitStore;
   }
 
+  const toggleWater = (store: ReturnType<typeof freshStore>, day: string) =>
+    store.getState().toggleHabit(day, 'water_3l');
+
   it('toggleHabit adds the habit then removes it on second toggle', () => {
     const store = freshStore();
     const day = todayKey();
-    const r1 = store.getState().toggleHabit(day, 'water_3l');
+    const r1 = toggleWater(store, day);
     expect(r1).toBe(true); // now ticked
     expect(habitsForDay(store.getState().days, day)).toContain('water_3l');
 
-    const r2 = store.getState().toggleHabit(day, 'water_3l');
+    const r2 = toggleWater(store, day);
     expect(r2).toBe(false); // now unticked
     expect(habitsForDay(store.getState().days, day)).not.toContain('water_3l');
   });
@@ -41,7 +44,7 @@ describe('Habit Store', () => {
   it('keeps multiple habits on the same day and reuses the row', () => {
     const store = freshStore();
     const day = todayKey();
-    store.getState().toggleHabit(day, 'water_3l');
+    toggleWater(store, day);
     store.getState().toggleHabit(day, 'cook_meals');
     store.getState().toggleHabit(day, 'no_junk');
 
@@ -62,7 +65,7 @@ describe('Habit Store', () => {
   it('generates deterministic row ids for the same day', () => {
     const store = freshStore();
     const day = '2026-01-01';
-    store.getState().toggleHabit(day, 'water_3l');
+    toggleWater(store, day);
     const id1 = store.getState().days.find((d) => d.day === day)?.id;
     expect(id1).toBe('hb_20260101');
   });
@@ -70,7 +73,7 @@ describe('Habit Store', () => {
   it('setNotes only updates an existing day row', () => {
     const store = freshStore();
     const day = todayKey();
-    store.getState().toggleHabit(day, 'water_3l');
+    toggleWater(store, day);
     store.getState().setNotes(day, 'felt great');
     expect(store.getState().days.find((d) => d.day === day)?.notes).toBe('felt great');
     // absent day — no crash, no row created
