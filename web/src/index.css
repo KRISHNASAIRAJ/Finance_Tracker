@@ -7,55 +7,56 @@
   color-scheme: dark;
 }
 
-/* ─── Meridian Web — OxygenOS-style Meridian v2 design tokens ────────────
-   EXACT port of mobile/src/shared/theme/meridian.ts (mc / mr / mtx).
+/* ─── Meridian Web — Ledgerly-style dark design tokens ───────────────────
+   Dark glass surfaces on a near-black canvas with gradient hairline edges,
+   frosted panels and spring micro-motion (after uberdesigner.ai/t/ledgerly).
    Colour is used by MEANING, never by decoration:
-     red      → attention / overdue / destructive
+     red      → attention / overdue / destructive (brand crimson #EB0028 kept)
      amber    → near a limit / warning
      mint     → good, done, gaining
      sky      → bank money
      violet   → sleep and investments
-   Keep this file in sync with the mobile theme — it is the single source of
-   truth for both platforms.                                                */
+   Token names stay aligned with mobile/src/shared/theme/meridian.ts (mc),
+   but web values follow the Ledgerly palette; update both deliberately.   */
 @theme {
   /* Canvas & surfaces */
-  --color-canvas: #0A0A0C;
-  --color-void: #050506;
-  --color-card: #131316;
-  --color-card-alt: #16161A;
-  --color-raised: #1B1B20;
-  --color-chip: #1B1B20;
-  --color-track: #26262C;
-  --color-bar-dim: #2A2A31;
-  --color-line: #1E1E22;
-  --color-line-soft: #26262C;
-  --color-checkbox: #3A3A42;
+  --color-canvas: #060709;
+  --color-void: #0A0B0E;
+  --color-card: #101116;
+  --color-card-alt: #14151B;
+  --color-raised: #17181F;
+  --color-chip: #17181F;
+  --color-track: #23242B;
+  --color-bar-dim: #26272F;
+  --color-line: #1D1E24;
+  --color-line-soft: #23242B;
+  --color-checkbox: #34353E;
   --color-red-lav: #FFD0D6;
   --color-mint-text: #CFEFE4;
 
   /* Meaningful accents + their tints */
   --color-red: #EB0028;
-  --color-red-soft: #FF4D66;
-  --color-red-dim: #3A0A14;
-  --color-red-tint: #1A0A0E;
+  --color-red-soft: #FF7A7A;
+  --color-red-dim: #2E1215;
+  --color-red-tint: #170C0F;
 
-  --color-mint: #3EE6B0;
-  --color-mint-dim: #0E2A22;
+  --color-mint: #5BE49B;
+  --color-mint-dim: #0C2620;
 
-  --color-sky: #4DA3FF;
-  --color-sky-dim: #0E2038;
+  --color-sky: #93C5FD;
+  --color-sky-dim: #101E33;
 
-  --color-amber: #FFB547;
-  --color-amber-dim: #3A2A0A;
+  --color-amber: #F6C462;
+  --color-amber-dim: #2E2410;
 
-  --color-violet: #9B8CFF;
-  --color-violet-dim: #1E1A38;
-  --color-violet-tint: #17142B;
+  --color-violet: #B4A8FF;
+  --color-violet-dim: #1F1A36;
+  --color-violet-tint: #171426;
 
   /* Type */
-  --color-text: #F2F2F4;
-  --color-text-dim: #8E8E96;
-  --color-text-faint: #6E6E76;
+  --color-text: #EDEEF2;
+  --color-text-dim: #A6A8B1;
+  --color-text-faint: #71747E;
   --color-text-ghost: #55555C;
   --color-ink: #0A0A0C;
   --color-white: #FFFFFF;
@@ -70,11 +71,11 @@
   --radius-nav: 30px;
 
   /* Back-compat aliases used by shared components */
-  --color-surface: #131316;
-  --color-line-strong: #3A3A42;
-  --color-ink-dim: #8E8E96;
-  --color-ink-muted: #6E6E76;
-  --color-tertiary: #9B8CFF;
+  --color-surface: #101116;
+  --color-line-strong: #34353E;
+  --color-ink-dim: #A6A8B1;
+  --color-ink-muted: #71747E;
+  --color-tertiary: #B4A8FF;
 
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace;
@@ -239,11 +240,11 @@ body {
    secondary sheen + shadow deepen arrive a beat later (50ms), per the
    motion-design skill's card-entrance/hover choreography. */
 .glass-card {
-  background: linear-gradient(145deg, rgba(27, 27, 32, 0.82), rgba(19, 19, 22, 0.68));
+  background: linear-gradient(145deg, rgba(23, 24, 31, 0.82), rgba(16, 17, 22, 0.68));
   -webkit-backdrop-filter: blur(14px) saturate(1.25);
   backdrop-filter: blur(14px) saturate(1.25);
   box-shadow:
-    inset 0 1px 0 rgba(242, 242, 244, 0.06),
+    inset 0 1px 0 rgba(237, 238, 242, 0.07),
     0 8px 32px rgba(0, 0, 0, 0.35);
   transition:
     box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1) 0.05s,
@@ -257,7 +258,7 @@ body {
   pointer-events: none;
   background: radial-gradient(
     260px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(155, 140, 255, 0.13),
+    rgba(180, 168, 255, 0.13),
     transparent 65%
   );
   opacity: 0;
@@ -267,9 +268,9 @@ body {
   opacity: 1;
 }
 .glass-card:hover {
-  border-color: #3a3a42;
+  border-color: #34353e;
   box-shadow:
-    inset 0 1px 0 rgba(242, 242, 244, 0.09),
+    inset 0 1px 0 rgba(237, 238, 242, 0.1),
     0 18px 48px rgba(0, 0, 0, 0.5);
 }
 @media (prefers-reduced-motion: reduce) {

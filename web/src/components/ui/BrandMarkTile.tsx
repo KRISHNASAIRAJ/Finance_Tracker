@@ -35,7 +35,10 @@ export function Tile({
   return (
     <span
       className={cn('inline-flex shrink-0 select-none items-center justify-center font-extrabold tracking-tight', SIZE_CLS[size], symbol ? symbolSize : fontSizeFor(label, size), className)}
-      style={{ backgroundColor: bg, color: fg }}
+      style={{
+        background: `linear-gradient(135deg, rgba(255,255,255,0.16), rgba(255,255,255,0) 45%, rgba(0,0,0,0.22)), ${bg}`,
+        color: fg,
+      }}
       aria-hidden
     >
       {symbol ? <SymbolMark symbol={symbol} /> : label}
