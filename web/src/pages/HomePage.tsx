@@ -341,7 +341,7 @@ export function HomePage() {
     [receivables]
   )
 
-  const recentTxns = (txns ?? []).filter((t) => t.type !== 'credit_card_bill').slice(0, 8)
+  const recentTxns = (txns ?? []).filter((t) => t.type !== 'credit_card_bill').slice(0, 5)
 
   return (
     <motion.div
@@ -614,39 +614,6 @@ export function HomePage() {
           </Card>
         </div>
         <div className="mb-4 break-inside-avoid">
-          {/* Spendee-style expenses donut for the month */}
-          <Card className="p-5">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-xs font-medium text-white/50">Expenses</p>
-                <AnimatedNumber
-                  value={monthSpend}
-                  format={paiseToRupeesCompact}
-                  className="mt-1 text-xl font-semibold tracking-tight text-white tnum"
-                />
-              </div>
-              <Link to="/finance/monthly" className="flex items-center gap-1 text-xs text-white/40 hover:text-white">
-                More <ChevronRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-            <div className="mt-2">
-              <Donut data={monthDonut} height={170} formatter={paiseToRupeesCompact} centerLabel="This month" />
-            </div>
-            <div className="mt-2 space-y-1.5">
-              {monthDonut.slice(0, 4).map((c) => (
-                <div key={c.name} className="flex items-center gap-2 text-xs">
-                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
-                  <span className="flex-1 truncate text-white/60">{c.name}</span>
-                  <span className="font-medium text-white tnum">{paiseToRupeesCompact(c.value)}</span>
-                </div>
-              ))}
-              {monthDonut.length === 0 && (
-                <p className="py-2 text-center text-xs text-white/30">No spending logged this month</p>
-              )}
-            </div>
-          </Card>
-        </div>
-        <div className="mb-4 break-inside-avoid">
           <Card>
             <div className="px-5 pt-5">
               <div className="flex items-baseline justify-between">
@@ -688,6 +655,39 @@ export function HomePage() {
                   className="text-sm font-semibold text-[#3EE6B0] tnum"
                 />
               </div>
+            </div>
+          </Card>
+        </div>
+        <div className="mb-4 break-inside-avoid">
+          {/* Spendee-style expenses donut for the month */}
+          <Card className="p-5">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-xs font-medium text-white/50">Expenses</p>
+                <AnimatedNumber
+                  value={monthSpend}
+                  format={paiseToRupeesCompact}
+                  className="mt-1 text-xl font-semibold tracking-tight text-white tnum"
+                />
+              </div>
+              <Link to="/finance/monthly" className="flex items-center gap-1 text-xs text-white/40 hover:text-white">
+                More <ChevronRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+            <div className="mt-2">
+              <Donut data={monthDonut} height={170} formatter={paiseToRupeesCompact} centerLabel="This month" />
+            </div>
+            <div className="mt-2 space-y-1.5">
+              {monthDonut.slice(0, 4).map((c) => (
+                <div key={c.name} className="flex items-center gap-2 text-xs">
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
+                  <span className="flex-1 truncate text-white/60">{c.name}</span>
+                  <span className="font-medium text-white tnum">{paiseToRupeesCompact(c.value)}</span>
+                </div>
+              ))}
+              {monthDonut.length === 0 && (
+                <p className="py-2 text-center text-xs text-white/30">No spending logged this month</p>
+              )}
             </div>
           </Card>
         </div>

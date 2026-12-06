@@ -130,7 +130,7 @@ export function FinanceHomePage() {
     return days
   }, [txns, fixedExpenses])
 
-  const recentTxns = (txns ?? []).filter((t) => t.type !== 'credit_card_bill').slice(0, 6)
+  const recentTxns = (txns ?? []).filter((t) => t.type !== 'credit_card_bill').slice(0, 5)
 
   // Category limits: spent this month vs limit, with progress
   const budgetRows = useMemo(() => {
