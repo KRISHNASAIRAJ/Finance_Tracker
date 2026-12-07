@@ -14,7 +14,7 @@ import org.json.JSONObject
 data class SleepMotionConfig(
     /** Tracking on/off. */
     val enabled: Boolean = false,
-    /** low | medium | high — how small a movement counts as "awake". */
+    /** low | medium | high | travel — how small a movement counts as "awake". */
     val sensitivity: String = SENS_MEDIUM,
     /** Start of the night window, minutes from local midnight. */
     val sleepStartMin: Int = 21 * 60 + 30,
@@ -56,6 +56,9 @@ data class SleepMotionConfig(
     fun threshold(): Float = when (sensitivity) {
         SENS_LOW -> 0.60f
         SENS_HIGH -> 0.20f
+        // Sleeping in a car/train/bus: vehicle vibration stays under this
+        // most of the time; only a real jolt counts as movement.
+        SENS_TRAVEL -> 1.20f
         else -> 0.35f
     }
 
@@ -87,6 +90,7 @@ data class SleepMotionConfig(
         const val SENS_LOW = "low"
         const val SENS_MEDIUM = "medium"
         const val SENS_HIGH = "high"
+        const val SENS_TRAVEL = "travel"
         const val ALARM_SMART = "smart"
         const val ALARM_FIXED = "fixed"
 

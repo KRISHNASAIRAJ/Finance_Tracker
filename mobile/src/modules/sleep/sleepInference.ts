@@ -139,6 +139,10 @@ export function motionThreshold(sensitivity: SleepSensitivity): number {
       return 0.6;
     case 'high':
       return 0.2;
+    case 'travel':
+      // Vehicle vibration in a car/train/bus peaks well under this most of
+      // the time; only a real jolt (or picking the phone up) exceeds it.
+      return 1.2;
     default:
       return 0.35;
   }
@@ -155,6 +159,10 @@ export function movingSecondsThreshold(sensitivity: SleepSensitivity): number {
       return 30;
     case 'high':
       return 12;
+    case 'travel':
+      // In transit the phone is *always* moving a little — a minute only
+      // counts as awake when the movement was strong and sustained.
+      return 45;
     default:
       return MOVING_SECONDS_AWAKE;
   }

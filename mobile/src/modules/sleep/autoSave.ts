@@ -20,6 +20,7 @@ import {
 import { inferSleepSession, motionThreshold, movingSecondsThreshold } from './sleepInference';
 import { isSameNight } from './sleepNights';
 import { isSleepNightRangeDeleted } from './deletedNights';
+import { isDetectionDismissed } from './dismissedDetections';
 import { useSleepStore } from './store';
 
 /** A sleep session shorter than this is never accepted as sleep. */
@@ -58,6 +59,8 @@ export async function autoSaveLastNight(
     if (!inferred) return null;
     // The user deleted this night — nothing automatic may bring it back.
     if (await isSleepNightRangeDeleted(inferred.bedTime, inferred.wakeTime)) return null;
+    // The user dismissed this detection — never auto-save it in the background.
+    if (await isDetectionDismissed(inferred.bedTime, inferred.wakeTime)) return null;
     // The night may still be running — never auto-save before it settled.
     if (now - inferred.wakeTime < SETTLE_MS) return null;
 

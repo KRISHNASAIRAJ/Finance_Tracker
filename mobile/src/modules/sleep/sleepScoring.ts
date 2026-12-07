@@ -2,7 +2,7 @@
 // Drop-in scoring for inferSleepSession(). Pure functions, no native changes.
 
 export type Bucket = { m: number; v: number; s?: number; o?: number };
-export type Sensitivity = 'low' | 'medium' | 'high';
+export type Sensitivity = 'low' | 'medium' | 'high' | 'travel';
 export type MinuteState = 'sleep' | 'awake' | 'unknown';
 export type WakeUp = { startMs: number; endMs: number; minutes: number };
 
@@ -25,13 +25,13 @@ const WEIGHTS = [0.1, 0.15, 0.2, 0.3, 0.5, 0.3, 0.15];
 // Windowed score is a weighted average of "moving seconds" (0 to 60),
 // so cutoffs sit lower than the old per-minute 12/20/30 s thresholds.
 // These are starting values. Tune them against a few nights of real data.
-export const DEFAULT_CUTOFF: Record<Sensitivity, number> = { low: 9, medium: 6, high: 4 };
+export const DEFAULT_CUTOFF: Record<Sensitivity, number> = { low: 9, medium: 6, high: 4, travel: 15 };
 const LEGACY_PEAK_THRESHOLD = 0.15; // m/s^2, only for buckets without `s`
 
 function activity(b: Bucket, sens: Sensitivity): number {
   if ((b.o ?? 0) > 0) return 60; // screen on = awake
   if (typeof b.s === 'number') return Math.min(60, b.s);
-  const movingSeconds = { low: 30, medium: 20, high: 12 }[sens];
+  const movingSeconds = { low: 30, medium: 20, high: 12, travel: 45 }[sens];
   return b.v >= LEGACY_PEAK_THRESHOLD ? movingSeconds : 0;
 }
 

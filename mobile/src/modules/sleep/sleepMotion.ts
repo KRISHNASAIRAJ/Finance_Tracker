@@ -11,7 +11,14 @@
  */
 import { NativeModules, Platform } from 'react-native';
 
-export type SleepSensitivity = 'low' | 'medium' | 'high';
+/**
+ * How readily movement counts as "awake".
+ *  - low/medium/high: the usual bedtime ladder (high = even tiny movements wake).
+ *  - travel: sleeping in a car / train / bus, where the vehicle itself keeps
+ *    the phone moving all night — only strong, sustained movement (or the
+ *    screen coming on, which always counts as awake) registers as waking.
+ */
+export type SleepSensitivity = 'low' | 'medium' | 'high' | 'travel';
 export type SleepAlarmMode = 'smart' | 'fixed';
 
 export interface SleepMotionConfig {

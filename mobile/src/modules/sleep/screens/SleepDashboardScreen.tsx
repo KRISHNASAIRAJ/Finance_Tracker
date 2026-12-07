@@ -55,6 +55,11 @@ import {
 } from '../sleepInference';
 import { isSameNight } from '../sleepNights';
 import { isSleepNightRangeDeleted } from '../deletedNights';
+import {
+  dismissDetection,
+  isDetectionDismissed,
+  undismissDetection,
+} from '../dismissedDetections';
 import { scheduleAllReminders } from '../../../services/notificationService';
 import { supabase } from '../../../services/supabaseClient';
 import { MoreStackParamList } from '../../../navigation/RootNavigator';
@@ -238,12 +243,21 @@ export default function SleepDashboardScreen() {
       // configured window is detected from the moment the user got in bed.
       manualBedtimeMs: pendingBedtime ? new Date(pendingBedtime).getTime() : 0,
     });
-    setAutoSession(raw);
     const inferred = raw;
     if (!inferred) {
+      setAutoSession(null);
       setAutoSaved(false);
       return;
     }
+    // The user dismissed this exact detection earlier — inference runs again
+    // on every refresh, so without this persisted check the card (and the
+    // auto-save below) came straight back after a Dismiss tap.
+    if (await isDetectionDismissed(inferred.bedTime, inferred.wakeTime)) {
+      setAutoSession(null);
+      setAutoSaved(true);
+      return;
+    }
+    setAutoSession(inferred);
 
     const already = (entries || []).some((e) =>
       isSameNight(e, {
@@ -369,26 +383,38 @@ export default function SleepDashboardScreen() {
     setTimePicker(null);
   };
 
-  const saveDetectedSession = () => {
-    if (!autoSession) return;
+  const saveDetectedSession = async () => {
+    const detected = autoSession;
+    if (!detected) return;
+    // A deliberate Save overrides an earlier Dismiss of an overlapping range.
+    await undismissDetection(detected.bedTime, detected.wakeTime);
     addEntry(
       {
-        startTime: new Date(autoSession.bedTime).toISOString(),
-        endTime: new Date(autoSession.wakeTime).toISOString(),
+        startTime: new Date(detected.bedTime).toISOString(),
+        endTime: new Date(detected.wakeTime).toISOString(),
         quality: null,
         mood: null,
-        interruptions: autoSession.interruptions,
-        wakeUps: autoSession.wakeUps,
-        microArousals: autoSession.microArousals,
-        sleepMinutes: autoSession.sleepMinutes,
-        unknownMinutes: autoSession.unknownMinutes,
-        cutoffUsed: autoSession.cutoffUsed,
+        interruptions: detected.interruptions,
+        wakeUps: detected.wakeUps,
+        microArousals: detected.microArousals,
+        sleepMinutes: detected.sleepMinutes,
+        unknownMinutes: detected.unknownMinutes,
+        cutoffUsed: detected.cutoffUsed,
         notes: 'Detected automatically (motion sensor)',
         source: 'auto-motion',
       },
       user?.id
     );
     setAutoSaved(true);
+  };
+
+  /** Dismiss for good — persisted, so re-inference never brings it back. */
+  const dismissDetectedSession = async () => {
+    const detected = autoSession;
+    if (!detected) return;
+    setAutoSession(null);
+    setAutoSaved(true);
+    await dismissDetection(detected.bedTime, detected.wakeTime);
   };
 
   /** Rate the last night out of 5. */
@@ -688,7 +714,7 @@ export default function SleepDashboardScreen() {
               <PressScale onPress={saveDetectedSession} scale={0.95} style={styles.detectAccept}>
                 <Text style={styles.detectAcceptText}>Save</Text>
               </PressScale>
-              <PressScale onPress={() => setAutoSession(null)} scale={0.95} style={styles.detectDismiss}>
+              <PressScale onPress={dismissDetectedSession} scale={0.95} style={styles.detectDismiss}>
                 <Text style={styles.detectDismissText}>Dismiss</Text>
               </PressScale>
             </View>
@@ -767,7 +793,7 @@ export default function SleepDashboardScreen() {
 
                 <Text style={styles.autoFieldLabel}>SENSITIVITY</Text>
                 <SegmentedControl
-                  options={['low', 'medium', 'high'].map((s) => ({
+                  options={['low', 'medium', 'high', 'travel'].map((s) => ({
                     key: s,
                     label: s.charAt(0).toUpperCase() + s.slice(1),
                   }))}
@@ -776,6 +802,11 @@ export default function SleepDashboardScreen() {
                   accent={mc.violet}
                   activeText={mc.ink}
                 />
+                {autoConfig.sensitivity === 'travel' && (
+                  <Text style={styles.autoSub}>
+                    For sleeping in a car, train or bus — vehicle vibration is ignored; picking the phone up (screen on) still counts as awake.
+                  </Text>
+                )}
 
                 <Text style={styles.autoFieldLabel}>NIGHT WINDOW</Text>
                 <View style={styles.chipRow}>
