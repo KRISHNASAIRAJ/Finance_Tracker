@@ -19,6 +19,8 @@ describe('motionThreshold', () => {
   it('maps the sensitivity to a movement threshold', () => {
     expect(motionThreshold('low')).toBeGreaterThan(motionThreshold('medium'));
     expect(motionThreshold('medium')).toBeGreaterThan(motionThreshold('high'));
+    // Travel (car/train/bus) is the least sensitive of all.
+    expect(motionThreshold('travel')).toBeGreaterThan(motionThreshold('low'));
   });
 });
 
@@ -26,6 +28,42 @@ describe('movingSecondsThreshold', () => {
   it('maps the sensitivity to the sustained movement needed to wake up', () => {
     expect(movingSecondsThreshold('low')).toBeGreaterThan(movingSecondsThreshold('medium'));
     expect(movingSecondsThreshold('medium')).toBeGreaterThan(movingSecondsThreshold('high'));
+    expect(movingSecondsThreshold('travel')).toBeGreaterThan(movingSecondsThreshold('low'));
+  });
+});
+
+describe('travel sensitivity', () => {
+  it('sleeps through constant vehicle vibration that medium calls awake all night', () => {
+    const start = at(23, 0);
+    const startMin = Math.floor(start.getTime() / 60000);
+    // 8 h of gentle, constant vibration (s=10 sustained seconds a minute),
+    // then a real wake-up (phone picked up) from 07:00.
+    const buckets = Array.from({ length: 510 }, (_, i) => {
+      const awake = i >= 480;
+      return {
+        m: startMin + i,
+        v: awake ? 1.5 : 0.9,
+        s: awake ? 60 : 10,
+      };
+    });
+
+    const travel = inferSleepSession(buckets, {
+      ...OPTIONS,
+      sensitivity: 'travel',
+      threshold: motionThreshold('travel'),
+      movingSeconds: movingSecondsThreshold('travel'),
+    });
+    expect(travel).not.toBeNull();
+    // Bed/wake times are minute-anchored by inference — within a minute.
+    expect(Math.abs(travel!.bedTime - at(23, 0).getTime())).toBeLessThanOrEqual(60000);
+    expect(Math.abs(travel!.wakeTime - at(7, 0, 1).getTime())).toBeLessThanOrEqual(60000);
+
+    expect(travel!.sleepMinutes).toBeGreaterThanOrEqual(470);
+
+    // The same timeline under medium sensitivity scores zero sleep minutes:
+    // every vibrating minute is awake at medium's cutoff, travel or not.
+    const medium = inferSleepSession(buckets, OPTIONS);
+    expect(medium?.sleepMinutes ?? 0).toBeLessThan(60);
   });
 });
 
