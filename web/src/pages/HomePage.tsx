@@ -434,14 +434,30 @@ export function HomePage() {
       {/* AI finance note + stress + principles carousel */}
       <motion.div variants={riseItem} className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:auto-rows-fr">
         <Card className="lg:col-span-1 border-[#FFB547]/20">
-          <div className="flex h-full flex-col justify-between gap-4 px-5 py-5">
+          <div
+            className="flex h-full cursor-pointer flex-col justify-between gap-4 px-5 py-5"
+            role="button"
+            tabIndex={0}
+            aria-expanded={noteExpanded}
+            aria-label={noteExpanded ? 'Money note expanded — tap to show less' : 'Money note — tap card to read more'}
+            onClick={() => setNoteExpanded((v) => !v)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                setNoteExpanded((v) => !v)
+              }
+            }}
+          >
             <div className="space-y-3">
             <div className="flex items-center justify-between">
               <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#FFB547]">
                 ✨ Money note · AI
               </p>
               <button
-                onClick={() => fetchFinanceNote(true)}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  fetchFinanceNote(true)
+                }}
                 className="text-white/30 hover:text-white"
                 aria-label="Refresh finance note"
               >
@@ -450,32 +466,23 @@ export function HomePage() {
                 </svg>
               </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setNoteExpanded((v) => !v)}
-              className="block w-full text-left"
-              aria-expanded={noteExpanded}
-              title={noteExpanded ? 'Show less' : 'Tap to read the full note'}
-            >
-              <span
-                className={`block text-sm leading-relaxed text-white/75 ${noteExpanded ? '' : 'line-clamp-4'}`}
-              >
-                {financeLoading && !financeNote
-                  ? 'Reading your spends…'
-                  : financeNote ?? 'Log a few transactions and AI will comment on your spending.'}
-              </span>
-              {financeNote && financeNote.length > 200 && (
-                <span className="mt-1.5 block text-[11px] font-semibold text-[#FFB547]">
-                  {noteExpanded ? 'Show less' : 'Tap to read more'}
-                </span>
-              )}
-            </button>
+            {/* Collapsed: clamped to the height of the Stress card beside it
+                (header + two techniques ≈ 5 relaxed lines). No `block` class
+                here — Tailwind emits `.block` after `.line-clamp-*`, and its
+                display:block overrides the clamp's display:-webkit-box,
+                silently disabling the clamp (the old always-expanded bug).
+                Tapping anywhere on the card toggles the full text. */}
+            <p className={`text-sm leading-relaxed text-white/75 ${noteExpanded ? '' : 'line-clamp-5'}`}>
+              {financeLoading && !financeNote
+                ? 'Reading your spends…'
+                : financeNote ?? 'Log a few transactions and AI will comment on your spending.'}
+            </p>
             </div>
           </div>
         </Card>
 
         <Card className="lg:col-span-1">
-          <div className="space-y-3 px-5 py-5">
+          <div className="flex h-full flex-col gap-3 px-5 py-5">
             <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-white/40">
               Stress release · 2 easy techniques
             </p>
