@@ -18,10 +18,62 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { rounded } from '../theme/spacing';
 import { useAuth } from '../../services/AuthProvider';
+import { useFinanceStore } from '../../modules/finance/store';
+import { useInvestmentsStore } from '../../modules/equity/store';
+import { useHabitStore } from '../../modules/habits/store';
+import { useSleepStore } from '../../modules/sleep/store';
+import { useTasksStore } from '../../modules/tasks/store';
+import { useGarageStore } from '../../modules/garage/store';
+import { usePersonalStore } from '../../modules/personal/store';
 import EKGLoader from './EKGLoader';
 
 interface Props {
   children: React.ReactNode;
+}
+
+type HydratableStore = {
+  persist?: {
+    hasHydrated?: () => boolean;
+    onFinishHydration?: (cb: () => void) => () => void;
+  };
+};
+
+// The stores behind the first painted screens (Home + main tabs). Persisted
+// Zustand stores rehydrate asynchronously from AsyncStorage, so rendering on
+// auth-resolve alone painted empty/zero screens that popped into real data a
+// frame later — the launch flicker. The native splash stays held until these
+// have hydrated (typically <300ms; 2.5s cap so a broken store can never trap
+// the user on the splash screen).
+const CORE_HYDRATION_STORES = [
+  useFinanceStore,
+  useInvestmentsStore,
+  useHabitStore,
+  useSleepStore,
+  useTasksStore,
+  useGarageStore,
+  usePersonalStore,
+] as unknown as HydratableStore[];
+
+function useCoreStoresHydrated(): boolean {
+  const allHydrated = () =>
+    CORE_HYDRATION_STORES.every((s) => !s.persist?.hasHydrated || s.persist.hasHydrated());
+  const [ready, setReady] = useState(allHydrated);
+  useEffect(() => {
+    if (ready) return;
+    const check = () => {
+      if (allHydrated()) setReady(true);
+    };
+    const unsubs = CORE_HYDRATION_STORES.map((s) =>
+      s.persist?.onFinishHydration?.(check),
+    ).filter((u): u is () => void => typeof u === 'function');
+    const timer = setTimeout(() => setReady(true), 2500);
+    check();
+    return () => {
+      unsubs.forEach((u) => u());
+      clearTimeout(timer);
+    };
+  }, [ready]);
+  return ready;
 }
 
 function hideSplash(): void {
@@ -50,21 +102,26 @@ export default function AuthGate({ children }: Props) {
     return () => clearTimeout(timer);
   }, []);
 
+  // Ready = auth resolved AND persisted stores hydrated. Painting earlier
+  // showed empty screens that popped into real values (launch flicker).
+  const storesReady = useCoreStoresHydrated();
+  const appReady = (!loading || authTimedOut) && storesReady;
+
   // Hide the held native splash once the first real UI (app children or
   // this gate) is ready to show — hiding it earlier caused blank flashes.
   useEffect(() => {
-    if (!loading || authTimedOut) hideSplash();
-  }, [loading, authTimedOut]);
+    if (appReady) hideSplash();
+  }, [appReady]);
 
   // Activity recreations (returning from Recents) can reshow the splash.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
-      if (next === 'active' && (!loading || authTimedOut)) hideSplash();
+      if (next === 'active' && appReady) hideSplash();
     });
     return () => sub.remove();
-  }, [loading, authTimedOut]);
+  }, [appReady]);
 
-  if (loading && !authTimedOut) {
+  if (!appReady) {
     // The launch overlay (LoadingScreen) covers the auth check — nothing to
     // render here yet; the native splash persists until the app mounts.
     return null;

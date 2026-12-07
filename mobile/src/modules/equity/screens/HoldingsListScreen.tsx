@@ -20,6 +20,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../../shared/theme/colors';
 import { spacing, rounded } from '../../../shared/theme/spacing';
 import { useInvestmentsStore, holdingDisplayName } from '../store';
+import HoldingLogo from '../../../shared/components/HoldingLogo';
 import { InvestmentsStackParamList } from '../../../navigation/RootNavigator';
 
 type NavigationProp = NativeStackNavigationProp<InvestmentsStackParamList, 'HoldingsList'>;
@@ -85,6 +86,7 @@ export default function HoldingsListScreen() {
                   style={styles.holdingRow}
                   onPress={() => navigation.navigate('AddEditHolding', { holdingId: h.id })}
                 >
+                  <HoldingLogo symbol={h.symbol} name={h.name} type={h.type} amc={h.amc} size={36} />
                   <View style={styles.holdingLeft}>
                     {isMF ? (
                       <>
@@ -108,7 +110,7 @@ export default function HoldingsListScreen() {
                     <Text style={styles.holdingValue}>{formatCurrency(hTotalValue)}</Text>
                     <View style={[styles.plBadge, { backgroundColor: isProfit ? `${colors.success}15` : `${colors.error}15` }]}>
                       <Text style={[styles.plText, { color: isProfit ? colors.success : colors.error }]}>
-                        {isProfit ? '+' : ''}{plPercent}%
+                        {isProfit ? '+' : '−'}{formatCurrency(Math.abs(profitLoss))} ({isProfit ? '+' : ''}{plPercent}%)
                       </Text>
                     </View>
                   </View>
@@ -195,6 +197,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 12,
     padding: spacing.cardPadding,
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(255,255,255,0.04)',

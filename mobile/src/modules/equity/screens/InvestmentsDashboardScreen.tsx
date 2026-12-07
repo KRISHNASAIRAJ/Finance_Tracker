@@ -23,7 +23,6 @@ import { mc, mr } from '../../../shared/theme/meridian';
 import {
   Card,
   CountUp,
-  IconTile,
   Label,
   LineChart,
   PressScale,
@@ -50,12 +49,8 @@ import { useEquitySync, syncActionPlan } from '../hooks/useEquitySync';
 import { useAuth } from '../../../services/AuthProvider';
 import { processSyncQueue } from '../../../services/syncQueue';
 import { supabase } from '../../../services/supabaseClient';
-import {
-  cumulativeSeries,
-  summarizeRealized,
-  REALIZED_RANGES,
-  type RealizedRange,
-} from '../realizedPnl';
+import { summarizeRealized } from '../realizedPnl';
+import HoldingLogo from '../../../shared/components/HoldingLogo';
 
 type NavigationProp = NativeStackNavigationProp<any>;
 
@@ -95,8 +90,6 @@ export default function InvestmentsDashboardScreen() {
   const [range, setRange] = useState('1M');
   // Chart scrubbing (tap/drag a chart to see the value at that point)
   const [trendSel, setTrendSel] = useState<number | null>(null);
-  const [realizedRange, setRealizedRange] = useState<RealizedRange>('ALL');
-  const [realizedSel, setRealizedSel] = useState<number | null>(null);
   const { pullFromCloud } = useEquitySync();
   const { user } = useAuth();
   const [editPlan, setEditPlan] = useState(false);
@@ -134,7 +127,9 @@ export default function InvestmentsDashboardScreen() {
   const pnlPct = totalCost > 0 ? ((totalPnL / totalCost) * 100).toFixed(1) : '0.0';
   const isPositive = totalPnL >= 0;
 
-  // ---- Portfolio trend from the real daily snapshots ----
+  // ---- Overall portfolio VALUE trend from the real daily snapshots ----
+  // Snapshots store the holdings value per day (portfolio-snapshot cron), so
+  // this line shows how the portfolio value itself rose/fell — not P&L.
   // Keeps dates alongside values so chart scrubbing can label each point.
   const trendPoints = useMemo(() => {
     if (snapshots.length === 0) return [] as Array<{ date: string; value: number }>;
@@ -144,21 +139,16 @@ export default function InvestmentsDashboardScreen() {
     const days = range === '1W' ? 7 : range === '1M' ? 30 : range === '3M' ? 90 : 365;
     const cutoff = Date.now() - days * 86400000;
     const filtered = sorted.filter((s) => new Date(s.date).getTime() >= cutoff);
-    const picked = filtered.length > 1 ? filtered : sorted.slice(-2);
-    return picked.map((s) => ({ date: s.date, value: s.totalValue / 100 }));
+    // No slice(-2) fallback: an empty range renders an explanation while the
+    // range chips stay on screen, so the user can always switch back out.
+    return filtered.map((s) => ({ date: s.date, value: s.totalValue / 100 }));
   }, [snapshots, range]);
   const trendSeries = useMemo(() => trendPoints.map((p) => p.value), [trendPoints]);
 
-  // ---- Realized P&L (closed trades; Trendlyne import in realized_trades) ----
+  // ---- Realized P&L (closed trades) — a NUMBER only, never a chart line ----
+  // The value trend lives in the Net Wealth card above; P&L range windows
+  // also trapped users (empty window hid the chart and its own chips).
   const realizedSummary = useMemo(() => summarizeRealized(realizedTrades), [realizedTrades]);
-  const realizedSeries = useMemo(
-    () => cumulativeSeries(realizedTrades, realizedRange),
-    [realizedTrades, realizedRange]
-  );
-  const realizedValues = useMemo(
-    () => realizedSeries.map((p) => p.cumulativePaise / 100),
-    [realizedSeries]
-  );
   const formatSigned = (paise: number) => {
     const sign = paise < 0 ? '−' : '+';
     return `${sign}₹${(Math.abs(paise) / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
@@ -305,26 +295,48 @@ export default function InvestmentsDashboardScreen() {
             </View>
           </View>
 
-          {trendSeries.length > 1 ? (
+          {snapshots.length === 0 ? (
+            <Text style={styles.scrubHint}>
+              Portfolio value history builds up from daily snapshots
+            </Text>
+          ) : (
             <>
-              <LineChart
-                data={trendSeries}
-                width={280}
-                height={84}
-                color={mc.mint}
-                area
-                selectedIndex={trendSel}
-                onSelectPoint={setTrendSel}
-                style={styles.nwChart}
-              />
-              {trendSel !== null && trendPoints[trendSel] ? (
-                <Text style={styles.scrubLabel}>
-                  {formatDay(trendPoints[trendSel].date)} · ₹
-                  {Math.round(trendPoints[trendSel].value).toLocaleString('en-IN')}
-                </Text>
+              <Label small>OVERALL PORTFOLIO VALUE</Label>
+              {trendSeries.length > 1 ? (
+                <>
+                  <LineChart
+                    data={trendSeries}
+                    width={280}
+                    height={84}
+                    color={
+                      trendSeries[trendSeries.length - 1] >= trendSeries[0]
+                        ? mc.mint
+                        : mc.redSoft
+                    }
+                    area
+                    selectedIndex={trendSel}
+                    onSelectPoint={setTrendSel}
+                    style={styles.nwChart}
+                  />
+                  {trendSel !== null && trendPoints[trendSel] ? (
+                    <Text style={styles.scrubLabel}>
+                      {formatDay(trendPoints[trendSel].date)} · ₹
+                      {Math.round(trendPoints[trendSel].value).toLocaleString('en-IN')} portfolio
+                      value
+                    </Text>
+                  ) : (
+                    <Text style={styles.scrubHint}>
+                      Tap the chart to see portfolio value on a date
+                    </Text>
+                  )}
+                </>
               ) : (
-                <Text style={styles.scrubHint}>Tap the chart to see net wealth on a date</Text>
+                <Text style={styles.scrubHint}>
+                  No portfolio snapshots in this range yet — pick a wider range below
+                </Text>
               )}
+              {/* Chips stay visible even when the range is empty, so there is
+                  always a way back — an empty window can never trap the user. */}
               <RangeChips
                 options={['1W', '1M', '3M', '1Y']}
                 value={range}
@@ -334,7 +346,7 @@ export default function InvestmentsDashboardScreen() {
                 }}
               />
             </>
-          ) : null}
+          )}
 
           <View style={styles.statRow}>
             <View style={styles.statItem}>
@@ -367,7 +379,6 @@ export default function InvestmentsDashboardScreen() {
           <Card>
             <View style={styles.nwTopRow}>
               <Label>REALIZED P&L</Label>
-              <Text style={styles.realizedSource}>Trendlyne</Text>
             </View>
             <Text
               style={[
@@ -384,42 +395,6 @@ export default function InvestmentsDashboardScreen() {
                 ? ` · ${formatDay(realizedSummary.firstSellDate)} → ${formatDay(realizedSummary.lastSellDate ?? '')}`
                 : ''}
             </Text>
-
-            {realizedSeries.length > 1 ? (
-              <>
-                <LineChart
-                  data={realizedValues}
-                  width={280}
-                  height={84}
-                  color={realizedSummary.totalProfitPaise < 0 ? mc.redSoft : mc.mint}
-                  area
-                  reference={0}
-                  referenceLabel="₹0"
-                  selectedIndex={realizedSel}
-                  onSelectPoint={setRealizedSel}
-                  style={styles.nwChart}
-                />
-                {realizedSel !== null && realizedSeries[realizedSel] ? (
-                  <Text style={styles.scrubLabel}>
-                    {formatDay(realizedSeries[realizedSel].date)} ·{' '}
-                    {formatSigned(realizedSeries[realizedSel].cumulativePaise)} cumulative
-                    {realizedSeries[realizedSel].tradesOnDay > 0
-                      ? ` (${formatSigned(realizedSeries[realizedSel].dayProfitPaise)} that day, ${realizedSeries[realizedSel].tradesOnDay} trade${realizedSeries[realizedSel].tradesOnDay === 1 ? '' : 's'})`
-                      : ''}
-                  </Text>
-                ) : (
-                  <Text style={styles.scrubHint}>Tap the chart to see the balance on a date</Text>
-                )}
-                <RangeChips
-                  options={REALIZED_RANGES}
-                  value={realizedRange}
-                  onChange={(v) => {
-                    setRealizedRange(v as RealizedRange);
-                    setRealizedSel(null);
-                  }}
-                />
-              </>
-            ) : null}
 
             <View style={styles.statRow}>
               <View style={styles.statItem}>
@@ -536,12 +511,12 @@ export default function InvestmentsDashboardScreen() {
                     scale={0.99}
                     style={[styles.holdingRow, idx > 0 && styles.holdingDivider]}
                   >
-                    <IconTile
-                      icon={isMF ? 'wallet-outline' : 'trending-up-outline'}
-                      color={isMF ? mc.violet : mc.redSoft}
-                      background={isMF ? mc.violetDim : mc.redDim}
+                    <HoldingLogo
+                      symbol={h.symbol}
+                      name={h.name}
+                      type={h.type}
+                      amc={h.amc}
                       size={36}
-                      radius={12}
                     />
                     <View style={styles.holdingMain}>
                       <Text style={styles.holdingTitle} numberOfLines={1}>
@@ -562,6 +537,12 @@ export default function InvestmentsDashboardScreen() {
                     <View style={styles.holdingRight}>
                       <Text style={styles.holdingValue}>{formatCurrency(totalValue)}</Text>
                       <Text style={[styles.holdingPct, { color: isProfit ? mc.mint : mc.redSoft }]}>
+                        {isProfit ? '+' : '−'}₹
+                        {(Math.abs(profitLoss) / 100).toLocaleString('en-IN', {
+                          maximumFractionDigits: 0,
+                        })}
+                      </Text>
+                      <Text style={[styles.holdingPct, { color: mc.textFaint }]}>
                         {isProfit ? '+' : ''}
                         {plPercent}%
                       </Text>
@@ -873,11 +854,6 @@ const styles = StyleSheet.create({
     color: mc.textFaint,
     marginTop: 4,
   },
-  realizedSource: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: mc.textFaint,
-  },
   realizedValue: {
     fontSize: 30,
     fontWeight: '500',
@@ -972,7 +948,7 @@ const styles = StyleSheet.create({
   },
   holdingRight: {
     alignItems: 'flex-end',
-    width: 66,
+    minWidth: 92,
   },
   holdingValue: {
     fontSize: 15,

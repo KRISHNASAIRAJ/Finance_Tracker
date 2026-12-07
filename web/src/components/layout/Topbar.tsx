@@ -6,10 +6,12 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { ArrowLeft, Bell, Mic, Search } from 'lucide-react'
+import { ArrowLeft, Bell, Cloud, CloudLightning, CloudRain, MapPin, Mic, Moon, Search, Snowflake, Sun } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { useTasks } from '../../hooks/data/useTasks'
+import { useWeather } from '../../hooks/useWeather'
+import { formatTemp, type WeatherFailure, type WeatherIcon, type WeatherNow } from '../../lib/weather'
 import { loadReadIds, NOTIFICATIONS_READ_EVENT } from '../../lib/notificationsRead'
 import type { SyncStatus } from '../../hooks/useRealtimeSync'
 import { cn } from '../../lib/utils'
@@ -138,6 +140,61 @@ function OdometerNumber({ value }: { value: number }) {
   )
 }
 
+const WEATHER_FAILURE_HINT: Record<WeatherFailure, string> = {
+  'permission-denied': 'Location is off for this site — click to allow it for live weather',
+  'location-off': 'Location services are off — click to retry weather',
+  'no-location': "Couldn't get your location — click to retry weather",
+  'network-error': "Couldn't reach the weather service — click to retry",
+  'no-data': 'Click to load live weather for your location',
+}
+
+function weatherIconFor(weather: WeatherNow | null): typeof Sun {
+  if (!weather) return MapPin
+  const icon: WeatherIcon = weather.icon
+  if (icon === 'sun') return weather.isDay ? Sun : Moon
+  if (icon === 'rain') return CloudRain
+  if (icon === 'snow') return Snowflake
+  if (icon === 'storm') return CloudLightning
+  return Cloud
+}
+
+/**
+ * Live-weather chip (browser location + Open-Meteo, same free APIs as the
+ * mobile app). Updates on the 15-minute cadence, on tab visibility, and
+ * when the device moves area; clicking refreshes / asks for location.
+ */
+function WeatherChip() {
+  const { weather, failure, refresh } = useWeather()
+  const Icon = weatherIconFor(weather)
+  const title = weather
+    ? `${weather.condition} · feels ${formatTemp(weather.feelsLikeC)}${weather.placeName ? ` · ${weather.placeName}` : ''} — click to refresh`
+    : failure
+      ? WEATHER_FAILURE_HINT[failure]
+      : 'Live weather for your location'
+  return (
+    <button
+      onClick={() => void refresh()}
+      title={title}
+      aria-label="Weather — click to refresh"
+      className="hidden h-10 items-center gap-1.5 rounded-full bg-white/5 px-3 text-xs font-medium text-[#C9CAD4] transition-colors hover:bg-white/10 hover:text-white sm:flex"
+    >
+      <Icon className="h-4 w-4 shrink-0" />
+      {weather ? (
+        <>
+          <span className="tnum">{formatTemp(weather.tempC)}</span>
+          {weather.placeName && (
+            <span className="hidden max-w-[90px] truncate text-white/50 lg:inline">
+              {weather.placeName}
+            </span>
+          )}
+        </>
+      ) : (
+        <span>{failure === 'permission-denied' ? 'Enable location' : 'Weather'}</span>
+      )}
+    </button>
+  )
+}
+
 export function Topbar({ title, syncStatus = 'connecting' }: { title?: string; syncStatus?: SyncStatus }) {
   const { user } = useAuth()
   const userId = user?.id ?? ''
@@ -224,6 +281,8 @@ export function Topbar({ title, syncStatus = 'connecting' }: { title?: string; s
             <span className="flex-1 text-left">Search or jump to…</span>
             <kbd className="rounded-md bg-raised px-1.5 py-0.5 text-[10px] font-medium text-[#8E8E96]">Ctrl K</kbd>
           </button>
+
+          <WeatherChip />
 
           <Link
             to="/assistant"

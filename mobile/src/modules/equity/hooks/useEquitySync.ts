@@ -82,11 +82,36 @@ async function doPull(userId: string) {
 
   const store = useInvestmentsStore;
 
-  // --- HOLDINGS ---
-  const { data: holdingsData, error: holdingsErr } = await supabase
-    .from("holdings")
-    .select("*")
-    .eq("user_id", userId);
+  // Fetch every table in parallel, then apply the merges below back-to-back
+  // in one synchronous pass. The old sequential awaits repainted the Wealth
+  // screen section by section (visible flicker) and summed all round-trips.
+  const [holdingsRes, goalsRes, snapRes, realizedRes, planRes, loansRes, fdsRes] =
+    await Promise.all([
+      supabase.from("holdings").select("*").eq("user_id", userId),
+      supabase.from("investment_goals").select("*").eq("user_id", userId),
+      supabase
+        .from("portfolio_snapshots")
+        .select("*")
+        .eq("user_id", userId)
+        .order("date", { ascending: true }),
+      supabase
+        .from("realized_trades")
+        .select("*")
+        .eq("user_id", userId)
+        .order("sell_date", { ascending: true }),
+      supabase.from("portfolio_action_plans").select("content").eq("user_id", userId).single(),
+      supabase.from("loans").select("*").eq("user_id", userId),
+      supabase.from("fixed_deposits").select("*").eq("user_id", userId),
+    ]);
+  const { data: holdingsData, error: holdingsErr } = holdingsRes;
+  const { data: goalsData, error: goalsErr } = goalsRes;
+  const { data: snapData, error: snapErr } = snapRes;
+  const { data: realizedData, error: realizedErr } = realizedRes;
+  const { data: planData, error: planErr } = planRes;
+  const { data: loansData, error: loansErr } = loansRes;
+  const { data: fdsData, error: fdsErr } = fdsRes;
+
+  // --- HOLDINGS --- (fetched in parallel above)
 
   if (!holdingsErr && holdingsData && holdingsData.length > 0) {
     const merged: Holding[] = (holdingsData as Array<Record<string, unknown>>)
@@ -146,10 +171,6 @@ async function doPull(userId: string) {
   }
 
   // --- INVESTMENT GOALS ---
-  const { data: goalsData, error: goalsErr } = await supabase
-    .from("investment_goals")
-    .select("*")
-    .eq("user_id", userId);
 
   if (!goalsErr && goalsData && goalsData.length > 0) {
     const goals: InvestmentGoal[] = (goalsData as Array<Record<string, unknown>>)
@@ -185,11 +206,6 @@ async function doPull(userId: string) {
   }
 
   // --- PORTFOLIO SNAPSHOTS ---
-  const { data: snapData, error: snapErr } = await supabase
-    .from("portfolio_snapshots")
-    .select("*")
-    .eq("user_id", userId)
-    .order("date", { ascending: true });
 
   if (!snapErr && snapData && snapData.length > 0) {
     const mapped = (snapData as Array<Record<string, unknown>>).map((r) => ({
@@ -206,11 +222,7 @@ async function doPull(userId: string) {
   // Holdings/unrealized are untouched by this — realized P&L is a separate
   // dataset. Only replace local state when the cloud returns rows, so a
   // transient empty/error response never wipes the persisted copy.
-  const { data: realizedData, error: realizedErr } = await supabase
-    .from("realized_trades")
-    .select("*")
-    .eq("user_id", userId)
-    .order("sell_date", { ascending: true });
+  // (realized_trades fetched in parallel above)
 
   if (!realizedErr && realizedData && realizedData.length > 0) {
     const mapped = (realizedData as Array<Record<string, unknown>>).map((r) => ({
@@ -231,21 +243,12 @@ async function doPull(userId: string) {
   }
 
   // --- PORTFOLIO ACTION PLAN ---
-  const { data: planData, error: planErr } = await supabase
-    .from("portfolio_action_plans")
-    .select("content")
-    .eq("user_id", userId)
-    .single();
 
   if (!planErr && planData?.content !== undefined && planData.content !== null) {
     store.setState({ portfolioActionPlan: planData.content as string });
   }
 
   // --- LOANS ---
-  const { data: loansData, error: loansErr } = await supabase
-    .from("loans")
-    .select("*")
-    .eq("user_id", userId);
 
   if (!loansErr && loansData) {
     const mapped: Loan[] = (loansData as Array<Record<string, unknown>>)
@@ -274,10 +277,6 @@ async function doPull(userId: string) {
   }
 
   // --- FIXED DEPOSITS ---
-  const { data: fdsData, error: fdsErr } = await supabase
-    .from("fixed_deposits")
-    .select("*")
-    .eq("user_id", userId);
 
   if (!fdsErr && fdsData) {
     const mappedFDs: FixedDeposit[] = (fdsData as Array<Record<string, unknown>>)

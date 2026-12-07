@@ -78,11 +78,14 @@ export function useFinanceSync() {
  * restored stale rows cannot be pushed back over good cloud data.
  */
 export async function forcePullFinance(userId: string): Promise<void> {
-  for (const table of TABLE_MAP) {
-    const { data, error } = await supabase
-      .from(table.supabaseTable)
-      .select('*')
-      .eq('user_id', userId);
+  const results = await Promise.all(
+    TABLE_MAP.map((table) =>
+      supabase.from(table.supabaseTable).select('*').eq('user_id', userId),
+    ),
+  );
+  for (let i = 0; i < TABLE_MAP.length; i++) {
+    const table = TABLE_MAP[i];
+    const { data, error } = results[i];
     if (error) {
       console.warn('[FinanceSync] force pull failed:', table.supabaseTable, error.message);
       continue;
@@ -151,11 +154,17 @@ async function doPull(userId: string) {
     pendingIds = await getPendingEntityIds();
   } catch (_e) { /* no pending protection available — proceed */  __DEV__ && console.warn('[useFinanceSync] suppressed error', _e); }
 
-  for (const table of TABLE_MAP) {
-    const { data, error } = await supabase
-      .from(table.supabaseTable)
-      .select("*")
-      .eq("user_id", userId);
+  // Fetch every table in parallel, then merge back-to-back in one
+  // synchronous pass. The old sequential awaits repainted the UI table by
+  // table (visible flicker on open) and summed every round-trip's latency.
+  const results = await Promise.all(
+    TABLE_MAP.map((table) =>
+      supabase.from(table.supabaseTable).select("*").eq("user_id", userId),
+    ),
+  );
+  for (let i = 0; i < TABLE_MAP.length; i++) {
+    const table = TABLE_MAP[i];
+    const { data, error } = results[i];
 
     if (error) {
       console.warn('[FinanceSync] doPull error:', table.supabaseTable, error.message);
@@ -219,9 +228,14 @@ function makeMerge(
     for (const [id, item] of cloudById) {
       if (!localIds.has(id)) merged.push(item);
     }
-    // Always write: matching row counts can still hide changed values (e.g.
-    // a restored old backup with the same rows but stale amounts/status).
-    setLocal(merged);
+    // Skip the write when the merge produced identical rows — a fresh array
+    // reference would repaint every subscriber for no visible change (much
+    // of the open-app flicker). Real changes (same count, stale values from
+    // a restored backup) still compare unequal here and are written.
+    const unchanged =
+      merged.length === local.length &&
+      merged.every((item, idx) => JSON.stringify(item) === JSON.stringify(local[idx]));
+    if (!unchanged) setLocal(merged);
   };
 }
 

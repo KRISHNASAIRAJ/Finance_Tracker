@@ -15,7 +15,7 @@
  * Degrades gracefully: on iOS / Expo Go (no native module) every call returns
  * the cached value or null — never throws.
  */
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 function warnSuppressed(e: unknown): void {
@@ -69,15 +69,17 @@ export type WeatherFailure =
 const CACHE_KEY = 'meridian_weather_cache';
 const CITY_KEY = 'meridian_weather_city';
 const POSITION_KEY = 'meridian_weather_position';
-/** A fresh reading is reused for 30 minutes (Open-Meteo's current conditions
- * only change hourly, so a longer window just shows a stale temperature). */
-const FRESH_MS = 30 * 60 * 1000;
+/** A fresh reading is reused for 15 minutes (the hook re-checks on the same
+ * cadence, so on-screen weather actually updates while the app is in use
+ * instead of trailing an hour behind the provider). */
+const FRESH_MS = 15 * 60 * 1000;
 /** The cached reading is still shown as a fallback for a day. */
 const STALE_MAX_MS = 24 * 60 * 60 * 1000;
 /** A GPS fix is never awaited for longer than this. */
 const LOCATION_TIMEOUT_MS = 10 * 1000;
-/** A cached position is good enough for half an hour. */
-const POSITION_MAX_AGE_MS = 30 * 60 * 1000;
+/** A cached position (rounded to ~1 km) stays usable for a day: an indoor
+ * GPS fix often times out, and yesterday's city-level fix beats no weather. */
+const POSITION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 /** The network call never waits longer than this. */
 const FORECAST_TIMEOUT_MS = 8 * 1000;
 
@@ -216,6 +218,71 @@ export async function locationServicesEnabled(): Promise<boolean> {
   return true;
 }
 
+/**
+ * Whether the OS will show the permission prompt again. After a denial with
+ * "never ask again", requestForegroundPermissionsAsync returns 'denied'
+ * instantly with no UI — the only way forward is the system Settings screen.
+ */
+export async function canAskLocationAgain(): Promise<boolean> {
+  try {
+    const { Location } = getLocationModule();
+    const perm = await Location.getForegroundPermissionsAsync();
+    if (perm?.status === 'granted') return true;
+    return perm?.canAskAgain !== false;
+  } catch {
+    return true;
+  }
+}
+
+/** Open this app's system settings (for re-granting a permanently denied permission). */
+export async function openAppSettings(): Promise<void> {
+  try {
+    await Linking.openSettings();
+  } catch (e) {
+    warnSuppressed(e);
+  }
+}
+
+/**
+ * While the app is in use (foreground only), report rounded coordinates when
+ * the device position actually changes. The hook refetches the weather when
+ * the position moves to a different area, so the reading follows the user
+ * instead of staying pinned to the place the app was opened. Returns an
+ * unsubscribe function, or null when watching is unavailable/unauthorized.
+ */
+export async function subscribeToPositionChanges(
+  onPosition: (lat: number, lon: number) => void,
+): Promise<(() => void) | null> {
+  if (Platform.OS !== 'android' && Platform.OS !== 'ios') return null;
+  try {
+    const { Location } = getLocationModule();
+    const perm = await Location.getForegroundPermissionsAsync();
+    if (perm?.status !== 'granted') return null;
+    if (typeof Location.watchPositionAsync !== 'function') return null;
+    const sub = await Location.watchPositionAsync(
+      {
+        accuracy: Location.Accuracy.Balanced,
+        distanceInterval: 1000,
+        timeInterval: 5 * 60 * 1000,
+      },
+      (pos: PositionLike) => {
+        const rounded = roundCoords(pos?.coords);
+        if (rounded) onPosition(rounded.lat, rounded.lon);
+      },
+    );
+    return () => {
+      try {
+        sub.remove();
+      } catch (e) {
+        warnSuppressed(e);
+      }
+    };
+  } catch (e) {
+    warnSuppressed(e);
+    return null;
+  }
+}
+
 /** A position (rounded to ~1 km) with the time it was taken. */
 interface StoredPosition {
   lat: number;
@@ -324,7 +391,9 @@ async function getGpsPosition(): Promise<{ lat: number; lon: number } | null> {
       warnSuppressed(e);
     }
 
-    // 2. A fresh fix — but never longer than 10 s.
+    // 2. A fresh fix — but never longer than 10 s. If the balanced fix times
+    // out (common indoors), retry once at low accuracy: a coarse fix is
+    // plenty for city-level weather and usually lands within seconds.
     const fresh = await withTimeout<PositionLike>(
       Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
       LOCATION_TIMEOUT_MS
@@ -333,6 +402,18 @@ async function getGpsPosition(): Promise<{ lat: number; lon: number } | null> {
     if (rounded) {
       await writePositionCache(rounded);
       return rounded;
+    }
+    const lowAccuracy = Location.Accuracy?.Low;
+    if (lowAccuracy != null) {
+      const coarse = await withTimeout<PositionLike>(
+        Location.getCurrentPositionAsync({ accuracy: lowAccuracy }),
+        LOCATION_TIMEOUT_MS
+      );
+      const coarseRounded = roundCoords(coarse?.coords);
+      if (coarseRounded) {
+        await writePositionCache(coarseRounded);
+        return coarseRounded;
+      }
     }
 
     // 3. The cached position.
@@ -400,8 +481,19 @@ export async function fetchWeatherForCity(city: string): Promise<WeatherNow | nu
   return weather;
 }
 
-/** The forecast for the given coordinates. */
+/** The forecast for the given coordinates — one network attempt, then one retry after a short pause (a single dropped request must not strand the user on a stale reading). */
 async function fetchForecast(
+  lat: number,
+  lon: number,
+  placeName: string,
+): Promise<WeatherNow | null> {
+  const first = await fetchForecastOnce(lat, lon, placeName);
+  if (first) return first;
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  return fetchForecastOnce(lat, lon, placeName);
+}
+
+async function fetchForecastOnce(
   lat: number,
   lon: number,
   placeName: string

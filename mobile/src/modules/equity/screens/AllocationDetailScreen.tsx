@@ -19,6 +19,7 @@ import Svg, { Circle, Text as SvgText } from 'react-native-svg';
 
 import { mc, mr } from '../../../shared/theme/meridian';
 import { Card, EmptyState, Label, Screen, TopBar } from '../../../shared/components/meridian';
+import HoldingLogo from '../../../shared/components/HoldingLogo';
 import { useInvestmentsStore, Holding, holdingValueOf, holdingDisplayName } from '../store';
 
 const HOLDING_COLORS = [
@@ -180,7 +181,7 @@ export default function AllocationDetailScreen() {
                 onLayout={(e) => { holdingY.current[h.id] = e.nativeEvent.layout.y; }}
               >
                   <View style={styles.holdingHeader}>
-                    <View style={[styles.dot, { backgroundColor: h.color }]} />
+                    <HoldingLogo symbol={h.symbol} name={h.name} type={h.type} amc={h.amc} size={30} />
                     <View style={styles.holdingTitleWrap}>
                       <Text style={styles.holdingName} numberOfLines={1}>
                         {isMF ? holdingDisplayName(h) : h.symbol}
@@ -191,7 +192,7 @@ export default function AllocationDetailScreen() {
                     </View>
                     <View style={[styles.plPill, { backgroundColor: isProfit ? mc.mintDim : mc.redDim }]}>
                       <Text style={[styles.plPillText, { color: isProfit ? mc.mint : mc.redSoft }]}>
-                        {isProfit ? '+' : ''}{pnlPct}%
+                        {isProfit ? '+' : '-'}{formatCurrency(Math.abs(pnl))} ({isProfit ? '+' : ''}{pnlPct}%)
                       </Text>
                     </View>
                   </View>

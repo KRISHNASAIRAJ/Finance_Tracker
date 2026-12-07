@@ -1,7 +1,7 @@
 /**
- * useRealized — closed (realized) trades imported from Trendlyne.
+ * useRealized — closed (realized) trades imported from the phone.
  * Read-only on web: holdings keep coming from Kite sync; this table only
- * feeds the realized P&L chart. Re-imports dedupe on the natural key.
+ * feeds the realized P&L numbers (shown as a number, never a chart).
  */
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
@@ -23,24 +23,4 @@ export function useRealizedTrades(userId: string) {
     },
     enabled: !!userId,
   })
-}
-
-/** Cumulative realized P&L by sell date (paise), optionally windowed with a boundary point. */
-export function realizedCumulative(
-  trades: RealizedTrade[],
-  since?: string,
-): Array<{ label: string; value: number }> {
-  const sorted = [...trades].sort((a, b) => a.sell_date.localeCompare(b.sell_date))
-  const totalOf = (list: RealizedTrade[]) => list.reduce((s, t) => s + t.profit_paise, 0)
-  const points: Array<{ label: string; value: number }> = []
-  if (since) {
-    points.push({ label: 'Start', value: totalOf(sorted.filter((t) => t.sell_date < since)) })
-  }
-  let running = since ? totalOf(sorted.filter((t) => t.sell_date < since)) : 0
-  for (const t of sorted) {
-    if (since && t.sell_date < since) continue
-    running += t.profit_paise
-    points.push({ label: t.sell_date, value: running })
-  }
-  return points
 }
