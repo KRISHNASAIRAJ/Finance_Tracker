@@ -139,9 +139,10 @@ export default function InvestmentsDashboardScreen() {
     const days = range === '1W' ? 7 : range === '1M' ? 30 : range === '3M' ? 90 : 365;
     const cutoff = Date.now() - days * 86400000;
     const filtered = sorted.filter((s) => new Date(s.date).getTime() >= cutoff);
-    // No slice(-2) fallback: an empty range renders an explanation while the
-    // range chips stay on screen, so the user can always switch back out.
-    return filtered.map((s) => ({ date: s.date, value: s.totalValue / 100 }));
+    // A range with fewer than 2 points still shows the full history so the
+    // chart is never blank; the chips stay visible so the range can change.
+    const picked = filtered.length > 1 ? filtered : sorted;
+    return picked.map((s) => ({ date: s.date, value: s.totalValue / 100 }));
   }, [snapshots, range]);
   const trendSeries = useMemo(() => trendPoints.map((p) => p.value), [trendPoints]);
 
@@ -358,6 +359,7 @@ export default function InvestmentsDashboardScreen() {
               <Text style={[styles.statValue, { color: isPositive ? mc.mint : mc.redSoft }]}>
                 {isPositive ? '+' : ''}
                 {formatCurrency(totalPnL)}
+                <Text style={styles.statPct}> ({isPositive ? '+' : ''}{pnlPct}%)</Text>
               </Text>
               <Label small>RETURNS</Label>
             </View>
@@ -388,13 +390,7 @@ export default function InvestmentsDashboardScreen() {
             >
               {formatSigned(realizedSummary.totalProfitPaise)}
             </Text>
-            <Text style={styles.realizedSub}>
-              {realizedSummary.trades} closed trades · {realizedSummary.wins}W /{' '}
-              {realizedSummary.losses}L
-              {realizedSummary.firstSellDate
-                ? ` · ${formatDay(realizedSummary.firstSellDate)} → ${formatDay(realizedSummary.lastSellDate ?? '')}`
-                : ''}
-            </Text>
+
 
             <View style={styles.statRow}>
               <View style={styles.statItem}>
@@ -859,11 +855,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     marginTop: 4,
   },
-  realizedSub: {
-    fontSize: 12,
-    color: mc.textDim,
-    marginTop: 2,
-  },
   statRow: {
     flexDirection: 'row',
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -880,6 +871,10 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: mc.text,
     marginBottom: 2,
+  },
+  statPct: {
+    fontSize: 11,
+    fontWeight: '500',
   },
   statDivider: {
     width: StyleSheet.hairlineWidth,

@@ -23,6 +23,7 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../../services/AuthProvider';
+import { pushSleepWidget } from '../../../services/sleepWidget';
 import TimePicker from '../../../shared/components/TimePicker';
 import {
   useSleepStore,
@@ -207,7 +208,9 @@ export default function SleepDashboardScreen() {
     // Keep the anchor in the store too, so background auto-save and the hourly
     // live backup use the tapped bedtime even when this screen is not mounted.
     setAutoConfig({ manualBedtimeMs: bedtimeMs });
-    if (autoAvailable) startMotionTrackingAt(bedtimeMs, autoConfig);
+    if (autoAvailable) {
+      startMotionTrackingAt(bedtimeMs, autoConfig).then(() => pushSleepWidget()).catch(() => {});
+    }
   };
 
   /** Clear the in-progress night and stop the manual tracking override. */
@@ -226,6 +229,8 @@ export default function SleepDashboardScreen() {
     if (status) setAutoStatus(status);
     const buckets = await getMotionBuckets();
     setAutoBuckets(buckets);
+    // Keep the widget's stage lanes filling while a session is being tracked.
+    if (status?.running) pushSleepWidget().catch(() => {});
     const raw = inferSleepSession(buckets, {
       threshold: motionThreshold(autoConfig.sensitivity),
       // The phone can sit under a pillow — a minute only counts as awake when
@@ -349,6 +354,9 @@ export default function SleepDashboardScreen() {
     } else {
       await stopMotionTracking();
     }
+    // The widget shows the live session's stage lanes while tracking runs
+    // (and the last real night again once it stops).
+    pushSleepWidget().catch(() => {});
     refreshAuto();
   };
 

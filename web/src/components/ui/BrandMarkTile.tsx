@@ -15,9 +15,21 @@ export function Tile({
   bg,
   fg,
   symbol,
+  image,
   size,
   className,
 }: BrandStyle & { size: Size; className?: string }) {
+  if (image) {
+    return (
+      <img
+        src={image}
+        alt=""
+        aria-hidden
+        className={cn('shrink-0 object-contain', SIZE_CLS[size], className)}
+        style={{ backgroundColor: bg }}
+      />
+    )
+  }
   const symbolSize =
     symbol === 'amazon' || symbol === 'hp'
       ? size === 'lg'

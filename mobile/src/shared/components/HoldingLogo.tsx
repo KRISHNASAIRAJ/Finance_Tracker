@@ -10,15 +10,28 @@
  * Mirrored by web HoldingMark; keep the tables in step.
  */
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 
 import { SymbolGlyph, type SymbolKind } from './BankLogoSymbols';
+
+/** Bundled fund-house logos (downloaded once, shipped with the app). */
+export type FundHouseLogoKey = 'ppfas' | 'hdfc' | 'invesco' | 'motilal' | 'nippon';
+
+const FUND_HOUSE_LOGOS: Record<FundHouseLogoKey, ImageSourcePropType> = {
+  ppfas: require('../../../assets/fundhouses/ppfas.png'),
+  hdfc: require('../../../assets/fundhouses/hdfc.png'),
+  invesco: require('../../../assets/fundhouses/invesco.png'),
+  motilal: require('../../../assets/fundhouses/motilal.png'),
+  nippon: require('../../../assets/fundhouses/nippon.png'),
+};
 
 export interface HoldingMarkStyle {
   label: string;
   bg: string;
   fg: string;
   symbol?: SymbolKind;
+  /** The fund house's real logo (bundled asset) instead of a monogram. */
+  logo?: FundHouseLogoKey;
 }
 
 interface HoldingMarkInput {
@@ -84,15 +97,15 @@ const STOCK_STYLES: Array<{ keys: string[]; style: HoldingMarkStyle }> = [
 ];
 
 const AMC_STYLES: Array<{ keys: string[]; style: HoldingMarkStyle }> = [
-  { keys: ['parag parikh', 'ppfas'], style: { label: 'PP', bg: '#0B2C4A', fg: '#FFFFFF' } },
+  { keys: ['parag parikh', 'ppfas'], style: { label: 'PPFAS', bg: '#FFFFFF', fg: '#14346B', logo: 'ppfas' } },
   { keys: ['mirae'], style: { label: 'Mirae', bg: '#F26522', fg: '#FFFFFF' } },
-  { keys: ['hdfc'], style: { label: 'HDFC', bg: '#FFFFFF', fg: '#004C8F', symbol: 'hdfc' } },
+  { keys: ['hdfc'], style: { label: 'HDFC', bg: '#FFFFFF', fg: '#ED1C24', logo: 'hdfc' } },
   { keys: ['icici'], style: { label: 'ICICI', bg: '#002E5D', fg: '#FFFFFF', symbol: 'icici' } },
   { keys: ['sbi', 'state bank'], style: { label: 'SBI', bg: '#FFFFFF', fg: '#0B5BD7', symbol: 'sbi' } },
   { keys: ['axis'], style: { label: 'AXIS', bg: '#FFFFFF', fg: '#A0194B', symbol: 'axis' } },
   { keys: ['hsbc'], style: { label: 'HSBC', bg: '#FFFFFF', fg: '#DB0011', symbol: 'hsbc' } },
   { keys: ['baroda bnp', 'bank of baroda'], style: { label: 'B', bg: '#F26522', fg: '#FFFFFF', symbol: 'bob' } },
-  { keys: ['nippon'], style: { label: 'NIP', bg: '#DA291C', fg: '#FFFFFF' } },
+  { keys: ['nippon'], style: { label: 'NIP', bg: '#FFFFFF', fg: '#DA291C', logo: 'nippon' } },
   { keys: ['kotak'], style: { label: 'KOTAK', bg: '#DA251D', fg: '#FFFFFF' } },
   { keys: ['aditya birla'], style: { label: 'ABSL', bg: '#CC0000', fg: '#FFFFFF' } },
   { keys: ['dsp'], style: { label: 'DSP', bg: '#003DA5', fg: '#FFFFFF' } },
@@ -100,7 +113,7 @@ const AMC_STYLES: Array<{ keys: string[]; style: HoldingMarkStyle }> = [
   { keys: ['canara robeco'], style: { label: 'CAN', bg: '#005BAA', fg: '#FFFFFF' } },
   { keys: ['uti'], style: { label: 'UTI', bg: '#8A1538', fg: '#FFFFFF' } },
   { keys: ['tata'], style: { label: 'TATA', bg: '#1C3664', fg: '#FFFFFF' } },
-  { keys: ['motilal'], style: { label: 'MO', bg: '#0B2C4A', fg: '#FFFFFF' } },
+  { keys: ['motilal'], style: { label: 'MO', bg: '#FFFFFF', fg: '#0B2C4A', logo: 'motilal' } },
   { keys: ['quant'], style: { label: 'QUANT', bg: '#111111', fg: '#FFFFFF' } },
   { keys: ['mahindra'], style: { label: 'MM', bg: '#00529B', fg: '#FFFFFF' } },
   { keys: ['franklin'], style: { label: 'FT', bg: '#00529B', fg: '#FFFFFF' } },
@@ -109,7 +122,7 @@ const AMC_STYLES: Array<{ keys: string[]; style: HoldingMarkStyle }> = [
   { keys: ['edelweiss'], style: { label: 'EDEL', bg: '#5B2D86', fg: '#FFFFFF' } },
   { keys: ['idbi'], style: { label: 'IDBI', bg: '#00695C', fg: '#FFFFFF' } },
   { keys: ['lic mutual', 'lic mf'], style: { label: 'LIC', bg: '#00529B', fg: '#FFFFFF' } },
-  { keys: ['invesco'], style: { label: 'INV', bg: '#00529B', fg: '#FFFFFF' } },
+  { keys: ['invesco'], style: { label: 'INV', bg: '#FFFFFF', fg: '#0B3B8C', logo: 'invesco' } },
   { keys: ['samco'], style: { label: 'SAMCO', bg: '#111111', fg: '#FFD02F' } },
   { keys: ['whiteoak', 'white oak'], style: { label: 'WO', bg: '#1A1A1A', fg: '#FFFFFF' } },
   { keys: ['navi'], style: { label: 'NAVI', bg: '#4B2E83', fg: '#FFFFFF' } },
@@ -204,6 +217,18 @@ export default function HoldingLogo({
   size = 36,
 }: HoldingMarkInput & { size?: number }) {
   const style = holdingMarkStyle({ symbol, name, type, amc });
+  const radius = Math.max(8, size * 0.3);
+  if (style.logo) {
+    // The fund house's real logo, bundled with the app (never hotlinked).
+    return (
+      <Image
+        source={FUND_HOUSE_LOGOS[style.logo]}
+        style={{ width: size, height: size, borderRadius: radius, backgroundColor: style.bg }}
+        resizeMode="contain"
+        accessible={false}
+      />
+    );
+  }
   return (
     <View
       style={[
@@ -212,7 +237,7 @@ export default function HoldingLogo({
           backgroundColor: style.bg,
           width: size,
           height: size,
-          borderRadius: Math.max(8, size * 0.3),
+          borderRadius: radius,
         },
       ]}
     >

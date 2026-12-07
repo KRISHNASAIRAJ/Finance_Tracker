@@ -136,9 +136,11 @@ export function WealthDashboardPage() {
     const days =
       portfolioRange === '1W' ? 7 : portfolioRange === '1M' ? 30 : portfolioRange === '3M' ? 90 : 365
     const cutoff = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10)
-    return sorted
-      .filter((s) => s.date >= cutoff)
-      .map((s) => ({ label: formatDate(s.date), value: s.total_value }))
+    // A range with fewer than 2 points still shows the full history so the
+    // chart is never blank; the range buttons stay visible to switch back.
+    const inRange = sorted.filter((s) => s.date >= cutoff)
+    const picked = inRange.length > 1 ? inRange : sorted
+    return picked.map((s) => ({ label: formatDate(s.date), value: s.total_value }))
   }, [snapshots, portfolioRange])
   const portfolioUp =
     portfolioSeries.length > 1 &&
@@ -410,10 +412,7 @@ export function WealthDashboardPage() {
         <div className="mb-4 break-inside-avoid">
       {/* Realized P&L — closed trades only; holdings above stay Kite-live. Number only. */}
       <Card>
-        <CardHeader
-          title="Realized P&L"
-          subtitle={`${realized.count} closed trade${realized.count === 1 ? '' : 's'}`}
-        />
+        <CardHeader title="Realized P&L" />
         <CardBody>
           {(realizedTrades ?? []).length === 0 ? (
             <p className="py-6 text-center text-sm text-white/30">

@@ -17,10 +17,17 @@ describe('holdingMarkStyle', () => {
     expect(holdingMarkStyle({ symbol: 'TCS', type: 'equity' }).label).toBe('TCS')
   })
 
-  it('mutual funds match by AMC', () => {
-    expect(holdingMarkStyle({ name: 'Parag Parikh Flexi Cap Fund', type: 'mf' }).label).toBe('PP')
+  it('mutual funds use their fund house logo', () => {
+    expect(holdingMarkStyle({ name: 'Parag Parikh Flexi Cap Fund', type: 'mf' }).image).toBe('/fundhouses/ppfas.png')
+    expect(holdingMarkStyle({ name: 'HDFC Flexi Cap Fund', type: 'mf' }).image).toBe('/fundhouses/hdfc.png')
     expect(holdingMarkStyle({ name: 'Mirae Asset Large Cap Fund', type: 'mf' }).label).toBe('Mirae')
-    expect(holdingMarkStyle({ name: 'HDFC Flexi Cap Fund', type: 'mf' }).symbol).toBe('hdfc')
+    expect(holdingMarkStyle({ name: 'SBI Bluechip Fund', type: 'mf' }).symbol).toBe('sbi')
+  })
+
+  it('HDFC BANK the stock keeps the bank symbol, not the MF logo', () => {
+    const bank = holdingMarkStyle({ symbol: 'HDFCBANK', name: 'HDFC Bank Ltd', type: 'equity' })
+    expect(bank.symbol).toBe('hdfc')
+    expect(bank.image).toBeUndefined()
   })
 
   it('unknown holdings fall back to deterministic initials tiles', () => {
