@@ -83,7 +83,7 @@ export default function Ring({
           strokeDasharray={`${circumference} ${circumference}`}
           strokeDashoffset={anim.interpolate({
             inputRange: [0, 1],
-            outputRange: [circumference, circumference * (1 - pct)],
+            outputRange: [circumference, 0],
           })}
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
         />
