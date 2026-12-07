@@ -36,7 +36,9 @@ export default function ProgressBar({
       anim.setValue(pct);
       return;
     }
-    anim.setValue(0);
+    // No setValue(0) here: mount starts at the initial 0 and draws up, while
+    // later value changes tween from the current fill — resetting to 0 made
+    // the bar collapse and regrow (flicker) on every sync update.
     Animated.timing(anim, {
       toValue: pct,
       duration,

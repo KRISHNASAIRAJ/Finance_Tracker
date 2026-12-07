@@ -45,7 +45,8 @@ export default function SemicircleGauge({
       anim.setValue(pct);
       return;
     }
-    anim.setValue(0);
+    // No setValue(0): mount draws from the initial 0, updates tween from the
+    // current sweep instead of collapsing and regrowing (flicker on sync).
     Animated.timing(anim, {
       toValue: pct,
       duration,
@@ -76,7 +77,7 @@ export default function SemicircleGauge({
           strokeDasharray={`${len} ${len}`}
           strokeDashoffset={anim.interpolate({
             inputRange: [0, 1],
-            outputRange: [len, len * (1 - pct)],
+            outputRange: [len, 0],
           })}
         />
       </Svg>
