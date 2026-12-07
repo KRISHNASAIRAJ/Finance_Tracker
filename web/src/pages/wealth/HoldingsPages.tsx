@@ -9,6 +9,7 @@ import {
   useDeleteHolding,
 } from '../../hooks/data/useInvestments'
 import { Badge, EmptyState, PageHeader, Skeleton } from '../../components/ui/Shared'
+import { HoldingMark } from '../../components/ui/HoldingMark'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { ConfirmDialog } from '../../components/ui/Modal'
@@ -111,6 +112,7 @@ export function HoldingsListPage() {
             const pnlPct = holdingPnLPct(h)
             return (
               <div key={h.id} className="group flex items-center gap-4 border-b border-white/5 px-5 py-3 last:border-0">
+                <HoldingMark symbol={h.symbol} name={h.fund_name} type={h.type} amc={h.amc} size="md" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <p className="truncate text-sm font-medium text-white/85">{h.symbol}</p>
@@ -125,7 +127,9 @@ export function HoldingsListPage() {
                 <div className="shrink-0 text-right">
                   <p className="text-sm font-semibold text-white tnum">{paiseToRupees(value)}</p>
                   <p className={`text-xs font-medium ${pnlPct >= 0 ? 'text-[#3EE6B0]' : 'text-[#FF4D66]'}`}>
-                    {pnlPct >= 0 ? '+' : ''}{pnlPct.toFixed(1)}%
+                    {pnlPct >= 0 ? '+' : '−'}
+                    {paiseToRupees(Math.abs(value - h.quantity * h.avg_buy_price))} ({pnlPct >= 0 ? '+' : ''}
+                    {pnlPct.toFixed(1)}%)
                   </p>
                 </div>
                 <div className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">

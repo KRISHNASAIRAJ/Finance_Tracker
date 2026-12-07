@@ -6,6 +6,7 @@ import { useHoldings } from '../../hooks/data/useInvestments'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
 import { Donut } from '../../components/charts/Charts'
 import { Badge, EmptyState, PageHeader, Skeleton, StatCard } from '../../components/ui/Shared'
+import { HoldingMark } from '../../components/ui/HoldingMark'
 import { formatNumber, paiseToRupees, paiseToRupeesCompact } from '../../lib/format'
 import { allocCategoryOf } from './WealthDashboardPage'
 
@@ -89,19 +90,31 @@ export function AllocationDetailPage() {
             <Card>
               <CardHeader title={`Holdings in ${category}`} />
               <CardBody className="px-0 py-0">
-                {filtered.map((h) => (
-                  <div key={h.id} className="flex items-center gap-3 border-b border-white/5 px-5 py-3 last:border-0">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm text-white/80">{h.symbol}</p>
-                      <p className="text-xs text-white/35">
-                        Qty {formatNumber(h.quantity)} · Avg {paiseToRupees(h.avg_buy_price)}
-                      </p>
+                {filtered.map((h) => {
+                  const value = h.current_value ?? h.quantity * (h.current_price ?? 0)
+                  const cost = h.quantity * h.avg_buy_price
+                  const pnl = value - cost
+                  const pnlPct = cost > 0 ? (pnl / cost) * 100 : 0
+                  return (
+                    <div key={h.id} className="flex items-center gap-3 border-b border-white/5 px-5 py-3 last:border-0">
+                      <HoldingMark symbol={h.symbol} name={h.fund_name} type={h.type} amc={h.amc} size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm text-white/80">{h.symbol}</p>
+                        <p className="text-xs text-white/35">
+                          Qty {formatNumber(h.quantity)} · Avg {paiseToRupees(h.avg_buy_price)}
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="text-sm font-medium text-white tnum">{paiseToRupees(value)}</p>
+                        <p className={`text-xs font-medium ${pnl >= 0 ? 'text-[#3EE6B0]' : 'text-[#FF4D66]'}`}>
+                          {pnl >= 0 ? '+' : '−'}
+                          {paiseToRupees(Math.abs(pnl))} ({pnl >= 0 ? '+' : ''}
+                          {pnlPct.toFixed(1)}%)
+                        </p>
+                      </div>
                     </div>
-                    <p className="text-sm font-medium text-white tnum">
-                      {paiseToRupees(h.current_value ?? h.quantity * (h.current_price ?? 0))}
-                    </p>
-                  </div>
-                ))}
+                  )
+                })}
               </CardBody>
             </Card>
 

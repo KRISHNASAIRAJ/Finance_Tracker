@@ -52,7 +52,7 @@ Dark only, always. Tokens are the exact port of `mobile/src/shared/theme/meridia
 | useLists.ts | useBuyList/useUpsertBuyItem/useDeleteBuyItem, useGroceryList/…, useEssentials/useUpsertEssential/useDeleteEssential (+ ROUTINE_CATEGORIES/STATUSES) |
 | usePeopleHealth.ts | usePeople/useUpsertPerson/useDeletePerson (+ cadenceDays, nextDueAfter), useMedications/useUpsertMedication/useDeleteMedication |
 | useServiceIssues.ts | useServiceIssues/useUpsertServiceIssue/useDeleteServiceIssue (garage "report at next service") |
-| useRealized.ts | useRealizedTrades (read-only closed trades) + realizedCumulative() |
+| useRealized.ts | useRealizedTrades (read-only closed trades; P&L shown as numbers only) |
 | useNotesV2.ts | useNotesV2/useNoteFolders/useUpsertNoteV2/useDeleteNoteV2/useCreateFolder — mobile NotesV2 tables; NotesPage prefers v2 when rows exist, else legacy `notes` |
 
 Realtime: `useRealtimeSync(userId, onStatus)` — one RLS-scoped channel, debounced invalidation via `keysForTable(table, userId)` from `lib/realtimeKeys.ts` (pure, unit-tested; `note`/`folder` map to the v2 keys, `daily_reports` broad-refreshes). Tables must be on the `supabase_realtime` publication (migration 0060 added the NotesV2 tables).

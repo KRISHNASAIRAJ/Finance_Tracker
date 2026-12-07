@@ -13,18 +13,23 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
 import {
+  canAskLocationAgain,
   ensureLocationPermission,
   fetchWeatherForCity,
   getCachedWeather,
   getLastWeatherFailure,
   getWeather,
+  openAppSettings,
   setManualCity,
+  subscribeToPositionChanges,
   type WeatherFailure,
   type WeatherNow,
 } from '../services/weather';
 import { pushSleepWidget } from '../services/sleepWidget';
 
-const CHECK_EVERY_MS = 30 * 60 * 1000;
+// Matches the service freshness window, so each tick actually refetches
+// instead of re-serving the cached reading.
+const CHECK_EVERY_MS = 15 * 60 * 1000;
 
 export interface WeatherViewController {
   weather: WeatherNow | null;
@@ -47,6 +52,9 @@ export function useWeather(): WeatherViewController {
   // never overwrite a fresher reading already on screen.
   const loadSeq = useRef(0);
   const latestFetchedAt = useRef(0);
+  // Last coordinates the on-screen reading belongs to — the position watch
+  // compares against this so weather follows the user to a new area.
+  const latestCoords = useRef<{ lat: number; lon: number } | null>(null);
 
   useEffect(() => {
     mounted.current = true;
@@ -64,6 +72,7 @@ export function useWeather(): WeatherViewController {
       if (reading) {
         if (reading.fetchedAt >= latestFetchedAt.current) {
           latestFetchedAt.current = reading.fetchedAt;
+          latestCoords.current = { lat: reading.lat, lon: reading.lon };
           setWeather(reading);
         }
       } else if (seq === loadSeq.current) {
@@ -93,6 +102,7 @@ export function useWeather(): WeatherViewController {
       .then((cached) => {
         if (mounted.current && cached && cached.fetchedAt >= latestFetchedAt.current) {
           latestFetchedAt.current = cached.fetchedAt;
+          latestCoords.current = { lat: cached.lat, lon: cached.lon };
           setWeather(cached);
         }
       })
@@ -109,14 +119,48 @@ export function useWeather(): WeatherViewController {
     };
   }, [load]);
 
+  // While the app is in use, follow the device position: when it moves to a
+  // different area (~3 km+), refetch the weather for the new place instead of
+  // showing the opening location's reading for the whole session.
+  useEffect(() => {
+    let unsubscribe: (() => void) | null = null;
+    let cancelled = false;
+    subscribeToPositionChanges((lat, lon) => {
+      const current = latestCoords.current;
+      if (current && Math.abs(current.lat - lat) < 0.03 && Math.abs(current.lon - lon) < 0.03) {
+        return;
+      }
+      latestCoords.current = { lat, lon };
+      load(true);
+    })
+      .then((stop) => {
+        if (cancelled) stop?.();
+        else unsubscribe = stop;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
+  }, [load]);
+
   const refresh = useCallback(async () => {
     await load(true);
   }, [load]);
 
   const grantLocation = useCallback(async () => {
     const granted = await ensureLocationPermission();
-    if (granted) await load(true);
-    else if (mounted.current) setFailure('permission-denied');
+    if (granted) {
+      await load(true);
+      return;
+    }
+    if (mounted.current) setFailure('permission-denied');
+    // Android will never show the prompt again after a "never ask again"
+    // denial — re-requesting loops silently and the weather never updates.
+    // Take the user to Settings instead, where the permission can be granted.
+    if (!(await canAskLocationAgain())) {
+      await openAppSettings();
+    }
   }, [load]);
 
   const useCity = useCallback(async (city: string) => {
@@ -129,6 +173,7 @@ export function useWeather(): WeatherViewController {
     await setManualCity(city);
     if (mounted.current) {
       latestFetchedAt.current = reading.fetchedAt;
+      latestCoords.current = { lat: reading.lat, lon: reading.lon };
       setWeather(reading);
       setFailure(null);
     }

@@ -1,15 +1,14 @@
 /**
  * realizedPnl — aggregation helpers for closed (realized) trades.
  *
- * Data comes from the `realized_trades` table (Trendlyne P&L Statement
- * import; holdings/unrealized continue to come from Kite sync untouched).
+ * Data comes from the `realized_trades` table (closed-trades import;
+ * holdings/unrealized continue to come from Kite sync untouched).
  * Money is paise (BIGINT in DB), dates are `YYYY-MM-DD` sell dates.
  *
- * The Wealth chart plots CUMULATIVE realized P&L by sell date, so the curve
- * reads like a bank balance of trading profit/loss over time. Ranges filter
- * the visible window but the cumulative value stays honest: when a window
- * starts mid-history, the first plotted point carries the balance built up
- * before the window (`cumulativeSeries` prepends it).
+ * Realized P&L is shown as a NUMBER only (total, win rate, best/worst) —
+ * never as a chart line. The trend chart on the Wealth screen plots the
+ * portfolio VALUE from daily snapshots, which is how the portfolio itself
+ * rose/fell; P&L is a stat, not a trajectory.
  */
 
 export interface RealizedTrade {
@@ -27,24 +26,6 @@ export interface RealizedTrade {
   source?: string;
 }
 
-export type RealizedRange = '1M' | '3M' | '1Y' | 'ALL';
-
-export const REALIZED_RANGES: RealizedRange[] = ['1M', '3M', '1Y', 'ALL'];
-
-export interface DailyRealized {
-  date: string; // YYYY-MM-DD (sell date)
-  profitPaise: number;
-  trades: number;
-}
-
-export interface RealizedPoint {
-  date: string;
-  cumulativePaise: number;
-  /** Profit booked on that exact date only (0 for the prepended boundary point). */
-  dayProfitPaise: number;
-  tradesOnDay: number;
-}
-
 export interface RealizedSummary {
   totalProfitPaise: number;
   trades: number;
@@ -57,76 +38,7 @@ export interface RealizedSummary {
   lastSellDate: string | null;
 }
 
-const DAY_MS = 86400000;
-
-function parseDay(date: string): number {
-  // YYYY-MM-DD → UTC midnight ms (dates are IST trading days; UTC parse of
-  // the bare date is consistent for ordering/differences).
-  const [y, m, d] = date.split('-').map(Number);
-  return Date.UTC(y, (m || 1) - 1, d || 1);
-}
-
-/** Trades sorted by sell date (stable for same-day order). */
-export function sortedBySellDate(trades: RealizedTrade[]): RealizedTrade[] {
-  return [...trades].sort((a, b) => parseDay(a.sellDate) - parseDay(b.sellDate));
-}
-
-/** Sum realized profit per sell date. */
-export function aggregateDaily(trades: RealizedTrade[]): DailyRealized[] {
-  const byDay = new Map<string, DailyRealized>();
-  for (const t of trades) {
-    const row = byDay.get(t.sellDate);
-    if (row) {
-      row.profitPaise += t.profitPaise;
-      row.trades += 1;
-    } else {
-      byDay.set(t.sellDate, { date: t.sellDate, profitPaise: t.profitPaise, trades: 1 });
-    }
-  }
-  return [...byDay.values()].sort((a, b) => parseDay(a.date) - parseDay(b.date));
-}
-
-/**
- * Cumulative realized P&L series for a range window.
- *
- * - ALL: one point per sell date, running total.
- * - 1M/3M/1Y: points inside the window; if trades exist before the window,
- *   a boundary point at the first in-window date carries the pre-window
- *   balance so the curve doesn't falsely restart at zero.
- * Returns [] when there are no trades in the window.
- */
-export function cumulativeSeries(
-  trades: RealizedTrade[],
-  range: RealizedRange,
-  now: number = Date.now()
-): RealizedPoint[] {
-  const daily = aggregateDaily(trades);
-  if (daily.length === 0) return [];
-
-  const days = range === '1M' ? 30 : range === '3M' ? 90 : range === '1Y' ? 365 : null;
-  const cutoff = days === null ? null : now - days * DAY_MS;
-
-  const points: RealizedPoint[] = [];
-  let cumulative = 0;
-  for (const day of daily) {
-    const before = cumulative;
-    cumulative += day.profitPaise;
-    if (cutoff !== null && parseDay(day.date) < cutoff) continue;
-    if (cutoff !== null && points.length === 0 && before !== 0) {
-      // Pre-window balance anchored at this first in-window date.
-      points.push({ date: day.date, cumulativePaise: before, dayProfitPaise: 0, tradesOnDay: 0 });
-    }
-    points.push({
-      date: day.date,
-      cumulativePaise: cumulative,
-      dayProfitPaise: day.profitPaise,
-      tradesOnDay: day.trades,
-    });
-  }
-  return points;
-}
-
-/** All-time (or windowed-by-range? all-time) headline numbers for the card. */
+/** All-time headline numbers for the realized P&L card. */
 export function summarizeRealized(trades: RealizedTrade[]): RealizedSummary {
   let total = 0;
   let wins = 0;

@@ -78,7 +78,7 @@ function weatherIconName(w: { icon: WeatherIcon; isDay: boolean }): keyof typeof
 }
 
 const WEATHER_FAILURE_TEXT: Record<WeatherFailure, string> = {
-  'permission-denied': 'Location is off for Meridian. Enable it or use a city.',
+  'permission-denied': 'Location is off for Meridian. Enable it (or allow it in Settings) or use a city.',
   'location-off': 'Location services are off on this phone. Turn them on or use a city.',
   'no-location': "We couldn't get your location. Try again or use a city.",
   'network-error': "Couldn't reach the weather service. Try again.",
