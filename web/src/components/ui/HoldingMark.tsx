@@ -72,9 +72,9 @@ const STOCK_STYLES: Array<{ keys: string[]; style: BrandStyle }> = [
 ]
 
 const AMC_STYLES: Array<{ keys: string[]; style: BrandStyle }> = [
-  { keys: ['parag parikh', 'ppfas'], style: { label: 'PP', bg: '#0B2C4A', fg: '#FFFFFF' } },
+  { keys: ['parag parikh', 'ppfas'], style: { label: 'PPFAS', bg: '#FFFFFF', fg: '#14346B', image: '/fundhouses/ppfas.png' } },
   { keys: ['mirae'], style: { label: 'Mirae', bg: '#F26522', fg: '#FFFFFF' } },
-  { keys: ['hdfc'], style: { label: 'HDFC', bg: '#FFFFFF', fg: '#004C8F', symbol: 'hdfc' } },
+  { keys: ['hdfc'], style: { label: 'HDFC', bg: '#FFFFFF', fg: '#ED1C24', image: '/fundhouses/hdfc.png' } },
   { keys: ['icici'], style: { label: 'ICICI', bg: '#002E5D', fg: '#FFFFFF', symbol: 'icici' } },
   { keys: ['sbi', 'state bank'], style: { label: 'SBI', bg: '#FFFFFF', fg: '#0B5BD7', symbol: 'sbi' } },
   { keys: ['axis'], style: { label: 'AXIS', bg: '#FFFFFF', fg: '#A0194B', symbol: 'axis' } },
@@ -88,7 +88,7 @@ const AMC_STYLES: Array<{ keys: string[]; style: BrandStyle }> = [
   { keys: ['canara robeco'], style: { label: 'CAN', bg: '#005BAA', fg: '#FFFFFF' } },
   { keys: ['uti'], style: { label: 'UTI', bg: '#8A1538', fg: '#FFFFFF' } },
   { keys: ['tata'], style: { label: 'TATA', bg: '#1C3664', fg: '#FFFFFF' } },
-  { keys: ['motilal'], style: { label: 'MO', bg: '#0B2C4A', fg: '#FFFFFF' } },
+  { keys: ['motilal'], style: { label: 'MO', bg: '#FFFFFF', fg: '#0B2C4A', image: '/fundhouses/motilal.png' } },
   { keys: ['quant'], style: { label: 'QUANT', bg: '#111111', fg: '#FFFFFF' } },
   { keys: ['mahindra'], style: { label: 'MM', bg: '#00529B', fg: '#FFFFFF' } },
   { keys: ['franklin'], style: { label: 'FT', bg: '#00529B', fg: '#FFFFFF' } },
@@ -97,7 +97,7 @@ const AMC_STYLES: Array<{ keys: string[]; style: BrandStyle }> = [
   { keys: ['edelweiss'], style: { label: 'EDEL', bg: '#5B2D86', fg: '#FFFFFF' } },
   { keys: ['idbi'], style: { label: 'IDBI', bg: '#00695C', fg: '#FFFFFF' } },
   { keys: ['lic mutual', 'lic mf'], style: { label: 'LIC', bg: '#00529B', fg: '#FFFFFF' } },
-  { keys: ['invesco'], style: { label: 'INV', bg: '#00529B', fg: '#FFFFFF' } },
+  { keys: ['invesco'], style: { label: 'INV', bg: '#FFFFFF', fg: '#0B3B8C', image: '/fundhouses/invesco.png' } },
   { keys: ['samco'], style: { label: 'SAMCO', bg: '#111111', fg: '#FFD02F' } },
   { keys: ['whiteoak', 'white oak'], style: { label: 'WO', bg: '#1A1A1A', fg: '#FFFFFF' } },
   { keys: ['navi'], style: { label: 'NAVI', bg: '#4B2E83', fg: '#FFFFFF' } },

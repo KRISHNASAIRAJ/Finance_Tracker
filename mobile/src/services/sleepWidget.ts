@@ -187,7 +187,10 @@ export function lastNightBuckets(
       const group = byNight.get(key)!;
       if (group.length >= 2) return group; // skip stray 1-bucket groups
     }
-    return [];
+    // The configured window can miss the real sleep (wrong window, travel,
+    // or a night that started before it) — a misconfigured window must never
+    // blank the widget's DEEP / LIGHT / AWAKE lanes. Fall through to the
+    // plain gap split, which only needs the recorded timeline.
   }
 
   let start = 0;
@@ -394,7 +397,34 @@ export async function pushSleepWidget(payload?: SleepWidgetPayload): Promise<voi
     const sleep = useSleepStore.getState();
     const buckets = await getMotionBuckets().catch(() => [] as MotionBucket[]);
     const weather = await cachedWeather();
-    data = computeSleepWidgetPayload(sleep.entries, new Date(), {
+    // While the tracker is running there is no saved entry for tonight yet.
+    // Show the live session (bed = start, wake = now) so the widget's stage
+    // lanes fill in from the moment tracking starts instead of showing only
+    // yesterday's night (or nothing at all).
+    let entries = sleep.entries;
+    try {
+      const { getMotionStatus } = require('../modules/sleep/sleepMotion');
+      const status = await getMotionStatus();
+      const startedAt = Number(status?.startedAt) || 0;
+      if (status?.running && startedAt > 0 && Date.now() - startedAt < 16 * 3600 * 1000) {
+        entries = [
+          ...sleep.entries,
+          {
+            id: 'live-session',
+            startTime: new Date(startedAt).toISOString(),
+            endTime: new Date().toISOString(),
+            quality: null,
+            mood: null,
+            interruptions: 0,
+            notes: '',
+            source: 'auto-motion',
+          },
+        ];
+      }
+    } catch (e) {
+      warnSuppressed(e);
+    }
+    data = computeSleepWidgetPayload(entries, new Date(), {
       buckets,
       sensitivity: sleep.autoConfig.sensitivity,
       sleepStartMin: sleep.autoConfig.sleepStartMin,

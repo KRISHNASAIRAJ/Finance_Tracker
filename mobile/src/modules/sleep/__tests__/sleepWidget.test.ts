@@ -18,13 +18,15 @@ function minute(y: number, m: number, d: number, h: number, min: number): number
   return Math.floor(new Date(y, m - 1, d, h, min).getTime() / 60000);
 }
 
+/** A still motion bucket at the given epoch minute. */
+const bucket = (m: number): MotionBucket => ({ m, v: 0.1, s: 0 });
+
 describe('lastNightBuckets', () => {
   it('keeps the sleep night and drops post-wake daytime motion', () => {
     const evening = minute(2026, 11, 16, 22, 0);
     const afterMidnight = minute(2026, 11, 17, 2, 0);
     const noon = minute(2026, 11, 17, 14, 0);
-    const b = (m: number): MotionBucket => ({ m, v: 0.1, s: 0 });
-    const all = [b(noon), b(afterMidnight), b(evening)];
+    const all = [bucket(noon), bucket(afterMidnight), bucket(evening)];
 
     // With the window, only the real night survives — a stray noon bucket must
     // never become the "last night" and blank the widget's DEEP / LIGHT bars.
@@ -33,9 +35,15 @@ describe('lastNightBuckets', () => {
   });
 
   it('still splits by a plain gap when no window is given', () => {
-    const b = (m: number): MotionBucket => ({ m, v: 0.1, s: 0 });
-    const all = [b(1000), b(1010), b(2000)];
+    const all = [bucket(1000), bucket(1010), bucket(2000)];
     expect(lastNightBuckets(all).map((x) => x.m)).toEqual([2000]);
+  });
+
+  it('falls back to the gap split when the window misses the recorded sleep', () => {
+    // A misconfigured night window must never blank the widget lanes.
+    const noon = minute(2026, 11, 17, 14, 0);
+    const all = [bucket(noon), bucket(noon + 5)];
+    expect(lastNightBuckets(all, START, END).map((x) => x.m)).toEqual([noon, noon + 5]);
   });
 });
 import type { SleepEntry } from '../store';

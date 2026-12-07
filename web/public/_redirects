@@ -1,0 +1,3 @@
+# SPA fallback: every deep link (/wealth/holdings, /finance/... etc.) must
+# serve the app shell instead of Netlify's 404 page.
+/*    /index.html   200

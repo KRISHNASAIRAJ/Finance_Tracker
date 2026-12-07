@@ -75,8 +75,8 @@ const POSITION_KEY = 'meridian_weather_position';
 const FRESH_MS = 15 * 60 * 1000;
 /** The cached reading is still shown as a fallback for a day. */
 const STALE_MAX_MS = 24 * 60 * 60 * 1000;
-/** A GPS fix is never awaited for longer than this. */
-const LOCATION_TIMEOUT_MS = 10 * 1000;
+/** A GPS fix is never awaited for longer than this (two attempts max). */
+const LOCATION_TIMEOUT_MS = 6 * 1000;
 /** A cached position (rounded to ~1 km) stays usable for a day: an indoor
  * GPS fix often times out, and yesterday's city-level fix beats no weather. */
 const POSITION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -562,9 +562,10 @@ export async function getWeather(force = false): Promise<WeatherNow | null> {
   const granted = await ensureLocationPermission();
   if (granted) {
     const servicesOn = await locationServicesEnabled();
-    if (!servicesOn) {
-      lastFailure = 'location-off';
-    } else {
+    // Some OEMs report location services as off while they are on, so a GPS
+    // attempt is made either way; 'location-off' is only reported when the
+    // attempt also finds nothing.
+    {
       const gps = await getGpsPosition();
       if (gps) {
         let weather = await fetchForecast(gps.lat, gps.lon, '');
@@ -585,7 +586,7 @@ export async function getWeather(force = false): Promise<WeatherNow | null> {
         }
         lastFailure = 'network-error';
       } else {
-        lastFailure = 'no-location';
+        lastFailure = servicesOn ? 'no-location' : 'location-off';
       }
     }
   } else {
