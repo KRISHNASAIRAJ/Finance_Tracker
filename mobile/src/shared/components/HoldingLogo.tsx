@@ -15,14 +15,15 @@ import { Image, StyleSheet, Text, View, type ImageSourcePropType } from 'react-n
 import { SymbolGlyph, type SymbolKind } from './BankLogoSymbols';
 
 /** Bundled fund-house logos (downloaded once, shipped with the app). */
-export type FundHouseLogoKey = 'ppfas' | 'hdfc' | 'invesco' | 'motilal' | 'nippon';
+export type FundHouseLogoKey = 'ppfas' | 'hdfc' | 'invesco' | 'motilal';
 
+// Bundled PNG logos only. Groww's "nippon_groww.png" is actually WebP under a
+// .png name, which AAPT rejects at build time, so Nippon keeps its monogram.
 const FUND_HOUSE_LOGOS: Record<FundHouseLogoKey, ImageSourcePropType> = {
   ppfas: require('../../../assets/fundhouses/ppfas.png'),
   hdfc: require('../../../assets/fundhouses/hdfc.png'),
   invesco: require('../../../assets/fundhouses/invesco.png'),
   motilal: require('../../../assets/fundhouses/motilal.png'),
-  nippon: require('../../../assets/fundhouses/nippon.png'),
 };
 
 export interface HoldingMarkStyle {
@@ -105,7 +106,7 @@ const AMC_STYLES: Array<{ keys: string[]; style: HoldingMarkStyle }> = [
   { keys: ['axis'], style: { label: 'AXIS', bg: '#FFFFFF', fg: '#A0194B', symbol: 'axis' } },
   { keys: ['hsbc'], style: { label: 'HSBC', bg: '#FFFFFF', fg: '#DB0011', symbol: 'hsbc' } },
   { keys: ['baroda bnp', 'bank of baroda'], style: { label: 'B', bg: '#F26522', fg: '#FFFFFF', symbol: 'bob' } },
-  { keys: ['nippon'], style: { label: 'NIP', bg: '#FFFFFF', fg: '#DA291C', logo: 'nippon' } },
+  { keys: ['nippon'], style: { label: 'NIP', bg: '#DA291C', fg: '#FFFFFF' } },
   { keys: ['kotak'], style: { label: 'KOTAK', bg: '#DA251D', fg: '#FFFFFF' } },
   { keys: ['aditya birla'], style: { label: 'ABSL', bg: '#CC0000', fg: '#FFFFFF' } },
   { keys: ['dsp'], style: { label: 'DSP', bg: '#003DA5', fg: '#FFFFFF' } },

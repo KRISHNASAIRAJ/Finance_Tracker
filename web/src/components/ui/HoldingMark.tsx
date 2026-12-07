@@ -80,7 +80,7 @@ const AMC_STYLES: Array<{ keys: string[]; style: BrandStyle }> = [
   { keys: ['axis'], style: { label: 'AXIS', bg: '#FFFFFF', fg: '#A0194B', symbol: 'axis' } },
   { keys: ['hsbc'], style: { label: 'HSBC', bg: '#FFFFFF', fg: '#DB0011', symbol: 'hsbc' } },
   { keys: ['baroda bnp', 'bank of baroda'], style: { label: 'B', bg: '#F26522', fg: '#FFFFFF', symbol: 'bob' } },
-  { keys: ['nippon'], style: { label: 'NIP', bg: '#FFFFFF', fg: '#DA291C', image: '/fundhouses/nippon.png' } },
+  { keys: ['nippon'], style: { label: 'NIP', bg: '#DA291C', fg: '#FFFFFF' } },
   { keys: ['kotak'], style: { label: 'KOTAK', bg: '#DA251D', fg: '#FFFFFF' } },
   { keys: ['aditya birla'], style: { label: 'ABSL', bg: '#CC0000', fg: '#FFFFFF' } },
   { keys: ['dsp'], style: { label: 'DSP', bg: '#003DA5', fg: '#FFFFFF' } },
