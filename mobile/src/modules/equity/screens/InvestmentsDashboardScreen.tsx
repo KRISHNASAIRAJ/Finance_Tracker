@@ -46,6 +46,8 @@ import {
   todayPnLSplit,
 } from '../store';
 import { useEquitySync, syncActionPlan } from '../hooks/useEquitySync';
+import { useIpoFeed } from '../../ipos/hooks/useIpoFeed';
+import { ipoStatusOf, todayIst } from '../../../services/ipoFeed';
 import { useAuth } from '../../../services/AuthProvider';
 import { processSyncQueue } from '../../../services/syncQueue';
 import { supabase } from '../../../services/supabaseClient';
@@ -91,6 +93,12 @@ export default function InvestmentsDashboardScreen() {
   // Chart scrubbing (tap/drag a chart to see the value at that point)
   const [trendSel, setTrendSel] = useState<number | null>(null);
   const { pullFromCloud } = useEquitySync();
+  const { feed: ipoFeed } = useIpoFeed();
+  const ipoToday = todayIst();
+  const openIpos = ipoFeed.filter((ipo) => ipoStatusOf(ipo, ipoToday) === 'open');
+  const upcomingIpos = ipoFeed.filter((ipo) => ipoStatusOf(ipo, ipoToday) === 'upcoming');
+  const ipoSpotlight = openIpos.length > 0 ? openIpos : upcomingIpos;
+  const ipoLabel = openIpos.length > 0 ? 'OPEN' : 'UPCOMING';
   const { user } = useAuth();
   const [editPlan, setEditPlan] = useState(false);
   const [draftPlan, setDraftPlan] = useState('');
@@ -373,6 +381,34 @@ export default function InvestmentsDashboardScreen() {
             </View>
           </View>
         </Card>
+      </Rise>
+
+      {/* IPOs — auto-fed mainboard calendar; tap for the full tracker */}
+      <Rise index={2}>
+        <PressScale onPress={() => navigation.navigate('IpoTracker')} scale={0.99}>
+          <Card style={styles.ipoCard}>
+            <View style={styles.ipoTopRow}>
+              <View style={styles.ipoIcon}>
+                <Ionicons name="trending-up" size={15} color={mc.red} />
+              </View>
+              <View style={styles.ipoCountBlock}>
+                <Text style={styles.ipoCount}>{ipoSpotlight.length}</Text>
+                <Text style={styles.ipoCountLabel}>
+                  {ipoLabel} IPO{ipoSpotlight.length === 1 ? '' : 'S'}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={mc.textGhost} />
+            </View>
+            <Text style={styles.ipoNames} numberOfLines={2}>
+              {ipoSpotlight.length === 0
+                ? 'No mainboard IPOs in the window'
+                : ipoSpotlight
+                    .slice(0, 2)
+                    .map((ipo) => ipo.name.replace(/ Limited$/, ''))
+                    .join(' · ') + (ipoSpotlight.length > 2 ? ` +${ipoSpotlight.length - 2}` : '')}
+            </Text>
+          </Card>
+        </PressScale>
       </Rise>
 
       {/* Realized P&L — closed trades only (holdings above stay Kite-synced) */}
@@ -778,6 +814,43 @@ export default function InvestmentsDashboardScreen() {
 }
 
 const styles = StyleSheet.create({
+  ipoCard: {
+    gap: 10,
+  },
+  ipoTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  ipoIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: mc.redDim,
+  },
+  ipoCountBlock: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 8,
+  },
+  ipoCount: {
+    fontSize: 26,
+    fontWeight: '500',
+    color: mc.text,
+  },
+  ipoCountLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+    letterSpacing: 1,
+    color: mc.textDim,
+  },
+  ipoNames: {
+    fontSize: 12,
+    color: mc.textDim,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

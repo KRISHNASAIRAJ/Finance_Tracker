@@ -61,6 +61,7 @@ import AddEditGoalScreen from '../modules/equity/screens/AddEditGoalScreen';
 import HoldingsListScreen from '../modules/equity/screens/HoldingsListScreen';
 import AllocationDetailScreen from '../modules/equity/screens/AllocationDetailScreen';
 import LoansManagerScreen from '../modules/equity/screens/LoansManagerScreen';
+import IpoTrackerScreen from '../modules/ipos/screens/IpoTrackerScreen';
 
 import MoreMenuScreen from '../modules/personal/screens/MoreMenuScreen';
 import PersonalNotesScreen from '../modules/personal/screens/PersonalNotesScreen';
@@ -149,6 +150,7 @@ export type InvestmentsStackParamList = {
   AddEditGoal: { goalId?: string } | undefined;
   AllocationDetail: undefined;
   LoansManager: undefined;
+  IpoTracker: undefined;
 };
 
 export type MoreStackParamList = {
@@ -310,6 +312,7 @@ function InvestmentsStackNavigator() {
       <InvestmentsStack.Screen name="HoldingsList" component={HoldingsListScreen} />
       <InvestmentsStack.Screen name="AllocationDetail" component={AllocationDetailScreen} />
       <InvestmentsStack.Screen name="LoansManager" component={LoansManagerScreen} />
+      <InvestmentsStack.Screen name="IpoTracker" component={IpoTrackerScreen} />
     </InvestmentsStack.Navigator>
   );
 }

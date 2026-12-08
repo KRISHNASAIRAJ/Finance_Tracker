@@ -116,6 +116,7 @@ const TAB_DESTINATIONS: Record<string, { tab: string; routes: StackRoute[] }> = 
   AllMaintenance: { tab: 'GarageTab', routes: [{ name: 'GarageDashboard' }, { name: 'AllMaintenance' }] },
   AddFuelFill: { tab: 'GarageTab', routes: [{ name: 'GarageDashboard' }, { name: 'AddFuelFill' }] },
   InvestmentsDashboard: { tab: 'InvestmentsTab', routes: [{ name: 'InvestmentsDashboard' }] },
+  IpoTracker: { tab: 'InvestmentsTab', routes: [{ name: 'InvestmentsDashboard' }, { name: 'IpoTracker' }] },
   MainHome: { tab: 'HomeTab', routes: [{ name: 'MainHome' }] },
 };
 

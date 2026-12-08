@@ -46,6 +46,7 @@ export const COMMAND_PAGES: Array<{ label: string; to: string; hint: string }> =
   { label: 'Loans & FDs', to: '/wealth/loans', hint: 'Wealth' },
   { label: 'Portfolio history', to: '/wealth/history', hint: 'Wealth' },
   { label: 'AI recommendations', to: '/wealth/ai', hint: 'Wealth' },
+  { label: 'IPOs', to: '/wealth/ipos', hint: 'Wealth' },
   { label: 'Habits', to: '/habits', hint: 'Daily tracker' },
   { label: 'Sleep', to: '/sleep', hint: 'Nights & trends' },
   { label: 'Meals', to: '/meals', hint: 'Food log' },

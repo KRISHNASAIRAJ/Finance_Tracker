@@ -293,6 +293,19 @@ const FIELD_ALIASES: Record<string, Record<string, string>> = {
     createdAt: 'created_at',
     fixedAt: 'fixed_at',
   },
+  ipo_decisions: {
+    ipoId: 'ipo_id',
+    ipoName: 'ipo_name',
+    openDate: 'open_date',
+    closeDate: 'close_date',
+    allotmentDate: 'allotment_date',
+    listingDate: 'listing_date',
+    priceBand: 'price_band',
+    lotSize: 'lot_size',
+    minInvestmentPaise: 'min_investment_paise',
+    appliedAt: 'applied_at',
+    updatedAt: 'updated_at',
+  },
 };
 
 function normalizePayload(entity: string, raw: Record<string, unknown>): Record<string, unknown> {
@@ -323,6 +336,7 @@ const ON_CONFLICT_TARGET: Record<string, string> = {
   user_settings: 'user_id',
   habit_logs: 'user_id,log_date',
   meal_plans: 'user_id,plan_date,slot',
+  ipo_decisions: 'user_id,ipo_id',
 };
 
 /**
