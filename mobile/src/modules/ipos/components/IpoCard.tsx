@@ -4,12 +4,13 @@
  */
 
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { mc, mr } from '../../../shared/theme/meridian';
 import { Card, Chip, Label, PressScale } from '../../../shared/components/meridian';
 import type { Ipo, IpoStatus } from '../../../services/ipoFeed';
+import type { IpoMarket } from '../../../services/ipoMarket';
 import { formatIpoDay, formatIpoRupees } from '../reminders';
 import type { IpoDecision, IpoDecisionStatus } from '../store';
 
@@ -18,6 +19,8 @@ interface IpoCardProps {
   status: IpoStatus;
   today: string;
   decision?: IpoDecision;
+  market?: IpoMarket;
+  onOpen: () => void;
   onDecide: (status: IpoDecisionStatus) => void;
   onClear: () => void;
 }
@@ -82,13 +85,19 @@ function statusLabel(status: IpoStatus, closesToday: boolean): { text: string; h
   return { text: 'LISTED', hot: false };
 }
 
-export default function IpoCard({ ipo, status, today, decision, onDecide, onClear }: IpoCardProps) {
+export default function IpoCard({ ipo, status, today, decision, market, onOpen, onDecide, onClear }: IpoCardProps) {
   const badge = statusLabel(status, status === 'open' && ipo.closeDate === today);
   const oneLot = ipo.minInvestmentPaise !== null ? formatIpoRupees(ipo.minInvestmentPaise) : '—';
   const showOutcome = decision?.status === 'applied' && !!ipo.allotmentDate && today >= ipo.allotmentDate;
+  const showMarket = status !== 'listed' && !!market && (market.gmp !== null || market.subscription?.total != null);
 
   return (
     <Card style={styles.card}>
+      <Pressable
+        onPress={onOpen}
+        accessibilityLabel={`${ipo.name} market details`}
+        style={({ pressed }) => (pressed ? styles.pressed : undefined)}
+      >
       <View style={styles.topRow}>
         <View style={styles.nameBlock}>
           <Text style={styles.name} numberOfLines={2}>
@@ -121,6 +130,30 @@ export default function IpoCard({ ipo, status, today, decision, onDecide, onClea
           Allotment {ipo.allotmentDate ? formatIpoDay(ipo.allotmentDate) : 'TBA'}
         </Text>
       </View>
+
+      {showMarket ? (
+        <View style={styles.marketRow}>
+          <View style={styles.marketItem}>
+            <Text style={styles.marketLabel}>GMP</Text>
+            <Text style={styles.marketValue}>
+              {market!.gmp !== null
+                ? `${market!.gmp > 0 ? '+' : ''}₹${market!.gmp.toLocaleString('en-IN')}`
+                : '--'}
+              {market!.gmpPct !== null
+                ? ` (${market!.gmpPct > 0 ? '+' : ''}${market!.gmpPct}%)`
+                : ''}
+            </Text>
+          </View>
+          {market!.subscription?.total != null ? (
+            <View style={styles.marketItem}>
+              <Text style={styles.marketLabel}>SUBSCRIBED</Text>
+              <Text style={styles.marketValue}>{market!.subscription.total}×</Text>
+            </View>
+          ) : null}
+          <Ionicons name="chevron-forward" size={13} color={mc.textGhost} style={styles.marketChevron} />
+        </View>
+      ) : null}
+      </Pressable>
 
       <View style={styles.actions}>
         {!decision ? (
@@ -252,6 +285,34 @@ const styles = StyleSheet.create({
   dateSep: {
     fontSize: 11,
     color: mc.textGhost,
+  },
+  pressed: {
+    opacity: 0.7,
+  },
+  marketRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 18,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: mc.lineSoft,
+  },
+  marketItem: {
+    gap: 2,
+  },
+  marketLabel: {
+    fontSize: 9,
+    fontWeight: '600',
+    letterSpacing: 0.8,
+    color: mc.textDim,
+  },
+  marketValue: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: mc.redSoft,
+  },
+  marketChevron: {
+    marginLeft: 'auto',
   },
   actions: {
     flexDirection: 'row',
