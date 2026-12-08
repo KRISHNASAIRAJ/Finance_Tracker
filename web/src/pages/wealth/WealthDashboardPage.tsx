@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { History, Lock, Plus, RefreshCw, Sparkles, Target, Wallet } from 'lucide-react'
+import { History, Lock, Plus, RefreshCw, Sparkles, Target, Wallet, ChevronRight, TrendingUp } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import {
   useFDs,
@@ -19,6 +19,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
 import { Donut, TrendArea } from '../../components/charts/Charts'
 import { useRealizedTrades } from '../../hooks/data/useRealized'
+import { useIpoFeed } from '../../hooks/data/useIpos'
+import { ipoStatusOf, todayIst } from '../../lib/ipoFeed'
 import { Button } from '../../components/ui/Button'
 import { PageHeader, Skeleton, StatCard } from '../../components/ui/Shared'
 import { Field } from '../../components/ui/Field'
@@ -65,6 +67,12 @@ export function WealthDashboardPage() {
   const { data: realizedTrades } = useRealizedTrades(userId)
   const { data: snapshots } = usePortfolioSnapshots(userId)
   const [portfolioRange, setPortfolioRange] = useState<'1W' | '1M' | '3M' | '1Y'>('1M')
+  const { data: ipoFeed } = useIpoFeed()
+  const ipoToday = todayIst()
+  const openIpos = (ipoFeed ?? []).filter((ipo) => ipoStatusOf(ipo, ipoToday) === 'open')
+  const upcomingIpos = (ipoFeed ?? []).filter((ipo) => ipoStatusOf(ipo, ipoToday) === 'upcoming')
+  const ipoSpotlight = openIpos.length > 0 ? openIpos : upcomingIpos
+  const ipoLabel = openIpos.length > 0 ? 'OPEN' : 'UPCOMING'
 
   useEffect(() => {
     setDraft(plan ?? '')
@@ -222,6 +230,33 @@ export function WealthDashboardPage() {
           </Button>
         </Link>
       </div>
+
+      <Link to="/wealth/ipos" className="block">
+        <Card className="p-4 transition-colors hover:border-[#EB0028]/40">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EB0028]/15">
+              <TrendingUp className="h-4 w-4 text-[#EB0028]" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline gap-2">
+                <span className="text-2xl font-semibold text-white tnum">{ipoSpotlight.length}</span>
+                <span className="text-[10px] font-semibold uppercase tracking-widest text-white/40">
+                  {ipoLabel} IPO{ipoSpotlight.length === 1 ? '' : 'S'}
+                </span>
+              </div>
+              <p className="truncate text-xs text-white/35">
+                {ipoSpotlight.length === 0
+                  ? 'No mainboard IPOs in the window'
+                  : ipoSpotlight
+                      .slice(0, 2)
+                      .map((ipo) => ipo.name.replace(/ Limited$/, ''))
+                      .join(' · ') + (ipoSpotlight.length > 2 ? ` +${ipoSpotlight.length - 2}` : '')}
+              </p>
+            </div>
+            <ChevronRight className="h-4 w-4 shrink-0 text-white/25" />
+          </div>
+        </Card>
+      </Link>
 
       {isLoading ? (
         <Skeleton className="h-36 w-full" />

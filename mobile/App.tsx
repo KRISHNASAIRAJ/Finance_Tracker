@@ -22,6 +22,7 @@ import AuthGate from './src/shared/components/AuthGate';
 import { exportAllData, TASK_NAME, cleanOldBackups } from './src/services/backupService';
 import { scheduleNextBackup, registerBackupTask } from './src/services/backupScheduler';
 import { scheduleAllReminders, requestNotificationPermission } from './src/services/notificationService';
+import { loadIpos } from './src/modules/ipos/hooks/useIpoFeed';
 import { setupNotificationHandler } from './src/services/pushNotifications';
 import { AuthProvider } from './src/services/AuthProvider';
 import { registerSyncTask } from './src/services/syncScheduler';
@@ -270,6 +271,9 @@ export default function App() {
     // the session user id on flush, so no userId is needed here.
     applyScheduledFixedExpenseChanges().catch(() => {});
     requestNotificationPermission().then(() => {
+      // Refresh the IPO calendar in the background; it re-arms its own
+      // reminders when new dates land (never blocks the other schedules).
+      loadIpos().catch(() => {});
       scheduleAllReminders();
       // Pill reminders are scheduled a moment later so the persisted
       // medication list has finished hydrating.

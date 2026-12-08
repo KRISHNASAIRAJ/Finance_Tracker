@@ -45,6 +45,7 @@ import { LoansPage } from './pages/wealth/LoansPage'
 import { PortfolioHistoryPage } from './pages/wealth/PortfolioHistoryPage'
 import { AllocationDetailPage } from './pages/wealth/AllocationDetailPage'
 import { AIRecommendationsPage } from './pages/wealth/AIRecommendationsPage'
+import { IposPage } from './pages/wealth/IposPage'
 
 // Personal / More
 import { MoreMenuPage } from './pages/personal/MoreMenuPage'
@@ -163,6 +164,7 @@ export default function App() {
             <Route path="/wealth/history" element={<PortfolioHistoryPage />} />
             <Route path="/wealth/allocation/:cat" element={<AllocationDetailPage />} />
             <Route path="/wealth/ai" element={<AIRecommendationsPage />} />
+            <Route path="/wealth/ipos" element={<IposPage />} />
 
             {/* Personal */}
             <Route path="/more" element={<MoreMenuPage />} />

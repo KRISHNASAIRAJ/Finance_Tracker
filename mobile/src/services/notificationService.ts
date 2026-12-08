@@ -9,6 +9,7 @@ import { useGarageStore } from '../modules/garage/store';
 import { usePersonalStore } from '../modules/personal/store';
 import { isExpoGo } from '../shared/isExpoGo';
 import { quoteForDate } from '../shared/dailyContent';
+import { planIpoReminders } from '../modules/ipos/reminders';
 
 function warnSuppressed(e: unknown): void {
   if (__DEV__) console.warn('[notificationService] suppressed error', e);
@@ -404,6 +405,7 @@ async function setupChannels() {
       { id: 'offers', name: 'Offers & Coupons', importance: Notifications.AndroidImportance.HIGH, sound: 'default', vibrationPattern: [0, 250, 250, 250] },
       { id: 'medication-reminders', name: 'Pill Reminders', importance: Notifications.AndroidImportance.HIGH, sound: 'default', vibrationPattern: [0, 250, 250, 250] },
       { id: 'people_digest', name: 'Keep in Touch', importance: Notifications.AndroidImportance.DEFAULT, sound: 'default' },
+      { id: 'ipo_reminders', name: 'IPO Reminders', importance: Notifications.AndroidImportance.HIGH, sound: 'default', vibrationPattern: [0, 250, 250, 250] },
     ];
     for (const ch of channels) {
       await Notifications.setNotificationChannelAsync(ch.id, ch);
@@ -798,6 +800,47 @@ export async function refreshOfferReminders(): Promise<void> {
       }
     }
   } catch (e) { console.warn('[notificationService] offer reminders failed:', e); }
+}
+
+/**
+ * IPO reminders for mainboard issues (one lot per application):
+ *  - no decision yet → opening day 9 AM, last day 8 AM and 1 PM
+ *  - applied         → 1 AM the day after the allotment date
+ *  - not interested  → nothing
+ * Re-derived from the cached calendar + decisions on every rebuild or change,
+ * so extended dates and changed decisions never leave stale alarms behind.
+ */
+export async function refreshIpoReminders(): Promise<void> {
+  if (!ensureInit() || !Notifications) return;
+
+  if (!rebuildSnapshot) {
+    try {
+      const existing = await listScheduled();
+      for (const n of existing) {
+        const key = n?.content?.data?.dedupKey;
+        if (typeof key === 'string' && key.startsWith('ipo_')) {
+          await cancelScheduledNotification(n);
+        }
+      }
+    } catch (e) { console.warn('[notificationService] IPO cancel failed:', e); }
+  }
+
+  try {
+    const { useIpoStore } = require('../modules/ipos/store');
+    const { feed, decisions } = useIpoStore.getState();
+    const now = new Date();
+    for (const ipo of feed) {
+      for (const plan of planIpoReminders(ipo, decisions[ipo.id], now)) {
+        await scheduleLocal(
+          plan.title,
+          plan.body,
+          plan.at,
+          'ipo_reminders',
+          { screen: 'IpoTracker', ipoId: ipo.id, dedupKey: plan.key },
+        );
+      }
+    }
+  } catch (e) { console.warn('[notificationService] IPO reminders failed:', e); }
 }
 
 /**
@@ -1270,6 +1313,9 @@ export async function scheduleAllReminders(force = false) {
 
     // Offers expiring soon — 3 & 2 days before expiry at 6:00 PM IST.
     await refreshOfferReminders();
+
+    // IPO reminders — mainboard only, one lot (see refreshIpoReminders).
+    await refreshIpoReminders();
 
     // The daily "keep in touch" digest — ONE notification at 10:00 AM listing
     // everyone who is due that day.

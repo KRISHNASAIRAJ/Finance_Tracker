@@ -1,0 +1,102 @@
+import { istInstant, nextDay, planIpoReminders } from '../reminders';
+import type { Ipo } from '../../../services/ipoFeed';
+import type { IpoDecision } from '../store';
+
+const IPO: Ipo = {
+  id: 'acmeindustries',
+  name: 'Acme Industries Limited',
+  board: 'Mainboard',
+  exchanges: ['NSE'],
+  symbol: 'ACME',
+  priceBand: '₹100–110',
+  lotSize: 135,
+  minInvestmentPaise: 1485000,
+  openDate: '2026-12-08',
+  closeDate: '2026-12-10',
+  allotmentDate: '2026-12-11',
+  listingDate: '2026-12-15',
+  rhpUrl: null,
+};
+
+function decision(status: IpoDecision['status']): IpoDecision {
+  return {
+    id: 'row1',
+    ipoId: IPO.id,
+    name: IPO.name,
+    status,
+    appliedAt: null,
+    openDate: IPO.openDate,
+    closeDate: IPO.closeDate,
+    allotmentDate: IPO.allotmentDate,
+    priceBand: IPO.priceBand,
+    lotSize: IPO.lotSize,
+    minInvestmentPaise: IPO.minInvestmentPaise,
+    updatedAt: '2026-12-07T00:00:00.000Z',
+  };
+}
+
+describe('planIpoReminders', () => {
+  it('arms opening day 9 AM and last day 8 AM / 1 PM when undecided', () => {
+    const now = istInstant('2026-12-07', 12);
+    const plans = planIpoReminders(IPO, undefined, now);
+    expect(plans.map((p) => p.key)).toEqual([
+      'ipo_acmeindustries_open',
+      'ipo_acmeindustries_close_am',
+      'ipo_acmeindustries_close_pm',
+    ]);
+    // 9:00 IST = 03:30Z, 8:00 = 02:30Z, 13:00 = 07:30Z
+    expect(plans[0].at.toISOString()).toBe('2026-12-08T03:30:00.000Z');
+    expect(plans[1].at.toISOString()).toBe('2026-12-10T02:30:00.000Z');
+    expect(plans[2].at.toISOString()).toBe('2026-12-10T07:30:00.000Z');
+    expect(plans[0].body).toContain('1 lot ₹14,850');
+  });
+
+  it('skips reminders already in the past', () => {
+    // Opening day 10 AM: the 9 AM nudge is gone, the last-day pair remains.
+    const plans = planIpoReminders(IPO, undefined, istInstant('2026-12-08', 10));
+    expect(plans.map((p) => p.key)).toEqual([
+      'ipo_acmeindustries_close_am',
+      'ipo_acmeindustries_close_pm',
+    ]);
+  });
+
+  it('reminds at 1 AM the day after allotment once applied', () => {
+    const plans = planIpoReminders(IPO, decision('applied'), istInstant('2026-12-08', 10));
+    expect(plans).toHaveLength(1);
+    expect(plans[0].key).toBe('ipo_acmeindustries_allot');
+    // 2026-12-12 01:00 IST = 2026-12-11 19:30Z
+    expect(plans[0].at.toISOString()).toBe('2026-12-11T19:30:00.000Z');
+  });
+
+  it('never reminds when not interested or already resolved', () => {
+    const now = istInstant('2026-12-07', 12);
+    expect(planIpoReminders(IPO, decision('not_interested'), now)).toEqual([]);
+    expect(planIpoReminders(IPO, decision('allotted'), now)).toEqual([]);
+    expect(planIpoReminders(IPO, decision('not_allotted'), now)).toEqual([]);
+  });
+
+  it('never reminds for SME issues', () => {
+    const sme = { ...IPO, board: 'SME' } as unknown as Ipo;
+    expect(planIpoReminders(sme, undefined, istInstant('2026-12-07', 12))).toEqual([]);
+  });
+
+  it('drops the allotment nudge when the allotment date is unknown', () => {
+    const noAllotment = { ...IPO, allotmentDate: null };
+    expect(planIpoReminders(noAllotment, decision('applied'), istInstant('2026-12-07', 12))).toEqual([]);
+  });
+
+  it('keeps stable keys when the feed extends the close date', () => {
+    const extended = { ...IPO, closeDate: '2026-12-11' };
+    const now = istInstant('2026-12-07', 12);
+    const before = planIpoReminders(IPO, undefined, now).find((p) => p.key.endsWith('close_am'));
+    const after = planIpoReminders(extended, undefined, now).find((p) => p.key.endsWith('close_am'));
+    expect(after?.key).toBe(before?.key);
+    expect(after?.at.getTime()).toBeGreaterThan(before?.at.getTime() ?? 0);
+  });
+});
+
+describe('nextDay', () => {
+  it('rolls over month ends', () => {
+    expect(nextDay('2026-12-31')).toBe('2027-01-01');
+  });
+});

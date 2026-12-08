@@ -16,6 +16,7 @@
 | N4 | Fixed Expense Due | N days before due date | expo-notifications local | Private |
 | N5 | Credit Card Due | N days before due date | expo-notifications local | Private |
 | N6 | Daily AI Report | 9:30 PM / 8:30 AM IST | Expo push (ai-daily-report edge fn) | Aggregates only |
+| N7 | IPO Reminder | Opening day 9 AM · last day 8 AM & 1 PM · allotment + 1 day 1 AM | expo-notifications local (scheduled) | Public IPO data only |
 
 ---
 
@@ -140,6 +141,41 @@ Notification:
   body: "Outstanding: ₹<amount> · Due <date>"
   data: { type: "CARD_DUE", card_id: "<uuid>" }
 ```
+
+---
+
+## N7: IPO Reminder
+
+### Trigger
+The mainboard IPO calendar (free public feed, cached on-device) plus the
+user's decision for each issue (`ipo_decisions`). One lot per application.
+
+### Rules
+- **Mainboard only** — SME issues are never listed and never reminded.
+- **No decision yet** → opening day 9:00 AM; last day 8:00 AM and 1:00 PM.
+- **Applied** → 1:00 AM the day AFTER the allotment date (results are out).
+- **Not interested** → no reminders at all.
+- Past instants are skipped; keys (`ipo_<id>_open|close_am|close_pm|allot`) are
+  stable, so a date change re-arms instead of duplicating.
+
+### Flow
+```
+App start / Wealth tab / IPO screen
+    ↓
+IPO feed refreshed (12 h cache) → ipo store
+    ↓
+refreshIpoReminders(): cancel ipo_* alarms → planIpoReminders() per IPO
+    ↓
+scheduleLocal() via expo-notifications (survives app kill)
+    ↓
+Tap → InvestmentsTab → InvestmentsDashboard → IpoTracker
+```
+
+### Implementation Notes
+- Planner: `mobile/src/modules/ipos/reminders.ts` (pure, unit-tested)
+- Scheduler: `refreshIpoReminders()` in `notificationService.ts`
+- Channel: `ipo_reminders`
+- Allotment status is marked manually (registrar checks need PAN + captcha).
 
 ---
 
