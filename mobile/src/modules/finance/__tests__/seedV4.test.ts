@@ -37,9 +37,10 @@ jest.mock('../../../services/syncQueue', () => ({
 }));
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { enqueue } from '../../../services/syncQueue';
 import {
   useFinanceStore, seedFixedExpenseFixesV4, applyScheduledFixedExpenseChanges,
-  activateInvescoFlexiCapSIP, dedupeFixedExpenses, type FixedExpense,
+  activateInvescoFlexiCapSIP, repairInvescoPaidState, dedupeFixedExpenses, type FixedExpense,
 } from '../store';
 
 const FIX_FLAG = 'meridian-fixed-expense-fixes-v4';
@@ -255,6 +256,86 @@ describe('Invesco Flexi Cap SIP activation', () => {
     await activateInvescoFlexiCapSIP('u1');
 
     expect(findByName('invesco')).toBeUndefined();
+  });
+});
+
+describe('Invesco paid-state integrity', () => {
+  const paidTx = () => ({
+    id: 'tx_inv',
+    type: 'fixed_expense',
+    amount: 100000,
+    currency: 'INR',
+    date: new Date('2026-12-01T10:00:00+05:30').toISOString(),
+    category: 'Investments',
+    notes: 'Invesco Flexi Cap SIP — Paid',
+    source: 'manual',
+  });
+
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    seedRows();
+    (enqueue as jest.Mock).mockClear();
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-02T10:00:00+05:30'));
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('activation never un-pays a month with a real payment', async () => {
+    useFinanceStore.setState({
+      fixedExpenses: [
+        fx({
+          id: 'fx_inv', name: 'Invesco Flexi Cap SIP',
+          lastPaidMonth: '2026-12', dueDate: new Date(2027, 0, 1).toISOString(),
+        }),
+      ],
+      transactions: [paidTx() as never],
+    });
+
+    await activateInvescoFlexiCapSIP('u1');
+
+    expect(rows().find((f) => f.id === 'fx_inv')?.lastPaidMonth).toBe('2026-12');
+  });
+
+  it('queues the full row when marking paid, so a missing cloud row is recreated', () => {
+    useFinanceStore.setState({
+      fixedExpenses: [
+        fx({ id: 'fx_inv', name: 'Invesco Flexi Cap SIP', amount: 100000, billingDay: 1, category: 'Investments' }),
+      ],
+      transactions: [],
+    });
+
+    useFinanceStore.getState().payFixedExpenseWithAmount('fx_inv', 100000, 'u1');
+
+    const call = (enqueue as jest.Mock).mock.calls.find(([entity]) => entity === 'fixed_expenses');
+    expect(call?.[1]).toBe('create');
+    expect(call?.[2]).toMatchObject({
+      id: 'fx_inv', name: 'Invesco Flexi Cap SIP', amount: 100000,
+      billing_day: 1, category: 'Investments', last_paid_month: '2026-12', user_id: 'u1',
+    });
+  });
+
+  it('repairs a cleared paid month exactly once', async () => {
+    useFinanceStore.setState({
+      fixedExpenses: [fx({ id: 'fx_inv', name: 'Invesco Flexi Cap SIP', lastPaidMonth: '' })],
+      transactions: [paidTx() as never],
+    });
+
+    await repairInvescoPaidState('u1');
+
+    expect(rows().find((f) => f.id === 'fx_inv')?.lastPaidMonth).toBe('2026-12');
+    expect(
+      (enqueue as jest.Mock).mock.calls.some(([e, a]) => e === 'fixed_expenses' && a === 'create'),
+    ).toBe(true);
+
+    // Once repaired, a deliberate unmark is not resurrected.
+    useFinanceStore.setState({
+      fixedExpenses: [fx({ id: 'fx_inv', name: 'Invesco Flexi Cap SIP', lastPaidMonth: '' })],
+    });
+    await repairInvescoPaidState('u1');
+    expect(rows().find((f) => f.id === 'fx_inv')?.lastPaidMonth).toBe('');
   });
 });
 
