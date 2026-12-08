@@ -5,6 +5,7 @@ import {
   useClearIpoDecision,
   useIpoDecisions,
   useIpoFeed,
+  useIpoMarket,
   useSaveIpoDecision,
   type IpoDecisionRow,
   type IpoDecisionStatus,
@@ -15,6 +16,7 @@ import { PageHeader, Skeleton, EmptyState } from '../../components/ui/Shared'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { toast } from '../../components/ui/Toast'
+import { IpoDetailModal } from '../../components/wealth/IpoDetailModal'
 
 type Filter = 'active' | 'applied' | 'ignored'
 
@@ -81,10 +83,12 @@ export function IposPage() {
   const { user } = useAuth()
   const userId = user?.id ?? ''
   const { data: feed, isLoading, isError, refetch, isFetching } = useIpoFeed()
+  const { data: market } = useIpoMarket(feed ?? [])
   const { data: decisions } = useIpoDecisions(userId)
   const save = useSaveIpoDecision(userId)
   const clear = useClearIpoDecision(userId)
   const [filter, setFilter] = useState<Filter>('active')
+  const [detail, setDetail] = useState<Ipo | null>(null)
   const today = todayIst()
 
   const decisionByIpo = useMemo(() => {
@@ -215,8 +219,11 @@ export function IposPage() {
               const badge = badgeOf(status, status === 'open' && ipo.closeDate === today)
               const showOutcome =
                 decision?.status === 'applied' && !!ipo.allotmentDate && today >= ipo.allotmentDate
+              const m = market?.[ipo.id]
+              const showMarket =
+                status !== 'listed' && !!m && (m.gmp !== null || m.subscription?.total != null)
               return (
-                <Card key={ipo.id} className="p-5">
+                <Card key={ipo.id} className="p-5" onClick={() => setDetail(ipo)}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-white/90">{ipo.name}</p>
@@ -253,7 +260,39 @@ export function IposPage() {
                     {ipo.allotmentDate ? formatDate(ipo.allotmentDate) : 'TBA'}
                   </div>
 
-                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                  {showMarket && (
+                    <div className="mt-3 flex items-center gap-5 border-t border-white/5 pt-3">
+                      <div>
+                        <p className="text-[9px] font-semibold uppercase tracking-widest text-white/30">
+                          GMP
+                        </p>
+                        <p className="mt-0.5 text-[13px] font-semibold text-[#FF7A7A]">
+                          {m!.gmp !== null
+                            ? `${m!.gmp > 0 ? '+' : ''}₹${m!.gmp.toLocaleString('en-IN')}`
+                            : '--'}
+                          {m!.gmpPct !== null
+                            ? ` (${m!.gmpPct > 0 ? '+' : ''}${m!.gmpPct}%)`
+                            : ''}
+                        </p>
+                      </div>
+                      {m!.subscription?.total != null && (
+                        <div>
+                          <p className="text-[9px] font-semibold uppercase tracking-widest text-white/30">
+                            Subscribed
+                          </p>
+                          <p className="mt-0.5 text-[13px] font-semibold text-white/85">
+                            {m!.subscription.total}×
+                          </p>
+                        </div>
+                      )}
+                      <ChevronRight className="ml-auto h-3.5 w-3.5 text-white/20" />
+                    </div>
+                  )}
+
+                  <div
+                    className="mt-4 flex flex-wrap items-center gap-2"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     {!decision && (
                       <>
                         <ActionButton variant="primary" onClick={() => decide(ipo, 'applied')}>
@@ -314,8 +353,15 @@ export function IposPage() {
       )}
 
       <p className="pt-2 text-center text-[10px] text-white/20">
-        IPO data: rahulgokhale.in · NSE / BSE / SEBI filings
+        IPO data: rahulgokhale.in · NSE / BSE / SEBI filings · GMP & subscription: investorgain.com
       </p>
+
+      <IpoDetailModal
+        ipo={detail}
+        status={detail ? ipoStatusOf(detail, today) : 'open'}
+        market={detail ? market?.[detail.id] : undefined}
+        onClose={() => setDetail(null)}
+      />
     </div>
   )
 }

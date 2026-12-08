@@ -4,6 +4,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { fetchIpos, type Ipo } from '../../lib/ipoFeed'
+import { fetchIpoMarket } from '../../lib/ipoMarket'
 
 export type IpoDecisionStatus = 'applied' | 'not_interested' | 'allotted' | 'not_allotted'
 
@@ -25,6 +26,7 @@ export interface IpoDecisionRow {
 
 export const ipoKeys = {
   feed: () => ['ipo_feed'] as const,
+  market: (ids: string[]) => ['ipo_market', ids] as const,
   decisions: (userId: string) => ['ipo_decisions', userId] as const,
 }
 
@@ -40,8 +42,22 @@ export function useIpoFeed() {
   })
 }
 
-export function useIpoDecisions(userId: string) {
+/**
+ * Live GMP and subscription for the calendar. Refetches whenever the page is
+ * opened (mount) after the one-minute cache goes stale; failures keep the
+ * previous figures.
+ */
+export function useIpoMarket(feed: Ipo[]) {
   return useQuery({
+    queryKey: ipoKeys.market(feed.map((i) => i.id)),
+    queryFn: () => fetchIpoMarket(feed),
+    enabled: feed.length > 0,
+    staleTime: 60_000,
+    retry: 1,
+  })
+}
+
+export function useIpoDecisions(userId: string) {  return useQuery({
     queryKey: ipoKeys.decisions(userId),
     queryFn: async () => {
       const { data, error } = await supabase

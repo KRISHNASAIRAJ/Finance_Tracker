@@ -6,9 +6,9 @@
  * only, matching the Meridian palette.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { mc, mr } from '../../../shared/theme/meridian';
@@ -19,6 +19,7 @@ import { useIpoStore } from '../store';
 import { useIpoFeed } from '../hooks/useIpoFeed';
 import { useIpoSync } from '../hooks/useIpoSync';
 import IpoCard from '../components/IpoCard';
+import IpoDetailSheet from '../components/IpoDetailSheet';
 
 type Filter = 'active' | 'applied' | 'ignored';
 
@@ -40,7 +41,7 @@ function groupTitle(status: IpoStatus): string {
 export default function IpoTrackerScreen() {
   const navigation = useNavigation();
   const { user } = useAuth();
-  const { feed, refreshing, error, refresh } = useIpoFeed();
+  const { feed, market, refreshing, marketRefreshing, error, refresh, refreshMarket } = useIpoFeed();
   useIpoSync();
 
   const decisions = useIpoStore((s) => s.decisions);
@@ -48,7 +49,15 @@ export default function IpoTrackerScreen() {
   const clearDecision = useIpoStore((s) => s.clearDecision);
 
   const [filter, setFilter] = useState<Filter>('active');
+  const [detail, setDetail] = useState<Ipo | null>(null);
   const today = todayIst();
+
+  // Re-read GMP / subscription every time the tab gains focus (60 s TTL).
+  useFocusEffect(
+    useCallback(() => {
+      refreshMarket().catch(() => {});
+    }, [refreshMarket]),
+  );
 
   const rows = useMemo(() => {
     const withStatus = feed.map((ipo) => ({ ipo, status: ipoStatusOf(ipo, today) }));
@@ -97,15 +106,18 @@ export default function IpoTrackerScreen() {
         onBack={() => navigation.goBack()}
         right={
           <PressScale
-            onPress={() => refresh(true)}
+            onPress={() => {
+              refresh(true).catch(() => {});
+              refreshMarket(true).catch(() => {});
+            }}
             scale={0.9}
             style={styles.refresh}
             accessibilityLabel="Refresh IPO list"
           >
             <Ionicons
-              name={refreshing ? 'sync' : 'refresh'}
+              name={refreshing || marketRefreshing ? 'sync' : 'refresh'}
               size={16}
-              color={refreshing ? mc.red : mc.textDim}
+              color={refreshing || marketRefreshing ? mc.red : mc.textDim}
             />
           </PressScale>
         }
@@ -158,6 +170,8 @@ export default function IpoTrackerScreen() {
               status={ipoStatusOf(ipo, today)}
               today={today}
               decision={decisions[ipo.id]}
+              market={market[ipo.id]}
+              onOpen={() => setDetail(ipo)}
               onDecide={(status) => setDecision(ipo, status, user?.id)}
               onClear={() => clearDecision(ipo.id, user?.id)}
             />
@@ -183,9 +197,16 @@ export default function IpoTrackerScreen() {
         style={styles.credit}
       >
         <Text style={styles.creditText}>
-          IPO data: rahulgokhale.in · NSE / BSE / SEBI filings
+          IPO data: rahulgokhale.in · NSE / BSE / SEBI filings · GMP & subscription: investorgain.com
         </Text>
       </PressScale>
+
+      <IpoDetailSheet
+        ipo={detail}
+        status={detail ? ipoStatusOf(detail, today) : 'open'}
+        market={detail ? market[detail.id] : undefined}
+        onClose={() => setDetail(null)}
+      />
     </Screen>
   );
 }

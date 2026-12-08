@@ -10,6 +10,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Ipo } from '../../services/ipoFeed';
+import type { IpoMarket } from '../../services/ipoMarket';
 
 export type IpoDecisionStatus = 'applied' | 'not_interested' | 'allotted' | 'not_allotted';
 
@@ -33,9 +34,13 @@ export interface IpoDecision {
 interface IpoState {
   feed: Ipo[];
   feedFetchedAt: number | null;
+  /** Live GMP / subscription, keyed by feed ipo id (short-lived cache). */
+  market: Record<string, IpoMarket>;
+  marketFetchedAt: number | null;
   /** Keyed by feed ipo id. */
   decisions: Record<string, IpoDecision>;
   setFeed: (feed: Ipo[], fetchedAt: number) => void;
+  setMarket: (market: Record<string, IpoMarket>, fetchedAt: number) => void;
   setDecision: (ipo: Ipo, status: IpoDecisionStatus, userId?: string | null) => void;
   clearDecision: (ipoId: string, userId?: string | null) => void;
 }
@@ -97,9 +102,13 @@ export const useIpoStore = create<IpoState>()(
     (set, get) => ({
       feed: [],
       feedFetchedAt: null,
+      market: {},
+      marketFetchedAt: null,
       decisions: {},
 
       setFeed: (feed, fetchedAt) => set({ feed, feedFetchedAt: fetchedAt }),
+
+      setMarket: (market, fetchedAt) => set({ market, marketFetchedAt: fetchedAt }),
 
       setDecision: (ipo, status, userId) => {
         const existing = get().decisions[ipo.id];

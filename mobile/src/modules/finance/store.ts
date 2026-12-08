@@ -214,6 +214,27 @@ function enqFlush(entity: string, action: string, data: Record<string, unknown>)
 }
 
 /**
+ * Full snake_case fixed_expenses row for upserts.
+ *
+ * A partial `update` can wedge the sync queue forever: when the row is not in
+ * the cloud, the queue falls back to an upsert, which fails on the NOT NULL
+ * columns the partial payload omits (name, billing_day, category). Always
+ * sending the complete row makes the write self-healing (update or insert).
+ */
+function fixedExpenseRow(f: FixedExpense, userId?: string | null): Record<string, unknown> {
+  return {
+    id: f.id,
+    user_id: userId || null,
+    name: f.name,
+    amount: f.amount,
+    billing_day: f.billingDay,
+    category: f.category,
+    last_paid_month: f.lastPaidMonth,
+    due_date: f.dueDate,
+  };
+}
+
+/**
  * The reverse of the garage sync: a fuel_purchase transaction and its fuel
  * fill are two views of the same purchase. Editing the transaction (amount,
  * date) moves the fill — and the price per liter is recomputed from the
@@ -573,27 +594,23 @@ export const useFinanceStore = create<FinanceState>()(
           source: 'manual',
         };
 
+        const updatedExpense: FixedExpense = {
+          ...currentExp,
+          amount: paidAmount,
+          lastPaidMonth: currentMonthStr,
+          dueDate: nextDueDate.toISOString(),
+        };
+
         set((state) => ({
           transactions: [newTransaction, ...state.transactions],
-          fixedExpenses: state.fixedExpenses.map((f) =>
-            f.id === id
-              ? {
-                  ...f,
-                  amount: paidAmount,
-                  lastPaidMonth: currentMonthStr,
-                  dueDate: nextDueDate.toISOString(),
-                }
-              : f
-          ),
+          fixedExpenses: state.fixedExpenses.map((f) => (f.id === id ? updatedExpense : f)),
         }));
 
         try {
           enqFlush('transactions', 'create', { ...newTransaction, user_id: userId || null });
-          enqFlush('fixed_expenses', 'update', {
-            id, user_id: userId || null, amount: paidAmount,
-            last_paid_month: currentMonthStr,
-            due_date: nextDueDate.toISOString(),
-          });
+          // Full-row upsert (see fixedExpenseRow): a partial update wedges the
+          // queue forever when the cloud row is missing.
+          enqFlush('fixed_expenses', 'create', fixedExpenseRow(updatedExpense, userId));
         } catch (e) { console.warn('[FinanceStore] sync failed:', e); }
       },
       markNotificationRead: (id) => {
@@ -830,28 +847,27 @@ export const useFinanceStore = create<FinanceState>()(
           .reduce((acc, tx) => acc + tx.amount, 0);
       },
       unmarkFixedExpensePaid: (id, userId) => {
+        const current = get().fixedExpenses.find((f) => f.id === id);
+        if (!current) return;
+        const currentDueDate = new Date(current.dueDate);
+        const prevDue = current.billingDay === 31
+          ? new Date(currentDueDate.getFullYear(), currentDueDate.getMonth(), 0)
+          : new Date(
+              currentDueDate.getFullYear(),
+              currentDueDate.getMonth() - 1,
+              currentDueDate.getDate()
+            );
+        const updated: FixedExpense = {
+          ...current,
+          lastPaidMonth: '',
+          dueDate: prevDue.toISOString(),
+        };
         set((state) => ({
-          fixedExpenses: state.fixedExpenses.map((f) => {
-            if (f.id !== id) return f;
-            const currentDueDate = new Date(f.dueDate);
-            const prevDue = f.billingDay === 31
-              ? new Date(currentDueDate.getFullYear(), currentDueDate.getMonth(), 0)
-              : new Date(
-                  currentDueDate.getFullYear(),
-                  currentDueDate.getMonth() - 1,
-                  currentDueDate.getDate()
-                );
-            return {
-              ...f,
-              lastPaidMonth: '',
-              dueDate: prevDue.toISOString(),
-            };
-          }),
+          fixedExpenses: state.fixedExpenses.map((f) => (f.id === id ? updated : f)),
         }));
         try {
-          enqFlush("fixed_expenses", "update", {
-            id, user_id: userId || null, last_paid_month: "", due_date: get().fixedExpenses.find((f: FixedExpense) => f.id === id)?.dueDate ?? "",
-          });
+          // Full-row upsert so a missing cloud row can always be recreated.
+          enqFlush("fixed_expenses", "create", fixedExpenseRow(updated, userId));
         } catch (e) { console.warn('[FinanceStore] sync failed:', e); }
       },
       addExpectedIncome: (item, userId) => {
@@ -1280,6 +1296,16 @@ export async function activateInvescoFlexiCapSIP(userId?: string): Promise<void>
     );
     const keep = invescoRows[0];
     const due = nextDayOfMonth(1).toISOString();
+    const currentMonth = istDateKey().slice(0, 7);
+    // The parked seed row is marked paid for the current month too, so the
+    // paid field alone can't tell it apart from a real payment. A "… — Paid"
+    // fixed-expense transaction this month is the proof: never un-pay then.
+    const paidThisMonth = !!keep && !!keep.lastPaidMonth && keep.lastPaidMonth >= currentMonth &&
+      state.transactions.some((t) =>
+        t.type === 'fixed_expense' &&
+        istDateKey(new Date(t.date)).slice(0, 7) === currentMonth &&
+        (t.notes ?? '').startsWith(keep.name)
+      );
     const changes: Array<{
       action: 'create' | 'update' | 'delete';
       data: Record<string, unknown>;
@@ -1290,8 +1316,8 @@ export async function activateInvescoFlexiCapSIP(userId?: string): Promise<void>
       amount: 100000, // ₹1,000
       billingDay: 1,
       category: 'Investments',
-      lastPaidMonth: '', // active: unpaid for the current month
-      dueDate: due,
+      lastPaidMonth: paidThisMonth ? keep!.lastPaidMonth : '', // active: unpaid for the current month
+      dueDate: paidThisMonth ? keep!.dueDate : due,
     };
 
     if (keep) {
@@ -1341,6 +1367,44 @@ export async function activateInvescoFlexiCapSIP(userId?: string): Promise<void>
     console.warn('[FinanceStore] Activated Invesco Flexi Cap SIP (₹1,000, due 1st monthly)');
   } catch (e) {
     console.warn('[FinanceStore] activateInvescoFlexiCapSIP failed:', e);
+  }
+}
+
+const INVESCO_PAID_REPAIR_FLAG = 'meridian-invesco-paid-repair-v1';
+
+/**
+ * One-time repair for the build that activated the Invesco SIP: that
+ * activation cleared an already-paid month. If the row is unpaid now but a
+ * matching "… — Paid" fixed-expense transaction exists this month, restore the
+ * paid month and upsert the FULL row (which also unwedges a partial update that
+ * has been retrying forever). Runs once, then user actions always win.
+ */
+export async function repairInvescoPaidState(userId?: string): Promise<void> {
+  try {
+    if ((await AsyncStorage.getItem(INVESCO_PAID_REPAIR_FLAG)) === 'done') return;
+    const state = useFinanceStore.getState();
+    const month = istDateKey().slice(0, 7);
+    const invesco = state.fixedExpenses.find((f) =>
+      (f.name || '').toLowerCase().includes('invesco')
+    );
+    if (invesco && !(invesco.lastPaidMonth && invesco.lastPaidMonth >= month)) {
+      const paid = state.transactions.some((t) =>
+        t.type === 'fixed_expense' &&
+        istDateKey(new Date(t.date)).slice(0, 7) === month &&
+        (t.notes ?? '').startsWith(invesco.name)
+      );
+      if (paid) {
+        const updated: FixedExpense = { ...invesco, lastPaidMonth: month };
+        useFinanceStore.setState((s) => ({
+          fixedExpenses: s.fixedExpenses.map((f) => (f.id === invesco.id ? updated : f)),
+        }));
+        enqFlush('fixed_expenses', 'create', fixedExpenseRow(updated, userId));
+        console.warn('[FinanceStore] Restored the paid Invesco SIP month and re-queued the full row');
+      }
+    }
+    await AsyncStorage.setItem(INVESCO_PAID_REPAIR_FLAG, 'done');
+  } catch (e) {
+    console.warn('[FinanceStore] repairInvescoPaidState failed:', e);
   }
 }
 
