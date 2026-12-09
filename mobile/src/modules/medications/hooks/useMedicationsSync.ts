@@ -27,7 +27,7 @@ export function useMedicationsSync() {
   useEffect(() => {
     if (!user || synced.current) return;
     synced.current = true;
-    doPull(user.id).then(() => {
+    pullMedications(user.id).then(() => {
       setState({ loading: false, error: null, lastSyncAt: new Date() });
     });
   }, [user]);
@@ -35,14 +35,14 @@ export function useMedicationsSync() {
   const pullFromCloud = useCallback(async () => {
     if (!user) return;
     setState({ loading: true, error: null, lastSyncAt: null });
-    await doPull(user.id);
+    await pullMedications(user.id);
     setState({ loading: false, error: null, lastSyncAt: new Date() });
   }, [user]);
 
   return { ...state, pullFromCloud };
 }
 
-async function doPull(userId: string) {
+export async function pullMedications(userId: string) {
   try {
     const { processSyncQueue } = require('../../../services/syncQueue');
     await processSyncQueue(true);

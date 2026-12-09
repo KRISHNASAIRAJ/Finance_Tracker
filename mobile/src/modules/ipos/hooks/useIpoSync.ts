@@ -36,7 +36,7 @@ function toDecision(r: Record<string, unknown>): IpoDecision | null {
   };
 }
 
-async function pullDecisions(userId: string): Promise<void> {
+export async function pullIpoDecisions(userId: string): Promise<void> {
   const { processSyncQueue, getPendingEntityIds, enqueue } = require('../../../services/syncQueue');
   await processSyncQueue(true).catch(() => {});
   let pending = new Set<string>();
@@ -76,7 +76,7 @@ export function useIpoSync() {
   useEffect(() => {
     if (!user || synced.current) return;
     synced.current = true;
-    pullDecisions(user.id).catch((e) => {
+    pullIpoDecisions(user.id).catch((e) => {
       if (__DEV__) console.warn('[useIpoSync] pull failed', e);
     });
   }, [user]);

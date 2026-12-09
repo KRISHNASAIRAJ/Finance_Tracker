@@ -56,6 +56,12 @@ export function useGarageSync() {
   return { ...state, pullFromCloud };
 }
 
+/** Re-pull the garage tables (realtime refresh). */
+export async function pullGarage(userId: string) {
+  _hasSeeded = true;
+  await doPull(userId);
+}
+
 async function doFullSync(userId: string) {
   const store = useGarageStore;
   const state = store.getState();
