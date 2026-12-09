@@ -9,13 +9,13 @@ import {
   Animated,
   Easing,
   Linking,
-  Modal,
   StyleSheet,
   Text,
   TextInput,
   View,
   TouchableOpacity,
 } from 'react-native';
+import { Modal } from '../../../shared/components/KeyboardModal';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';

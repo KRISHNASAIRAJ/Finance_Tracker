@@ -10,7 +10,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -18,6 +17,7 @@ import {
   View,
   TouchableOpacity,
 } from 'react-native';
+import { Modal } from '../../../shared/components/KeyboardModal';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 

@@ -13,12 +13,12 @@ import {
   Text,
   View,
   ScrollView,
-  Modal,
   TextInput,
   Alert,
   Share,
   TouchableOpacity,
 } from 'react-native';
+import { Modal } from '../../../shared/components/KeyboardModal';
 import * as Clipboard from 'expo-clipboard';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';

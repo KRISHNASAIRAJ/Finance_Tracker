@@ -11,10 +11,10 @@ import {
   View,
   ScrollView,
   TouchableOpacity,
-  Modal,
   TextInput,
   Alert,
 } from 'react-native';
+import { Modal } from '../../../shared/components/KeyboardModal';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';

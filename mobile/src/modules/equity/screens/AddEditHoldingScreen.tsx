@@ -23,6 +23,7 @@ import { spacing, rounded } from '../../../shared/theme/spacing';
 import { useInvestmentsStore, Holding } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { queueHoldingSync } from '../hooks/useEquitySync';
+import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 
 type RouteParams = {
   AddEditHolding: { holdingId?: string } | undefined;
@@ -32,6 +33,7 @@ export default function AddEditHoldingScreen() {
   const navigation = useNavigation();
   const route = useRoute<RouteProp<RouteParams, 'AddEditHolding'>>();
   const { user } = useAuth();
+  const { scrollRef, onScroll, scrollEventThrottle } = useKeyboardScrollIntoView();
   const holdingId = route.params?.holdingId;
   const existing = holdingId
     ? useInvestmentsStore((s) => s.holdings.find((h) => h.id === holdingId))
@@ -146,7 +148,14 @@ export default function AddEditHoldingScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        ref={scrollRef}
+        onScroll={onScroll}
+        scrollEventThrottle={scrollEventThrottle}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
         {/* Symbol */}
         <Text style={styles.label}>{type === 'mf' ? 'ISIN / Scheme Code' : 'Symbol'}</Text>
         <TextInput

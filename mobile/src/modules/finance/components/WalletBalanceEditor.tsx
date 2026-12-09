@@ -5,7 +5,8 @@
  * same wallets with the same editor.
  */
 import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Modal } from '../../../shared/components/KeyboardModal';
 import { colors } from '../../../shared/theme/colors';
 import { rounded } from '../../../shared/theme/spacing';
 
