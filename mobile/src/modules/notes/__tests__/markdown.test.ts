@@ -1,7 +1,38 @@
 import {
-  checklistProgress, exportAsText, formatRange, moveCheckedToBottom,
-  previewFromBody, stripMarkdown, titleFromBody, toggleChecklistItem,
+  autoformatOnSpace, checklistProgress, continueListOnEnter, exportAsText, formatRange,
+  moveCheckedToBottom, previewFromBody, stripMarkdown, titleFromBody, toggleChecklistItem,
 } from '../markdown';
+
+describe('autoformat while typing (OnePlus Notes style)', () => {
+  it('turns * and + into a markdown bullet after a space', () => {
+    expect(autoformatOnSpace('* ', 2)).toEqual({ text: '- ', cursor: 2 });
+    expect(autoformatOnSpace('hello\n+ ', 8)).toEqual({ text: 'hello\n- ', cursor: 8 });
+  });
+
+  it('normalises numbered markers', () => {
+    expect(autoformatOnSpace('1) ', 3)).toEqual({ text: '1. ', cursor: 3 });
+  });
+
+  it('creates a checklist from []', () => {
+    expect(autoformatOnSpace('[] ', 3)).toEqual({ text: '- [ ] ', cursor: 6 });
+  });
+
+  it('leaves already-normalised markers and plain spaces alone', () => {
+    expect(autoformatOnSpace('- ', 2)).toBeNull();
+    expect(autoformatOnSpace('1. ', 3)).toBeNull();
+    expect(autoformatOnSpace('plain ', 6)).toBeNull();
+  });
+
+  it('continues bullets and numbers on Enter', () => {
+    expect(continueListOnEnter('- milk\n', 7)).toEqual({ text: '- milk\n- ', cursor: 9 });
+    expect(continueListOnEnter('2. eggs\n', 8)).toEqual({ text: '2. eggs\n3. ', cursor: 11 });
+  });
+
+  it('ends the list on an empty item', () => {
+    expect(continueListOnEnter('- milk\n- \n', 10)).toEqual({ text: '- milk\n', cursor: 7 });
+    expect(continueListOnEnter('hello\n', 6)).toBeNull();
+  });
+});
 
 describe('title and preview rules', () => {
   it('uses the first non-empty line as the title', () => {

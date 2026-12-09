@@ -127,7 +127,7 @@ export default function NotesFoldersScreen() {
             ))}
             <ListRow
               row={{
-                id: 'trash', label: 'Recently deleted', icon: 'trash-outline', color: mc.violet, count: counts.trashed,
+                id: 'trash', label: 'Trash', icon: 'trash-outline', color: mc.violet, count: counts.trashed,
               }}
               index={folders.length + 1}
               onPress={() => open('trash')}
@@ -135,7 +135,7 @@ export default function NotesFoldersScreen() {
           </Card>
 
           <Text style={styles.hint}>
-            Long-press a folder to rename it. Deleted notes wait in Recently deleted for 30 days.
+            Long-press a folder to rename or delete it. Deleted notes stay in Trash for 30 days.
           </Text>
 
           {tags.length > 0 ? (

@@ -161,7 +161,7 @@ export default function NotesListScreen() {
           {undoNote ? (
             <View style={styles.toastSlot}>
               <UndoToast
-                message="Note moved to Recently deleted"
+                message="Note moved to Trash"
                 onUndo={() => { restore(undoNote.id); setUndoNote(null); }}
                 onDone={() => setUndoNote(null)}
               />
