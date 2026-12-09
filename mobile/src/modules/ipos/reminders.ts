@@ -10,6 +10,7 @@
 
 import type { Ipo } from '../../services/ipoFeed';
 import type { IpoDecision } from './store';
+import { GMP_MIN_RUPEES, QIB_MIN_TIMES, REMINDER_HOUR, REMINDER_MINUTE } from './rulebook';
 
 export interface IpoReminder {
   key: string;
@@ -76,6 +77,12 @@ export function planIpoReminders(
       ipo.closeDate, 13, 0, 'close_pm',
       `Final hours: ${ipo.name}`,
       `Bidding closes at 5 PM · ${band}${lot}.`,
+    );
+    // The strategy nudge: judge after 2 PM, apply only after the 3 PM numbers.
+    add(
+      ipo.closeDate, REMINDER_HOUR, REMINDER_MINUTE, 'close_255',
+      `Last day · ${ipo.name}`,
+      `Check GMP & QIB after 3 PM. Apply only if GMP > ₹${GMP_MIN_RUPEES} and QIB > ${QIB_MIN_TIMES}×.`,
     );
     return out;
   }
