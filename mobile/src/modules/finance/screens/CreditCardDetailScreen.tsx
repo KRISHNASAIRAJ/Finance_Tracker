@@ -15,6 +15,7 @@ import {
   TouchableOpacity,
   TextInput,
   Modal,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -482,6 +483,9 @@ export default function CreditCardDetailScreen() {
 
       {/* Edit outstanding modal — bottom sheet */}
       <Modal visible={showEditAmountModal} transparent animationType="fade" onRequestClose={() => setShowEditAmountModal(false)}>
+        {/* behavior="padding" on BOTH platforms: a Modal is a dialog
+            window, which does not resize with the keyboard on Android. */}
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <View style={styles.sheetOverlay}>
           <View style={styles.sheet}>
             <Text style={styles.sheetTitle}>{card.name}</Text>
@@ -516,10 +520,14 @@ export default function CreditCardDetailScreen() {
             </View>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Reward points modal */}
       <Modal visible={showPointsModal} transparent animationType="fade" onRequestClose={() => setShowPointsModal(false)}>
+        {/* behavior="padding" on BOTH platforms: a Modal is a dialog
+            window, which does not resize with the keyboard on Android. */}
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <View style={styles.sheetOverlay}>
           <View style={styles.sheet}>
             <Text style={styles.sheetTitle}>Reward points</Text>
@@ -557,10 +565,14 @@ export default function CreditCardDetailScreen() {
             </View>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Pay bill modal */}
       <Modal visible={showPayModal} transparent animationType="fade" onRequestClose={() => setShowPayModal(false)}>
+        {/* behavior="padding" on BOTH platforms: a Modal is a dialog
+            window, which does not resize with the keyboard on Android. */}
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <View style={styles.sheetOverlay}>
           <View style={styles.sheet}>
             <Text style={styles.sheetTitle}>Pay bill</Text>
@@ -599,6 +611,7 @@ export default function CreditCardDetailScreen() {
             </View>
           </View>
         </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       <CalendarPicker visible={settingsDueCalendarVisible} selected={settingsDueDate} onSelect={setSettingsDueDate} onClose={() => setSettingsDueCalendarVisible(false)} />
