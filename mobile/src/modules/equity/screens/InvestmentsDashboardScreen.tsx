@@ -173,6 +173,11 @@ export default function InvestmentsDashboardScreen() {
   // The value trend lives in the Net Wealth card above; P&L range windows
   // also trapped users (empty window hid the chart and its own chips).
   const realizedSummary = useMemo(() => summarizeRealized(realizedTrades), [realizedTrades]);
+  // Mutual funds are not part of the closed-trade import, so their live
+  // unrealized P&L is shown next to the realized number instead.
+  const mfValue = mfHoldings.reduce((sum, h) => sum + holdingValueOf(h), 0);
+  const mfCost = mfHoldings.reduce((sum, h) => sum + h.quantity * h.avgPrice, 0);
+  const mfPnl = mfValue - mfCost;
   const formatSigned = (paise: number) => {
     const sign = paise < 0 ? '−' : '+';
     return `${sign}₹${(Math.abs(paise) / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
@@ -427,7 +432,7 @@ export default function InvestmentsDashboardScreen() {
       </Rise>
 
       {/* Realized P&L — closed trades only (holdings above stay Kite-synced) */}
-      {realizedTrades.length > 0 ? (
+      {realizedTrades.length > 0 || mfHoldings.length > 0 ? (
         <Rise index={2}>
           <Card>
             <View style={styles.nwTopRow}>
@@ -497,6 +502,19 @@ export default function InvestmentsDashboardScreen() {
                 <Label small>WORST TRADE</Label>
               </View>
             </View>
+
+            {mfHoldings.length > 0 ? (
+              <View style={styles.mfRow}>
+                <View style={styles.mfLeft}>
+                  <Label small>MUTUAL FUNDS · {formatCurrency(mfValue)}</Label>
+                  <Text style={styles.mfSub}>invested {formatCurrency(mfCost)}</Text>
+                </View>
+                <Text style={[styles.mfPnl, { color: mfPnl >= 0 ? mc.mint : mc.redSoft }]}>
+                  {mfPnl >= 0 ? '+' : ''}
+                  {formatCurrency(mfPnl)}
+                </Text>
+              </View>
+            ) : null}
           </Card>
         </Rise>
       ) : null}
@@ -976,6 +994,26 @@ const styles = StyleSheet.create({
     fontSize: 30,
     fontWeight: '500',
     marginTop: 4,
+  },
+  mfRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: mc.line,
+    paddingTop: 10,
+    marginTop: 2,
+  },
+  mfLeft: {
+    gap: 2,
+  },
+  mfSub: {
+    fontSize: 10,
+    color: mc.textGhost,
+  },
+  mfPnl: {
+    fontSize: 16,
+    fontWeight: '600',
   },
   statRow: {
     flexDirection: 'row',

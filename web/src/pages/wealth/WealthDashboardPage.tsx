@@ -177,6 +177,15 @@ export function WealthDashboardPage() {
     return { total, wins, count: trades.length, best, worst }
   }, [realizedTrades])
 
+  // Mutual funds are not part of the closed-trade import, so their live
+  // unrealized P&L is shown next to the realized number instead.
+  const mfSummary = useMemo(() => {
+    const list = (holdings ?? []).filter((h) => allocCategoryOf(h) === 'Mutual Funds')
+    const value = list.reduce((s, h) => s + (h.current_value ?? h.quantity * (h.current_price ?? 0)), 0)
+    const cost = list.reduce((s, h) => s + h.quantity * h.avg_buy_price, 0)
+    return { count: list.length, value, cost, pnl: value - cost }
+  }, [holdings])
+
   const handleRefresh = async () => {
     try {
       await refreshPrices.mutateAsync()
@@ -509,6 +518,20 @@ export function WealthDashboardPage() {
                 </p>
               )}
             </>
+          )}
+          {mfSummary.count > 0 && (
+            <div className="mt-4 flex items-center justify-between border-t border-white/5 pt-3">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-widest text-white/35">
+                  Mutual funds · {paiseToRupees(mfSummary.value)}
+                </p>
+                <p className="text-[10px] text-white/25">invested {paiseToRupees(mfSummary.cost)}</p>
+              </div>
+              <p className={`text-sm font-semibold tnum ${mfSummary.pnl >= 0 ? 'text-[#3EE6B0]' : 'text-[#FF4D66]'}`}>
+                {mfSummary.pnl >= 0 ? '+' : '−'}
+                {paiseToRupees(Math.abs(mfSummary.pnl))}
+              </p>
+            </div>
           )}
         </CardBody>
       </Card>
