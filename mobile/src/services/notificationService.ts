@@ -22,6 +22,11 @@ export const MEDICATION_CATEGORY = 'medication-reminder';
 export const MEDICATION_ACTION_SKIP = 'medication_skip';
 export const MEDICATION_ACTION_REMIND_30 = 'medication_remind_30';
 
+/** Notification category + actions for the task reminders. */
+export const TASK_CATEGORY = 'task-reminder';
+export const TASK_ACTION_COMPLETE = 'task_complete';
+export const TASK_ACTION_SNOOZE = 'task_snooze_30';
+
 interface MealSlot { slot: string; hour: number; minute: number; label: string }
 
 /**
@@ -417,6 +422,11 @@ async function setupChannels() {
         { identifier: MEDICATION_ACTION_SKIP, buttonTitle: 'Skip', options: { destructive: true } },
         { identifier: MEDICATION_ACTION_REMIND_30, buttonTitle: 'Remind in 30 min' },
       ]);
+      // Task reminders: expanding the notification shows these two actions.
+      await Notifications.setNotificationCategoryAsync(TASK_CATEGORY, [
+        { identifier: TASK_ACTION_COMPLETE, buttonTitle: 'Mark as complete' },
+        { identifier: TASK_ACTION_SNOOZE, buttonTitle: 'Snooze 30 min' },
+      ]);
     }
     channelsCreated = true;
   } catch (e) { console.warn('[notificationService] Channel setup failed:', e); }
@@ -742,7 +752,8 @@ export async function scheduleTaskReminder(task: {
       task.description || 'Task due now',
       dueDate,
       'task_reminders',
-      { screen: 'TaskDetail', taskId: task.id, dedupKey: key }
+      { screen: 'TaskDetail', taskId: task.id, dedupKey: key },
+      TASK_CATEGORY
     );
   }));
 }

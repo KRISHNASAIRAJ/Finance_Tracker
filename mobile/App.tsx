@@ -24,6 +24,7 @@ import { scheduleNextBackup, registerBackupTask } from './src/services/backupSch
 import { scheduleAllReminders, requestNotificationPermission } from './src/services/notificationService';
 import { loadIpos } from './src/modules/ipos/hooks/useIpoFeed';
 import { setupNotificationHandler } from './src/services/pushNotifications';
+import { applyMealReminderUpdatePolicy } from './src/services/mealReminderPolicy';
 import { AuthProvider } from './src/services/AuthProvider';
 import { registerSyncTask } from './src/services/syncScheduler';
 import { registerSleepLiveSync, triggerSleepLiveSync } from './src/services/sleepLiveSync';
@@ -32,6 +33,7 @@ import { promptBatteryOptimization } from './src/services/batteryOptimization';
 import { pushStatsWidget } from './src/services/statsWidget';
 import { runMarketSyncWatchdog } from './src/services/marketSyncWatchdog';
 import { scheduleMedicationReminders, handleMedicationAction } from './src/services/medicationReminders';
+import { handleTaskNotificationAction } from './src/services/taskNotificationActions';
 import { startMotionTracking } from './src/modules/sleep/sleepMotion';
 import { autoSaveLastNight } from './src/modules/sleep/autoSave';
 import { useSleepStore } from './src/modules/sleep/store';
@@ -270,16 +272,19 @@ export default function App() {
     // after that date (exits immediately otherwise). The sync queue attaches
     // the session user id on flush, so no userId is needed here.
     applyScheduledFixedExpenseChanges().catch(() => {});
-    requestNotificationPermission().then(() => {
-      // Refresh the IPO calendar in the background; it re-arms its own
-      // reminders when new dates land (never blocks the other schedules).
-      loadIpos().catch(() => {});
-      scheduleAllReminders();
-      // Pill reminders are scheduled a moment later so the persisted
-      // medication list has finished hydrating.
-      setTimeout(() => scheduleMedicationReminders().catch(() => {}), 1500);
-      setTimeout(() => promptBatteryOptimization(), 3000);
-    });
+    applyMealReminderUpdatePolicy()
+      .catch(() => {})
+      .then(() => requestNotificationPermission())
+      .then(() => {
+        // Refresh the IPO calendar in the background; it re-arms its own
+        // reminders when new dates land (never blocks the other schedules).
+        loadIpos().catch(() => {});
+        scheduleAllReminders();
+        // Pill reminders are scheduled a moment later so the persisted
+        // medication list has finished hydrating.
+        setTimeout(() => scheduleMedicationReminders().catch(() => {}), 1500);
+        setTimeout(() => promptBatteryOptimization(), 3000);
+      });
 
     // The automatic sleep tracker only runs at night (21:30 → 09:30 by
     // default). Re-arm it whenever the app opens: during the day it just
@@ -315,6 +320,8 @@ export default function App() {
       if (actionIdentifier) {
         const handled = await handleMedicationAction(actionIdentifier, data, notificationId);
         if (handled) return;
+        const taskHandled = await handleTaskNotificationAction(actionIdentifier, data, notificationId);
+        if (taskHandled) return;
       }
 
       // Route via an explicit reset state (see notificationNavigation.ts):
