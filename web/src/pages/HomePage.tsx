@@ -14,7 +14,7 @@ import { useFixedExpenses } from '../hooks/data/useFixedExpenses'
 import { useReceivables } from '../hooks/data/useReceivables'
 import { useHoldings } from '../hooks/data/useInvestments'
 import { useFuelFills } from '../hooks/data/useGarage'
-import { useHabitLogs, useSleepLogs } from '../hooks/data/usePersonal'
+import { useHabitLogs, useSettingsContent, useSleepLogs } from '../hooks/data/usePersonal'
 import { Card } from '../components/ui/Card'
 import { StatCard } from '../components/ui/Shared'
 import { TrendArea, GroupedBars, Donut } from '../components/charts/Charts'
@@ -25,7 +25,7 @@ import { formatDate, paiseToRupees, paiseToRupeesCompact } from '../lib/format'
 import { istMonthKey, istNow } from '../lib/istDate'
 import { quoteForDate, stressTechniquesForDate, PRINCIPLES, manifestationForDate, imaginationForDate } from '../lib/dailyContent'
 import { getCategory } from '../lib/categoryMap'
-import { HABITS, todayKey, parseHabits, dayProgress, habitStreak } from '../lib/habits'
+import { todayKey, parseHabits, dayProgress, habitStreak, effectiveHabits, parseHabitDefs } from '../lib/habits'
 import { supabase } from '../lib/supabase'
 import type { Transaction } from '../types'
 
@@ -64,6 +64,7 @@ export function HomePage() {
   const { data: holdings } = useHoldings(userId)
   const { data: fuelFills } = useFuelFills(userId)
   const { data: habitLogs } = useHabitLogs(userId)
+  const { data: settings } = useSettingsContent(userId)
   const { data: sleepLogs } = useSleepLogs(userId)
 
   // Daily quote + habits (Home hero)
@@ -76,8 +77,15 @@ export function HomePage() {
     return m
   }, [habitLogs])
   const ticked = habitByDay.get(today) ?? []
-  const habitPct = Math.round(dayProgress(ticked) * 100)
-  const bestStreak = HABITS.reduce(
+  // The user's own habit set (edited/added in Habits), not the 10-item catalog:
+  // a removed habit must not inflate the denominator ("8 of 10" with 8 habits).
+  const habitList = useMemo(
+    () => effectiveHabits(parseHabitDefs(settings?.habit_defs)),
+    [settings?.habit_defs]
+  )
+  const habitDone = ticked.filter((k) => habitList.some((h) => h.key === k)).length
+  const habitPct = Math.round(dayProgress(ticked, habitList) * 100)
+  const bestStreak = habitList.reduce(
     (m, h) => Math.max(m, habitStreak(h.key, (k) => habitByDay.get(k) ?? [])),
     0
   )
@@ -374,7 +382,7 @@ export function HomePage() {
                 />
               </div>
               <p className="text-xs text-white/40">
-                {ticked.length} of {HABITS.length} done
+                {habitDone} of {habitList.length} done
                 {bestStreak > 0 ? ` · best streak ${bestStreak}d 🔥` : ''}
               </p>
             </div>
