@@ -43,9 +43,11 @@ import {
   allocationBuckets,
   allocationCategoryOf,
   holdingDisplayName,
+  holdingValueOf,
   todayPnLSplit,
 } from '../store';
 import { useEquitySync, syncActionPlan } from '../hooks/useEquitySync';
+import { equityHoldingTrend } from '../holdingTrend';
 import { useIpoFeed } from '../../ipos/hooks/useIpoFeed';
 import { ipoStatusOf, todayIst } from '../../../services/ipoFeed';
 import { useAuth } from '../../../services/AuthProvider';
@@ -92,6 +94,7 @@ export default function InvestmentsDashboardScreen() {
   const [range, setRange] = useState('1M');
   // Chart scrubbing (tap/drag a chart to see the value at that point)
   const [trendSel, setTrendSel] = useState<number | null>(null);
+  const [holdingSel, setHoldingSel] = useState<number | null>(null);
   const { pullFromCloud } = useEquitySync();
   const { feed: ipoFeed } = useIpoFeed();
   const ipoToday = todayIst();
@@ -153,6 +156,18 @@ export default function InvestmentsDashboardScreen() {
     return picked.map((s) => ({ date: s.date, value: s.totalValue / 100 }));
   }, [snapshots, range]);
   const trendSeries = useMemo(() => trendPoints.map((p) => p.value), [trendPoints]);
+
+  // ---- Stock holding value trend ----
+  // The Equity bucket of each daily snapshot is the market value of the stock
+  // holdings that day; today's live value closes the line at "now". Tapping
+  // the chart scrubs it, showing the date and value under the line.
+  const holdingTrend = useMemo(() => {
+    const live = holdings
+      .filter((h) => allocationCategoryOf(h) === 'Equity')
+      .reduce((sum, h) => sum + holdingValueOf(h), 0);
+    return equityHoldingTrend(snapshots, live, todayIst());
+  }, [holdings, snapshots]);
+  const holdingSeries = useMemo(() => holdingTrend.map((p) => p.value / 100), [holdingTrend]);
 
   // ---- Realized P&L (closed trades) — a NUMBER only, never a chart line ----
   // The value trend lives in the Net Wealth card above; P&L range windows
@@ -427,6 +442,40 @@ export default function InvestmentsDashboardScreen() {
               {formatSigned(realizedSummary.totalProfitPaise)}
             </Text>
 
+            {holdingSeries.length > 1 ? (
+              <>
+                <Label small>STOCK HOLDINGS VALUE</Label>
+                <LineChart
+                  data={holdingSeries}
+                  width={280}
+                  height={84}
+                  color={
+                    holdingSeries[holdingSeries.length - 1] >= holdingSeries[0]
+                      ? mc.mint
+                      : mc.redSoft
+                  }
+                  area
+                  selectedIndex={holdingSel}
+                  onSelectPoint={setHoldingSel}
+                  style={styles.nwChart}
+                />
+                {holdingSel !== null && holdingTrend[holdingSel] ? (
+                  <Text style={styles.scrubLabel}>
+                    {formatDay(holdingTrend[holdingSel].date)} · ₹
+                    {Math.round(holdingTrend[holdingSel].value / 100).toLocaleString('en-IN')} stock
+                    value
+                  </Text>
+                ) : (
+                  <Text style={styles.scrubHint}>
+                    Tap the chart to see your stock value on a date
+                  </Text>
+                )}
+              </>
+            ) : (
+              <Text style={styles.scrubHint}>
+                Stock value history builds up from daily snapshots
+              </Text>
+            )}
 
             <View style={styles.statRow}>
               <View style={styles.statItem}>

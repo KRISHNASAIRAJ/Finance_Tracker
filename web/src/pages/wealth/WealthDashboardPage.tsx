@@ -17,10 +17,11 @@ import {
 } from '../../hooks/data/useMisc'
 import { useQueryClient } from '@tanstack/react-query'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
-import { Donut, TrendArea } from '../../components/charts/Charts'
+import { Donut, TrendArea, TrendLine } from '../../components/charts/Charts'
 import { useRealizedTrades } from '../../hooks/data/useRealized'
 import { useIpoFeed } from '../../hooks/data/useIpos'
 import { ipoStatusOf, todayIst } from '../../lib/ipoFeed'
+import { equityHoldingTrend } from '../../lib/holdingTrend'
 import { Button } from '../../components/ui/Button'
 import { PageHeader, Skeleton, StatCard } from '../../components/ui/Shared'
 import { Field } from '../../components/ui/Field'
@@ -153,6 +154,18 @@ export function WealthDashboardPage() {
   const portfolioUp =
     portfolioSeries.length > 1 &&
     portfolioSeries[portfolioSeries.length - 1].value >= portfolioSeries[0].value
+
+  // Stock holding value from the Equity bucket of the daily snapshots;
+  // today's live holdings value closes the series at "now".
+  const holdingSeries = useMemo(() => {
+    const live = (holdings ?? [])
+      .filter((h) => allocCategoryOf(h) === 'Equity')
+      .reduce((s, h) => s + (h.current_value ?? h.quantity * (h.current_price ?? 0)), 0)
+    return equityHoldingTrend(snapshots ?? [], live, todayIst()).map((p) => ({
+      label: formatDate(p.date),
+      value: p.value,
+    }))
+  }, [holdings, snapshots])
 
   // Realized (closed-trade) P&L — a NUMBER only, never a chart line.
   const realized = useMemo(() => {
@@ -474,7 +487,27 @@ export function WealthDashboardPage() {
                   </span>
                 )}
               </div>
-              {/* P&L is a number only — the value trend is the chart above. */}
+              {holdingSeries.length > 1 ? (
+                <div className="border-t border-white/5 pt-3">
+                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-white/35">
+                    Stock holdings value
+                  </p>
+                  <TrendLine
+                    data={holdingSeries}
+                    color={
+                      holdingSeries[holdingSeries.length - 1].value >= holdingSeries[0].value
+                        ? '#3EE6B0'
+                        : '#FF4D66'
+                    }
+                    height={160}
+                    formatter={paiseToRupees}
+                  />
+                </div>
+              ) : (
+                <p className="text-xs text-white/30">
+                  Stock value history builds up from daily snapshots.
+                </p>
+              )}
             </>
           )}
         </CardBody>
