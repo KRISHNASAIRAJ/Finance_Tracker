@@ -17,10 +17,15 @@ interface Props {
   pinned: boolean;
   onPin: () => void;
   onDelete: () => void;
+  /** Override the swipe action glyphs (e.g. restore / delete forever in trash). */
+  leftIcon?: keyof typeof Ionicons.glyphMap;
+  rightIcon?: keyof typeof Ionicons.glyphMap;
   children: React.ReactNode;
 }
 
-export default function SwipeableNoteRow({ pinned, onPin, onDelete, children }: Props) {
+export default function SwipeableNoteRow({
+  pinned, onPin, onDelete, leftIcon, rightIcon, children,
+}: Props) {
   const translateX = useRef(new Animated.Value(0)).current;
   const reduced = useReducedMotion();
 
@@ -60,10 +65,10 @@ export default function SwipeableNoteRow({ pinned, onPin, onDelete, children }: 
   return (
     <View style={styles.wrap}>
       <View style={[styles.actionLayer, styles.pinSide]}>
-        <Ionicons name={pinned ? 'pin-outline' : 'pin'} size={20} color={mc.amber} />
+        <Ionicons name={leftIcon ?? (pinned ? 'pin-outline' : 'pin')} size={20} color={mc.amber} />
       </View>
       <View style={[styles.actionLayer, styles.deleteSide]}>
-        <Ionicons name="trash-outline" size={20} color={mc.redSoft} />
+        <Ionicons name={rightIcon ?? 'trash-outline'} size={20} color={mc.redSoft} />
       </View>
       <Animated.View {...responder.panHandlers} style={[styles.foreground, { transform: [{ translateX }] }]}>
         {children}

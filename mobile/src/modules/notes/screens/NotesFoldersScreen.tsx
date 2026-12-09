@@ -1,8 +1,13 @@
-/** Folders and tags (screen 3) — smart folders, folders, tags and trash. */
+/**
+ * Folders (screen 3) — the Apple-Notes-style library: All notes, every user
+ * folder with its note count and Recently deleted. Long-press a folder to
+ * rename or delete it. Tags stay below since this is their only home.
+ */
 import React, { useMemo, useState } from 'react';
 import {
-  Modal, StyleSheet, Text, TextInput, TouchableOpacity, View,
+  StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
+import { Modal } from '../../../shared/components/KeyboardModal';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -12,6 +17,7 @@ import {
 } from '../../../shared/components/meridian';
 import { useNotesStore } from '../store';
 import { useNotesBootstrap } from '../hooks/useNotesBootstrap';
+import type { Folder } from '../types';
 
 interface Row {
   id: string;
@@ -28,42 +34,24 @@ export default function NotesFoldersScreen() {
   const folders = useNotesStore((s) => s.folders);
   const tags = useNotesStore((s) => s.tags);
   const noteTags = useNotesStore((s) => s.noteTags);
-  const noteLinks = useNotesStore((s) => s.noteLinks);
   const addFolder = useNotesStore((s) => s.addFolder);
-  const purgeExpired = useNotesStore((s) => s.purgeExpired);
+  const renameFolder = useNotesStore((s) => s.renameFolder);
+  const deleteFolder = useNotesStore((s) => s.deleteFolder);
 
   const [newFolder, setNewFolder] = useState(false);
   const [name, setName] = useState('');
+  const [editing, setEditing] = useState<Folder | null>(null);
+  const [editName, setEditName] = useState('');
 
   const counts = useMemo(() => {
     const alive = notes.filter((n) => !n.deleted_at);
     return {
       all: alive.length,
-      pinned: alive.filter((n) => n.pinned).length,
-      checklists: alive.filter((n) => /^\s*[-*+]\s+\[[ xX]\]/.test(n.body_md)).length,
-      locked: alive.filter((n) => n.locked).length,
-      linked: new Set(noteLinks.map((l) => l.note_id)).size,
       trashed: notes.filter((n) => n.deleted_at).length,
       folders: new Map(folders.map((f) => [f.id, alive.filter((n) => n.folder_id === f.id).length])),
       tags: new Map(tags.map((t) => [t.id, noteTags.filter((nt) => nt.tag_id === t.id).length])),
     };
-  }, [notes, folders, tags, noteTags, noteLinks]);
-
-  const smart: Row[] = [
-    { id: 'all', label: 'All notes', icon: 'document-text-outline', color: mc.amber, count: counts.all },
-    { id: 'pinned', label: 'Pinned', icon: 'pin-outline', color: mc.amber, count: counts.pinned },
-    { id: 'checklists', label: 'Checklists', icon: 'checkbox-outline', color: mc.amber, count: counts.checklists },
-    { id: 'locked', label: 'Locked', icon: 'lock-closed-outline', color: mc.amber, count: counts.locked },
-    { id: 'linked', label: 'Linked to Meridian', icon: 'link-outline', color: mc.sky, count: counts.linked },
-  ];
-
-  const userFolders: Row[] = folders.map((f) => ({
-    id: f.id,
-    label: f.name,
-    icon: 'folder-outline',
-    color: mc.textDim,
-    count: counts.folders.get(f.id) ?? 0,
-  }));
+  }, [notes, folders, tags, noteTags]);
 
   const open = (id: string) => (navigation as any).navigate('NotesV2List', { folder: id });
 
@@ -74,15 +62,39 @@ export default function NotesFoldersScreen() {
     setNewFolder(false);
   };
 
+  const beginEdit = (folder: Folder) => {
+    setEditing(folder);
+    setEditName(folder.name);
+  };
+
+  const saveEdit = async () => {
+    if (!editing) return;
+    const trimmed = editName.trim();
+    if (trimmed && trimmed !== editing.name) await renameFolder(editing.id, trimmed);
+    setEditing(null);
+  };
+
+  const removeFolder = async () => {
+    if (!editing) return;
+    await deleteFolder(editing.id);
+    setEditing(null);
+  };
+
   return (
     <Screen bottomInset={40}>
       <TopBar
-        title="Folders & tags"
+        title="Notes"
         variant="center"
         onBack={() => navigation.goBack()}
         right={
-          <PressScale onPress={() => navigation.goBack()} scale={0.9} accessibilityLabel="Done" style={styles.doneBtn}>
-            <Text style={styles.doneText}>Done</Text>
+          <PressScale
+            onPress={() => setNewFolder(true)}
+            scale={0.9}
+            accessibilityLabel="New folder"
+            style={styles.folderBtn}
+          >
+            <Ionicons name="folder-outline" size={20} color={mc.amber} />
+            <Ionicons name="add" size={12} color={mc.amber} style={styles.folderPlus} />
           </PressScale>
         }
       />
@@ -91,27 +103,40 @@ export default function NotesFoldersScreen() {
         <EmptyState icon="alert-circle-outline" title="Couldn't load notes" subtitle={error} />
       ) : (
         <>
-          <Label style={styles.section}>SMART FOLDERS</Label>
           <Card pad={false}>
-            {smart.map((row, i) => (
-              <Rise key={row.id} index={i} step={mm.stagger} distance={8}>
-                <ListRow row={row} index={i} onPress={() => open(row.id)} />
+            <ListRow
+              row={{ id: 'all', label: 'All notes', icon: 'documents-outline', color: mc.amber, count: counts.all }}
+              index={0}
+              onPress={() => open('all')}
+            />
+            {folders.map((folder, i) => (
+              <Rise key={folder.id} index={i} step={mm.stagger} distance={8}>
+                <ListRow
+                  row={{
+                    id: folder.id,
+                    label: folder.name,
+                    icon: 'folder-outline',
+                    color: mc.sky,
+                    count: counts.folders.get(folder.id) ?? 0,
+                  }}
+                  index={i + 1}
+                  onPress={() => open(folder.id)}
+                  onLongPress={() => beginEdit(folder)}
+                />
               </Rise>
             ))}
+            <ListRow
+              row={{
+                id: 'trash', label: 'Recently deleted', icon: 'trash-outline', color: mc.violet, count: counts.trashed,
+              }}
+              index={folders.length + 1}
+              onPress={() => open('trash')}
+            />
           </Card>
 
-          <Label style={styles.section}>FOLDERS</Label>
-          {userFolders.length === 0 ? (
-            <EmptyState icon="folder-outline" title="No folders yet" subtitle="Use New folder to add one." />
-          ) : (
-            <Card pad={false}>
-              {userFolders.map((row, i) => (
-                <Rise key={row.id} index={i} step={mm.stagger} distance={8}>
-                  <ListRow row={row} index={i} onPress={() => open(row.id)} />
-                </Rise>
-              ))}
-            </Card>
-          )}
+          <Text style={styles.hint}>
+            Long-press a folder to rename it. Deleted notes wait in Recently deleted for 30 days.
+          </Text>
 
           {tags.length > 0 ? (
             <>
@@ -126,28 +151,10 @@ export default function NotesFoldersScreen() {
             </>
           ) : null}
 
-          <Card pad={false} style={styles.trashCard}>
-            <ListRow
-              row={{
-                id: 'trash',
-                label: 'Recently deleted',
-                icon: 'trash-outline',
-                color: mc.redSoft,
-                count: counts.trashed,
-              }}
-              index={0}
-              onPress={() => open('trash')}
-            />
-          </Card>
           <PressScale onPress={() => setNewFolder(true)} scale={0.98} style={styles.newFolder}>
             <Ionicons name="folder-open-outline" size={18} color={mc.amber} />
             <Text style={styles.newFolderText}>New folder</Text>
           </PressScale>
-          {counts.trashed > 0 ? (
-            <PressScale onPress={purgeExpired} scale={0.98} style={styles.purge}>
-              <Text style={styles.purgeText}>Purge items older than 30 days</Text>
-            </PressScale>
-          ) : null}
         </>
       )}
 
@@ -176,13 +183,52 @@ export default function NotesFoldersScreen() {
           </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
+
+      <Modal visible={!!editing} transparent animationType="fade" onRequestClose={() => setEditing(null)}>
+        <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={() => setEditing(null)}>
+          <TouchableOpacity activeOpacity={1}>
+            <Card style={styles.modal}>
+              <Label>RENAME FOLDER</Label>
+              <TextInput
+                style={styles.input}
+                value={editName}
+                onChangeText={setEditName}
+                placeholder="Folder name"
+                placeholderTextColor={mc.textGhost}
+                autoFocus
+              />
+              <View style={styles.modalActions}>
+                <PressScale onPress={removeFolder} scale={0.97} style={styles.deleteBtn}>
+                  <Ionicons name="trash-outline" size={15} color={mc.redSoft} />
+                  <Text style={styles.deleteText}>Delete</Text>
+                </PressScale>
+                <PressScale onPress={saveEdit} scale={0.97} style={styles.save}>
+                  <Text style={styles.saveText}>Rename</Text>
+                </PressScale>
+              </View>
+            </Card>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
     </Screen>
   );
 }
 
-function ListRow({ row, index, onPress }: { row: Row; index: number; onPress: () => void }) {
+function ListRow({
+  row, index, onPress, onLongPress,
+}: {
+  row: Row;
+  index: number;
+  onPress: () => void;
+  onLongPress?: () => void;
+}) {
   return (
-    <PressScale onPress={onPress} scale={0.99} style={[styles.row, index > 0 && styles.divider]}>
+    <PressScale
+      onPress={onPress}
+      onLongPress={onLongPress}
+      scale={0.99}
+      style={[styles.row, index > 0 && styles.divider]}
+    >
       <IconTile icon={row.icon} color={row.color} size={34} radius={12} />
       <Text style={styles.rowLabel} numberOfLines={1}>{row.label}</Text>
       <Text style={styles.rowCount}>{row.count}</Text>
@@ -192,19 +238,17 @@ function ListRow({ row, index, onPress }: { row: Row; index: number; onPress: ()
 }
 
 const styles = StyleSheet.create({
-  doneBtn: { paddingHorizontal: 8, paddingVertical: 6 },
-  doneText: { fontSize: 13, color: mc.amber, fontWeight: '600' },
+  folderBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  folderPlus: { position: 'absolute', right: 5, bottom: 5 },
   section: { marginTop: 10, marginBottom: 4, marginLeft: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 11, backgroundColor: 'transparent' },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: mc.line },
   rowLabel: { flex: 1, fontSize: 14, color: mc.text },
   rowCount: { fontSize: 13, color: mc.textDim, fontVariant: ['tabular-nums'] },
+  hint: { fontSize: 11, lineHeight: 16, color: mc.textGhost, textAlign: 'center', marginTop: 12, paddingHorizontal: 24 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  trashCard: { marginTop: 16 },
   newFolder: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12, paddingHorizontal: 4 },
   newFolderText: { fontSize: 14, color: mc.amber, fontWeight: '600' },
-  purge: { paddingVertical: 8, paddingHorizontal: 4 },
-  purgeText: { fontSize: 12, color: mc.redSoft },
   backdrop: { flex: 1, backgroundColor: mc.overlay, justifyContent: 'center', padding: 28 },
   modal: { gap: 12 },
   input: {
@@ -216,4 +260,9 @@ const styles = StyleSheet.create({
   cancelText: { fontSize: 13, color: mc.textDim },
   save: { flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: mr.chip, backgroundColor: mc.red },
   saveText: { fontSize: 13, color: mc.white, fontWeight: '600' },
+  deleteBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 12, borderRadius: mr.chip, backgroundColor: mc.redDim,
+  },
+  deleteText: { fontSize: 13, color: mc.redSoft, fontWeight: '600' },
 });

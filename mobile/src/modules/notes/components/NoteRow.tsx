@@ -21,9 +21,7 @@ interface Props {
 export default function NoteRow({ note, folderName, query = '', hasLink, onPress, onLongPress }: Props) {
   const preview = previewFromBody(note.body_md);
   const progress = checklistProgress(note.body_md);
-  const dateLabel = new Date(note.updated_at).toLocaleDateString('en-IN', {
-    day: 'numeric', month: 'short',
-  });
+  const dateLabel = editedLabel(note.updated_at);
 
   return (
     <PressScale onPress={onPress} onLongPress={onLongPress} scale={0.99} style={styles.row}>
@@ -56,6 +54,22 @@ export default function NoteRow({ note, folderName, query = '', hasLink, onPress
       </View>
     </PressScale>
   );
+}
+
+/** Apple-Notes-style stamp: time for today, "Yesterday", weekday, then date. */
+function editedLabel(iso: string): string {
+  const date = new Date(iso);
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const at = date.getTime();
+  if (at >= startOfToday) {
+    return date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  }
+  if (at >= startOfToday - 86400000) return 'Yesterday';
+  if (at >= startOfToday - 6 * 86400000) {
+    return date.toLocaleDateString('en-IN', { weekday: 'short' });
+  }
+  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
 const styles = StyleSheet.create({

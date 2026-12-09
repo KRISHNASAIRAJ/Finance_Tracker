@@ -61,6 +61,7 @@ export default function NotesListScreen() {
   const rememberSearch = useNotesStore((s) => s.rememberSearch);
   const trash = useNotesStore((s) => s.trash);
   const restore = useNotesStore((s) => s.restore);
+  const purge = useNotesStore((s) => s.purge);
   const togglePin = useNotesStore((s) => s.togglePin);
   const move = useNotesStore((s) => s.move);
   const create = useNotesStore((s) => s.create);
@@ -235,12 +236,15 @@ export default function NotesListScreen() {
             </Label>
             {items.map((note, i) => {
               const index = rowIndex++;
+              const inTrash = activeFolder === 'trash';
               return (
                 <Rise key={note.id} index={Math.min(index, 8)} step={mm.stagger} distance={10}>
                   <SwipeableNoteRow
                     pinned={note.pinned}
-                    onPin={() => togglePin(note.id)}
-                    onDelete={() => handleDelete(note)}
+                    onPin={inTrash ? () => restore(note.id) : () => togglePin(note.id)}
+                    onDelete={inTrash ? () => purge(note.id) : () => handleDelete(note)}
+                    leftIcon={inTrash ? 'arrow-undo-outline' : undefined}
+                    rightIcon={inTrash ? 'trash' : undefined}
                   >
                     <NoteRow
                       note={note}
@@ -262,6 +266,9 @@ export default function NotesListScreen() {
       <NoteQuickMenu
         note={menuNote}
         folders={folders}
+        trashMode={activeFolder === 'trash'}
+        onRestore={(n) => restore(n.id)}
+        onPurge={(n) => purge(n.id)}
         onClose={() => setMenuNote(null)}
         onPin={(n) => togglePin(n.id)}
         onMove={(n, folderId) => move(n.id, folderId)}
