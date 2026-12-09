@@ -13,6 +13,7 @@ import {
   ScrollView,
   Modal,
   TextInput,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -317,7 +318,10 @@ export default function CreditCardsScreen() {
           animationType="fade"
           onRequestClose={() => setEditingCard(null)}
         >
-          <View style={styles.modalOverlay}>
+          {/* behavior="padding" on BOTH platforms: a Modal is a dialog
+              window, which does not resize with the keyboard on Android. */}
+          <KeyboardAvoidingView style={styles.modalKeyboard} behavior="padding">
+            <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
               <Text style={styles.modalTitle}>{editingCard.name}</Text>
               <Text style={styles.modalSub}>•••• {editingCard.endingWith}</Text>
@@ -391,7 +395,8 @@ export default function CreditCardsScreen() {
                 </PressScale>
               </View>
             </View>
-          </View>
+            </View>
+          </KeyboardAvoidingView>
         </Modal>
       ) : null}
 
@@ -402,9 +407,14 @@ export default function CreditCardsScreen() {
         animationType="fade"
         onRequestClose={() => setShowAddModal(false)}
       >
-        <View style={styles.modalOverlay}>
-          <ScrollView style={styles.modalSheetScroll} contentContainerStyle={styles.modalContent}>
-            <Text style={styles.modalTitle}>Add card</Text>
+        <KeyboardAvoidingView style={styles.modalKeyboard} behavior="padding">
+          <View style={styles.modalOverlay}>
+            <ScrollView
+              style={styles.modalSheetScroll}
+              contentContainerStyle={styles.modalContent}
+              keyboardShouldPersistTaps="handled"
+            >
+              <Text style={styles.modalTitle}>Add card</Text>
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>CARD NAME</Text>
               <TextInput
@@ -529,7 +539,8 @@ export default function CreditCardsScreen() {
               </PressScale>
             </View>
           </ScrollView>
-        </View>
+          </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Settings Modal */}
@@ -787,6 +798,9 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
 
+  modalKeyboard: {
+    flex: 1,
+  },
   modalOverlay: {
     flex: 1,
     backgroundColor: mc.overlay,
