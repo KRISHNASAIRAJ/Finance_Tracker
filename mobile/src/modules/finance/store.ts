@@ -193,6 +193,8 @@ interface FinanceState {
   addCard: (card: Omit<CreditCard, 'id'>, userId?: string) => void;
   deleteCard: (id: string, userId?: string) => void;
   markCardBillPaid: (id: string, paymentAmount: number, userId?: string) => void;
+  /** Roll a settled card's past due date to the next billing cycle. */
+  rollCardDueDates: (userId?: string) => void;
   markFixedExpensePaid: (id: string, userId?: string) => void;
   payFixedExpenseWithAmount: (id: string, amountPaise: number, userId?: string) => void;
   unmarkFixedExpensePaid: (id: string, userId?: string) => void;
@@ -299,6 +301,25 @@ export function nextCardDueDate(billingDay: number, now: Date = new Date()): Dat
     due = candidate(year, month);
   }
   return due;
+}
+
+/**
+ * A card whose statement is settled (nothing left to pay) must not keep a due
+ * date in the past: it rolls to the next occurrence of the billing day. Returns
+ * the new ISO date, or null when the card is not past due or still owes money.
+ */
+export function rolledCardDueDate(
+  card: Pick<CreditCard, 'dueDate' | 'billingDay' | 'billAmount' | 'balance' | 'currentOutstanding' | 'paidAmount'>,
+  now: Date = new Date(),
+): string | null {
+  const due = new Date(card.dueDate);
+  if (Number.isNaN(due.getTime())) return null;
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const dueDay = new Date(due.getFullYear(), due.getMonth(), due.getDate()).getTime();
+  if (dueDay >= today) return null;
+  const billLeft = Math.max(0, effectiveBillAmount(card) - (card.paidAmount ?? 0));
+  if (billLeft > 0) return null;
+  return nextCardDueDate(card.billingDay, now).toISOString();
 }
 
 /**
@@ -791,6 +812,22 @@ export const useFinanceStore = create<FinanceState>()(
           const partialCard = get().cards.find((c) => c.id === id) as CreditCard;
           enqFlush('credit_cards', 'update', cardToRow(partialCard, userId));
         }
+      },
+      rollCardDueDates: (userId) => {
+        const now = new Date();
+        const updates: CreditCard[] = [];
+        const cards = get().cards.map((card) => {
+          const dueDate = rolledCardDueDate(card, now);
+          if (!dueDate) return card;
+          const updated = { ...card, dueDate };
+          updates.push(updated);
+          return updated;
+        });
+        if (updates.length === 0) return;
+        set({ cards });
+        try {
+          for (const card of updates) enqFlush('credit_cards', 'update', cardToRow(card, userId));
+        } catch (e) { console.warn('[FinanceStore] sync failed:', e); }
       },
       getTotalBalance: () => {
         // Wallets are cash too — they count towards the liquid balance and

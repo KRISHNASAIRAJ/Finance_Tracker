@@ -138,6 +138,9 @@ async function doFullSync(userId: string) {
     // Collapse same-name duplicates (e.g. two "Electricity Bill" rows from a
     // cross-device restore) after all seeds, keeping the paid/current row.
     await dedupeFixedExpenses(userId);
+    // A settled card keeps its old due date forever otherwise: once the
+    // billing date has crossed with nothing left to pay, roll it forward.
+    require("../store").useFinanceStore.getState().rollCardDueDates(userId);
     await processSyncQueueNow();
   } catch (_e) { /* seed is guarded by its own flag */  __DEV__ && console.warn('[useFinanceSync] suppressed error', _e); }
 }

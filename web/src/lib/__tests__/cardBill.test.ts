@@ -7,7 +7,48 @@
  * bill as due.
  */
 import { describe, it, expect } from 'vitest'
-import { nextCardDueDate } from '../cardBill'
+import { effectiveBillAmount, nextCardDueDate, rolledCardDueDate } from '../cardBill'
+
+describe('effectiveBillAmount', () => {
+  it('prefers a real bill, then outstanding, then balance', () => {
+    expect(effectiveBillAmount({ bill_amount: 500000, balance: 900000, current_outstanding: 100000 })).toBe(500000)
+    expect(effectiveBillAmount({ bill_amount: 0, balance: 900000, current_outstanding: 120000 })).toBe(120000)
+    expect(effectiveBillAmount({ bill_amount: 0, balance: 900000, current_outstanding: 0 })).toBe(900000)
+  })
+})
+
+describe('rolledCardDueDate', () => {
+  const now = new Date('2026-12-15T09:30:00')
+  const base = {
+    due_date: new Date(2026, 11, 10).toISOString(), // 10 Dec, billing day 10
+    billing_day: 10,
+    bill_amount: 0,
+    balance: 0,
+    current_outstanding: 0,
+    paid_amount: 0,
+  }
+
+  it('rolls a settled card to the next occurrence of the billing day', () => {
+    const next = rolledCardDueDate(base, now)
+    const date = new Date(next!)
+    expect(date.getFullYear()).toBe(2027)
+    expect(date.getMonth()).toBe(0) // January
+    expect(date.getDate()).toBe(10)
+  })
+
+  it('leaves a card with an unpaid bill on its due date', () => {
+    expect(rolledCardDueDate({ ...base, bill_amount: 500000 }, now)).toBeNull()
+  })
+
+  it('rolls once the statement is fully paid', () => {
+    expect(rolledCardDueDate({ ...base, bill_amount: 500000, paid_amount: 500000 }, now)).not.toBeNull()
+  })
+
+  it('leaves a future due date alone', () => {
+    const future = new Date(2026, 11, 20).toISOString()
+    expect(rolledCardDueDate({ ...base, due_date: future }, now)).toBeNull()
+  })
+})
 
 describe('nextCardDueDate', () => {
   it('rolls to the next occurrence of the billing day', () => {
