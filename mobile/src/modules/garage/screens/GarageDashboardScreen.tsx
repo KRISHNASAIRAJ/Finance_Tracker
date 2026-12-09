@@ -12,9 +12,9 @@ import {
   Text,
   View,
   TouchableOpacity,
-  Modal,
   TextInput,
 } from 'react-native';
+import { Modal } from '../../../shared/components/KeyboardModal';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
@@ -31,6 +31,7 @@ import {
   Screen,
 } from '../../../shared/components/meridian';
 import DrawerTrigger from '../../../shared/components/DrawerTrigger';
+import { WalletLogo } from '../../../shared/components/BankLogo';
 import { useGarageStore, getNextServiceInfo, isGeneralService, type FuelFill } from '../store';
 import { GarageStackParamList } from '../../../navigation/RootNavigator';
 import { useGarageSync } from '../hooks/useGarageSync';
@@ -41,6 +42,11 @@ type NavigationProp = NativeStackNavigationProp<GarageStackParamList, 'GarageDas
 /** The fuel-station brand badge shown on every fill row. */
 export function getStationIcon(station?: string) {
   const up = (station || '').toUpperCase();
+  // HPCL Kondapur is paid through HP Pay, so it shows the same wallet mark
+  // as the HP Pay entry in the Wallets section instead of a generic HP badge.
+  if (up.includes('KONDAPUR')) {
+    return { type: 'wallet' as const, walletId: 'hp_pay', bg: '#1C3D6E', color: mc.white, label: 'HP PAY' };
+  }
   if (up.includes('HPCL') || up.includes('HP ')) {
     return { type: 'brand' as const, bg: mc.redDim, color: mc.redSoft, label: 'HP' };
   }
@@ -474,9 +480,13 @@ export default function GarageDashboardScreen() {
                     style={[styles.logRow, idx > 0 && styles.logRowDivider]}
                   >
                     <View style={[styles.iconContainer, { backgroundColor: station.bg }]}>
-                      <Text style={[styles.brandIconText, { color: station.color }]}>
-                        {station.label}
-                      </Text>
+                      {station.type === 'wallet' ? (
+                        <WalletLogo id={station.walletId} size={38} />
+                      ) : (
+                        <Text style={[styles.brandIconText, { color: station.color }]}>
+                          {station.label}
+                        </Text>
+                      )}
                     </View>
                     <View style={styles.logMain}>
                       <Text style={styles.logTitle}>{fill.liters} L</Text>

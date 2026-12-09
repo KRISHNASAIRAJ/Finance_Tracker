@@ -128,13 +128,11 @@ describe('screen 2 — gallery', () => {
   });
 });
 
-describe('screen 3 — folders and tags', () => {
-  it('renders smart folders, user folders, tags and Recently deleted', () => {
+describe('screen 3 — folders', () => {
+  it('renders the Apple-Notes-style library, tags and Recently deleted', () => {
     const all = renderScreen(NotesFoldersScreen).join(' ');
     const compact = all.replace(/\s+/g, '');
-    ['Folders & tags', 'SMART FOLDERS', 'All notes', 'Pinned', 'Checklists',
-      'Locked', 'Linked to Meridian', 'FOLDERS', 'Personal', 'TAGS',
-      'Recently deleted', 'New folder'].forEach((label) => {
+    ['Notes', 'All notes', 'Personal', 'Recently deleted', 'New folder'].forEach((label) => {
       expect(all).toContain(label);
     });
     expect(compact).toContain('#money');

@@ -13,11 +13,11 @@ import {
   Platform,
   StatusBar,
   TextInput,
-  Modal,
   Alert,
   ActivityIndicator,
   Switch,
 } from 'react-native';
+import { Modal } from '../../../shared/components/KeyboardModal';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';

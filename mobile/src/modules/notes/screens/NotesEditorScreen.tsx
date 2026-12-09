@@ -25,7 +25,6 @@ import {
 import {
   currentText, flushDraft, makeHistory, pushHistory, redo, undo,
 } from '../editorHistory';
-import MarkdownBody from '../components/MarkdownBody';
 import FormattingSheet from '../components/FormattingSheet';
 import KeyboardToolbar from '../components/KeyboardToolbar';
 import NoteActionsMenuFull from '../components/NoteActionsMenuFull';
@@ -52,7 +51,6 @@ export default function NotesEditorScreen() {
   const [draft, setDraft] = useState('');
   const [history, setHistory] = useState(() => makeHistory(''));
   const [selection, setSelection] = useState({ start: 0, end: 0 });
-  const [previewing, setPreviewing] = useState(false);
   const [formatVisible, setFormatVisible] = useState(false);
   const [actionsVisible, setActionsVisible] = useState(false);
 
@@ -107,9 +105,7 @@ export default function NotesEditorScreen() {
     const result = formatRange(draftRef.current, selection.start, selection.end, kind);
     applyText(result.text);
     setSelection({ start: result.selectionStart, end: result.selectionEnd });
-    if (!previewing) {
-      setTimeout(() => inputRef.current?.setSelection?.(result.selectionStart, result.selectionEnd), 0);
-    }
+    setTimeout(() => inputRef.current?.setSelection?.(result.selectionStart, result.selectionEnd), 0);
   };
 
   const doUndo = () => {
@@ -194,24 +190,17 @@ export default function NotesEditorScreen() {
         </Text>
         <Text style={styles.title}>{titleFromBody(draft)}</Text>
 
-        {previewing ? (
-          <MarkdownBody
-            bodyMd={draft}
-            onToggleChecklist={(_lineIndex, newBody) => applyText(newBody)}
-          />
-        ) : (
-          <TextInput
-            ref={inputRef}
-            style={styles.input}
-            value={draft}
-            onChangeText={applyText}
-            onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
-            placeholder="Start writing…"
-            placeholderTextColor={mc.textGhost}
-            multiline
-            textAlignVertical="top"
-          />
-        )}
+        <TextInput
+          ref={inputRef}
+          style={styles.input}
+          value={draft}
+          onChangeText={applyText}
+          onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
+          placeholder="Start writing…"
+          placeholderTextColor={mc.textGhost}
+          multiline
+          textAlignVertical="top"
+        />
 
         {noteTagNames.length > 0 || links.length > 0 ? (
           <View style={styles.chips}>
@@ -231,8 +220,6 @@ export default function NotesEditorScreen() {
         <KeyboardToolbar
           onFormat={applyFormat}
           onOpenFormat={() => setFormatVisible(true)}
-          onTogglePreview={() => setPreviewing((p) => !p)}
-          previewing={previewing}
           onUndo={doUndo}
           onRedo={doRedo}
           canUndo={history.index > 0}

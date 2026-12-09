@@ -10,8 +10,6 @@ import type { FormatKind } from '../markdown';
 interface Props {
   onFormat: (kind: FormatKind) => void;
   onOpenFormat: () => void;
-  onTogglePreview: () => void;
-  previewing: boolean;
   onUndo: () => void;
   onRedo: () => void;
   canUndo: boolean;
@@ -20,7 +18,7 @@ interface Props {
 }
 
 export default function KeyboardToolbar({
-  onFormat, onOpenFormat, onTogglePreview, previewing,
+  onFormat, onOpenFormat,
   onUndo, onRedo, canUndo, canRedo, onOpenActions,
 }: Props) {
   return (
@@ -30,7 +28,6 @@ export default function KeyboardToolbar({
       <Tool onPress={onRedo} icon="arrow-redo-outline" disabled={!canRedo} accessibilityLabel="Redo" />
       <Tool onPress={() => onFormat('checklist')} icon="checkbox-outline" accessibilityLabel="Checklist" accent />
       <Tool onPress={() => onFormat('heading')} icon="text-outline" accessibilityLabel="Heading" />
-      <Tool onPress={onTogglePreview} icon={previewing ? 'pencil-outline' : 'eye-outline'} accessibilityLabel={previewing ? 'Edit' : 'Preview'} />
       <Tool onPress={onOpenActions} icon="ellipsis-horizontal" accessibilityLabel="Note actions" />
     </View>
   );

@@ -21,6 +21,7 @@ import { spacing, rounded } from '../../../shared/theme/spacing';
 import { useCareerStore } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import DateTimePicker from '../../../shared/components/DateTimePicker';
+import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 
 type RouteParams = {
   AddCareerEvent: { eventId?: string };
@@ -38,6 +39,7 @@ export default function AddCareerEventScreen() {
   const eventId = route.params?.eventId;
   const { events, addEvent, editEvent } = useCareerStore();
   const { user } = useAuth();
+  const { scrollRef, onScroll, scrollEventThrottle } = useKeyboardScrollIntoView();
 
   const existing = eventId ? events.find((e) => e.id === eventId) : null;
 
@@ -78,7 +80,13 @@ export default function AddCareerEventScreen() {
         <View style={{ width: 40 }} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView
+        ref={scrollRef}
+        onScroll={onScroll}
+        scrollEventThrottle={scrollEventThrottle}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scroll}
+      >
         <View style={styles.field}>
           <Text style={styles.label}>EVENT NAME</Text>
           <TextInput

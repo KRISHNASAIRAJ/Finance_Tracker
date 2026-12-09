@@ -14,8 +14,8 @@ import {
   TouchableOpacity,
   Platform,
   StatusBar,
-  Modal,
-} from 'react-native';
+  } from 'react-native';
+import { Modal } from '../../../shared/components/KeyboardModal';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 

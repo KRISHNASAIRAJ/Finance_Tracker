@@ -5,8 +5,9 @@
  */
 import React, { useState } from 'react';
 import {
-  Modal, StyleSheet, Text, TextInput, TouchableOpacity, View, Share,
+  StyleSheet, Text, TextInput, TouchableOpacity, View, Share,
 } from 'react-native';
+import { Modal } from '../../../shared/components/KeyboardModal';
 import { Ionicons } from '@expo/vector-icons';
 
 import { mc, mr } from '../../../shared/theme/meridian';

@@ -22,11 +22,13 @@ import { spacing, rounded } from '../../../shared/theme/spacing';
 import { usePersonalStore } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { queueGoalSync } from '../hooks/usePersonalSync';
+import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 
 export default function GoalsTrackerScreen() {
   const navigation = useNavigation();
   const { goals, toggleGoal, addGoal, deleteGoal } = usePersonalStore();
   const { user } = useAuth();
+  const { scrollRef, onScroll, scrollEventThrottle } = useKeyboardScrollIntoView();
   const [goalInput, setGoalInput] = useState('');
 
   const handleAddGoal = () => {
@@ -49,7 +51,14 @@ export default function GoalsTrackerScreen() {
         <View style={{ width: 40 }} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        ref={scrollRef}
+        onScroll={onScroll}
+        scrollEventThrottle={scrollEventThrottle}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
         {/* Progress Card */}
         <View style={styles.progressCard}>
           <View style={styles.rowBetween}>

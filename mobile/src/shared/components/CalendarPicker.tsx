@@ -7,7 +7,6 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,6 +14,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Modal } from './KeyboardModal';
 import { Ionicons } from '@expo/vector-icons';
 
 import { op, OP_CARD_RADIUS, OP_CHIP_RADIUS } from '../theme/oneplus';

@@ -23,6 +23,7 @@ import { spacing, rounded } from '../../../shared/theme/spacing';
 import { useInvestmentsStore, InvestmentGoal } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { queueGoalSync } from '../hooks/useEquitySync';
+import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 
 type RouteParams = {
@@ -35,6 +36,7 @@ export default function AddEditGoalScreen() {
   const navigation = useNavigation();
   const route = useRoute<RouteProp<RouteParams, 'AddEditGoal'>>();
   const { user } = useAuth();
+  const { scrollRef, onScroll, scrollEventThrottle } = useKeyboardScrollIntoView();
   const goalId = route.params?.goalId;
   const existing = goalId
     ? useInvestmentsStore((s) => s.goals.find((g) => g.id === goalId))
@@ -122,7 +124,14 @@ export default function AddEditGoalScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        ref={scrollRef}
+        onScroll={onScroll}
+        scrollEventThrottle={scrollEventThrottle}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
         <Text style={styles.label}>Goal Name</Text>
         <TextInput
           style={styles.input}

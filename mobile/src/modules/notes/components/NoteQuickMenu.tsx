@@ -18,9 +18,15 @@ interface Props {
   onPin: (note: Note) => void;
   onMove: (note: Note, folderId: string | null) => void;
   onDelete: (note: Note) => void;
+  /** In Recently deleted: offer restore / delete forever instead of pin/move/delete. */
+  trashMode?: boolean;
+  onRestore?: (note: Note) => void;
+  onPurge?: (note: Note) => void;
 }
 
-export default function NoteQuickMenu({ note, folders, onClose, onPin, onMove, onDelete }: Props) {
+export default function NoteQuickMenu({
+  note, folders, onClose, onPin, onMove, onDelete, trashMode, onRestore, onPurge,
+}: Props) {
   const [moving, setMoving] = React.useState(false);
   React.useEffect(() => { setMoving(false); }, [note?.id]);
 
@@ -33,6 +39,23 @@ export default function NoteQuickMenu({ note, folders, onClose, onPin, onMove, o
           <Card style={styles.menu}>
             <Label>QUICK ACTIONS</Label>
             <Text style={styles.title} numberOfLines={1}>{note.title}</Text>
+            {trashMode ? (
+              <>
+                <MenuRow
+                  icon="arrow-undo-outline"
+                  color={mc.amber}
+                  label="Restore note"
+                  onPress={() => { onRestore?.(note); onClose(); }}
+                />
+                <MenuRow
+                  icon="trash"
+                  color={mc.redSoft}
+                  label="Delete forever"
+                  onPress={() => { onPurge?.(note); onClose(); }}
+                />
+              </>
+            ) : (
+              <>
             <MenuRow
               icon={note.pinned ? 'pin-outline' : 'pin'}
               color={mc.amber}
@@ -70,6 +93,8 @@ export default function NoteQuickMenu({ note, folders, onClose, onPin, onMove, o
                 </PressScale>
               </View>
             ) : null}
+              </>
+            )}
           </Card>
         </TouchableOpacity>
       </TouchableOpacity>

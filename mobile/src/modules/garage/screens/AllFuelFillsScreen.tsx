@@ -33,6 +33,7 @@ import {
 } from '../../../shared/components/meridian';
 import { useGarageStore, perFillKmPerL } from '../store';
 import { getStationIcon } from './GarageDashboardScreen';
+import { WalletLogo } from '../../../shared/components/BankLogo';
 
 type NavigationProp = NativeStackNavigationProp<any>;
 
@@ -237,7 +238,11 @@ export default function AllFuelFillsScreen() {
                   style={[styles.logRow, idx > 0 && styles.logRowDivider]}
                 >
                   <View style={[styles.iconContainer, { backgroundColor: si.bg }]}>
-                    <Text style={[styles.brandIconText, { color: si.color }]}>{si.label}</Text>
+                    {si.type === 'wallet' ? (
+                      <WalletLogo id={si.walletId} size={38} />
+                    ) : (
+                      <Text style={[styles.brandIconText, { color: si.color }]}>{si.label}</Text>
+                    )}
                   </View>
                   <View style={styles.logMain}>
                     <Text style={styles.logTitle}>{fill.liters} L</Text>

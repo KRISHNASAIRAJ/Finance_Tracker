@@ -14,10 +14,10 @@ import {
   View,
   TouchableOpacity,
   TextInput,
-  Modal,
   Alert,
   Switch,
 } from 'react-native';
+import { Modal } from '../../../shared/components/KeyboardModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
