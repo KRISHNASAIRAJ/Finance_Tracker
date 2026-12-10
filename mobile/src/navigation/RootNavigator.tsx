@@ -1,14 +1,13 @@
 /**
  * RootNavigator — Root React Navigation setup: bottom tab navigator and all stack screens.
  */
-import React from 'react';
-import { StyleSheet } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, StyleSheet } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { getFocusedRouteNameFromRoute, NavigatorScreenParams } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { View } from 'react-native';
 
 import { colors } from '../shared/theme/colors';
 import { mc } from '../shared/theme/meridian';
@@ -385,14 +384,7 @@ function TabNavigator() {
           }
 
           return (
-            <View
-              style={[
-                styles.tabIcon,
-                focused && { backgroundColor: mc.redDim },
-              ]}
-            >
-              <Ionicons name={iconName} size={21} color={focused ? mc.redSoft : color} />
-            </View>
+            <TabIcon focused={focused} iconName={iconName} color={color} />
           );
           },
           tabBarActiveTintColor: mc.redSoft,
@@ -452,6 +444,49 @@ function TabNavigator() {
         options={{ tabBarLabel: 'Wealth' }}
       />
     </Tab.Navigator>
+  );
+}
+
+/**
+ * TabIcon — the bottom-tab glyph with a spring pop when its tab becomes
+ * active (the reference reels' springy tab feedback). Mounts at the
+ * resting scale so there is no pop on first layout, only on focus change.
+ */
+function TabIcon({
+  focused,
+  iconName,
+  color,
+}: {
+  focused: boolean;
+  iconName: keyof typeof Ionicons.glyphMap;
+  color: string;
+}) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+    scale.setValue(focused ? 0.82 : 1);
+    Animated.spring(scale, {
+      toValue: focused ? 1 : 0.92,
+      stiffness: 320,
+      damping: 14,
+      mass: 0.6,
+      useNativeDriver: true,
+    }).start();
+  }, [focused, scale]);
+  return (
+    <Animated.View
+      style={[
+        styles.tabIcon,
+        focused && { backgroundColor: mc.redDim },
+        { transform: [{ scale }] },
+      ]}
+    >
+      <Ionicons name={iconName} size={21} color={focused ? mc.redSoft : color} />
+    </Animated.View>
   );
 }
 

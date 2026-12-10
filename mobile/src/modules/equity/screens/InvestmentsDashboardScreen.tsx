@@ -21,6 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { mc, mr } from '../../../shared/theme/meridian';
 import {
+  AuroraBackdrop,
   Card,
   CountUp,
   Label,
@@ -266,6 +267,8 @@ export default function InvestmentsDashboardScreen() {
 
   return (
     <Screen bottomInset={120}>
+      {/* Ambient aurora wash behind the header */}
+      <AuroraBackdrop />
       {/* Header */}
       <Rise index={0}>
         <View style={styles.header}>

@@ -20,6 +20,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { mc, mr } from '../../../shared/theme/meridian';
 import {
+  AuroraBackdrop,
   Chip,
   Label,
   PressScale,
@@ -308,6 +309,8 @@ export default function TasksDashboardScreen() {
         </Rise>
       }
     >
+      {/* Ambient aurora wash behind the header */}
+      <AuroraBackdrop />
       {/* Header: drawer trigger, month, completion ring */}
       <Rise index={0}>
         <View style={styles.header}>

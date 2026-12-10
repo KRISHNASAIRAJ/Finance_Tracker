@@ -8,6 +8,13 @@
  *    past its resting place before settling — physics drop-in.
  *  - `pop`: scales up from 0.7 with an overshoot settle.
  * Honours the system "reduce motion" setting.
+ *
+ * Runs exactly once on mount. Earlier versions listed `index`/`variant`
+ * in the effect deps, so a list row whose position changed (a task
+ * completed and sank, sync reordering rows) reset to opacity 0 and
+ * replayed its entrance — rows visibly blinked during/after a fetch.
+ * Capturing the mount-time params in a ref keeps the first entrance
+ * identical while making later re-renders/reorders animation-neutral.
  */
 import React, { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
@@ -39,7 +46,7 @@ function springFor(variant: RiseVariant) {
     case 'pop':
       return { stiffness: 230, damping: 15, mass: 0.8 };
     default:
-      return { stiffness: 190, damping: 21, mass: 0.85 };
+      return { stiffness: 175, damping: 18.5, mass: 0.85 };
   }
 }
 
@@ -47,27 +54,29 @@ export default function Rise({
   index = 0,
   children,
   step = mm.stagger,
-  distance = 14,
-  duration = mm.rise,
+  distance = 16,
   variant = 'rise',
   style,
 }: RiseProps) {
   const anim = useRef(new Animated.Value(0)).current;
   const reduced = useReducedMotion();
+  const mountParams = useRef({ index, step, variant }).current;
 
   useEffect(() => {
     if (reduced) {
       anim.setValue(1);
-      return;
+      return undefined;
     }
     anim.setValue(0);
-    Animated.spring(anim, {
+    const started = Animated.spring(anim, {
       toValue: 1,
-      delay: Math.min(index, 4) * 36,
-      ...springFor(variant),
+      delay: Math.min(mountParams.index, 4) * Math.min(mountParams.step, 50),
+      ...springFor(mountParams.variant),
       useNativeDriver: true,
-    }).start();
-  }, [anim, index, step, duration, reduced, variant]);
+    });
+    started.start();
+    return () => started.stop();
+  }, [anim, reduced, mountParams]);
 
   const fromY = variant === 'drop' ? -distance * 2.6 : variant === 'pop' ? distance * 0.5 : distance;
   const fromScale = variant === 'drop' ? 0.94 : variant === 'pop' ? 0.7 : 0.965;

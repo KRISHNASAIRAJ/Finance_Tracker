@@ -25,6 +25,7 @@ import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 
 import { mc, mr } from '../../../shared/theme/meridian';
 import {
+  AuroraBackdrop,
   BarChart,
   Card,
   CountUp,
@@ -265,6 +266,8 @@ export default function FinanceHomeScreen() {
         </PressScale>
       }
     >
+      {/* Ambient aurora wash behind the header */}
+      <AuroraBackdrop />
       {/* Top bar */}
       <Rise index={0}>
         <View style={styles.appBar}>

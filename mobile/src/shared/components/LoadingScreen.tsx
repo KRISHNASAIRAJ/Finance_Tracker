@@ -56,7 +56,7 @@ export default function LoadingScreen() {
   useEffect(() => {
     const task = InteractionManager.runAfterInteractions(() => setInteractionsDone(true));
     const minTimer = setTimeout(() => setMinElapsed(true), 1800);
-    const choreoTimer = setTimeout(() => setChoreoDone(true), reduced ? 0 : 3120);
+    const choreoTimer = setTimeout(() => setChoreoDone(true), reduced ? 0 : 2600);
     return () => {
       task.cancel();
       clearTimeout(minTimer);
@@ -98,22 +98,22 @@ export default function LoadingScreen() {
       }),
       Animated.timing(word, {
         toValue: 1,
-        duration: 900,
-        delay: 1850,
+        duration: 800,
+        delay: 1650,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: false, // letterSpacing animates — no native driver
       }),
       Animated.timing(reflection, {
         toValue: 1,
-        duration: 400,
-        delay: 2450,
+        duration: 350,
+        delay: 2100,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: false, // SVG attribute — JS driver
       }),
       Animated.timing(loaderFade, {
         toValue: 1,
         duration: 300,
-        delay: 2850,
+        delay: 2250,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true, // plain RN view — native driver OK
       }),
