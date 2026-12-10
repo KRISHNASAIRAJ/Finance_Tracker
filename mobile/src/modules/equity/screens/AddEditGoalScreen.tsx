@@ -25,6 +25,7 @@ import { useAuth } from '../../../services/AuthProvider';
 import { queueGoalSync } from '../hooks/useEquitySync';
 import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 
 type RouteParams = {
   AddEditGoal: { goalId?: string } | undefined;
@@ -145,8 +146,9 @@ export default function AddEditGoalScreen() {
         <TextInput
           style={styles.input}
           value={target}
-          onChangeText={setTarget}
+          onChangeText={(t) => setTarget(sanitizeMoneyInput(t))}
           keyboardType="decimal-pad"
+                  maxLength={12}
           placeholder="0"
           placeholderTextColor={colors.outline}
         />
@@ -155,8 +157,9 @@ export default function AddEditGoalScreen() {
         <TextInput
           style={styles.input}
           value={current}
-          onChangeText={setCurrent}
+          onChangeText={(t) => setCurrent(sanitizeMoneyInput(t))}
           keyboardType="decimal-pad"
+                  maxLength={12}
           placeholder="0"
           placeholderTextColor={colors.outline}
         />

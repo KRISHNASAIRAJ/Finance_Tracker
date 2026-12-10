@@ -23,6 +23,7 @@ import { useMealStore, MealFoodItem, MealLogEntry } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { analyzeMealImage, analyzeMealText, ConversationTurn } from '../../../services/aiServices';
 import { tc, ts, tr,  cardFocus, labelMuted } from '../../../shared/theme/tracend';
+import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 
 type MealType = 'breakfast' | 'lunch' | 'snack' | 'dinner';
 
@@ -61,6 +62,7 @@ export default function MealAIConfirmScreen() {
   const [conversation, setConversation] = useState<ConversationTurn[]>([]);
   const [estimatingIndex, setEstimatingIndex] = useState<number | null>(null);
   const scrollRef = useRef<ScrollView>(null);
+  const { scrollRef: kbScrollRef, onScroll: kbOnScroll, onFocus: kbOnFocus } = useKeyboardScrollIntoView();
 
   const initialAnalysisDone = useRef(false);
   const submittedTextRef = useRef(textDescription || '');
@@ -253,7 +255,9 @@ Estimate realistic nutrition values for this specific item.`;
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
-          ref={scrollRef}
+          ref={(node) => { kbScrollRef.current = node; (scrollRef as any).current = node; }}
+          onScroll={kbOnScroll}
+          scrollEventThrottle={16}
           contentContainerStyle={styles.scroll}
           showsVerticalScrollIndicator={false}
           onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
@@ -298,6 +302,7 @@ Estimate realistic nutrition values for this specific item.`;
                 style={styles.describeInput}
                 value={inputText}
                 onChangeText={setInputText}
+                onFocus={kbOnFocus}
                 placeholder={'"Rice with dal and 2 chapatis with paneer curry"'}
                 placeholderTextColor={tc.textMuted}
                 multiline
@@ -345,6 +350,7 @@ Estimate realistic nutrition values for this specific item.`;
                       style={styles.itemNameInput}
                       value={item.name}
                       onChangeText={(v) => updateItem(i, 'name', v)}
+                      onFocus={kbOnFocus}
                       placeholder="Food name"
                       placeholderTextColor={tc.textMuted}
                     />
@@ -369,6 +375,7 @@ Estimate realistic nutrition values for this specific item.`;
                       style={styles.qtyInput}
                       value={item.quantity}
                       onChangeText={(v) => updateItem(i, 'quantity', v)}
+                      onFocus={kbOnFocus}
                       placeholder="Qty"
                       placeholderTextColor={tc.textMuted}
                     />
@@ -385,6 +392,7 @@ Estimate realistic nutrition values for this specific item.`;
                             style={styles.nutriInput}
                             value={(item as any)[f.key] ? (item as any)[f.key].toString() : ''}
                             onChangeText={(v) => updateItem(i, f.key as any, parseFloat(v) || 0)}
+                            onFocus={kbOnFocus}
                             keyboardType="decimal-pad"
                             placeholder="0"
                             placeholderTextColor={tc.textMuted}
@@ -430,6 +438,7 @@ Estimate realistic nutrition values for this specific item.`;
               style={styles.notesInput}
               value={notes}
               onChangeText={setNotes}
+              onFocus={kbOnFocus}
               placeholder="Notes (optional)"
               placeholderTextColor={tc.textMuted}
             />

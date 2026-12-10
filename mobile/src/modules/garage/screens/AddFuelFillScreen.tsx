@@ -28,6 +28,7 @@ import { GarageStackParamList } from '../../../navigation/RootNavigator';
 import { useAuth } from '../../../services/AuthProvider';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import { styles } from './AddFuelFillScreen.styles';
+import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 
 type NavigationProp = NativeStackNavigationProp<GarageStackParamList, 'AddFuelFill'>;
 
@@ -53,6 +54,7 @@ export default function AddFuelFillScreen() {
   const navigation = useNavigation<NavigationProp>();
   const { vehicles, addFuelFill } = useGarageStore();
   const { user } = useAuth();
+  const { scrollRef: kbScrollRef, onScroll: kbOnScroll, onFocus: kbOnFocus } = useKeyboardScrollIntoView();
 
   const [selectedVehicle, setSelectedVehicle] = useState<string | undefined>(undefined);
   const activeVehicle = selectedVehicle ?? vehicles[0] ?? '';
@@ -134,6 +136,9 @@ export default function AddFuelFillScreen() {
         </View>
 
         <ScrollView
+          ref={kbScrollRef}
+          onScroll={kbOnScroll}
+          scrollEventThrottle={16}
           style={styles.keyboardView}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -210,6 +215,7 @@ export default function AddFuelFillScreen() {
                 placeholderTextColor={mc.textGhost}
                 value={customStation}
                 onChangeText={setCustomStation}
+                onFocus={kbOnFocus}
               />
             )}
           </View>
@@ -225,6 +231,7 @@ export default function AddFuelFillScreen() {
                 keyboardType="decimal-pad"
                 value={liters}
                 onChangeText={setLiters}
+                onFocus={kbOnFocus}
               />
             </View>
             <View style={[styles.formSection, { flex: 1 }]}>
@@ -236,6 +243,7 @@ export default function AddFuelFillScreen() {
                 keyboardType="decimal-pad"
                 value={pricePerLiter}
                 onChangeText={setPricePerLiter}
+                onFocus={kbOnFocus}
               />
             </View>
           </View>
@@ -250,6 +258,7 @@ export default function AddFuelFillScreen() {
               keyboardType="number-pad"
               value={odometer}
               onChangeText={setOdometer}
+              onFocus={kbOnFocus}
             />
           </View>
 

@@ -195,6 +195,7 @@ export default function SleepHistoryScreen() {
       <Modal visible={showLog} transparent animationType="slide" onRequestClose={() => setShowLog(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalScrollContent}>
             <Text style={styles.modalTitle}>Edit Sleep</Text>
 
             <Text style={styles.fieldLabel}>Bed time (YYYY-MM-DD HH:MM)</Text>
@@ -253,6 +254,7 @@ export default function SleepHistoryScreen() {
             <TouchableOpacity style={styles.cancelBtn} onPress={() => setShowLog(false)}>
               <Text style={styles.cancelBtnText}>Cancel</Text>
             </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -303,7 +305,8 @@ const styles = StyleSheet.create({
   entryDelete: { padding: 12, paddingLeft: 4 },
 
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
-  modalSheet: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: Platform.OS === 'ios' ? 36 : 24 },
+  modalSheet: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: Platform.OS === 'ios' ? 36 : 24, maxHeight: '92%' },
+  modalScrollContent: { gap: 10 },
   modalTitle: { fontSize: 18, fontWeight: '700', color: colors.onSurface, textAlign: 'center', marginBottom: 16 },
   fieldLabel: { fontSize: 10, fontWeight: '600', color: colors.onSurfaceVariant, letterSpacing: 0.6, marginBottom: 4, marginTop: 8 },
   fieldInput: { backgroundColor: colors.surface, borderRadius: rounded.DEFAULT, height: 44, paddingHorizontal: 14, color: colors.onSurface, fontSize: 15, fontWeight: '500', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },

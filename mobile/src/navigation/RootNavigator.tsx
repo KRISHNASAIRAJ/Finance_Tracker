@@ -167,7 +167,6 @@ export type MoreStackParamList = {
   BuyList: undefined;
   GroceryList: undefined;
   RoutineEssentials: { essentialId?: string } | undefined;
-  Assistant: undefined;
   Offers: undefined;
   PillReminder: undefined;
   People: undefined;
@@ -175,7 +174,7 @@ export type MoreStackParamList = {
   AddCareerEvent: { eventId?: string } | undefined;
   MealLogger: undefined;
   MealAISuggestions: undefined;
-  MealAIConfirm: { imageBase64?: string; textDescription?: string; mealType?: string } | undefined;
+  MealAIConfirm: { imageBase64?: string; textDescription?: string; mealType?: string; date?: string } | undefined;
   MealEdit: { entryId?: string; date?: string; mealType?: string } | undefined;
   QuickMeals: { date?: string } | undefined;
   MealChat: { date?: string } | undefined;
@@ -206,6 +205,7 @@ export type HomeStackParamList = {
 export type RootStackParamList = {
   MainTabs: NavigatorScreenParams<RootTabParamList> | undefined;
   Notifications: undefined;
+  Assistant: undefined;
   MoreStack: NavigatorScreenParams<MoreStackParamList> | undefined;
 };
 
@@ -337,7 +337,6 @@ function MoreStackNavigator() {
       <MoreStack.Screen name="BuyList" component={BuyListScreen} />
       <MoreStack.Screen name="GroceryList" component={GroceryListScreen} />
       <MoreStack.Screen name="RoutineEssentials" component={RoutineEssentialsScreen} />
-      <MoreStack.Screen name="Assistant" component={AssistantScreen} options={modalScreenOptions} />
       <MoreStack.Screen name="Offers" component={OffersScreen} />
       <MoreStack.Screen name="PillReminder" component={PillReminderScreen} />
       <MoreStack.Screen name="People" component={PeopleScreen} />
@@ -481,6 +480,10 @@ export default function RootNavigator() {
         <RootStack.Screen name="MainTabs" component={TabNavigator} />
         <RootStack.Screen name="MoreStack" component={MoreStackNavigator} />
         <RootStack.Screen name="Notifications" component={NotificationsScreen} options={modalScreenOptions} />
+        {/* Assistant is a root-level modal (like Notifications) so the FAB
+            and drawer open it directly and Back always returns to the
+            originating tab — no partial MoreStack state involved. */}
+        <RootStack.Screen name="Assistant" component={AssistantScreen} options={modalScreenOptions} />
       </RootStack.Navigator>
     </>
   );

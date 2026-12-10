@@ -23,6 +23,7 @@ import { mc, mr } from '../../../shared/theme/meridian';
 import { Card, IconTile, Label, PressScale, Screen, TopBar } from '../../../shared/components/meridian';
 import { useInvestmentsStore, Loan, FixedDeposit } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 
 type EditorTarget =
   | { kind: 'loan'; item: Loan }
@@ -261,10 +262,11 @@ export default function LoansManagerScreen() {
             <TextInput
               style={styles.textInput}
               value={amount}
-              onChangeText={setAmount}
+              onChangeText={(t) => setAmount(sanitizeMoneyInput(t))}
               placeholder={effectiveKind === 'loan' ? 'Outstanding amount (₹)' : 'Deposit amount (₹)'}
               placeholderTextColor={mc.textGhost}
               keyboardType="decimal-pad"
+                  maxLength={12}
             />
             <View style={styles.sheetButtons}>
               <TouchableOpacity style={[styles.sheetBtn, styles.sheetBtnCancel]} onPress={() => setShowModal(false)}>
@@ -318,10 +320,11 @@ export default function LoansManagerScreen() {
             <TextInput
               style={styles.textInput}
               value={adjustAmount}
-              onChangeText={setAdjustAmount}
+              onChangeText={(t) => setAdjustAmount(sanitizeMoneyInput(t))}
               placeholder="Amount in ₹"
               placeholderTextColor={mc.textGhost}
               keyboardType="decimal-pad"
+                  maxLength={12}
               autoFocus
             />
             <View style={styles.sheetButtons}>

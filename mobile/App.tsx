@@ -114,7 +114,7 @@ function AssistantFab() {
   if (bottom === undefined) return null;
   return (
     <TouchableOpacity
-      onPress={() => (navigationRef as any).navigate('MoreStack', { screen: 'Assistant' })}
+      onPress={() => (navigationRef as any).navigate('Assistant')}
       accessibilityRole="button"
       accessibilityLabel="Open AI assistant"
       style={[assistantFabStyles.fab, { bottom }]}
@@ -361,7 +361,11 @@ export default function App() {
               ToastAndroid.show('Task completed', ToastAndroid.SHORT);
             } catch (_e) { /* best-effort */  __DEV__ && console.warn('[App] suppressed error', _e); }
           }
-          if (nav.canGoBack()) nav.goBack();
+          // Reset to Home (not a single goBack — that popped to whatever
+          // sat under the current screen, or stayed on Finance/Garage).
+          nav.dispatch(CommonActions.reset(tabStackNavigationState('HomeTab', [
+            { name: 'MainHome' },
+          ]) as any));
         } else if (url.includes('add-expense')) {
           nav.dispatch(CommonActions.reset(tabStackNavigationState('FinanceTab', [
             { name: 'FinanceHome' }, { name: 'AddExpense' },

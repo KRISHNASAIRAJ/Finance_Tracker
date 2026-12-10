@@ -898,7 +898,7 @@ export async function schedulePeopleDigest(): Promise<void> {
       body,
       at,
       'people_digest',
-      { dedupKey: `people_digest_${dateKey}`, url: 'meridian://people' },
+      { dedupKey: `people_digest_${dateKey}`, url: 'meridian://people', screen: 'People' },
     );
   } catch (e) {
     console.warn('[notificationService] people digest failed:', e);
@@ -1019,7 +1019,7 @@ export async function scheduleAllReminders(force = false) {
           `${billStr} due on ${dueDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}. Pay now to avoid late fees.`,
           remind2d,
           'bills_due',
-          { dedupKey: `card_${card.id}_due2d_${dueDateStart.toISOString().slice(0, 10)}` }
+          { screen: 'CreditCardDetail', cardId: card.id, dedupKey: `card_${card.id}_due2d_${dueDateStart.toISOString().slice(0, 10)}` }
         );
       }
 
@@ -1031,7 +1031,7 @@ export async function scheduleAllReminders(force = false) {
           `${billStr} is due today. Pay now to avoid late charges.`,
           onDue,
           'bills_due',
-          { dedupKey: `card_${card.id}_due_${dueDateStart.toISOString().slice(0, 10)}` }
+          { screen: 'CreditCardDetail', cardId: card.id, dedupKey: `card_${card.id}_due_${dueDateStart.toISOString().slice(0, 10)}` }
         );
       }
 
@@ -1047,7 +1047,7 @@ export async function scheduleAllReminders(force = false) {
             `${leftStr} still pending. Due was ${dueDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}.`,
             overdueDate,
             'bills_due',
-            { dedupKey: `card_${card.id}_overdue_${hours}h` }
+            { screen: 'CreditCardDetail', cardId: card.id, dedupKey: `card_${card.id}_overdue_${hours}h` }
           );
         }
       }
@@ -1080,7 +1080,7 @@ export async function scheduleAllReminders(force = false) {
           `${amcStr} annual charges due on ${dueStr}. Start getting ready!`,
           remind30d,
           'bills_due',
-          { dedupKey: `card_${card.id}_amc30d_${nextAc.getFullYear()}` }
+          { screen: 'CreditCardDetail', cardId: card.id, dedupKey: `card_${card.id}_amc30d_${nextAc.getFullYear()}` }
         );
       }
 
@@ -1091,7 +1091,7 @@ export async function scheduleAllReminders(force = false) {
           `${amcStr} annual charges due on ${dueStr} (in 1 week).`,
           remind7d,
           'bills_due',
-          { dedupKey: `card_${card.id}_amc7d_${nextAc.getFullYear()}` }
+          { screen: 'CreditCardDetail', cardId: card.id, dedupKey: `card_${card.id}_amc7d_${nextAc.getFullYear()}` }
         );
       }
 
@@ -1101,7 +1101,7 @@ export async function scheduleAllReminders(force = false) {
           `${amcStr} annual charges due today (${dueStr}).`,
           nextAc,
           'bills_due',
-          { dedupKey: `card_${card.id}_amc_${nextAc.getFullYear()}` }
+          { screen: 'CreditCardDetail', cardId: card.id, dedupKey: `card_${card.id}_amc_${nextAc.getFullYear()}` }
         );
       }
     }
@@ -1167,7 +1167,7 @@ export async function scheduleAllReminders(force = false) {
           `${completed} loaded. ${left} left to reach \u20B940K target this month. Load via HDFC Millennia debit for 1% cashback.`,
           nextThu,
           'bills_due',
-          { dedupKey: `wallet_thu_${nextThu.toISOString().slice(0, 10)}` }
+          { screen: 'PayzappWallet', dedupKey: `wallet_thu_${nextThu.toISOString().slice(0, 10)}` }
         );
       }
     }

@@ -32,6 +32,7 @@ import WalletBalanceEditor from '../components/WalletBalanceEditor';
 import { useFinanceStore, getMinBalanceForAccount } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { styles } from './BankAccountsScreen.styles';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 
 function isBelowMinBalance(acc: any): boolean {
   const minLimit = getMinBalanceForAccount(acc.title);
@@ -323,9 +324,10 @@ export default function BankAccountsScreen() {
               <Text style={styles.inputPrefix}>₹</Text>
               <TextInput
                 style={styles.textInput}
-                keyboardType="numeric"
+                keyboardType="decimal-pad"
+                  maxLength={12}
                 value={editValue}
-                onChangeText={setEditValue}
+                onChangeText={(t) => setEditValue(sanitizeMoneyInput(t))}
                 autoFocus
               />
             </View>
@@ -335,8 +337,9 @@ export default function BankAccountsScreen() {
               <TextInput
                 style={styles.quickMathInput}
                 value={quickValue}
-                onChangeText={setQuickValue}
+                onChangeText={(t) => setQuickValue(sanitizeMoneyInput(t))}
                 keyboardType="decimal-pad"
+                  maxLength={12}
                 placeholder="Enter amount to add/subtract"
                 placeholderTextColor={mc.textFaint}
               />

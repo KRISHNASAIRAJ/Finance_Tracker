@@ -120,7 +120,7 @@ export async function maybePostSleepSummary(now: number = Date.now()): Promise<b
       '😴 Last night\'s sleep',
       formatSleepSummary(inferred.durationMin, inferred.wakeUps),
       'sleep-reminders',
-      { type: 'sleep_summary', dedupKey: `sleep-summary-${nightKey}` }
+      { type: 'sleep_summary', screen: 'SleepTracker', dedupKey: `sleep-summary-${nightKey}` }
     );
     await markNotified(nightKey);
     return true;

@@ -51,6 +51,8 @@ import SlideToUnlock from '../../../shared/components/SlideToUnlock';
 import useReducedMotion from '../../../shared/components/meridian/useReducedMotion';
 import * as ImagePicker from 'expo-image-picker';
 import { scanReceiptImage, mapScanToFormPatch, type ReceiptFormPatch } from '../receiptScan';
+import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 
 type NavigationProp = NativeStackNavigationProp<FinanceStackParamList, 'AddExpense'>;
 
@@ -85,6 +87,12 @@ export default function AddExpenseScreen() {
 
   const reduced = useReducedMotion();
   const caretBlink = useRef(new Animated.Value(1)).current;
+  // Keep the focused field above the keyboard (this screen owns its
+  // ScrollView inside a non-scrolling Screen, so it needs the hook).
+  const { scrollRef: kbScrollRef, onScroll: kbOnScroll, onFocus: kbOnFocus } = useKeyboardScrollIntoView();
+  const amountRef = useRef<TextInput>(null);
+  const nameRef = useRef<TextInput>(null);
+  const notesRef = useRef<TextInput>(null);
 
   useEffect(() => {
     if (reduced) return;
@@ -304,6 +312,9 @@ export default function AddExpenseScreen() {
         />
 
         <ScrollView
+          ref={kbScrollRef}
+          onScroll={kbOnScroll}
+          scrollEventThrottle={16}
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -390,12 +401,17 @@ export default function AddExpenseScreen() {
               <View style={styles.amountRow}>
                 <Text style={[styles.rupee, { color: isExpense ? mc.text : mc.mint }]}>₹</Text>
                 <TextInput
+                  ref={amountRef}
                   style={styles.amountInput}
                   placeholder="0.00"
                   placeholderTextColor={mc.textGhost}
                   keyboardType="decimal-pad"
                   value={amount}
-                  onChangeText={setAmount}
+                  onChangeText={(t) => setAmount(sanitizeMoneyInput(t))}
+                  maxLength={12}
+                  returnKeyType="next"
+                  onSubmitEditing={() => nameRef.current?.focus()}
+                  onFocus={kbOnFocus}
                   autoFocus={false}
                   accessibilityLabel="Amount"
                 />
@@ -422,11 +438,15 @@ export default function AddExpenseScreen() {
             <View style={styles.formSection}>
               <Label style={styles.fieldLabel}>{isExpense ? 'EXPENSE NAME' : 'INCOME NAME'}</Label>
               <TextInput
+                ref={nameRef}
                 style={styles.textInput}
                 placeholder={isExpense ? 'e.g. Swiggy, Rent, Petrol' : 'e.g. Salary, Cashback, Refund'}
                 placeholderTextColor={mc.textGhost}
                 value={expenseName}
                 onChangeText={handleNameChange}
+                returnKeyType="next"
+                onSubmitEditing={() => notesRef.current?.focus()}
+                onFocus={kbOnFocus}
                 accessibilityLabel={isExpense ? 'Expense name' : 'Income name'}
               />
               {isExpense && recentNames.length > 0 && (
@@ -703,11 +723,14 @@ export default function AddExpenseScreen() {
             <View style={styles.formSection}>
               <Label style={styles.fieldLabel}>NOTES</Label>
               <TextInput
+                ref={notesRef}
                 style={styles.textInput}
                 placeholder="Add an optional note"
                 placeholderTextColor={mc.textGhost}
                 value={notes}
                 onChangeText={setNotes}
+                onFocus={kbOnFocus}
+                returnKeyType="done"
               />
             </View>
           </Rise>

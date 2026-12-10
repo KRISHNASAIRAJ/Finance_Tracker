@@ -37,13 +37,14 @@ import { getCategoryColor } from '../../../shared/categoryMap';
 import CategoryIcon from '../../../shared/CategoryIcon';
 import CardBrandLogo from '../../../shared/components/CardBrandLogo';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 
 type DetailRouteProp = RouteProp<FinanceStackParamList, 'CreditCardDetail'>;
 
 export default function CreditCardDetailScreen() {
   const navigation = useNavigation();
   const route = useRoute<DetailRouteProp>();
-  const { cardId } = route.params;
+  const { cardId } = route.params ?? {};
   const { cards, transactions } = useFinanceStore() as any;
   const markCardBillPaid = useFinanceStore((s: any) => s.markCardBillPaid);
   const editCard = useFinanceStore((s: any) => s.editCard);
@@ -392,8 +393,9 @@ export default function CreditCardDetailScreen() {
               <TextInput
                 style={styles.settingsTextInput}
                 value={settingsAmc}
-                onChangeText={setSettingsAmc}
+                onChangeText={(t) => setSettingsAmc(sanitizeMoneyInput(t))}
                 keyboardType="decimal-pad"
+                  maxLength={12}
                 placeholder="0"
                 placeholderTextColor={mc.textGhost}
               />
@@ -495,8 +497,9 @@ export default function CreditCardDetailScreen() {
               <TextInput
                 style={[styles.settingsTextInput, styles.sheetAmount]}
                 value={editAmountInput}
-                onChangeText={setEditAmountInput}
+                onChangeText={(t) => setEditAmountInput(sanitizeMoneyInput(t))}
                 keyboardType="decimal-pad"
+                  maxLength={12}
                 placeholder="0.00"
                 placeholderTextColor={mc.textGhost}
                 autoFocus
@@ -584,8 +587,9 @@ export default function CreditCardDetailScreen() {
               <TextInput
                 style={[styles.settingsTextInput, styles.sheetAmount]}
                 value={paymentInput}
-                onChangeText={setPaymentInput}
+                onChangeText={(t) => setPaymentInput(sanitizeMoneyInput(t))}
                 keyboardType="decimal-pad"
+                  maxLength={12}
                 placeholder="0.00"
                 placeholderTextColor={mc.textGhost}
                 autoFocus

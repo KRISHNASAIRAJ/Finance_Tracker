@@ -193,6 +193,7 @@ export default function RecipesLibraryScreen() {
       <Modal visible={modalVisible} transparent animationType="slide" onRequestClose={() => setModalVisible(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalScrollContent}>
             <Text style={styles.modalTitle}>{editingRecipe ? 'Edit Recipe' : 'Add New Recipe'}</Text>
 
             <View style={styles.inputGroup}>
@@ -203,7 +204,6 @@ export default function RecipesLibraryScreen() {
                 placeholderTextColor={colors.outline}
                 value={title}
                 onChangeText={setTitle}
-                autoFocus
               />
             </View>
 
@@ -269,6 +269,7 @@ export default function RecipesLibraryScreen() {
                 <Text style={styles.modalBtnTextSave}>Save Recipe</Text>
               </TouchableOpacity>
             </View>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -424,8 +425,11 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 24,
-    gap: 16,
     maxHeight: '90%',
+  },
+  modalScrollContent: {
+    gap: 16,
+    paddingBottom: 4,
   },
   modalTitle: {
     fontSize: 18,

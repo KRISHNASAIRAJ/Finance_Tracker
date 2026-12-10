@@ -22,6 +22,7 @@ import { useAuth } from '../../../services/AuthProvider';
 import { getTodayDateString, formatDateFull } from '../../../shared/istDate';
 import { tc, ts, tr, card, labelMuted } from '../../../shared/theme/tracend';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
+import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 
 type MealType = 'breakfast' | 'lunch' | 'snack' | 'dinner';
 
@@ -49,6 +50,7 @@ export default function MealEditScreen() {
   const editEntry = useMealStore((s) => s.editEntry);
   const deleteEntry = useMealStore((s) => s.deleteEntry);
   const { user } = useAuth();
+  const { scrollRef: kbScrollRef, onScroll: kbOnScroll, onFocus: kbOnFocus } = useKeyboardScrollIntoView();
 
   const existing = entryId ? entries.find((e) => e.id === entryId) : null;
   const isEdit = !!existing;
@@ -120,7 +122,7 @@ export default function MealEditScreen() {
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={kbScrollRef} onScroll={kbOnScroll} scrollEventThrottle={16} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {/* Meal Type */}
         <Text style={labelMuted}>Meal Type</Text>
         <View style={styles.mealTypeRow}>
@@ -161,6 +163,7 @@ export default function MealEditScreen() {
                 style={styles.foodNameInput}
                 value={item.name}
                 onChangeText={(v) => updateFoodItem(i, 'name', v)}
+                onFocus={kbOnFocus}
                 placeholder="Food name"
                 placeholderTextColor={tc.textMuted}
               />
@@ -175,6 +178,7 @@ export default function MealEditScreen() {
                   style={styles.qtyInput}
                   value={item.quantity}
                   onChangeText={(v) => updateFoodItem(i, 'quantity', v)}
+                  onFocus={kbOnFocus}
                   placeholder="200g"
                   placeholderTextColor={tc.textMuted}
                 />
@@ -193,6 +197,7 @@ export default function MealEditScreen() {
                     style={styles.nutriInput}
                     value={(item as any)[f.key] ? (item as any)[f.key].toString() : ''}
                     onChangeText={(v) => updateFoodItem(i, f.key as any, v)}
+                    onFocus={kbOnFocus}
                     keyboardType="decimal-pad"
                     placeholder="0"
                     placeholderTextColor={tc.textMuted}
@@ -214,6 +219,7 @@ export default function MealEditScreen() {
           style={styles.notesInput}
           value={mealNotes}
           onChangeText={setMealNotes}
+          onFocus={kbOnFocus}
           placeholder="Optional notes..."
           placeholderTextColor={tc.textMuted}
           multiline
@@ -384,7 +390,7 @@ const styles = StyleSheet.create({
   notesInput: {
     backgroundColor: tc.surface,
     borderRadius: tr.DEFAULT,
-    height: 80,
+    minHeight: 80,
     paddingHorizontal: 12,
     paddingVertical: 10,
     color: tc.textPrimary,

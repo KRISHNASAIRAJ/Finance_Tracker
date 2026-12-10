@@ -40,6 +40,7 @@ import { isFeatureEnabled } from '../../../shared/featureFlags';
 
 
 import SyncStatusCard from '../../../shared/components/SyncStatusCard';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 
 type NavigationProp = NativeStackNavigationProp<MoreStackParamList, 'MoreMenu'>;
 
@@ -216,7 +217,7 @@ export default function MoreMenuScreen() {
           id: 'assistant',
           label: 'AI Assistant',
           icon: 'mic-outline',
-          onPress: () => navigation.navigate('Assistant'),
+          onPress: () => (navigation.navigate as any)('Assistant'),
         },
         {
           id: 'grocerylist',
@@ -664,7 +665,8 @@ export default function MoreMenuScreen() {
             <Text style={styles.modalTitle}>Monthly Budget</Text>
             <View style={styles.inpGrp}>
               <Text style={styles.inpLabel}>BUDGET (₹)</Text>
-              <TextInput style={styles.inp} value={budgetInput} onChangeText={setBudgetInput} keyboardType="decimal-pad" placeholder="0" placeholderTextColor={mc.textGhost} autoFocus />
+              <TextInput style={styles.inp} value={budgetInput} onChangeText={(t) => setBudgetInput(sanitizeMoneyInput(t))} keyboardType="decimal-pad"
+                  maxLength={12} placeholder="0" placeholderTextColor={mc.textGhost} autoFocus />
             </View>
             <View style={styles.modalBtns}>
               <TouchableOpacity style={styles.modalCancel} onPress={() => setBudgetModalVisible(false)}>

@@ -470,6 +470,35 @@ export default function FinanceHomeScreen() {
         </Rise>
       </View>
 
+      {/* Tools — recurring expenses + the card assistant (previously
+          registered but unreachable from anywhere in the app) */}
+      <View style={styles.twoUp}>
+        <Rise index={9} style={styles.flexCell}>
+          <PressScale onPress={() => navigation.navigate('RecurringExpenses')} scale={0.98}>
+            <Card style={styles.insightCard}>
+              <View style={styles.insightHead}>
+                <Ionicons name="repeat-outline" size={17} color={mc.sky} />
+                <Label small>RECURRING</Label>
+              </View>
+              <Text style={styles.insightTitle}>Recurring</Text>
+              <Text style={styles.insightSub}>Subscriptions &amp; auto-pay spends</Text>
+            </Card>
+          </PressScale>
+        </Rise>
+        <Rise index={10} style={styles.flexCell}>
+          <PressScale onPress={() => navigation.navigate('CardAssistant')} scale={0.98}>
+            <Card style={styles.insightCard}>
+              <View style={styles.insightHead}>
+                <Ionicons name="sparkles-outline" size={17} color={mc.violet} />
+                <Label small>CARD ASSISTANT</Label>
+              </View>
+              <Text style={styles.insightTitle}>Card assistant</Text>
+              <Text style={styles.insightSub}>Ask about your cards &amp; bills</Text>
+            </Card>
+          </PressScale>
+        </Rise>
+      </View>
+
       {/* Top categories + the expense donut */}
       <Rise index={9}>
         <PressScale onPress={() => navigation.navigate('FinanceReports')} scale={0.99}>

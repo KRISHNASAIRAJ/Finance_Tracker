@@ -27,6 +27,8 @@ import { useGarageStore } from '../store';
 import { GarageStackParamList } from '../../../navigation/RootNavigator';
 import { useAuth } from '../../../services/AuthProvider';
 import { styles } from './EditFuelFillScreen.styles';
+import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 
 type EditFuelFillRouteProp = RouteProp<GarageStackParamList, 'EditFuelFill'>;
 type NavigationProp = NativeStackNavigationProp<GarageStackParamList, 'EditFuelFill'>;
@@ -44,11 +46,28 @@ const PAYMENT_MODES = [
 export default function EditFuelFillScreen() {
   const navigation = useNavigation<NavigationProp>();
   const route = useRoute<EditFuelFillRouteProp>();
-  const { fillId } = route.params;
+  const { fillId } = route.params ?? {};
 
   const { fills, vehicles, editFuelFill, deleteFuelFill } = useGarageStore();
   const { user } = useAuth();
   const fill = fills.find((f) => f.id === fillId);
+
+  // Hooks before the not-found return (see EditTransactionScreen): a
+  // fill deleted elsewhere while mounted must not change hook count.
+  const [selectedVehicle, setSelectedVehicle] = useState(fill?.vehicle ?? '');
+  const [liters, setLiters] = useState(fill ? fill.liters.toString() : '');
+  const [pricePerLiter, setPricePerLiter] = useState(fill ? (fill.pricePerLiter / 100).toString() : '');
+  const [odometer, setOdometer] = useState(fill ? fill.odometer.toString() : '');
+  const [station, setStation] = useState(fill?.station || '');
+  const [showStationDropdown, setShowStationDropdown] = useState(false);
+  const [customStation, setCustomStation] = useState(
+    STATION_OPTIONS.includes(fill?.station || '') ? '' : (fill?.station || '')
+  );
+  const [note, setNote] = useState(fill?.note || '');
+  const [fillDate, setFillDate] = useState(fill ? new Date(fill.date) : new Date());
+  const [calendarVisible, setCalendarVisible] = useState(false);
+  const [paymentMode, setPaymentMode] = useState(fill?.paymentMode || 'cash');
+  const { scrollRef: kbScrollRef, onScroll: kbOnScroll, onFocus: kbOnFocus } = useKeyboardScrollIntoView();
 
   if (!fill) {
     return (
@@ -62,20 +81,6 @@ export default function EditFuelFillScreen() {
       </SafeAreaView>
     );
   }
-
-  const [selectedVehicle, setSelectedVehicle] = useState(fill.vehicle);
-  const [liters, setLiters] = useState(fill.liters.toString());
-  const [pricePerLiter, setPricePerLiter] = useState((fill.pricePerLiter / 100).toString());
-  const [odometer, setOdometer] = useState(fill.odometer.toString());
-  const [station, setStation] = useState(fill.station || '');
-  const [showStationDropdown, setShowStationDropdown] = useState(false);
-  const [customStation, setCustomStation] = useState(
-    STATION_OPTIONS.includes(fill.station || '') ? '' : (fill.station || '')
-  );
-  const [note, setNote] = useState(fill.note || '');
-  const [fillDate, setFillDate] = useState(new Date(fill.date));
-  const [calendarVisible, setCalendarVisible] = useState(false);
-  const [paymentMode, setPaymentMode] = useState(fill.paymentMode || 'cash');
 
   const handleSubmit = () => {
     const rawLiters = parseFloat(liters);
@@ -129,7 +134,7 @@ export default function EditFuelFillScreen() {
         style={styles.keyboardView}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <ScrollView ref={kbScrollRef} onScroll={kbOnScroll} scrollEventThrottle={16} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
           {/* Header */}
           <View style={styles.formHeader}>
             <Text style={styles.headerTitle}>Edit Fuel Fill</Text>
@@ -165,7 +170,9 @@ export default function EditFuelFillScreen() {
                 placeholderTextColor={colors.onSurfaceVariant}
                 keyboardType="decimal-pad"
                 value={liters}
-                onChangeText={setLiters}
+                onChangeText={(text) => setLiters(sanitizeMoneyInput(text))}
+                onFocus={kbOnFocus}
+                maxLength={12}
               />
             </View>
 
@@ -177,7 +184,9 @@ export default function EditFuelFillScreen() {
                 placeholderTextColor={colors.onSurfaceVariant}
                 keyboardType="decimal-pad"
                 value={pricePerLiter}
-                onChangeText={setPricePerLiter}
+                onChangeText={(text) => setPricePerLiter(sanitizeMoneyInput(text))}
+                onFocus={kbOnFocus}
+                maxLength={12}
               />
             </View>
           </View>
@@ -190,7 +199,8 @@ export default function EditFuelFillScreen() {
               placeholderTextColor={colors.onSurfaceVariant}
               keyboardType="number-pad"
               value={odometer}
-              onChangeText={setOdometer}
+              onChangeText={(text) => setOdometer(sanitizeMoneyInput(text))}
+              onFocus={kbOnFocus}
             />
           </View>
 
@@ -235,6 +245,7 @@ export default function EditFuelFillScreen() {
                 placeholderTextColor={colors.onSurfaceVariant}
                 value={customStation}
                 onChangeText={setCustomStation}
+                onFocus={kbOnFocus}
               />
             )}
           </View>
@@ -247,6 +258,7 @@ export default function EditFuelFillScreen() {
               placeholderTextColor={colors.onSurfaceVariant}
               value={note}
               onChangeText={setNote}
+              onFocus={kbOnFocus}
             />
           </View>
 

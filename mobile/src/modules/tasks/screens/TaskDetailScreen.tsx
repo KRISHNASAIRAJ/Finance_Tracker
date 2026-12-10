@@ -45,7 +45,7 @@ const isSameDay = (a: Date, b: Date) =>
 export default function TaskDetailScreen() {
   const navigation = useNavigation<NavigationProp>();
   const route = useRoute<TaskDetailRouteProp>();
-  const { taskId } = route.params;
+  const { taskId } = route.params ?? {};
   const { user } = useAuth();
 
   const { tasks, toggleSubtaskCompleted, toggleTaskCompleted, deleteTask, editTask } = useTasksStore();

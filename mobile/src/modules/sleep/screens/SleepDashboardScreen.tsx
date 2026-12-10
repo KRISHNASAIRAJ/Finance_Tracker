@@ -16,6 +16,7 @@ import {
   TextInput,
   Alert,
   Switch,
+  ScrollView,
 } from 'react-native';
 import { Modal } from '../../../shared/components/KeyboardModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -1041,6 +1042,7 @@ export default function SleepDashboardScreen() {
       <Modal visible={showLog} transparent animationType="slide" onRequestClose={() => setShowLog(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalScrollContent}>
             <Text style={styles.modalTitle}>{editing ? 'Edit Sleep' : 'Log Sleep Manually'}</Text>
 
             <Text style={styles.fieldLabel}>Bed time (YYYY-MM-DD HH:MM)</Text>
@@ -1131,6 +1133,7 @@ export default function SleepDashboardScreen() {
             <TouchableOpacity style={styles.cancelBtn} onPress={() => setShowLog(false)}>
               <Text style={styles.cancelBtnText}>Cancel</Text>
             </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -1539,6 +1542,9 @@ const styles = StyleSheet.create({
     backgroundColor: mc.card,
     borderRadius: 26,
     padding: 20,
+    maxHeight: '92%',
+  },
+  modalScrollContent: {
     gap: 10,
   },
   modalTitle: {

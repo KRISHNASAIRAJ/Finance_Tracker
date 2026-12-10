@@ -62,7 +62,7 @@ export function tabStackNavigationState(tab: string, routes: StackRoute[]): Rese
 }
 
 /** Root-stack reset state for a MoreStack screen (MoreMenu stays underneath). */
-export function moreStackNavigationState(screen: string): ResetState {
+export function moreStackNavigationState(screen: string, params?: Record<string, unknown>): ResetState {
   return {
     index: 1,
     routes: [
@@ -71,7 +71,7 @@ export function moreStackNavigationState(screen: string): ResetState {
         name: 'MoreStack',
         state: {
           index: 1,
-          routes: [{ name: 'MoreMenu' }, { name: screen }],
+          routes: [{ name: 'MoreMenu' }, { name: screen, ...(params && Object.keys(params).length ? { params } : {}) }],
         },
       },
     ],
@@ -97,10 +97,10 @@ const MORE_STACK_SCREENS = new Set([
   'GroceryList',
   'Offers',
   'SleepTracker',
-  'HabitTracker',
   'PillReminder',
   'CombinedReport',
   'People',
+  'RoutineEssentials',
 ]);
 
 /** Tab-stack destinations: screen → { tab, routes under it (root first) }. */
@@ -112,6 +112,8 @@ const TAB_DESTINATIONS: Record<string, { tab: string; routes: StackRoute[] }> = 
   AddExpense: { tab: 'FinanceTab', routes: [{ name: 'FinanceHome' }, { name: 'AddExpense' }] },
   MonthlySpend: { tab: 'FinanceTab', routes: [{ name: 'FinanceHome' }, { name: 'MonthlySpend' }] },
   CreditCards: { tab: 'FinanceTab', routes: [{ name: 'FinanceHome' }, { name: 'CreditCards' }] },
+  PayzappWallet: { tab: 'FinanceTab', routes: [{ name: 'FinanceHome' }, { name: 'PayzappWallet' }] },
+  HabitTracker: { tab: 'HomeTab', routes: [{ name: 'MainHome' }, { name: 'HabitTracker' }] },
   BankAccounts: { tab: 'FinanceTab', routes: [{ name: 'FinanceHome' }, { name: 'BankAccounts' }] },
   AllMaintenance: { tab: 'GarageTab', routes: [{ name: 'GarageDashboard' }, { name: 'AllMaintenance' }] },
   AddFuelFill: { tab: 'GarageTab', routes: [{ name: 'GarageDashboard' }, { name: 'AddFuelFill' }] },
@@ -142,13 +144,30 @@ export function navigationStateForNotificationData(
     return taskId ? taskDetailNavigationState(taskId) : tasksDashboardNavigationState();
   }
 
+  if (screen === 'CreditCardDetail') {
+    const cardId = typeof data.cardId === 'string' && data.cardId ? data.cardId : null;
+    return cardId
+      ? tabStackNavigationState('FinanceTab', [
+          { name: 'FinanceHome' },
+          { name: 'CreditCards' },
+          { name: 'CreditCardDetail', params: { cardId } },
+        ])
+      : tabStackNavigationState('FinanceTab', [{ name: 'FinanceHome' }, { name: 'CreditCards' }]);
+  }
+
   const tabDestination = TAB_DESTINATIONS[screen];
   if (tabDestination) {
     return tabStackNavigationState(tabDestination.tab, tabDestination.routes);
   }
 
   if (MORE_STACK_SCREENS.has(screen)) {
-    return moreStackNavigationState(screen);
+    // Forward the deep-link param the screen reads (RoutineEssentials
+    // opens the tapped item's sheet from essentialId).
+    const params: Record<string, unknown> = {};
+    if (screen === 'RoutineEssentials' && typeof data.essentialId === 'string' && data.essentialId) {
+      params.essentialId = data.essentialId;
+    }
+    return moreStackNavigationState(screen, params);
   }
 
   return null;

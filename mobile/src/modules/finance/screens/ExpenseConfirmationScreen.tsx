@@ -72,7 +72,7 @@ const BAR_WIDTHS = [
 export default function ExpenseConfirmationScreen() {
   const navigation = useNavigation<NavigationProp>();
   const route = useRoute<RoutePropType>();
-  const { transactionId } = route.params;
+  const { transactionId } = route.params ?? {};
 
   const { transactions } = useFinanceStore();
   const tx = transactions.find((t) => t.id === transactionId);

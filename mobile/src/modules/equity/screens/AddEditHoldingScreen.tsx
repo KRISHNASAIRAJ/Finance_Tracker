@@ -24,6 +24,7 @@ import { useInvestmentsStore, Holding } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { queueHoldingSync } from '../hooks/useEquitySync';
 import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 
 type RouteParams = {
   AddEditHolding: { holdingId?: string } | undefined;
@@ -198,8 +199,9 @@ export default function AddEditHoldingScreen() {
         <TextInput
           style={styles.input}
           value={quantity}
-          onChangeText={setQuantity}
+          onChangeText={(t) => setQuantity(sanitizeMoneyInput(t))}
           keyboardType="decimal-pad"
+                  maxLength={12}
           placeholder="0"
           placeholderTextColor={colors.outline}
         />
@@ -209,8 +211,9 @@ export default function AddEditHoldingScreen() {
         <TextInput
           style={styles.input}
           value={avgPrice}
-          onChangeText={setAvgPrice}
+          onChangeText={(t) => setAvgPrice(sanitizeMoneyInput(t))}
           keyboardType="decimal-pad"
+                  maxLength={12}
           placeholder="0.00"
           placeholderTextColor={colors.outline}
         />
@@ -220,8 +223,9 @@ export default function AddEditHoldingScreen() {
         <TextInput
           style={styles.input}
           value={currentPrice}
-          onChangeText={setCurrentPrice}
+          onChangeText={(t) => setCurrentPrice(sanitizeMoneyInput(t))}
           keyboardType="decimal-pad"
+                  maxLength={12}
           placeholder="Same as buy price"
           placeholderTextColor={colors.outline}
         />
@@ -281,8 +285,9 @@ export default function AddEditHoldingScreen() {
             <TextInput
               style={styles.input}
               value={sipAmount}
-              onChangeText={setSipAmount}
+              onChangeText={(t) => setSipAmount(sanitizeMoneyInput(t))}
               keyboardType="decimal-pad"
+                  maxLength={12}
               placeholder="0.00"
               placeholderTextColor={colors.outline}
             />

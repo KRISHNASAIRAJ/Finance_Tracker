@@ -13,6 +13,7 @@ import { recommendCards, type SuggestionInput } from '../cardEngine';
 import { CARD_DEFINITIONS } from '../cardData';
 import { useFinanceStore } from '../store';
 import { FinanceStackParamList } from '../../../navigation/RootNavigator';
+import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 
 type SpendMode = 'online' | 'offline' | 'upi';
 
@@ -44,6 +45,7 @@ export default function CardAssistantScreen() {
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState<SpendMode>('online');
   const [storeName, setStoreName] = useState('');
+  const { scrollRef: kbScrollRef, onScroll: kbOnScroll, onFocus: kbOnFocus } = useKeyboardScrollIntoView();
 
   const ownedCardNames = new Set(cards.map((c: any) => c.name.toLowerCase()));
 
@@ -85,7 +87,7 @@ export default function CardAssistantScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <ScrollView ref={kbScrollRef} onScroll={kbOnScroll} scrollEventThrottle={16} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         {/* Spend Mode Toggle */}
         <View style={styles.modeToggleRow}>
           {([
@@ -114,6 +116,7 @@ export default function CardAssistantScreen() {
                 style={styles.textInput}
                 value={amount}
                 onChangeText={setAmount}
+                onFocus={kbOnFocus}
                 keyboardType="decimal-pad"
                 placeholder="Enter spend amount"
                 placeholderTextColor={colors.outline}
@@ -131,6 +134,7 @@ export default function CardAssistantScreen() {
               style={styles.textInput}
               value={storeName}
               onChangeText={setStoreName}
+              onFocus={kbOnFocus}
               placeholder="Amazon, Swiggy..."
               placeholderTextColor={colors.outline}
               autoCapitalize="none"
@@ -218,13 +222,13 @@ export default function CardAssistantScreen() {
         )}
 
         {/* IDFC Fuel Calculator */}
-        <FuelCalculatorBlock />
+        <FuelCalculatorBlock onInputFocus={kbOnFocus} />
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-function FuelCalculatorBlock() {
+function FuelCalculatorBlock({ onInputFocus }: { onInputFocus?: () => void }) {
   const [fuelAmt, setFuelAmt] = useState('');
   const [mode, setMode] = useState<'wallet' | 'tap' | 'none'>('wallet');
   const [grocery, setGrocery] = useState(false);
@@ -268,7 +272,7 @@ function FuelCalculatorBlock() {
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <View style={{ flex: 1 }}>
           <Text style={styles.label}>AMOUNT (₹)</Text>
-          <TextInput style={styles.textInput} value={fuelAmt} onChangeText={setFuelAmt} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor={colors.outline} />
+          <TextInput style={styles.textInput} value={fuelAmt} onChangeText={setFuelAmt} onFocus={onInputFocus} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor={colors.outline} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.label}>TYPE</Text>

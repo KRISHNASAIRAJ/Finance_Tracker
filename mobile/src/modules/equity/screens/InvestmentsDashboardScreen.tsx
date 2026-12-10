@@ -279,6 +279,14 @@ export default function InvestmentsDashboardScreen() {
           >
             <Ionicons name="sparkles" size={17} color={mc.redSoft} />
           </PressScale>
+          <PressScale
+            onPress={() => navigation.navigate('PortfolioHistory')}
+            scale={0.9}
+            style={styles.aiButton}
+            accessibilityLabel="Portfolio history"
+          >
+            <Ionicons name="time-outline" size={17} color={mc.textDim} />
+          </PressScale>
         </View>
       </Rise>
 

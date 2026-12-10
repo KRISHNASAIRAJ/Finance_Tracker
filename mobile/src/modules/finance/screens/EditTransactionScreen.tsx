@@ -29,17 +29,51 @@ import { FinanceStackParamList } from '../../../navigation/RootNavigator';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, rankCategoriesByUsage } from '../../../shared/categoryMap';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import CategoryIcon from '../../../shared/CategoryIcon';
+import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 
 type EditTransactionRouteProp = RouteProp<FinanceStackParamList, 'EditTransaction'>;
 type NavigationProp = NativeStackNavigationProp<FinanceStackParamList, 'EditTransaction'>;
 export default function EditTransactionScreen() {
   const navigation = useNavigation<NavigationProp>();
   const route = useRoute<EditTransactionRouteProp>();
-  const { transactionId } = route.params;
+  const { transactionId } = route.params ?? {};
 
   const { transactions, editTransaction, deleteTransaction, accounts, cards } = useFinanceStore();
   const { user } = useAuth();
   const tx = transactions.find((t) => t.id === transactionId);
+
+  // All hooks MUST run before the not-found return: if the transaction is
+  // deleted elsewhere (web/realtime) while this screen is mounted, an
+  // early return would change the hook count and crash the app.
+  const [amount, setAmount] = useState(tx ? (tx.amount / 100).toString() : '');
+  const [description, setDescription] = useState(tx?.notes || '');
+  const [transactionType, setTransactionType] = useState<'expense' | 'income'>(
+    tx?.type === 'income' ? 'income' : 'expense'
+  );
+  const [selectedCategory, setSelectedCategory] = useState(tx?.category ?? EXPENSE_CATEGORIES[0].name);
+  const [txDate, setTxDate] = useState(tx ? new Date(tx.date) : new Date());
+  const [calendarVisible, setCalendarVisible] = useState(false);
+  const { scrollRef: kbScrollRef, onScroll: kbOnScroll, onFocus: kbOnFocus } = useKeyboardScrollIntoView();
+
+  // Ranked by the user's own usage, same as the Add screen.
+  const categoriesList = rankCategoriesByUsage(
+    transactionType === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES,
+    transactions,
+    transactionType,
+  );
+
+  const parsePaymentMode = () => {
+    const pm = tx?.paymentMode || 'bank';
+    if (pm === 'cash') return { mode: 'cash' as const, account: '' };
+    if (pm.startsWith('upi:')) return { mode: 'upi' as const, account: pm.replace('upi:', '') };
+    if (pm.startsWith('card:')) return { mode: 'card' as const, account: pm.replace('card:', '') };
+    return { mode: 'bank' as const, account: '' };
+  };
+  const initialPayment = parsePaymentMode();
+  const [paymentMode, setPaymentMode] = useState<'upi' | 'card' | 'cash' | 'bank'>(initialPayment.mode);
+  const [selectedPaymentAccount, setSelectedPaymentAccount] = useState(initialPayment.account);
+  const [showPaymentDropdown, setShowPaymentDropdown] = useState(false);
 
   if (!tx) {
     return (
@@ -54,34 +88,6 @@ export default function EditTransactionScreen() {
       </SafeAreaView>
     );
   }
-
-  const [amount, setAmount] = useState((tx.amount / 100).toString());
-  const [description, setDescription] = useState(tx.notes || '');
-  const [transactionType, setTransactionType] = useState<'expense' | 'income'>(
-    tx.type === 'income' ? 'income' : 'expense'
-  );
-  const [selectedCategory, setSelectedCategory] = useState(tx.category);
-  const [txDate, setTxDate] = useState(new Date(tx.date));
-  const [calendarVisible, setCalendarVisible] = useState(false);
-
-  // Ranked by the user's own usage, same as the Add screen.
-  const categoriesList = rankCategoriesByUsage(
-    transactionType === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES,
-    transactions,
-    transactionType,
-  );
-
-  const parsePaymentMode = () => {
-    const pm = tx.paymentMode || 'bank';
-    if (pm === 'cash') return { mode: 'cash' as const, account: '' };
-    if (pm.startsWith('upi:')) return { mode: 'upi' as const, account: pm.replace('upi:', '') };
-    if (pm.startsWith('card:')) return { mode: 'card' as const, account: pm.replace('card:', '') };
-    return { mode: 'bank' as const, account: '' };
-  };
-  const initialPayment = parsePaymentMode();
-  const [paymentMode, setPaymentMode] = useState<'upi' | 'card' | 'cash' | 'bank'>(initialPayment.mode);
-  const [selectedPaymentAccount, setSelectedPaymentAccount] = useState(initialPayment.account);
-  const [showPaymentDropdown, setShowPaymentDropdown] = useState(false);
 
   const handleDelete = () => {
     Alert.alert('Delete Transaction', 'Are you sure you want to delete this transaction?', [
@@ -120,7 +126,7 @@ export default function EditTransactionScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <KeyboardAvoidingView style={styles.keyboardView} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <ScrollView ref={kbScrollRef} onScroll={kbOnScroll} scrollEventThrottle={16} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
 
           {/* Header */}
           <View style={styles.formHeader}>
@@ -144,7 +150,9 @@ export default function EditTransactionScreen() {
               placeholderTextColor={colors.outline}
               keyboardType="decimal-pad"
               value={amount}
-              onChangeText={setAmount}
+              onChangeText={(text) => setAmount(sanitizeMoneyInput(text))}
+              onFocus={kbOnFocus}
+              maxLength={12}
             />
           </View>
 
@@ -173,6 +181,7 @@ export default function EditTransactionScreen() {
               placeholderTextColor={colors.onSurfaceVariant}
               value={description}
               onChangeText={setDescription}
+              onFocus={kbOnFocus}
             />
           </View>
 
@@ -360,6 +369,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.onSurface,
     minWidth: 120,
+    maxWidth: 240,
     textAlign: 'center',
   },
   toggleRow: {

@@ -48,20 +48,27 @@ export function useKeyboardScrollIntoView() {
     });
   }, []);
 
+  const scheduleScroll = useCallback((delayMs: number) => {
+    if (focusTimer.current) clearTimeout(focusTimer.current);
+    focusTimer.current = setTimeout(scrollFocusedIntoView, delayMs);
+  }, [scrollFocusedIntoView]);
+
   useEffect(() => {
-    const showSub = Keyboard.addListener('keyboardDidShow', () => {
-      if (focusTimer.current) clearTimeout(focusTimer.current);
-      focusTimer.current = setTimeout(scrollFocusedIntoView, 80);
-    });
+    const showSub = Keyboard.addListener('keyboardDidShow', () => scheduleScroll(80));
     return () => {
       showSub.remove();
       if (focusTimer.current) clearTimeout(focusTimer.current);
     };
-  }, [scrollFocusedIntoView]);
+  }, [scheduleScroll]);
 
   const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     scrollOffset.current = e?.nativeEvent?.contentOffset?.y ?? scrollOffset.current;
   }, []);
 
-  return { scrollRef, onScroll, scrollEventThrottle: 16 };
+  // Attach to each field's onFocus: switching fields while the keyboard
+  // is already open fires no keyboardDidShow, so without this the newly
+  // focused field can stay hidden under the keyboard until manual scroll.
+  const onFocus = useCallback(() => scheduleScroll(350), [scheduleScroll]);
+
+  return { scrollRef, onScroll, onFocus, scrollEventThrottle: 16 };
 }
