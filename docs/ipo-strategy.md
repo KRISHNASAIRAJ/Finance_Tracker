@@ -16,7 +16,7 @@ Apply **only if both** are true:
 
 | Stat | Threshold |
 |---|---|
-| GMP | **above ₹10** |
+| GMP | **above 10%** |
 | QIB subscription | **above 30×** |
 
 - If either one is below the threshold -> **do not apply**.

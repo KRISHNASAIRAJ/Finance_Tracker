@@ -2,7 +2,7 @@
  * ipoStrategyRulebook — the personal IPO apply rule, in one place.
  *
  * Mainboard only, always on the LAST day, and only after seeing the final
- * numbers: apply when GMP is above ₹10 AND QIB subscription is above 30×,
+ * numbers: apply when GMP is above 10% AND QIB subscription is above 30×,
  * judged on the last day after 3 PM. The rulebook is shown from the small
  * icon on the IPO tracker (never expanded by default).
  *
@@ -12,7 +12,7 @@ import type { Ipo } from '../../services/ipoFeed';
 import type { IpoMarket } from '../../services/ipoMarket';
 
 /** Apply only above these thresholds. */
-export const GMP_MIN_RUPEES = 10;
+export const GMP_MIN_PCT = 10;
 export const QIB_MIN_TIMES = 30;
 /** Judgement starts after 2 PM IST on the closing day… */
 export const JUDGE_AFTER_HOUR_IST = 14;
@@ -24,7 +24,7 @@ export const REMINDER_MINUTE = 55;
 
 export const RULEBOOK = {
   title: 'My IPO rule',
-  summary: 'Mainboard only · last day · GMP > ₹10 and QIB > 30× after 3 PM → apply, else skip.',
+  summary: 'Mainboard only · last day · GMP > 10% and QIB > 30× after 3 PM → apply, else skip.',
   sections: [
     {
       heading: 'WHEN',
@@ -37,7 +37,7 @@ export const RULEBOOK = {
     {
       heading: 'THE RULE',
       lines: [
-        `Apply only if GMP is above ₹${GMP_MIN_RUPEES} AND QIB subscription is above ${QIB_MIN_TIMES}×.`,
+        `Apply only if GMP is above ${GMP_MIN_PCT}% AND QIB subscription is above ${QIB_MIN_TIMES}×.`,
         'If either one is below the threshold, do not apply.',
         'One lot per application, always.',
       ],
@@ -101,9 +101,9 @@ export function ipoStrategyVerdict(
     };
   }
 
-  const gmp = market?.gmp ?? null;
+  const gmpPct = market?.gmpPct ?? null;
   const qib = market?.subscription?.qib ?? null;
-  if (gmp === null || qib === null) {
+  if (gmpPct === null || qib === null) {
     return {
       level: 'wait',
       chip: 'WAIT',
@@ -111,8 +111,8 @@ export function ipoStrategyVerdict(
     };
   }
 
-  const matches = gmp > GMP_MIN_RUPEES && qib > QIB_MIN_TIMES;
-  const numbers = `GMP ₹${gmp} · QIB ${qib}×`;
+  const matches = gmpPct > GMP_MIN_PCT && qib > QIB_MIN_TIMES;
+  const numbers = `GMP ${gmpPct}% · QIB ${qib}×`;
 
   if (clock.hour < FINAL_AFTER_HOUR_IST) {
     return {
@@ -126,11 +126,11 @@ export function ipoStrategyVerdict(
     ? {
         level: 'apply',
         chip: 'APPLY',
-        detail: `${numbers} beats GMP > ₹${GMP_MIN_RUPEES} and QIB > ${QIB_MIN_TIMES}×. Apply for 1 lot.`,
+        detail: `${numbers} beats GMP > ${GMP_MIN_PCT}% and QIB > ${QIB_MIN_TIMES}×. Apply for 1 lot.`,
       }
     : {
         level: 'skip',
         chip: 'SKIP',
-        detail: `${numbers} does not beat GMP > ₹${GMP_MIN_RUPEES} and QIB > ${QIB_MIN_TIMES}×. Do not apply.`,
+        detail: `${numbers} does not beat GMP > ${GMP_MIN_PCT}% and QIB > ${QIB_MIN_TIMES}×. Do not apply.`,
       };
 }

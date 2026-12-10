@@ -18,7 +18,7 @@ import { useAuth } from '../../../services/AuthProvider';
 import { useIpoStore } from '../store';
 import { useIpoFeed } from '../hooks/useIpoFeed';
 import { useIpoSync } from '../hooks/useIpoSync';
-import { RULEBOOK, GMP_MIN_RUPEES, QIB_MIN_TIMES, ipoStrategyVerdict } from '../rulebook';
+import { RULEBOOK, GMP_MIN_PCT, QIB_MIN_TIMES, ipoStrategyVerdict } from '../rulebook';
 import IpoCard from '../components/IpoCard';
 import IpoDetailSheet from '../components/IpoDetailSheet';
 
@@ -260,7 +260,7 @@ export default function IpoTrackerScreen() {
               ))}
             </ScrollView>
             <Text style={styles.rulebookFoot}>
-              GMP &gt; ₹{GMP_MIN_RUPEES} · QIB &gt; {QIB_MIN_TIMES}×
+              GMP &gt; {GMP_MIN_PCT}% · QIB &gt; {QIB_MIN_TIMES}×
             </Text>
           </Pressable>
         </Pressable>

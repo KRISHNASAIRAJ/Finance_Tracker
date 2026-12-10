@@ -50,7 +50,7 @@ describe('planIpoReminders', () => {
     expect(plans[1].at.toISOString()).toBe('2026-12-10T02:30:00.000Z');
     expect(plans[2].at.toISOString()).toBe('2026-12-10T07:30:00.000Z');
     expect(plans[3].at.toISOString()).toBe('2026-12-10T09:25:00.000Z');
-    expect(plans[3].body).toContain('GMP > ₹10');
+    expect(plans[3].body).toContain('GMP > 10%');
     expect(plans[3].body).toContain('QIB > 30×');
     expect(plans[0].body).toContain('1 lot ₹14,850');
   });

@@ -66,12 +66,12 @@ describe('ipoStrategyVerdict', () => {
 
   it('gives a preliminary read between 2 and 3 PM', () => {
     expect(ipoStrategyVerdict(IPO, MARKET, at(14, 30)).chip).toBe('ON TRACK');
-    expect(ipoStrategyVerdict(IPO, { ...MARKET, gmp: 5 }, at(14, 30)).chip).toBe('BELOW RULE');
+    expect(ipoStrategyVerdict(IPO, { ...MARKET, gmpPct: 5 }, at(14, 30)).chip).toBe('BELOW RULE');
   });
 
-  it('applies after 3 PM only when GMP > 10 AND QIB > 30', () => {
+  it('applies after 3 PM only when GMP > 10% AND QIB > 30', () => {
     expect(ipoStrategyVerdict(IPO, MARKET, at(15, 30)).level).toBe('apply');
-    expect(ipoStrategyVerdict(IPO, { ...MARKET, gmp: 10 }, at(15, 30)).level).toBe('skip');
+    expect(ipoStrategyVerdict(IPO, { ...MARKET, gmpPct: 10 }, at(15, 30)).level).toBe('skip');
     expect(ipoStrategyVerdict(IPO, { ...MARKET, subscription: { ...MARKET.subscription!, qib: 30 } }, at(15, 30)).level).toBe('skip');
   });
 
