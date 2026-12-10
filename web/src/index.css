@@ -220,9 +220,30 @@ body {
   animation: heroBreathe 9s ease-in-out infinite;
 }
 
+/* Aurora orbs: large soft gradient fields that slowly wander + swell behind
+   hero content (showcase-reel ambient). Decorative only. */
+@keyframes auroraDrift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(36px, 24px, 0) scale(1.12);
+  }
+  100% {
+    transform: translate3d(-24px, 44px, 0) scale(0.94);
+  }
+}
+.aurora-blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(48px);
+  animation: auroraDrift 16s ease-in-out infinite alternate;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hero-breathe,
-  .chart-tip {
+  .chart-tip,
+  .aurora-blob {
     animation: none;
   }
   .fade-up,

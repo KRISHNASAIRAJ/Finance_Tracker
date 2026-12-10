@@ -18,7 +18,7 @@ import { useHabitLogs, useSettingsContent, useSleepLogs } from '../hooks/data/us
 import { Card } from '../components/ui/Card'
 import { StatCard } from '../components/ui/Shared'
 import { TrendArea, GroupedBars, Donut } from '../components/charts/Charts'
-import { AnimatedNumber, staggerContainer, riseItem } from '../components/motion/shared'
+import { AnimatedNumber, AuroraBackdrop, blurItem, dropItem, staggerContainer, riseItem } from '../components/motion/shared'
 import { SEO } from '../components/SEO'
 import { getCategoryIcon } from '../lib/categoryMap'
 import { formatDate, paiseToRupees, paiseToRupeesCompact } from '../lib/format'
@@ -343,11 +343,12 @@ export function HomePage() {
 
   return (
     <motion.div
-      className="space-y-6"
+      className="relative space-y-6"
       initial="hidden"
       animate="show"
       variants={staggerContainer(0.07)}
     >
+      <AuroraBackdrop />
       <SEO
         title="Meridian — Personal Life Tracker"
         description="Your whole life, one dark dashboard: daily quotes, habits, sleep, AI money notes, finance, wealth, and more."
@@ -360,7 +361,12 @@ export function HomePage() {
             <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#9B8CFF]">
               ☀️ Today's quote
             </p>
-            <p className="text-lg font-semibold leading-relaxed text-white">"{quote.text}"</p>
+            <motion.p
+              variants={blurItem}
+              className="text-lg font-semibold leading-relaxed text-white"
+            >
+              "{quote.text}"
+            </motion.p>
             <p className="text-right text-xs text-white/40">— {quote.source}</p>
           </div>
         </Card>
@@ -531,8 +537,8 @@ export function HomePage() {
         </Card>
       </motion.div>
 
-      {/* Row of stat cards */}
-      <motion.div variants={riseItem} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Row of stat cards — physics drop-in settle */}
+      <motion.div variants={dropItem} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Total Balance" value={totalBalance} format={paiseToRupeesCompact} />
         <StatCard
           label="Card Outstanding"

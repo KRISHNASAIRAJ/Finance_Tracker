@@ -507,3 +507,19 @@ const cardShadow = {
   elevation: 8,  // Android
 };
 ```
+
+---
+
+## External design references (user-saved, 2026-12-10)
+
+Kombai Selects posts the user flagged as direction for future work:
+
+- **Live activity widgets** by @abu_uiuxdesign — use as the reference style for widgets: https://x.com/kombaiselects/status/2126662402460774531
+- App animations by @slavakornilov (aurora gradients, spring cards, draw-in rings, counting numbers): https://x.com/kombaiselects/status/2105885491954360718 — implemented via `Rise` variants + `AuroraBackdrop` (mobile) and `dropItem`/`blurItem`/`AuroraBackdrop` (`web/src/components/motion/shared.tsx`)
+- Year wrapped with 3D physics by @azhassan_ (drop-in bounce): https://x.com/kombaiselects/status/2130286280806121598 — `Rise variant="drop"`
+- Onboarding flows by @heysatya_: https://x.com/kombaiselects/status/2129682299226595810
+- Personal widgets by @shokhnur: https://x.com/kombaiselects/status/2129440701783970005
+- Non-conversational agent UI by @rakshaa_: https://x.com/kombaiselects/status/2129319902213284160
+- Clean app UI by @MarceloDesignX: https://x.com/kombaiselects/status/2128957521708593648
+- Payment receipt by @uxwithrakibul: https://x.com/kombaiselects/status/2127145580300525941 — implemented in `ExpenseConfirmationScreen` / `ExpenseConfirmationPage`
+- Scanning a receipt by @Anuar_DesignX: https://x.com/kombaiselects/status/2126300014234501442 — implemented as `ai-expense-scan` + scan button in Add Expense (ADR-009)

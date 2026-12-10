@@ -23,7 +23,9 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { mc, mr } from '../../../shared/theme/meridian';
 import {
+  AuroraBackdrop,
   Card,
+  CountUp,
   IconTile,
   Label,
   ProgressBar,
@@ -374,6 +376,8 @@ export default function MainHomeScreen() {
 
   return (
     <Screen bottomInset={120}>
+      {/* Ambient aurora wash drifting behind the header (decorative). */}
+      <AuroraBackdrop />
       {/* Header — date, greeting and the account avatar */}
       <Rise index={0}>
         <View style={styles.header}>
@@ -423,7 +427,7 @@ export default function MainHomeScreen() {
       {/* The two-column grid: habits / sleep / due today */}
       <View style={styles.grid}>
         {/* Habits — the ring card, spanning both rows */}
-        <Rise index={1} style={styles.habitsCell}>
+        <Rise index={1} variant="drop" style={styles.habitsCell}>
           <TouchableOpacity
             activeOpacity={0.92}
             onPress={() => navigateToTabScreen('HomeTab', 'HabitTracker')}
@@ -433,13 +437,13 @@ export default function MainHomeScreen() {
               <View style={styles.ringWrap}>
                 <Ring progress={progress} size={112} stroke={9} color={mc.red}>
                   <Text style={styles.ringText}>
-                    {ticked.length}/{HABITS.length}
+                    <CountUp value={ticked.length} />/{HABITS.length}
                   </Text>
                 </Ring>
               </View>
               <Text style={styles.streakLabel}>Best streak</Text>
               <Text style={styles.streakValue}>
-                {bestStreak} {bestStreak === 1 ? 'day' : 'days'}
+                <CountUp value={bestStreak} /> {bestStreak === 1 ? 'day' : 'days'}
               </Text>
               <View style={styles.habitDots}>
                 {HABITS.map((h, i) => {
@@ -528,7 +532,7 @@ export default function MainHomeScreen() {
       </View>
 
       {/* Today's quote */}
-      <Rise index={4}>
+      <Rise index={4} variant="pop">
         <Card style={styles.quoteCard}>
           <View style={styles.quoteBar} />
           <View style={styles.quoteBody}>
