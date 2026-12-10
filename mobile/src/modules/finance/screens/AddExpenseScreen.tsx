@@ -19,6 +19,9 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
+  Alert,
+  ActivityIndicator,
+  Image,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -46,6 +49,8 @@ import DateTimePicker from '../../../shared/components/DateTimePicker';
 import CategoryIcon from '../../../shared/CategoryIcon';
 import SlideToUnlock from '../../../shared/components/SlideToUnlock';
 import useReducedMotion from '../../../shared/components/meridian/useReducedMotion';
+import * as ImagePicker from 'expo-image-picker';
+import { scanReceiptImage, mapScanToFormPatch, type ReceiptFormPatch } from '../receiptScan';
 
 type NavigationProp = NativeStackNavigationProp<FinanceStackParamList, 'AddExpense'>;
 
@@ -75,6 +80,8 @@ export default function AddExpenseScreen() {
   const [selectedPaymentAccount, setSelectedPaymentAccount] = useState<string>('');
   const [showPaymentDropdown, setShowPaymentDropdown] = useState(false);
   const [categoriesExpanded, setCategoriesExpanded] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [scannedInfo, setScannedInfo] = useState<{ uri?: string; merchant: string } | null>(null);
 
   const reduced = useReducedMotion();
   const caretBlink = useRef(new Animated.Value(1)).current;
@@ -139,6 +146,74 @@ export default function AddExpenseScreen() {
     const cur = parseFloat(amount);
     const next = (isNaN(cur) ? 0 : cur) + add;
     setAmount(String(Number(next.toFixed(2))));
+  };
+
+  // Receipt scan: photo → AI-read fields → pre-filled form the user can
+  // edit freely (SAFETY.md Use Case F). Nothing saves until submit.
+  const applyScanPatch = (patch: ReceiptFormPatch, uri?: string) => {
+    if (!isExpense) handleTypeChange('expense');
+    setAmount(patch.amount);
+    if (patch.name) setExpenseName(patch.name);
+    setNotes(patch.notes);
+    setSelectedCategory(patch.category);
+    setIsManualCategory(true);
+    if (patch.date) setSelectedDate(patch.date);
+    if (patch.paymentMode) setPaymentMode(patch.paymentMode);
+    setScannedInfo({ uri, merchant: patch.name });
+  };
+
+  const runReceiptScan = async (asset: ImagePicker.ImagePickerAsset) => {
+    if (!asset.base64) return;
+    setScanning(true);
+    try {
+      const raw = await scanReceiptImage(asset.base64);
+      const patch = mapScanToFormPatch(raw);
+      if (!patch) {
+        Alert.alert(
+          "Couldn't read that receipt",
+          'No clear total was found in that photo. Try a sharper, straighter photo — or just type the expense below.',
+        );
+        return;
+      }
+      applyScanPatch(patch, asset.uri);
+    } catch (e) {
+      Alert.alert("Couldn't scan the receipt", e instanceof Error ? e.message : 'Please try again or enter the expense manually.');
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const pickFromCamera = async () => {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Camera permission needed', 'Allow camera access in Settings to scan a receipt photo.');
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({ quality: 0.5, base64: true });
+    if (!result.canceled && result.assets[0]) void runReceiptScan(result.assets[0]);
+  };
+
+  const pickFromGallery = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Photo permission needed', 'Allow photo access in Settings to pick a receipt image.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({ quality: 0.5, base64: true });
+    if (!result.canceled && result.assets[0]) void runReceiptScan(result.assets[0]);
+  };
+
+  const handleScanPress = () => {
+    if (scanning) return;
+    Alert.alert(
+      'Scan receipt',
+      'Take a photo of the bill or pick one from your gallery. Meridian reads the total, shop and date — then you check and edit everything before saving.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Camera', onPress: () => void pickFromCamera() },
+        { text: 'Gallery', onPress: () => void pickFromGallery() },
+      ],
+    );
   };
 
   // Recent names — the three most-used expense names, newest as tiebreak.
@@ -264,6 +339,50 @@ export default function AddExpenseScreen() {
               })}
             </View>
           </Rise>
+
+          {/* Scan a receipt photo — fills the form for review/edit */}
+          <PressScale
+            onPress={handleScanPress}
+            disabled={scanning}
+            scale={0.98}
+            style={[styles.scanButton, scanning && styles.scanButtonBusy]}
+            accessibilityLabel="Scan a receipt photo"
+          >
+            {scanning ? (
+              <ActivityIndicator size="small" color={mc.redSoft} />
+            ) : (
+              <Ionicons name="scan-outline" size={18} color={mc.redSoft} />
+            )}
+            <Text style={styles.scanButtonText}>
+              {scanning ? 'Reading receipt…' : 'Scan receipt photo'}
+            </Text>
+            <Ionicons name="chevron-forward" size={15} color={mc.textGhost} />
+          </PressScale>
+
+          {scannedInfo && (
+            <View style={styles.scanBanner}>
+              {scannedInfo.uri ? (
+                <Image source={{ uri: scannedInfo.uri }} style={styles.scanThumb} />
+              ) : (
+                <View style={[styles.scanThumb, styles.scanThumbFallback]}>
+                  <Ionicons name="receipt-outline" size={18} color={mc.mint} />
+                </View>
+              )}
+              <View style={styles.scanBannerText}>
+                <Text style={styles.scanBannerTitle}>Filled from your receipt photo</Text>
+                <Text style={styles.scanBannerSub}>
+                  AI-read — check the amount and details, edit anything, then slide to save.
+                </Text>
+              </View>
+              <PressScale
+                onPress={() => setScannedInfo(null)}
+                scale={0.9}
+                accessibilityLabel="Dismiss scan notice"
+              >
+                <Ionicons name="close" size={16} color={mc.textDim} />
+              </PressScale>
+            </View>
+          )}
 
           {/* Amount — 48sp, ₹ prefix, blinking caret */}
           <Rise index={1}>
@@ -900,5 +1019,62 @@ const styles = StyleSheet.create({
   cancelButtonText: {
     fontSize: 14,
     color: mc.textDim,
+  },
+
+  // Receipt scan
+  scanButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: mc.line,
+    borderRadius: 14,
+    backgroundColor: mc.raised,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginTop: 4,
+  },
+  scanButtonBusy: {
+    opacity: 0.75,
+  },
+  scanButtonText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '500',
+    color: mc.text,
+  },
+  scanBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: mc.line,
+    borderRadius: 14,
+    backgroundColor: mc.raised,
+    padding: 10,
+  },
+  scanThumb: {
+    width: 44,
+    height: 44,
+    borderRadius: 8,
+  },
+  scanThumbFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: mc.canvas,
+  },
+  scanBannerText: {
+    flex: 1,
+  },
+  scanBannerTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: mc.text,
+  },
+  scanBannerSub: {
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: mc.textDim,
+    marginTop: 2,
   },
 });
