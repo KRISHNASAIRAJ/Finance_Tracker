@@ -118,6 +118,31 @@ export function useRealtimeSync(): void {
 
     let timer: ReturnType<typeof setTimeout> | null = null;
     const pending = new Set<string>();
+    // One pull per module at a time. Without this, a burst of cloud
+    // changes (or our own writes echoing back) could stack overlapping
+    // pulls whose merges landed out of order — screens flickered between
+    // snapshots. A change arriving mid-pull marks the module dirty and
+    // triggers exactly one trailing pull when the current one settles.
+    const running = new Set<ModuleKey>();
+    const dirty = new Set<ModuleKey>();
+
+    const runModule = async (mod: ModuleKey): Promise<void> => {
+      if (running.has(mod)) {
+        dirty.add(mod);
+        return;
+      }
+      running.add(mod);
+      try {
+        do {
+          dirty.delete(mod);
+          await PULLERS[mod](userId);
+        } while (dirty.has(mod));
+      } catch (e) {
+        __DEV__ && console.warn('[useRealtimeSync] module pull failed:', mod, e);
+      } finally {
+        running.delete(mod);
+      }
+    };
 
     const flush = () => {
       timer = null;
@@ -128,7 +153,7 @@ export function useRealtimeSync(): void {
         for (const mod of TABLE_MODULES[table] ?? []) modules.add(mod);
       }
       for (const mod of modules) {
-        Promise.resolve(PULLERS[mod](userId)).catch(() => {});
+        void runModule(mod);
       }
     };
 

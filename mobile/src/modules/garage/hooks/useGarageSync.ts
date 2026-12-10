@@ -8,6 +8,7 @@ import { useAuth } from "../../../services/AuthProvider";
 import type { FuelFill, MaintenanceLog } from "../store";
 import { BACKUP_VEHICLES, BACKUP_FILLS, BACKUP_MAINTENANCE } from "./backupData";
 import { useGarageStore } from "../store";
+import { reuseLocalRefs } from "../../../services/reconcileList";
 
 interface SyncState {
   loading: boolean;
@@ -140,7 +141,10 @@ async function doPull(userId: string) {
           if (!merged.some((f) => f.id === id)) merged.push(fill);
         }
       }
-      store.setState({ fills: merged });
+      const reusedFills = reuseLocalRefs(local, merged);
+      if (reusedFills !== local) {
+        store.setState({ fills: reusedFills });
+      }
     }
     // Push only fills missing in cloud (brand-new offline fills)
     const cloudIds = new Set(cloudRows.map((r: Record<string, unknown>) => r.id as string));
@@ -194,7 +198,10 @@ async function doPull(userId: string) {
           if (!merged.some((m) => m.id === id)) merged.push(log);
         }
       }
-      store.setState({ maintenance: merged });
+      const reusedMaint = reuseLocalRefs(local, merged);
+      if (reusedMaint !== local) {
+        store.setState({ maintenance: reusedMaint });
+      }
     }
     // Push only maintenance missing in cloud
     const cloudIds = new Set(cloudRows.map((r: Record<string, unknown>) => r.id as string));
@@ -273,7 +280,8 @@ async function doPull(userId: string) {
       const raw = !settingsErr ? (settingsData as Record<string, unknown> | null)?.service_reminder_json as string | null : null;
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') {
+        if (parsed && typeof parsed === 'object'
+          && JSON.stringify(parsed) !== JSON.stringify(useGarageStore.getState().serviceReminderSettings)) {
           useGarageStore.setState({ serviceReminderSettings: parsed });
         }
       }

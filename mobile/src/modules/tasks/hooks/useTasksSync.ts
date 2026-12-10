@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../../../services/supabaseClient";
 import { useAuth } from "../../../services/AuthProvider";
 import type { Task, Subtask } from "../store";
+import { reuseLocalRefs, waitForHydration } from "../../../services/reconcileList";
 
 interface SyncState {
   loading: boolean;
@@ -92,6 +93,7 @@ async function doPull(userId: string) {
   // Flush local changes to the cloud FIRST so the pull cannot resurrect stale
   // cloud data over edits the user just made (completing a task, deleting one).
   await flushQueueForce();
+  await waitForHydration(getStore());
 
   let pendingIds: Set<string> = new Set();
   try {
@@ -172,13 +174,17 @@ async function doPull(userId: string) {
   for (const r of safeRemote) {
     if (!localState.tasks.some((t: Task) => t.id === r.id)) merged.push(r);
   }
-  store.setState({ tasks: merged });
+  const reusedTasks = reuseLocalRefs(localState.tasks, merged);
+  if (reusedTasks !== localState.tasks) {
+    store.setState({ tasks: reusedTasks });
+  }
 }
 
 async function doInitialSync(
   setState: (s: Partial<SyncState>) => void,
   userId: string
 ) {
+  await waitForHydration(getStore());
   const { data, error } = await supabase
     .from("tasks")
     .select("*")

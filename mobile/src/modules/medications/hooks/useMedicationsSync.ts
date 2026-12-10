@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../../../services/supabaseClient';
 import { useAuth } from '../../../services/AuthProvider';
 import { useMedicationsStore, Medication, parseDoseTimes } from '../store';
-import { reconcileById } from '../../../services/reconcileList';
+import { reconcileById, waitForHydration } from '../../../services/reconcileList';
 
 interface SyncState {
   loading: boolean;
@@ -44,6 +44,7 @@ export function useMedicationsSync() {
 }
 
 export async function pullMedications(userId: string) {
+  await waitForHydration(useMedicationsStore);
   try {
     const { processSyncQueue } = require('../../../services/syncQueue');
     await processSyncQueue(true);

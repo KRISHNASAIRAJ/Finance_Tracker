@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../../../services/supabaseClient";
 import { useAuth } from "../../../services/AuthProvider";
 import { useOffersStore, Offer } from "../store";
-import { reconcileById } from "../../../services/reconcileList";
+import { reconcileById, waitForHydration } from "../../../services/reconcileList";
 
 interface SyncState {
   loading: boolean;
@@ -54,6 +54,7 @@ export async function syncOffersNow(userId: string): Promise<SyncState> {
 }
 
 async function doPull(userId: string) {
+  await waitForHydration(useOffersStore);
   // Flush local changes to the cloud FIRST so the pull cannot resurrect stale
   // cloud data over edits the user just made.
   try {

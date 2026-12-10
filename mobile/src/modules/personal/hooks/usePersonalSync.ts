@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../../../services/supabaseClient";
 import { useAuth } from "../../../services/AuthProvider";
 import { enqueue } from "../../../services/syncQueue";
-import { reconcileById } from "../../../services/reconcileList";
+import { listsEqual, reconcileById, stableEqual, waitForHydration } from "../../../services/reconcileList";
 import { usePersonalStore, PersonalGoal, Note, Recipe, MealPlan, BuyListItem, GroceryItem } from "../store";
 import type { RoutineEssentialItem } from "../routineUtils";
 import { ROUTINE_CATEGORIES, ROUTINE_STATUSES } from "../routineUtils";
@@ -216,13 +216,50 @@ async function doPull(userId: string) {
   } catch (_e) { /* no pending protection available — proceed */  __DEV__ && console.warn('[usePersonalSync] suppressed error', _e); }
 
   const store = usePersonalStore;
+  try {
+    const habitStoreForSync = require("../../habits/store").useHabitStore;
+    const { useSleepStore } = require("../../sleep/store");
+    await Promise.all([
+      waitForHydration(usePersonalStore),
+      waitForHydration(habitStoreForSync),
+      waitForHydration(useSleepStore),
+    ]);
+  } catch (_e) { /* stores unavailable in tests — proceed */ __DEV__ && console.warn('[usePersonalSync] suppressed error', _e); }
+
+  // Fetch every table in parallel, then apply the merges below back-to-back.
+  // The old sequential awaits landed one table at a time over several
+  // seconds, so each screen section popped in separately (visible flicker
+  // whenever the cloud fetch was running).
+  const [goalsRes, notesRes, recipesRes, dietRes, mealLogsRes, weightRes, habitRes, sleepRes, mealPlansRes, buyRes, groceryRes, routineRes] =
+    await Promise.all([
+      supabase.from("goals").select("*").eq("user_id", userId),
+      supabase.from("notes").select("*").eq("user_id", userId),
+      supabase.from("recipes").select("*").eq("user_id", userId),
+      supabase.from("diet_plans").select("*").eq("user_id", userId),
+      supabase.from("meal_logs").select("*").eq("user_id", userId),
+      supabase.from("weight_logs").select("*").eq("user_id", userId),
+      supabase.from("habit_logs").select("*").eq("user_id", userId),
+      supabase.from("sleep_logs").select("*").eq("user_id", userId),
+      supabase.from("meal_plans").select("*").eq("user_id", userId),
+      supabase.from("buy_list_items").select("*").eq("user_id", userId),
+      supabase.from("grocery_items").select("*").eq("user_id", userId),
+      supabase.from("routine_essentials").select("*").eq("user_id", userId),
+    ]);
+  const { data: goalsData, error: goalsErr } = goalsRes;
+  const { data: notesData, error: notesErr } = notesRes;
+  const { data: recipesData, error: recipesErr } = recipesRes;
+  const { data: dietData, error: dietErr } = dietRes;
+  const { data: mealData, error: mealErr } = mealLogsRes;
+  const { data: weightData, error: weightErr } = weightRes;
+  const { data: habitData, error: habitErr } = habitRes;
+  const { data: sleepData, error: sleepErr } = sleepRes;
+  const { data: mealPlanData, error: mealPlanErr } = mealPlansRes;
+  const { data: buyData, error: buyErr } = buyRes;
+  const { data: groceryData, error: groceryErr } = groceryRes;
+  const { data: routineData, error: routineErr } = routineRes;
 
   // --- GOALS ---
-  const { data: goalsData, error: goalsErr } = await supabase
-    .from("goals")
-    .select("*")
-    .eq("user_id", userId);
-
+  
   if (!goalsErr && goalsData && goalsData.length > 0) {
     const cloudGoals: PersonalGoal[] = (goalsData as Array<Record<string, unknown>>).map((r) => ({
       id: r.id as string,
@@ -251,11 +288,7 @@ async function doPull(userId: string) {
   }
 
   // --- NOTES ---
-  const { data: notesData, error: notesErr } = await supabase
-    .from("notes")
-    .select("*")
-    .eq("user_id", userId);
-
+  
   if (!notesErr && notesData && notesData.length > 0) {
     const cloudNotes: Note[] = (notesData as Array<Record<string, unknown>>).map((r) => ({
       id: r.id as string,
@@ -288,11 +321,7 @@ async function doPull(userId: string) {
   }
 
   // --- RECIPES ---
-  const { data: recipesData, error: recipesErr } = await supabase
-    .from("recipes")
-    .select("*")
-    .eq("user_id", userId);
-
+  
   if (!recipesErr && recipesData && recipesData.length > 0) {
     const cloudRecipes: Recipe[] = (recipesData as Array<Record<string, unknown>>).map((r) => ({
       id: r.id as string,
@@ -328,30 +357,25 @@ async function doPull(userId: string) {
   }
 
   // --- DIET PLANS ---
-  const { data: dietData, error: dietErr } = await supabase
-    .from("diet_plans")
-    .select("*")
-    .eq("user_id", userId);
-
+  
   if (!dietErr && dietData && dietData.length > 0) {
     const mealsFromDB = mealsFromRows(dietData as Array<Record<string, unknown>>);
     const localMeals = store.getState().meals;
     const merged = mergeMeals(localMeals, mealsFromDB);
-    store.setState({ meals: merged });
+    if (!listsEqual(merged, localMeals)) {
+      store.setState({ meals: merged });
+    }
   } else if (!_hasPersonalSeeded && dietData && dietData.length === 0) {
     await seedDietPlans(userId);
   }
 
   // --- MEAL LOGS ---
-  const { data: mealData, error: mealErr } = await supabase
-    .from("meal_logs")
-    .select("*")
-    .eq("user_id", userId);
-
+  
   if (!mealErr && mealData && mealData.length > 0) {
     try {
       const { useMealStore } = require("../../meals/store");
       const mealStore = useMealStore;
+      await waitForHydration(mealStore);
       const cloudEntries: any[] = (mealData as Array<Record<string, unknown>>).map((r) => ({
         id: r.id as string,
         date: r.date as string,
@@ -367,15 +391,12 @@ async function doPull(userId: string) {
   }
 
   // --- WEIGHT LOGS ---
-  const { data: weightData, error: weightErr } = await supabase
-    .from("weight_logs")
-    .select("*")
-    .eq("user_id", userId);
-
+  
   if (!weightErr && weightData && weightData.length > 0) {
     try {
       const { useWeightStore } = require("../../meals/weightStore");
       const weightStore = useWeightStore;
+      await waitForHydration(weightStore);
       const cloudEntries: any[] = (weightData as Array<Record<string, unknown>>).map((r) => ({
         id: r.id as string,
         date: r.date as string,
@@ -391,11 +412,7 @@ async function doPull(userId: string) {
   }
 
   // --- HABIT LOGS ---
-  const { data: habitData, error: habitErr } = await supabase
-    .from("habit_logs")
-    .select("*")
-    .eq("user_id", userId);
-
+  
   if (!habitErr && habitData) {
     try {
       const { useHabitStore } = require("../../habits/store");
@@ -455,10 +472,11 @@ async function doPull(userId: string) {
         const rawDefs = (settingsData as Record<string, unknown>).habit_defs as string | null;
         if (rawDefs) {
           const parsed = JSON.parse(rawDefs);
-          if (Array.isArray(parsed) && parsed.length > 0) {
+          if (Array.isArray(parsed) && parsed.length > 0
+            && !stableEqual(parsed, useHabitStore.getState().habitOverrides)) {
             useHabitStore.setState({ habitOverrides: parsed });
           }
-        } else {
+        } else if (useHabitStore.getState().habitOverrides !== null) {
           useHabitStore.setState({ habitOverrides: null });
         }
       } catch (_e) { /* best-effort */  __DEV__ && console.warn('[usePersonalSync] suppressed error', _e); }
@@ -467,10 +485,11 @@ async function doPull(userId: string) {
         const rawGoals = (settingsData as Record<string, unknown>).career_goals_json as string | null;
         if (rawGoals) {
           const parsed = JSON.parse(rawGoals);
-          if (Array.isArray(parsed) && parsed.length > 0) {
+          if (Array.isArray(parsed) && parsed.length > 0
+            && !stableEqual(parsed, useCareerGoalsStore.getState().overrides)) {
             useCareerGoalsStore.setState({ overrides: parsed });
           }
-        } else {
+        } else if (useCareerGoalsStore.getState().overrides !== null) {
           useCareerGoalsStore.setState({ overrides: null });
         }
       } catch (_e) { /* best-effort */  __DEV__ && console.warn('[usePersonalSync] suppressed error', _e); }
@@ -478,11 +497,7 @@ async function doPull(userId: string) {
   }
 
   // --- SLEEP LOGS ---
-  const { data: sleepData, error: sleepErr } = await supabase
-    .from("sleep_logs")
-    .select("*")
-    .eq("user_id", userId);
-
+  
   if (!sleepErr && sleepData) {
     try {
       const { useSleepStore } = require("../../sleep/store");
@@ -548,11 +563,14 @@ async function doPull(userId: string) {
         });
       }
       if (liveRefresh.size > 0) {
-        const refreshed = (sleepStore.getState().entries as any[]).map((e: any) => {
+        const currentEntries = sleepStore.getState().entries as any[];
+        const refreshed = currentEntries.map((e: any) => {
           const r = liveRefresh.get(e.id);
-          return r ? { ...e, ...r } : e;
+          return r && !stableEqual(e, { ...e, ...r }) ? { ...e, ...r } : e;
         });
-        sleepStore.setState({ entries: refreshed });
+        if (!listsEqual(refreshed, currentEntries)) {
+          sleepStore.setState({ entries: refreshed });
+        }
       }
       if (newEntries.length > 0) {
         const merged = [...newEntries, ...sleepStore.getState().entries];
@@ -563,15 +581,12 @@ async function doPull(userId: string) {
   }
 
   // --- MEAL PLANS (planner) ---
-  const { data: mealPlanData, error: mealPlanErr } = await supabase
-    .from("meal_plans")
-    .select("*")
-    .eq("user_id", userId);
-
+  
   if (!mealPlanErr && mealPlanData) {
     try {
       const { useMealPlannerStore } = require("../../meals/plannerStore");
       const plannerStore = useMealPlannerStore;
+      await waitForHydration(plannerStore);
       const cloudPlans: any[] = (mealPlanData as Array<Record<string, unknown>>).map((r) => ({
         id: r.id as string,
         date: r.plan_date as string,
@@ -589,11 +604,7 @@ async function doPull(userId: string) {
   }
 
   // --- BUY LIST ITEMS ---
-  const { data: buyData, error: buyErr } = await supabase
-    .from("buy_list_items")
-    .select("*")
-    .eq("user_id", userId);
-
+  
   if (!buyErr && buyData) {
     const cloudItems: BuyListItem[] = (buyData as Array<Record<string, unknown>>).map((r) => ({
       id: r.id as string,
@@ -625,11 +636,7 @@ async function doPull(userId: string) {
   }
 
   // --- GROCERY ITEMS ---
-  const { data: groceryData, error: groceryErr } = await supabase
-    .from("grocery_items")
-    .select("*")
-    .eq("user_id", userId);
-
+  
   if (!groceryErr && groceryData) {
     const cloudItems: GroceryItem[] = (groceryData as Array<Record<string, unknown>>).map((r) => ({
       id: r.id as string,
@@ -664,15 +671,13 @@ async function doPull(userId: string) {
   // --- ROUTINE ESSENTIALS ---
   // Merge by id + updated_at (not add-only): edits made on another device
   // must win over the local copy, and queued local edits are protected.
-  const { data: routineData, error: routineErr } = await supabase
-    .from("routine_essentials")
-    .select("*")
-    .eq("user_id", userId);
-
+  
   if (!routineErr && routineData) {
     const cloudItems = (routineData as Array<Record<string, unknown>>).map((r) => routineFromRow(r));
     const merged = reconcileById(store.getState().routineEssentials, cloudItems, 'routine_essentials', pendingIds);
-    store.setState({ routineEssentials: merged });
+    if ((merged as unknown) !== (store.getState().routineEssentials as unknown)) {
+      store.setState({ routineEssentials: merged });
+    }
 
     // Push only essentials missing in cloud
     const cloudIds = new Set((routineData ?? []).map((r: any) => r.id as string));
@@ -685,7 +690,10 @@ async function doPull(userId: string) {
     }
   }
 
-  store.getState().setLastPersonalSyncedAt(new Date().toISOString());
+  const prevPersonalSync = store.getState().lastPersonalSyncedAt;
+  if (!prevPersonalSync || Date.now() - new Date(prevPersonalSync).getTime() > 60000) {
+    store.getState().setLastPersonalSyncedAt(new Date().toISOString());
+  }
 }
 
 // --- SEED FUNCTIONS ---

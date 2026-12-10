@@ -7,6 +7,7 @@ import { supabase } from "../../../services/supabaseClient";
 import { useAuth } from "../../../services/AuthProvider";
 import { enqueue } from "../../../services/syncQueue";
 import { useInvestmentsStore, Holding, InvestmentGoal, Loan, FixedDeposit, MF_SIP_DAY } from "../store";
+import { listsEqual, reuseLocalRefs, waitForHydration } from "../../../services/reconcileList";
 
 interface SyncState {
   loading: boolean;
@@ -81,6 +82,7 @@ async function doPull(userId: string) {
   } catch (_e) { /* no pending protection available — proceed */  __DEV__ && console.warn('[useEquitySync] suppressed error', _e); }
 
   const store = useInvestmentsStore;
+  await waitForHydration(store);
 
   // Fetch every table in parallel, then apply the merges below back-to-back
   // in one synchronous pass. The old sequential awaits repainted the Wealth
@@ -141,7 +143,13 @@ async function doPull(userId: string) {
     // Rows with pending local ops keep their (newer) local state instead of
     // being replaced by the cloud's stale copy.
     const localProtected = store.getState().holdings.filter((h) => pendingIds.has(`holdings|${h.id}`));
-    store.setState({ holdings: [...merged, ...localProtected] });
+    // Reuse local refs for unchanged rows and skip the write entirely when
+    // the cloud copy matches local — replacing every object on each fetch
+    // repainted the whole Wealth screen (flicker during sync).
+    const mergedHoldings = reuseLocalRefs(store.getState().holdings, [...merged, ...localProtected]);
+    if (mergedHoldings !== store.getState().holdings) {
+      store.setState({ holdings: mergedHoldings });
+    }
   } else if (holdingsData && holdingsData.length === 0) {
     await seedHoldings(userId);
   }
@@ -185,9 +193,12 @@ async function doPull(userId: string) {
       }));
     // Rows with pending local ops keep their (newer) local state.
     const localProtected = store.getState().goals.filter((g) => pendingIds.has(`investment_goals|${g.id}`));
-    store.setState({ goals: [...goals, ...localProtected] });
+    const mergedGoals = reuseLocalRefs(store.getState().goals, [...goals, ...localProtected]);
+    if (mergedGoals !== store.getState().goals) {
+      store.setState({ goals: mergedGoals });
+    }
   } else if (_hasEquitySeeded && goalsData && goalsData.length === 0) {
-    store.setState({ goals: [] });
+    if (store.getState().goals.length > 0) store.setState({ goals: [] });
   }
 
   // Push only goals missing in cloud
@@ -218,7 +229,9 @@ async function doPull(userId: string) {
       dayChangePct: (r.day_change_pct as number) ?? 0,
       allocation: (r.allocation_json as Record<string, number>) ?? {},
     }));
-    store.setState({ snapshots: mapped });
+    if (!listsEqual(mapped, store.getState().snapshots)) {
+      store.setState({ snapshots: mapped });
+    }
   }
 
   // --- REALIZED TRADES (closed lots; Trendlyne import, read-only here) ---
@@ -242,14 +255,16 @@ async function doPull(userId: string) {
       cagrPct: r.cagr_pct === null || r.cagr_pct === undefined ? null : toFinite(r.cagr_pct),
       source: (r.source as string) ?? "trendlyne",
     }));
-    store.setState({ realizedTrades: mapped });
+    if (!listsEqual(mapped, store.getState().realizedTrades)) {
+      store.setState({ realizedTrades: mapped });
+    }
   }
 
   // --- PORTFOLIO ACTION PLAN ---
 
   // Action plan is a single settings row: a present row (even with null
   // content after a web clear) is authoritative when forced/refreshed.
-  if (!planErr && planData && typeof planData.content === 'string') {
+  if (!planErr && planData && typeof planData.content === 'string' && planData.content !== store.getState().portfolioActionPlan) {
     store.setState({ portfolioActionPlan: planData.content as string });
   }
 
@@ -265,7 +280,10 @@ async function doPull(userId: string) {
     }));
     // Rows with pending local ops keep their (newer) local state.
     const localProtected = store.getState().loans.filter((l) => pendingIds.has(`loans|${l.id}`));
-    store.setState({ loans: [...mapped, ...localProtected] });
+    const mergedLoans = reuseLocalRefs(store.getState().loans, [...mapped, ...localProtected]);
+    if (mergedLoans !== store.getState().loans) {
+      store.setState({ loans: mergedLoans });
+    }
 
     // Push loans missing in cloud (brand-new offline loans)
     const cloudLoanIds = new Set(loansData.map((r: any) => r.id as string));
@@ -293,7 +311,10 @@ async function doPull(userId: string) {
     }));
     // Rows with pending local ops keep their (newer) local state.
     const localProtectedFDs = store.getState().fds.filter((f) => pendingIds.has(`fixed_deposits|${f.id}`));
-    store.setState({ fds: [...mappedFDs, ...localProtectedFDs] });
+    const mergedFDs = reuseLocalRefs(store.getState().fds, [...mappedFDs, ...localProtectedFDs]);
+    if (mergedFDs !== store.getState().fds) {
+      store.setState({ fds: mergedFDs });
+    }
 
     // Push FDs missing in cloud (brand-new offline FDs)
     const cloudFDIds = new Set(fdsData.map((r: any) => r.id as string));
@@ -309,7 +330,10 @@ async function doPull(userId: string) {
     }
   }
 
-  store.getState().setLastEquitySyncedAt(new Date().toISOString());
+  const prevEquitySync = store.getState().lastEquitySyncedAt;
+  if (!prevEquitySync || Date.now() - new Date(prevEquitySync).getTime() > 60000) {
+    store.getState().setLastEquitySyncedAt(new Date().toISOString());
+  }
 }
 
 async function seedHoldings(userId: string) {

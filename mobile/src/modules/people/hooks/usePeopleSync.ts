@@ -11,7 +11,7 @@ import { supabase } from '../../../services/supabaseClient';
 import { useAuth } from '../../../services/AuthProvider';
 import { usePeopleStore, type Person } from '../store';
 import { DEFAULT_CADENCE, type PeopleCadence } from '../peopleCadence';
-import { reconcileById } from '../../../services/reconcileList';
+import { reconcileById, waitForHydration } from '../../../services/reconcileList';
 
 interface SyncState {
   loading: boolean;
@@ -47,6 +47,7 @@ export function usePeopleSync() {
 }
 
 export async function pullPeople(userId: string) {
+  await waitForHydration(usePeopleStore);
   try {
     const { processSyncQueue } = require('../../../services/syncQueue');
     await processSyncQueue(true);

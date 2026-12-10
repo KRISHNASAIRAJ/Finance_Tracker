@@ -195,7 +195,10 @@ async function doPull(userId: string) {
 
   const now = new Date().toISOString();
   const storeModule = require("../store");
-  storeModule.useFinanceStore.getState().setLastSyncedAt(now);
+  const prevFinanceSync = storeModule.useFinanceStore.getState().lastSyncedAt;
+  if (!prevFinanceSync || Date.now() - new Date(prevFinanceSync).getTime() > 60000) {
+    storeModule.useFinanceStore.getState().setLastSyncedAt(now);
+  }
 }
 
 function getStore() {
@@ -460,7 +463,8 @@ const TABLE_MAP: SyncTable[] = [
     mergeIntoStore(rows: Record<string, unknown>[]) {
       const store = getStore();
       const row = rows[0] as Record<string, unknown> | undefined;
-      if (row && typeof row.monthly_budget === 'number') {
+      if (row && typeof row.monthly_budget === 'number'
+        && (row.monthly_budget as number) !== store.getState().monthlyBudget) {
         // Direct setState: the setMonthlyBudget ACTION writes back to the
         // cloud (previously a null-user upsert that errored silently and
         // could clobber a queued offline budget change).
