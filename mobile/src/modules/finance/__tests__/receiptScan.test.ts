@@ -4,6 +4,8 @@ jest.mock('../../../services/supabaseClient', () => ({
 
 import { mapScanToFormPatch } from '../receiptScan';
 
+const BASE_SCAN = { amountPaise: 10000, merchant: 'Cafe' };
+
 describe('mapScanToFormPatch', () => {
   it('maps a clean receipt scan into form fields', () => {
     const patch = mapScanToFormPatch({
@@ -65,20 +67,22 @@ describe('mapScanToFormPatch', () => {
   });
 
   it('drops implausible or malformed dates', () => {
-    const base = { amountPaise: 10000, merchant: 'Cafe' };
-    expect(mapScanToFormPatch({ ...base, date: '26-11-2026' })!.date).toBeNull();
-    expect(mapScanToFormPatch({ ...base, date: '2026-13-40' })!.date).toBeNull();
-    expect(mapScanToFormPatch({ ...base, date: '1990-01-01' })!.date).toBeNull();
-    expect(mapScanToFormPatch({ ...base, date: '2999-01-01' })!.date).toBeNull();
-    expect(mapScanToFormPatch({ ...base, date: null })!.date).toBeNull();
+    const badDates: unknown[] = ['26-11-2026', '2026-13-40', '1990-01-01', '2999-01-01', null];
+    for (const date of badDates) {
+      expect(mapScanToFormPatch({ ...BASE_SCAN, date })!.date).toBeNull();
+    }
   });
 
   it('only passes through upi/card payment hints', () => {
-    const base = { amountPaise: 10000, merchant: 'Cafe' };
-    expect(mapScanToFormPatch({ ...base, paymentHint: 'upi' })!.paymentMode).toBe('upi');
-    expect(mapScanToFormPatch({ ...base, paymentHint: 'CARD' })!.paymentMode).toBe('card');
-    expect(mapScanToFormPatch({ ...base, paymentHint: 'cash' })!.paymentMode).toBeNull();
-    expect(mapScanToFormPatch({ ...base, paymentHint: 'bitcoin' })!.paymentMode).toBeNull();
+    const cases: Array<[string, string | null]> = [
+      ['upi', 'upi'],
+      ['CARD', 'card'],
+      ['cash', null],
+      ['bitcoin', null],
+    ];
+    for (const [hint, expected] of cases) {
+      expect(mapScanToFormPatch({ ...BASE_SCAN, paymentHint: hint })!.paymentMode).toBe(expected);
+    }
   });
 
   it('scrubs long digit runs (card numbers) from merchant and description', () => {
@@ -102,9 +106,13 @@ describe('mapScanToFormPatch', () => {
   });
 
   it('clamps confidence into 0..1 and defaults sensibly', () => {
-    const base = { amountPaise: 10000, merchant: 'Cafe' };
-    expect(mapScanToFormPatch({ ...base, confidence: 1.7 })!.confidence).toBe(1);
-    expect(mapScanToFormPatch({ ...base, confidence: -0.2 })!.confidence).toBe(0);
-    expect(mapScanToFormPatch(base)!.confidence).toBe(0.5);
+    const cases: Array<[unknown, number]> = [
+      [1.7, 1],
+      [-0.2, 0],
+      [undefined, 0.5],
+    ];
+    for (const [confidence, expected] of cases) {
+      expect(mapScanToFormPatch({ ...BASE_SCAN, confidence })!.confidence).toBe(expected);
+    }
   });
 });
