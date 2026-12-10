@@ -1,7 +1,7 @@
 /**
  * ai-expense-scan Edge Function
  *
- * Reads a receipt/bill photo with the Groq vision model (qwen/qwen3.6-27b)
+ * Reads a receipt/bill photo with the Groq vision model (qwen/qwen3.8-27b)
  * and returns structured expense fields the client pre-fills into the
  * editable Add Expense form. See SAFETY.md Use Case F.
  *
@@ -185,7 +185,7 @@ Deno.serve(async (req: Request) => {
           ],
         },
       ],
-      maxTokens: 700,
+      maxTokens: 1400,
       temperature: 0.1,
       jsonMode: true,
     });

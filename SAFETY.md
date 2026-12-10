@@ -30,7 +30,7 @@ Send the minimum data necessary to Groq for each use case. Aggressively strip or
 
 ## 2. Permitted AI Use Cases & Prompting Rules
 
-Shared Groq client: `supabase/functions/_shared/groq.ts` — text models `openai/gpt-oss-120b` (default) / `openai/gpt-oss-20b` (fast), vision model `qwen/qwen3.6-27b`.
+Shared Groq client: `supabase/functions/_shared/groq.ts` — text models `openai/gpt-oss-120b` (default) / `openai/gpt-oss-20b` (fast), vision model `qwen/qwen3.8-27b` (3.6 was shut down by Groq on 2026-09-14; check https://console.groq.com/docs/deprecations if vision calls start 404ing).
 
 ### 2.1 Use Case A: Card T&C Q&A (RAG) — `ai-tnc-query`
 

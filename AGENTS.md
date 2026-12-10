@@ -16,7 +16,7 @@
 | **Backend** | Supabase Edge Functions (Deno/TypeScript) — no FastAPI (see ADR-008) |
 | **Database** | PostgreSQL (Supabase-hosted), RLS on all tables |
 | **Auth** | Supabase Auth / JWT (shared mobile + web) |
-| **AI Layer** | Groq API — `openai/gpt-oss-120b` + `openai/gpt-oss-20b` (text), `qwen/qwen3.6-27b` (vision) — free-tier friendly |
+| **AI Layer** | Groq API — `openai/gpt-oss-120b` + `openai/gpt-oss-20b` (text), `qwen/qwen3.8-27b` (vision; Groq retires models quarterly — check deprecations if vision 404s) — free-tier friendly |
 | **Notifications** | Expo Push Notifications + expo-notifications local scheduling |
 | **Design** | Dark mode first — all screens implemented in dark. See `DESIGN.md` |
 | **Stitch Project** | https://stitch.withgoogle.com/projects/4997376971246377666 |
