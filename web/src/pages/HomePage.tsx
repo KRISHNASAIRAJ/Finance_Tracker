@@ -16,7 +16,7 @@ import { useHoldings } from '../hooks/data/useInvestments'
 import { useFuelFills } from '../hooks/data/useGarage'
 import { useHabitLogs, useSettingsContent, useSleepLogs } from '../hooks/data/usePersonal'
 import { Card } from '../components/ui/Card'
-import { StatCard } from '../components/ui/Shared'
+import { StatCard, Skeleton } from '../components/ui/Shared'
 import { TrendArea, GroupedBars, Donut } from '../components/charts/Charts'
 import { AnimatedNumber, AuroraBackdrop, blurItem, dropItem, staggerContainer, riseItem } from '../components/motion/shared'
 import { SEO } from '../components/SEO'
@@ -56,8 +56,8 @@ export function HomePage() {
   const { user } = useAuth()
   const userId = user?.id ?? ''
 
-  const { data: txns } = useTransactions(userId)
-  const { data: accounts } = useBankAccounts(userId)
+  const { data: txns, isLoading: txLoading } = useTransactions(userId)
+  const { data: accounts, isLoading: accLoading } = useBankAccounts(userId)
   const { data: cards } = useCreditCards(userId)
   const { data: fixed } = useFixedExpenses(userId)
   const { data: receivables } = useReceivables(userId)
@@ -340,6 +340,8 @@ export function HomePage() {
   )
 
   const recentTxns = (txns ?? []).filter((t) => t.type !== 'credit_card_bill').slice(0, 5)
+
+  if (txLoading || accLoading) return <Skeleton className="h-[480px] w-full" />
 
   return (
     <motion.div

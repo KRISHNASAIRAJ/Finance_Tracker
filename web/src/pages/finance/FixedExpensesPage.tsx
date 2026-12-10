@@ -158,7 +158,7 @@ export function FixedExpensesPage() {
                       </p>
                     </div>
                   </div>
-                  <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex gap-1 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                     {!paid && (
                       <button onClick={() => handleMarkPaid(e.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-[#3EE6B0]" title="Mark paid">
                         <CheckCircle2 className="h-3.5 w-3.5" />

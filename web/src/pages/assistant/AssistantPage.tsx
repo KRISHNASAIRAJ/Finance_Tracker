@@ -537,7 +537,9 @@ export function AssistantPage() {
 
       if (intent === 'nav.open') {
         const target = str(result.fields, 'target').toLowerCase()
-        const hit = NAV_ROUTES.find(([k]) => target.includes(k))
+        // Longest key first so "daily report" beats "report" (and
+        // "meal planner" beats "meal") on substring matching.
+        const hit = [...NAV_ROUTES].sort((a, b) => b[0].length - a[0].length).find(([k]) => target.includes(k))
         if (hit) {
           navigate(hit[1])
           pushMsg('bot', `Opening ${hit[1] === '/' ? 'Home' : hit[1].replace('/', '')} for you.`)
@@ -795,7 +797,7 @@ export function AssistantPage() {
               date: str(f, 'dateISO') ? `${str(f, 'dateISO')}T12:00:00+05:30` : new Date().toISOString(),
               amount,
               liters,
-              price_per_liter: Math.round((amount / liters) / 100 * 100) / 100,
+              price_per_liter: Math.round(amount / liters),
               odometer: num(f, 'odometer') || lastOdo,
               station: str(f, 'station') || null,
             },

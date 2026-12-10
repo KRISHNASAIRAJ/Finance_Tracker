@@ -117,7 +117,7 @@ export function SleepHistoryPage() {
                         <td className="px-5 py-3 text-white/50">{e.quality ? `${e.quality}/5` : '—'}</td>
                         <td className="px-5 py-3 text-white/50">{e.interruptions ?? 0}</td>
                         <td className="px-5 py-3 text-right">
-                          <div className="flex justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                          <div className="flex justify-end gap-1 opacity-100 lg:opacity-0 transition-opacity lg:group-hover:opacity-100 focus-within:opacity-100">
                             <Link
                               to="/sleep"
                               className="rounded-lg p-1.5 text-xs font-medium text-white/40 transition-colors hover:bg-white/10 hover:text-white"

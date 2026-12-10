@@ -16,6 +16,9 @@ const LINKS = [
   { label: 'Accounts', to: '/finance/accounts', match: '/finance/accounts' },
   { label: 'Cards', to: '/finance/cards', match: '/finance/cards' },
   { label: 'Lent / Borrowed', to: '/finance/lent', match: '/finance/lent' },
+  { label: 'Recurring', to: '/finance/recurring', match: '/finance/recurring' },
+  { label: 'Payzapp', to: '/finance/payzapp', match: '/finance/payzapp' },
+  { label: 'Balance', to: '/finance/balance', match: '/finance/balance' },
 ] as const
 
 export function FinanceQuickActions() {

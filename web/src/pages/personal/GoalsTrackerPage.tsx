@@ -92,7 +92,7 @@ export function GoalsTrackerPage() {
                 {g.is_completed ? <CheckCircle2 className="h-5 w-5 text-[#3EE6B0]" /> : <Circle className="h-5 w-5" />}
               </button>
               <p className={`flex-1 text-sm ${g.is_completed ? 'text-white/35 line-through' : 'text-white/85'}`}>{g.title}</p>
-              <button onClick={() => setDeleting(g.id)} className="shrink-0 rounded-lg p-1.5 text-white/30 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-white/10 hover:text-[#FF4D66]">
+              <button onClick={() => setDeleting(g.id)} className="shrink-0 rounded-lg p-1.5 text-white/30 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition-opacity hover:bg-white/10 hover:text-[#FF4D66]">
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
             </Card>

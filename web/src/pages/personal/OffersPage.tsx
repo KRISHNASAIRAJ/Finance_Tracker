@@ -151,7 +151,7 @@ export function OffersPage() {
             )}
             {offer.notes && <p className="text-xs text-white/50">{offer.notes}</p>}
           </div>
-          <div className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+          <div className="flex shrink-0 gap-1 opacity-100 lg:opacity-0 transition-opacity lg:group-hover:opacity-100 focus-within:opacity-100">
             <button onClick={() => openEdit(offer)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-white">
               <Pencil className="h-3.5 w-3.5" />
             </button>

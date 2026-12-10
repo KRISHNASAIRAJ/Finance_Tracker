@@ -11,6 +11,7 @@ import { Button } from '../../components/ui/Button'
 import { paiseToRupees, paiseToRupeesCompact } from '../../lib/format'
 import { BrandMark } from '../../components/ui/BrandMark'
 import { istMonthKey } from '../../lib/istDate'
+import { toast } from '../../components/ui/Toast'
 
 export function BalanceSummaryPage() {
   const { user } = useAuth()
@@ -163,14 +164,27 @@ export function BalanceSummaryPage() {
                 <div className="flex items-center gap-2">
                   <p className="text-sm font-semibold text-white tnum">{paiseToRupees(w.amount)}</p>
                   <input
+                    key={`${w.id}-${w.amount}`}
                     type="number"
                     min={0}
                     step="0.01"
                     defaultValue={(w.amount / 100).toString()}
-                    onBlur={(e) => {
-                      const rupees = parseFloat(e.target.value)
-                      const amount = Number.isFinite(rupees) ? Math.round(rupees * 100) : 0
-                      if (amount !== w.amount) upsertWallet.mutate({ id: w.id, name: w.name, amount })
+                    onBlur={async (e) => {
+                      const raw = e.target.value.trim()
+                      const rupees = parseFloat(raw)
+                      if (raw === '' || !Number.isFinite(rupees) || rupees < 0) {
+                        toast.error('Enter a valid amount (0 clears it deliberately)')
+                        e.target.value = (w.amount / 100).toString()
+                        return
+                      }
+                      const amount = Math.round(rupees * 100)
+                      if (amount === w.amount) return
+                      try {
+                        await upsertWallet.mutateAsync({ id: w.id, name: w.name, amount })
+                      } catch {
+                        toast.error('Failed to save wallet balance')
+                        e.target.value = (w.amount / 100).toString()
+                      }
                     }}
                     className="h-9 w-24 rounded-lg border border-white/10 bg-white/5 px-2 text-right text-sm text-white/80"
                   />

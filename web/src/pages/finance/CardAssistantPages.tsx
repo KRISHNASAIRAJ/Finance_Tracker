@@ -18,7 +18,7 @@ interface ChatMessage {
 function ChatPanel({ cardId, onBack }: { cardId: string; onBack?: () => void }) {
   const { user } = useAuth()
   const userId = user?.id ?? ''
-  const { data: cards } = useCreditCards(userId)
+  const { data: cards, isLoading } = useCreditCards(userId)
   const askCard = useAskCardTnC()
 
   const card = (cards ?? []).find((c) => c.id === cardId)
@@ -54,7 +54,10 @@ function ChatPanel({ cardId, onBack }: { cardId: string; onBack?: () => void }) 
     }
   }
 
-  if (!card) return <EmptyState icon={MessageCircle} title="Card not found" subtitle="Select a credit card to ask about its T&C" />
+  if (!card) {
+    if (isLoading) return <LoadingSpinner />
+    return <EmptyState icon={MessageCircle} title="Card not found" subtitle="Select a credit card to ask about its T&C" />
+  }
 
   return (
     <div className="flex flex-col h-[calc(100vh-14rem)]">

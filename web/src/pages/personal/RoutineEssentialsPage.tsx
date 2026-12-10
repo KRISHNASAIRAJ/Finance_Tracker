@@ -364,7 +364,7 @@ export function RoutineEssentialsPage() {
                   >
                     <Share2 className="h-3.5 w-3.5" /> Share
                   </button>
-                  <span className="ml-auto flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                  <span className="ml-auto flex gap-1 opacity-100 lg:opacity-0 transition-opacity lg:group-hover:opacity-100 focus-within:opacity-100">
                     <button onClick={() => openEdit(item)} className="rounded-lg p-1.5 text-[#6E6E76] hover:bg-raised hover:text-[#F2F2F4]" aria-label="Edit essential">
                       <Pencil className="h-3.5 w-3.5" />
                     </button>

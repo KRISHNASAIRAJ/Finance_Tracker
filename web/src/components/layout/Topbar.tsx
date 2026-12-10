@@ -10,6 +10,12 @@ import { ArrowLeft, Bell, Cloud, CloudLightning, CloudRain, MapPin, Mic, Moon, S
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { useTasks } from '../../hooks/data/useTasks'
+import { useFixedExpenses } from '../../hooks/data/useFixedExpenses'
+import { useCreditCards } from '../../hooks/data/useCreditCards'
+import { useEssentials } from '../../hooks/data/useLists'
+import { usePeople } from '../../hooks/data/usePeopleHealth'
+import { useOffers } from '../../hooks/data/useOffers'
+import { buildNotices, countUnreadNotices } from '../../lib/notifications'
 import { useWeather } from '../../hooks/useWeather'
 import { formatTemp, type WeatherFailure, type WeatherIcon, type WeatherNow } from '../../lib/weather'
 import { loadReadIds, NOTIFICATIONS_READ_EVENT } from '../../lib/notificationsRead'
@@ -204,6 +210,11 @@ export function Topbar({ title, syncStatus = 'connecting' }: { title?: string; s
   const [paletteOpen, setPaletteOpen] = useState(false)
 
   const { data: tasks } = useTasks(userId)
+  const { data: fixed } = useFixedExpenses(userId)
+  const { data: cards } = useCreditCards(userId)
+  const { data: essentials } = useEssentials(userId)
+  const { data: people } = usePeople(userId)
+  const { data: offers } = useOffers(userId)
 
   // Bell badge = due tasks that are still UNREAD in the inbox (shared read
   // state in lib/notificationsRead; updates live via event + storage).
@@ -218,17 +229,16 @@ export function Topbar({ title, syncStatus = 'connecting' }: { title?: string; s
     }
   }, [])
 
-  const dueCount = useMemo(() => {
-    const todayEnd = new Date()
-    todayEnd.setHours(23, 59, 59, 999)
-    return (tasks ?? []).filter(
-      (t) =>
-        !t.is_completed &&
-        t.due_date &&
-        new Date(t.due_date).getTime() <= todayEnd.getTime() &&
-        !readIds.has(`task-${t.id}`),
-    ).length
-  }, [tasks, readIds])
+  // Bell badge = UNREAD notices (shared derivation with the inbox page:
+  // tasks, bills, cards, essentials, people, offers — not tasks only).
+  const dueCount = useMemo(
+    () =>
+      countUnreadNotices(
+        buildNotices({ tasks, fixed, cards, essentials, people, offers }),
+        readIds,
+      ),
+    [tasks, fixed, cards, essentials, people, offers, readIds],
+  )
 
   const isSubPage = !TOP_LEVEL.has(location.pathname)
 
@@ -273,6 +283,13 @@ export function Topbar({ title, syncStatus = 'connecting' }: { title?: string; s
         </div>
 
         <div className="flex flex-1 items-center justify-end gap-2 sm:gap-3">
+          <button
+            onClick={() => setPaletteOpen(true)}
+            className="flex h-10 w-10 items-center justify-center rounded-full text-[#8E8E96] transition-colors hover:bg-raised hover:text-[#F2F2F4] md:hidden"
+            aria-label="Search pages"
+          >
+            <Search className="h-5 w-5" />
+          </button>
           <button
             onClick={() => setPaletteOpen(true)}
             className="hidden h-10 w-full max-w-sm items-center gap-2 rounded-full border border-line-soft bg-card px-4 text-sm text-[#6E6E76] transition-colors hover:border-checkbox hover:text-[#8E8E96] md:flex"

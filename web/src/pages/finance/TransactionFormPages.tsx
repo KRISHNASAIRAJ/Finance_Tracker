@@ -1,17 +1,22 @@
 /**
  * AddExpensePage / EditTransactionPage — shared transaction form.
  * Windfall-style: type it naturally → smart parser fills amount/category/notes.
+ *
+ * Edit mode gates on loading and 404s cleanly: field state is initialized
+ * from the loaded transaction inside a keyed child component, so a cold
+ * load/deep-link can never render (and save) blank defaults over an
+ * existing transaction.
  */
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Sparkles, ArrowRight, Check } from 'lucide-react'
+import { Sparkles, ArrowRight, Check, Receipt } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import {
   useTransactions,
   useCreateTransaction,
   useUpdateTransaction,
 } from '../../hooks/data/useTransactions'
-import { PageHeader } from '../../components/ui/Shared'
+import { PageHeader, EmptyState, Skeleton } from '../../components/ui/Shared'
 import { Button } from '../../components/ui/Button'
 import { Field } from '../../components/ui/Field'
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../lib/categoryMap'
@@ -42,12 +47,51 @@ function TransactionForm({ id }: { id?: string }) {
   const userId = user?.id ?? ''
   const navigate = useNavigate()
 
-  const { data: txns } = useTransactions(userId)
+  const { data: txns, isLoading } = useTransactions(userId)
   const createTxn = useCreateTransaction(userId)
   const updateTxn = useUpdateTransaction(userId)
 
   const existing = id ? (txns ?? []).find((t) => t.id === id) : undefined
 
+  if (id && isLoading) return <Skeleton className="h-96 w-full" />
+
+  if (id && !existing) {
+    return (
+      <EmptyState
+        icon={Receipt}
+        title="Transaction not found"
+        subtitle="It may have been deleted, or the sync has not caught up yet."
+        action={
+          <Link to="/finance/transactions">
+            <Button size="sm">View all transactions</Button>
+          </Link>
+        }
+      />
+    )
+  }
+
+  return (
+    <TransactionFields
+      key={existing?.id ?? 'new'}
+      existing={existing}
+      createTxn={createTxn}
+      updateTxn={updateTxn}
+      navigate={navigate}
+    />
+  )
+}
+
+function TransactionFields({
+  existing,
+  createTxn,
+  updateTxn,
+  navigate,
+}: {
+  existing?: Transaction
+  createTxn: ReturnType<typeof useCreateTransaction>
+  updateTxn: ReturnType<typeof useUpdateTransaction>
+  navigate: ReturnType<typeof useNavigate>
+}) {
   const [type, setType] = useState<'expense' | 'income'>(existing?.type === 'income' ? 'income' : 'expense')
   const [category, setCategory] = useState(existing?.category ?? 'Food & Dining')
   const [amount, setAmount] = useState(existing ? String(existing.amount / 100) : '')

@@ -117,13 +117,20 @@ function ListPage({ kind }: { kind: ListKind }) {
       toast.error('Item name required')
       return
     }
+    const pricePaise = price.trim() ? Math.round(parseFloat(price) * 100) : 0
+    if (!Number.isFinite(pricePaise) || pricePaise < 0) {
+      toast.error('Enter a valid price (0 or more)')
+      return
+    }
+    const cleanLink = link.trim()
+    const normalizedLink = cleanLink && !/^https?:\/\//i.test(cleanLink) ? `https://${cleanLink}` : cleanLink
     setSaving(true)
     try {
       const row: Record<string, unknown> = {
         name: name.trim(),
-        price: price.trim() ? Math.round(parseFloat(price) * 100) || 0 : 0,
+        price: pricePaise,
         item_date: itemDate || null,
-        link: link.trim() || null,
+        link: normalizedLink || null,
         notes: notes.trim() || null,
       }
       if (!isBuy) row.quantity = quantity.trim()
@@ -190,7 +197,7 @@ function ListPage({ kind }: { kind: ListKind }) {
         </div>
         {item.link && (
           <a
-            href={item.link}
+            href={/^https?:\/\//i.test(item.link) ? item.link : `https://${item.link}`}
             target="_blank"
             rel="noreferrer"
             className="rounded-lg p-2 text-[#8E8E96] transition-colors hover:bg-raised hover:text-[#4DA3FF]"
@@ -200,7 +207,7 @@ function ListPage({ kind }: { kind: ListKind }) {
             <ExternalLink className="h-4 w-4" />
           </a>
         )}
-        <div className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+        <div className="flex shrink-0 gap-1 opacity-100 lg:opacity-0 transition-opacity lg:group-hover:opacity-100 focus-within:opacity-100">
           <button onClick={() => openEdit(item)} className="rounded-lg p-1.5 text-[#6E6E76] hover:bg-raised hover:text-[#F2F2F4]" aria-label="Edit item">
             <Pencil className="h-3.5 w-3.5" />
           </button>

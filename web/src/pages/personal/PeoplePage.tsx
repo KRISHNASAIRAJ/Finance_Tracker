@@ -221,7 +221,7 @@ export function PeoplePage() {
                   >
                     <Check className="h-3.5 w-3.5" strokeWidth={2.5} /> Contacted
                   </button>
-                  <span className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                  <span className="flex shrink-0 gap-1 opacity-100 lg:opacity-0 transition-opacity lg:group-hover:opacity-100 focus-within:opacity-100">
                     <button onClick={() => openEdit(person)} className="rounded-lg p-1.5 text-[#6E6E76] hover:bg-raised hover:text-[#F2F2F4]" aria-label="Edit person">
                       <Pencil className="h-3.5 w-3.5" />
                     </button>

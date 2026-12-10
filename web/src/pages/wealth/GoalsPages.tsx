@@ -106,7 +106,7 @@ export function GoalsPage() {
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-2">
                     <p className="text-sm font-semibold text-white tnum">{pct.toFixed(0)}%</p>
-                    <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                    <div className="flex gap-1 opacity-100 lg:opacity-0 transition-opacity lg:group-hover:opacity-100 focus-within:opacity-100">
                       <Link
                         to={`/wealth/goals/${g.id}/edit`}
                         className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-white"
@@ -183,6 +183,10 @@ function GoalForm({ id }: { id?: string }) {
       toast.error('Enter a valid target amount')
       return
     }
+    if (parseRupees(currentProgress) < 0) {
+      toast.error('Current progress cannot be negative')
+      return
+    }
     setSaving(true)
     const row: Partial<InvestmentGoal> = {
       goal_name: name.trim(),
@@ -217,6 +221,21 @@ function GoalForm({ id }: { id?: string }) {
     )
   }
 
+  if (id && !existing) {
+    return (
+      <EmptyState
+        icon={Target}
+        title="Goal not found"
+        subtitle="It may have been deleted, or the sync has not caught up yet."
+        action={
+          <Link to="/wealth/goals">
+            <Button size="sm">View goals</Button>
+          </Link>
+        }
+      />
+    )
+  }
+
   return (
     <div className="fade-up mx-auto max-w-lg space-y-5">
       <PageHeader
@@ -224,7 +243,13 @@ function GoalForm({ id }: { id?: string }) {
         subtitle={existing ? 'Update this investment goal' : 'Define a new investment target'}
       />
 
-      <div className="space-y-5">
+      <form
+        className="space-y-5"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void onSubmit()
+        }}
+      >
         <Field.Input
           label="Goal name"
           value={name}
@@ -278,7 +303,7 @@ function GoalForm({ id }: { id?: string }) {
         />
 
         <div className="flex gap-3">
-          <Button className="flex-1" onClick={onSubmit} loading={saving}>
+          <Button type="submit" className="flex-1" loading={saving}>
             {existing ? 'Save changes' : 'Add goal'}
           </Button>
           <Link to="/wealth/goals" className="flex-1">
@@ -287,7 +312,7 @@ function GoalForm({ id }: { id?: string }) {
             </Button>
           </Link>
         </div>
-      </div>
+      </form>
     </div>
   )
 }

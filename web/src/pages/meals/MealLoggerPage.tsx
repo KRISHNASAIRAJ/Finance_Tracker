@@ -213,6 +213,9 @@ export function MealLoggerPage() {
             <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => navigate('/meals/chat')}>
               <MessagesSquare className="h-4 w-4" /> Meal chat
             </Button>
+            <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => navigate('/meals/ai')}>
+              <Sparkles className="h-4 w-4" /> AI suggestions
+            </Button>
             <Button size="sm" className="gap-1.5" onClick={() => { setAddOpen(true); setItems([]); setAddNotes('') }}>
               <Plus className="h-4 w-4" /> Add meal
             </Button>
@@ -297,7 +300,7 @@ export function MealLoggerPage() {
                               <p className="text-xs font-medium text-white/85">{parsed.map((i) => i.name).join(', ')}</p>
                               {l.notes && <p className="mt-0.5 text-[11px] text-white/40">{l.notes}</p>}
                             </div>
-                            <button onClick={() => doDelete(l.id)} className="shrink-0 rounded-lg p-1.5 text-white/30 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-white/10 hover:text-[#FF4D66]">
+                            <button onClick={() => doDelete(l.id)} className="shrink-0 rounded-lg p-1.5 text-white/30 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition-opacity hover:bg-white/10 hover:text-[#FF4D66]">
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
                           </div>

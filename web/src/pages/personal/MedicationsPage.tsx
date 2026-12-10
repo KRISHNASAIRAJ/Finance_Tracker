@@ -219,7 +219,7 @@ export function MedicationsPage() {
                   </div>
                   {med.notes && <p className="mt-2 text-xs text-[#8E8E96]">{med.notes}</p>}
                 </div>
-                <span className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                <span className="flex shrink-0 gap-1 opacity-100 lg:opacity-0 transition-opacity lg:group-hover:opacity-100 focus-within:opacity-100">
                   <button onClick={() => openEdit(med)} className="rounded-lg p-1.5 text-[#6E6E76] hover:bg-raised hover:text-[#F2F2F4]" aria-label="Edit medication">
                     <Pencil className="h-3.5 w-3.5" />
                   </button>

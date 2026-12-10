@@ -219,6 +219,14 @@ export function GarageDashboardPage() {
             >
               <Settings2 className="h-3.5 w-3.5" /> Manage
             </button>
+            {active && (
+              <Link
+                to={`/garage/vehicle/${encodeURIComponent(active.name)}`}
+                className="flex h-9 items-center rounded-full border border-white/15 px-4 text-sm font-medium text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                Spend breakdown
+              </Link>
+            )}
           </div>
 
           <div className="flex flex-wrap gap-3">

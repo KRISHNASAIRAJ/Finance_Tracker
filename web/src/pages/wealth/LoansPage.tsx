@@ -27,7 +27,7 @@ export function LoansPage() {
   const { user } = useAuth()
   const userId = user?.id ?? ''
   const { data: loans, isLoading } = useLoans(userId)
-  const { data: fds } = useFDs(userId)
+  const { data: fds, isLoading: fdsLoading } = useFDs(userId)
   const deleteLoan = useDeleteLoan(userId)
   const deleteFD = useDeleteFD(userId)
 
@@ -80,7 +80,7 @@ export function LoansPage() {
               {isFD ? '+' : '−'}
               {paiseToRupees(entry.amount)}
             </p>
-            <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+            <div className="flex gap-1 opacity-100 lg:opacity-0 transition-opacity lg:group-hover:opacity-100 focus-within:opacity-100">
               {!isFD && (
                 <button
                   onClick={() => setAdjusting(entry as Loan)}
@@ -153,7 +153,9 @@ export function LoansPage() {
         <Lock className="h-4 w-4 text-[#3EE6B0]" />
         <h2 className="text-xs font-semibold uppercase tracking-widest text-white/40">Fixed Deposits</h2>
       </div>
-      {(fds ?? []).length === 0 ? (
+      {fdsLoading ? (
+        <Skeleton className="h-20 w-full" />
+      ) : (fds ?? []).length === 0 ? (
         <p className="rounded-2xl border border-white/5 bg-white/[0.03] px-4 py-6 text-center text-sm text-white/35">
           No FDs tracked. FD amounts add to your net wealth.
         </p>

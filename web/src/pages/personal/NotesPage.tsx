@@ -4,6 +4,8 @@ import { useAuth } from '../../hooks/useAuth'
 import { useNotes, useUpsertNote, useDeleteNote } from '../../hooks/data/usePersonal'
 import { useNotesV2, useNoteFolders, useUpsertNoteV2, useDeleteNoteV2, useCreateFolder } from '../../hooks/data/useNotesV2'
 import { PageHeader, EmptyState, Skeleton } from '../../components/ui/Shared'
+import { ConfirmDialog } from '../../components/ui/Modal'
+import { toast } from '../../components/ui/Toast'
 import { cn } from '../../lib/utils'
 import type { Note } from '../../types'
 
@@ -111,16 +113,24 @@ export function NotesPage() {
   const [draft, setDraft] = useState<{ title: string; content: string }>({ title: '', content: '' })
   const [dirty, setDirty] = useState(false)
 
-  /** Save title+body to whichever store is active (v2 preferred when present). */
-  const saveNoteBody = (id: string, title: string, content: string) => {
-    if (useV2) {
-      if (lockedIds.has(id)) return
-      upsertV2.mutate({ id, row: { title: title || 'New Note', body_md: content } })
-    } else {
-      upsert.mutate({
-        id,
-        row: { title: title || 'New Note', content, updated_at: new Date().toISOString() },
-      })
+  /** Save title+body to whichever store is active (v2 preferred when present).
+   *  Returns true only when the write completed — callers keep the dirty
+   *  flag (and retry) on failure instead of silently losing the edit. */
+  const saveNoteBody = async (id: string, title: string, content: string): Promise<boolean> => {
+    try {
+      if (useV2) {
+        if (lockedIds.has(id)) return true
+        await upsertV2.mutateAsync({ id, row: { title: title || 'New Note', body_md: content } })
+      } else {
+        await upsert.mutateAsync({
+          id,
+          row: { title: title || 'New Note', content, updated_at: new Date().toISOString() },
+        })
+      }
+      return true
+    } catch {
+      toast.error('Failed to save note — your edits are kept, try again')
+      return false
     }
   }
 
@@ -142,16 +152,18 @@ export function NotesPage() {
   useEffect(() => {
     if (!dirty || !current) return
     const t = window.setTimeout(() => {
-      saveNoteBody(current.id, draft.title, draft.content)
-      setDirty(false)
+      void (async () => {
+        const ok = await saveNoteBody(current.id, draft.title, draft.content)
+        if (ok) setDirty(false)
+      })()
     }, 1200)
     return () => window.clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft, dirty, current, useV2])
 
-  const select = (n: Note | null) => {
+  const select = async (n: Note | null) => {
     if (dirty && current) {
-      saveNoteBody(current.id, draft.title, draft.content)
+      await saveNoteBody(current.id, draft.title, draft.content)
     }
     setSelected(n?.id ?? null)
     setDraft({ title: n?.title ?? '', content: n?.content ?? '' })
@@ -189,10 +201,17 @@ export function NotesPage() {
     if (selected === n.id) setSelected(null)
   }
   const restore = (n: Note) => patchNote(n.id, { deleted_at: null })
-  const purge = (n: Note) => {
-    if (useV2) deleteV2.mutate(n.id)
-    else del.mutate(n.id)
-    if (selected === n.id) setSelected(null)
+  const [purgingNote, setPurgingNote] = useState<Note | null>(null)
+  const purge = async (n: Note) => {
+    try {
+      if (useV2) await deleteV2.mutateAsync(n.id)
+      else await del.mutateAsync(n.id)
+      toast.success('Note deleted forever')
+      if (selected === n.id) setSelected(null)
+    } catch {
+      toast.error('Failed to delete note')
+    }
+    setPurgingNote(null)
   }
 
   const [newFolderName, setNewFolderName] = useState('')
@@ -327,7 +346,7 @@ export function NotesPage() {
                       <Undo2 className="h-3 w-3" /> Recover
                     </span>
                     <span
-                      onClick={(e) => { e.stopPropagation(); purge(n) }}
+                      onClick={(e) => { e.stopPropagation(); setPurgingNote(n) }}
                       className="flex items-center gap-1 rounded-md bg-[#FF4D66]/12 px-1.5 py-0.5 text-[10px] font-semibold text-[#FF4D66] hover:bg-[#FF4D66]/20"
                     >
                       <Trash2 className="h-3 w-3" /> Delete forever
@@ -412,6 +431,16 @@ export function NotesPage() {
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={!!purgingNote}
+        onClose={() => setPurgingNote(null)}
+        onConfirm={() => purgingNote && void purge(purgingNote)}
+        title="Delete forever?"
+        message={`“${purgingNote?.title || 'New Note'}” will be permanently deleted. This cannot be undone.`}
+        confirmLabel="Delete forever"
+        loading={del.isPending || deleteV2.isPending}
+      />
     </div>
   )
 }

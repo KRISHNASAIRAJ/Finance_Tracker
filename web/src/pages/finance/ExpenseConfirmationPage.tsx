@@ -151,7 +151,7 @@ export function ExpenseConfirmationPage() {
 
           {/* Amount */}
           <p className="text-[34px] font-bold leading-none tracking-tight">
-            {isIncome ? '+' : '−'}₹{amount}
+            {isIncome ? '+' : '−'}{amount}
           </p>
           <p className="mt-2 text-xs text-[#8A8578]">{formatDate(txn.date)}</p>
 
@@ -177,7 +177,7 @@ export function ExpenseConfirmationPage() {
           {/* Total */}
           <div className="flex items-center justify-between">
             <span className="text-[15px] font-semibold">Total</span>
-            <span className="text-base font-bold">₹{amount}</span>
+            <span className="text-base font-bold">{amount}</span>
           </div>
 
           {/* Barcode */}

@@ -14,7 +14,7 @@ import { PageHeader, Skeleton } from '../../components/ui/Shared'
 import { Card, CardBody } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Field } from '../../components/ui/Field'
-import { Modal } from '../../components/ui/Modal'
+import { Modal, ConfirmDialog } from '../../components/ui/Modal'
 import { supabase } from '../../lib/supabase'
 import { istDayKey } from '../../lib/habits'
 import { toast } from '../../components/ui/Toast'
@@ -71,43 +71,56 @@ export function MealPlannerPage() {
     return (recipes ?? []).filter((r) => r.title.toLowerCase().includes(q))
   }, [recipes, query])
 
-  const pickRecipe = (recipeId: string, title: string) => {
+  const pickRecipe = async (recipeId: string, title: string) => {
     if (!pickerFor) return
-    upsert.mutate({
-      row: { plan_date: pickerFor.date, slot: pickerFor.slot, recipe_id: recipeId, title },
-    })
-    setPickerFor(null)
-    setQuery('')
-    setCustomTitle('')
-  }
-
-  const pickCustom = () => {
-    if (!pickerFor || !customTitle.trim()) return
-    upsert.mutate({
-      row: { plan_date: pickerFor.date, slot: pickerFor.slot, recipe_id: null, title: customTitle.trim() },
-    })
-    setPickerFor(null)
-    setQuery('')
-    setCustomTitle('')
-  }
-
-  const clearSlot = (p: MealPlanRow) => {
-    if (confirm(`Clear ${p.title} from this day?`)) remove.mutate(p.id)
-  }
-
-  const markEaten = (p: MealPlanRow) => {
-    if (!p.done) {
-      upsertMealLog.mutate({
-        row: {
-          date: new Date().toISOString(),
-          meal_type: p.slot,
-          items: [],
-          notes: `Planned meal: ${p.title}${p.notes ? ` — ${p.notes}` : ''}`,
-        },
+    try {
+      await upsert.mutateAsync({
+        row: { plan_date: pickerFor.date, slot: pickerFor.slot, recipe_id: recipeId, title },
       })
-      toast.success('Logged to Meal Logger')
+      toast.success('Meal planned')
+      setPickerFor(null)
+      setQuery('')
+      setCustomTitle('')
+    } catch {
+      toast.error('Failed to plan meal')
     }
-    upsert.mutate({ row: { ...p, done: !p.done } })
+  }
+
+  const pickCustom = async () => {
+    if (!pickerFor || !customTitle.trim()) return
+    try {
+      await upsert.mutateAsync({
+        row: { plan_date: pickerFor.date, slot: pickerFor.slot, recipe_id: null, title: customTitle.trim() },
+      })
+      toast.success('Meal planned')
+      setPickerFor(null)
+      setQuery('')
+      setCustomTitle('')
+    } catch {
+      toast.error('Failed to plan meal')
+    }
+  }
+
+  const [clearingPlan, setClearingPlan] = useState<MealPlanRow | null>(null)
+  const clearSlot = (p: MealPlanRow) => setClearingPlan(p)
+
+  const markEaten = async (p: MealPlanRow) => {
+    try {
+      if (!p.done) {
+        await upsertMealLog.mutateAsync({
+          row: {
+            date: new Date().toISOString(),
+            meal_type: p.slot,
+            items: [],
+            notes: `Planned meal: ${p.title}${p.notes ? ` — ${p.notes}` : ''}`,
+          },
+        })
+      }
+      await upsert.mutateAsync({ row: { ...p, done: !p.done } })
+      if (!p.done) toast.success('Logged to Meal Logger')
+    } catch {
+      toast.error('Failed to update meal plan')
+    }
   }
 
   /** Ask the meal AI to plan tomorrow's cooking (mirrors mobile). */
@@ -314,6 +327,25 @@ export function MealPlannerPage() {
           </div>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        open={!!clearingPlan}
+        onClose={() => setClearingPlan(null)}
+        onConfirm={async () => {
+          if (!clearingPlan) return
+          try {
+            await remove.mutateAsync(clearingPlan.id)
+            toast.success('Meal cleared')
+          } catch {
+            toast.error('Failed to clear meal')
+          }
+          setClearingPlan(null)
+        }}
+        title="Clear this meal?"
+        message={`“${clearingPlan?.title ?? ''}” will be removed from this day.`}
+        confirmLabel="Clear"
+        loading={remove.isPending}
+      />
     </div>
   )
 }
