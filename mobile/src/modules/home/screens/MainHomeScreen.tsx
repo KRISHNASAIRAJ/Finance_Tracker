@@ -426,7 +426,7 @@ export default function MainHomeScreen() {
         <Rise index={1} style={styles.habitsCell}>
           <TouchableOpacity
             activeOpacity={0.92}
-            onPress={() => navigateToMoreScreen('HabitTracker')}
+            onPress={() => navigateToTabScreen('HomeTab', 'HabitTracker')}
           >
             <Card style={styles.habitsCard}>
               <Label>HABITS</Label>

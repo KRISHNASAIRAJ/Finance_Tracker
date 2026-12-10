@@ -200,6 +200,7 @@ export type RootTabParamList = {
 
 export type HomeStackParamList = {
   MainHome: undefined;
+  HabitTracker: undefined;
 };
 
 export type RootStackParamList = {
@@ -244,6 +245,9 @@ function HomeStackNavigator() {
   return (
     <HomeStack.Navigator screenOptions={stackScreenOptions}>
       <HomeStack.Screen name="MainHome" component={MainHomeScreen} />
+      {/* Opened from the Home cards: pushed on the Home stack so Back
+          returns to Home instead of the More menu. */}
+      <HomeStack.Screen name="HabitTracker" component={HabitTrackerScreen} />
     </HomeStack.Navigator>
   );
 }
