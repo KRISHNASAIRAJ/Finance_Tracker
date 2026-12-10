@@ -221,8 +221,9 @@ export const usePersonalStore = create<PersonalState>()(
       },
       addNote: (title, content, userId, folder) => {
         const id = Math.random().toString(36).substring(2, 9);
+        const safeTitle = title?.trim() || 'Untitled';
         const newNote: Note = {
-          id, title, content,
+          id, title: safeTitle, content,
           date: new Date().toISOString(),
           folder: folder || 'Notes',
           pinned: false,
@@ -230,7 +231,7 @@ export const usePersonalStore = create<PersonalState>()(
         };
         set((state) => ({ notes: [newNote, ...state.notes] }));
         enqueueSync('notes', 'create', {
-          id, user_id: userId || null, title, content,
+          id, user_id: userId || null, title: safeTitle, content,
           folder: newNote.folder, pinned: false, deleted_at: null,
           created_at: newNote.date, updated_at: new Date().toISOString(),
         });
@@ -247,7 +248,7 @@ export const usePersonalStore = create<PersonalState>()(
         set((state) => ({
           notes: state.notes.map((n) => (n.id === id ? { ...n, title, content, date } : n)),
         }));
-        enqueueSync('notes', 'create', {
+        enqueueSync('notes', 'update', {
           id, user_id: userId || null, title, content,
           created_at: date, updated_at: date,
         });
@@ -257,7 +258,7 @@ export const usePersonalStore = create<PersonalState>()(
         set((state) => ({
           notes: state.notes.map((n) => (n.id === id ? { ...n, deletedAt: now, pinned: false } : n)),
         }));
-        enqueueSync('notes', 'create', {
+        enqueueSync('notes', 'update', {
           id, user_id: userId || null, deleted_at: now, pinned: false, updated_at: now,
         });
       },
@@ -266,7 +267,7 @@ export const usePersonalStore = create<PersonalState>()(
         set((state) => ({
           notes: state.notes.map((n) => (n.id === id ? { ...n, deletedAt: null } : n)),
         }));
-        enqueueSync('notes', 'create', {
+        enqueueSync('notes', 'update', {
           id, user_id: userId || null, deleted_at: null, updated_at: now,
         });
       },
@@ -285,7 +286,7 @@ export const usePersonalStore = create<PersonalState>()(
           });
           return { notes };
         });
-        enqueueSync('notes', 'create', {
+        enqueueSync('notes', 'update', {
           id, user_id: userId || null, pinned: nextPinned, updated_at: now,
         });
       },
@@ -294,7 +295,7 @@ export const usePersonalStore = create<PersonalState>()(
         set((state) => ({
           notes: state.notes.map((n) => (n.id === id ? { ...n, folder } : n)),
         }));
-        enqueueSync('notes', 'create', {
+        enqueueSync('notes', 'update', {
           id, user_id: userId || null, folder, updated_at: now,
         });
       },
@@ -306,7 +307,7 @@ export const usePersonalStore = create<PersonalState>()(
         // Folder renames fan out per-note; compactQueue collapses to one op per id.
         const { notes } = get();
         for (const n of notes.filter((x) => x.folder === newName)) {
-          enqueueSync('notes', 'create', {
+          enqueueSync('notes', 'update', {
             id: n.id, user_id: userId || null, folder: newName, updated_at: now,
           });
         }

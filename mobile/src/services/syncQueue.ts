@@ -323,6 +323,12 @@ function normalizePayload(entity: string, raw: Record<string, unknown>): Record<
     }
     out[mapped] = value;
   }
+  // Old queued personal notes carried no title; the cloud column is NOT NULL,
+  // so heal the payload instead of retrying it forever.
+  if (entity === 'notes' && (out.title === null || out.title === undefined)) {
+    const content = typeof out.content === 'string' ? out.content.trim() : '';
+    out.title = content.split('\n')[0].trim().slice(0, 80) || 'Untitled';
+  }
   return out;
 }
 
