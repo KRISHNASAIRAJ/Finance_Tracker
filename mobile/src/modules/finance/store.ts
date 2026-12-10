@@ -443,7 +443,13 @@ export const useFinanceStore = create<FinanceState>()(
             tx.id === id ? { ...tx, ...updated } : tx
           ),
         }));
-        enqFlush("transactions", "update", { id, ...updated, user_id: userId || null });
+        // Full merged row (type/amount/category/date are NOT NULL): a
+        // partial update whose cloud row is missing would otherwise
+        // insert a skeleton and wedge the queue.
+        const merged = get().transactions.find((t) => t.id === id);
+        if (merged) {
+          enqFlush("transactions", "update", { ...merged, user_id: userId || null });
+        }
         // A fuel transaction and its fuel fill are two views of the same
         // purchase — editing one has to move the other, otherwise the
         // mileage and the spend no longer agree.
@@ -464,7 +470,12 @@ export const useFinanceStore = create<FinanceState>()(
             acc.id === id ? { ...acc, amount } : acc
           ),
         }));
-        enqFlush("bank_accounts", "update", { id, amount, user_id: userId || null });
+        // Full row (title is NOT NULL): a partial update that misses the
+        // cloud row would otherwise try to insert a title-less skeleton.
+        const acc = get().accounts.find((a) => a.id === id);
+        enqFlush("bank_accounts", "update", {
+          id, amount, title: acc?.title ?? '', user_id: userId || null,
+        });
       },
       seedWallets: (userId) => {
         const state = get();
@@ -493,7 +504,8 @@ export const useFinanceStore = create<FinanceState>()(
         set((state) => ({
           wallets: state.wallets.map((w) => (w.id === id ? { ...w, amount: safe } : w)),
         }));
-        enqFlush("wallets", "update", { id, amount: safe, user_id: userId || null });
+        const wallet = get().wallets.find((w) => w.id === id);
+        enqFlush("wallets", "update", { id, amount: safe, name: wallet?.name ?? '', user_id: userId || null });
       },
       deleteWallet: (id, userId) => {
         set((state) => ({ wallets: state.wallets.filter((w) => w.id !== id) }));
@@ -528,15 +540,18 @@ export const useFinanceStore = create<FinanceState>()(
         // Due date / amount / status changed — old alarms no longer apply.
         cancelReceivableAlarms(id);
         try {
-          const payload: Record<string, unknown> = { id, user_id: userId || null };
-          if (updated.personName !== undefined) payload.person_name = updated.personName;
-          if (updated.amount !== undefined) payload.amount = updated.amount;
-          if (updated.paidAmount !== undefined) payload.paid_amount = updated.paidAmount;
-          if (updated.dueDate !== undefined) payload.due_date = updated.dueDate;
-          if (updated.note !== undefined) payload.note = updated.note;
-          if (updated.type !== undefined) payload.type = updated.type;
-          if (updated.status !== undefined) payload.status = updated.status;
-          enqFlush("receivables", "update", payload);
+          // Full merged row: a partial update whose cloud row is missing
+          // would insert a skeleton violating NOT NULL constraints.
+          const rec = get().receivables.find((r) => r.id === id);
+          if (rec) {
+            enqFlush("receivables", "update", {
+              id, user_id: userId || null,
+              person_name: rec.personName, amount: rec.amount,
+              paid_amount: rec.paidAmount, due_date: rec.dueDate,
+              note: rec.note ?? null, type: rec.type,
+              status: rec.status ?? 'pending',
+            });
+          }
         } catch (e) { console.warn('[FinanceStore] sync failed:', e); }
       },
       markReceivablePayment: (id, paymentAmount, userId) => {
@@ -554,7 +569,9 @@ export const useFinanceStore = create<FinanceState>()(
         try {
           enqFlush("receivables", "update", {
             id, user_id: userId || null,
-            paid_amount: newPaid, status: newStatus,
+            person_name: rec.personName, amount: rec.amount,
+            paid_amount: newPaid, due_date: rec.dueDate,
+            note: rec.note ?? null, type: rec.type, status: newStatus,
           });
         } catch (e) { console.warn('[FinanceStore] sync failed:', e); }
       },
@@ -941,12 +958,7 @@ export const useFinanceStore = create<FinanceState>()(
       setMonthlyBudget: (amount, userId) => {
         set({ monthlyBudget: amount });
         try {
-          const resolvedId = userId || null;
-          const { supabase } = require("../../services/supabaseClient");
-          supabase.from("user_settings").upsert(
-            { user_id: resolvedId, monthly_budget: amount },
-            { onConflict: "user_id" }
-          ).then(() => {}).catch((e: Error) => console.warn('[FinanceStore] budget sync:', e?.message));
+          enqFlush("user_settings", "create", { user_id: userId || null, monthly_budget: amount });
         } catch (e) { console.warn('[FinanceStore] sync failed:', e); }
       },
       setLastSyncedAt: (ts) => set({ lastSyncedAt: ts }),
@@ -1133,25 +1145,27 @@ export async function seedFixedExpenseFixesV3(userId?: string): Promise<void> {
     for (const f of fixedExpenses) {
       const name = (f.name || '').toLowerCase();
       const isFirst = FIRST_OF_MONTH_KEYS.some((k) => name.includes(k));
-      const patch: Record<string, unknown> = {};
+      // Local patch uses camelCase fields; the cloud payload is built from
+      // the merged local row via fixedExpenseRow (full row, snake_case).
+      const localPatch: Partial<FixedExpense> = {};
       if (isFirst && f.billingDay !== 1) {
-        patch.billing_day = 1;
+        localPatch.billingDay = 1;
       }
       if (isFirst) {
         const due = nextDayOfMonth(1);
         if (new Date(f.dueDate).getTime() !== due.getTime()) {
-          patch.due_date = due.toISOString();
+          localPatch.dueDate = due.toISOString();
         }
       }
       if (name.includes('rent') && f.amount !== 1040000) {
-        patch.amount = 1040000;
+        localPatch.amount = 1040000;
       }
-      if (Object.keys(patch).length > 0) {
+      if (Object.keys(localPatch).length > 0) {
         const idx = fixedExpenses.findIndex((x) => x.id === f.id);
         if (idx !== -1) {
-          fixedExpenses[idx] = { ...fixedExpenses[idx], ...patch };
+          fixedExpenses[idx] = { ...fixedExpenses[idx], ...localPatch };
+          changes.push({ id: f.id, action: 'update', data: fixedExpenseRow(fixedExpenses[idx], userId) });
         }
-        changes.push({ id: f.id, action: 'update', data: { id: f.id, ...patch } });
       }
     }
 

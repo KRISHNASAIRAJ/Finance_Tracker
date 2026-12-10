@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../../../services/supabaseClient";
 import { useAuth } from "../../../services/AuthProvider";
 import { enqueue } from "../../../services/syncQueue";
+import { reconcileById } from "../../../services/reconcileList";
 import { usePersonalStore, PersonalGoal, Note, Recipe, MealPlan, BuyListItem, GroceryItem } from "../store";
 import type { RoutineEssentialItem } from "../routineUtils";
 import { ROUTINE_CATEGORIES, ROUTINE_STATUSES } from "../routineUtils";
@@ -223,17 +224,14 @@ async function doPull(userId: string) {
     .eq("user_id", userId);
 
   if (!goalsErr && goalsData && goalsData.length > 0) {
-    const existingIds = new Set(store.getState().goals.map((g: PersonalGoal) => g.id));
-    const newGoals: PersonalGoal[] = (goalsData as Array<Record<string, unknown>>)
-      .filter((r) => !existingIds.has(r.id as string))
-      .filter((r) => !pendingIds.has(`goals|${r.id}`))
-      .map((r) => ({
-        id: r.id as string,
-        name: r.title as string,
-        completed: Boolean(r.is_completed),
-      }));
-    if (newGoals.length > 0) {
-      store.setState({ goals: [...newGoals, ...store.getState().goals] });
+    const cloudGoals: PersonalGoal[] = (goalsData as Array<Record<string, unknown>>).map((r) => ({
+      id: r.id as string,
+      name: r.title as string,
+      completed: Boolean(r.is_completed),
+    }));
+    const merged = reconcileById(store.getState().goals, cloudGoals, 'goals', pendingIds);
+    if (JSON.stringify(merged) !== JSON.stringify(store.getState().goals)) {
+      store.setState({ goals: merged });
     }
   } else if (!_hasPersonalSeeded && goalsData && goalsData.length === 0) {
     await seedGoals(userId);
@@ -259,21 +257,18 @@ async function doPull(userId: string) {
     .eq("user_id", userId);
 
   if (!notesErr && notesData && notesData.length > 0) {
-    const existingIds = new Set(store.getState().notes.map((n: Note) => n.id));
-    const newNotes: Note[] = (notesData as Array<Record<string, unknown>>)
-      .filter((r) => !existingIds.has(r.id as string))
-      .filter((r) => !pendingIds.has(`notes|${r.id}`))
-      .map((r) => ({
-        id: r.id as string,
-        title: r.title as string,
-        content: (r.content as string) ?? "",
-        date: (r.created_at as string) ?? new Date().toISOString(),
-        folder: (r.folder as string) ?? "Notes",
-        pinned: (r.pinned as boolean) ?? false,
-        deletedAt: (r.deleted_at as string) ?? null,
-      }));
-    if (newNotes.length > 0) {
-      store.setState({ notes: [...newNotes, ...store.getState().notes] });
+    const cloudNotes: Note[] = (notesData as Array<Record<string, unknown>>).map((r) => ({
+      id: r.id as string,
+      title: r.title as string,
+      content: (r.content as string) ?? "",
+      date: (r.created_at as string) ?? new Date().toISOString(),
+      folder: (r.folder as string) ?? "Notes",
+      pinned: (r.pinned as boolean) ?? false,
+      deletedAt: (r.deleted_at as string) ?? null,
+    }));
+    const merged = reconcileById(store.getState().notes, cloudNotes, 'notes', pendingIds);
+    if (JSON.stringify(merged) !== JSON.stringify(store.getState().notes)) {
+      store.setState({ notes: merged });
     }
   } else if (!_hasPersonalSeeded && notesData && notesData.length === 0) {
     await seedNotes(userId);
@@ -299,20 +294,17 @@ async function doPull(userId: string) {
     .eq("user_id", userId);
 
   if (!recipesErr && recipesData && recipesData.length > 0) {
-    const existingIds = new Set(store.getState().recipes.map((r: Recipe) => r.id));
-    const newRecipes: Recipe[] = (recipesData as Array<Record<string, unknown>>)
-      .filter((r) => !existingIds.has(r.id as string))
-      .filter((r) => !pendingIds.has(`recipes|${r.id}`))
-      .map((r) => ({
-        id: r.id as string,
-        title: r.title as string,
-        prepTime: String(r.prep_time ?? "") || "0 mins",
-        calories: String(r.calories ?? "") || "0 kcal",
-        ingredients: safeJSON(r.ingredients as string, []),
-        steps: safeJSON(r.steps as string, []),
-      }));
-    if (newRecipes.length > 0) {
-      store.setState({ recipes: [...newRecipes, ...store.getState().recipes] });
+    const cloudRecipes: Recipe[] = (recipesData as Array<Record<string, unknown>>).map((r) => ({
+      id: r.id as string,
+      title: r.title as string,
+      prepTime: String(r.prep_time ?? "") || "0 mins",
+      calories: String(r.calories ?? "") || "0 kcal",
+      ingredients: safeJSON(r.ingredients as string, []),
+      steps: safeJSON(r.steps as string, []),
+    }));
+    const merged = reconcileById(store.getState().recipes, cloudRecipes, 'recipes', pendingIds);
+    if (JSON.stringify(merged) !== JSON.stringify(store.getState().recipes)) {
+      store.setState({ recipes: merged });
     }
   } else if (!_hasPersonalSeeded && recipesData && recipesData.length === 0) {
     await seedRecipes(userId);
@@ -360,18 +352,16 @@ async function doPull(userId: string) {
     try {
       const { useMealStore } = require("../../meals/store");
       const mealStore = useMealStore;
-      const existingIds = new Set(mealStore.getState().entries.map((e: any) => e.id));
-      const newEntries: any[] = (mealData as Array<Record<string, unknown>>)
-        .filter((r) => !existingIds.has(r.id as string))
-        .map((r) => ({
-          id: r.id as string,
-          date: r.date as string,
-          mealType: r.meal_type as string,
-          items: safeJSON(r.items as string, []),
-          notes: (r.notes as string) ?? "",
-        }));
-      if (newEntries.length > 0) {
-        mealStore.setState({ entries: [...newEntries, ...mealStore.getState().entries] });
+      const cloudEntries: any[] = (mealData as Array<Record<string, unknown>>).map((r) => ({
+        id: r.id as string,
+        date: r.date as string,
+        mealType: r.meal_type as string,
+        items: safeJSON(r.items as string, []),
+        notes: (r.notes as string) ?? "",
+      }));
+      const merged = reconcileById(mealStore.getState().entries as any[], cloudEntries, 'meal_logs', pendingIds);
+      if (JSON.stringify(merged) !== JSON.stringify(mealStore.getState().entries)) {
+        mealStore.setState({ entries: merged });
       }
     } catch (_e) { /* no-op */ __DEV__ && console.warn('[usePersonalSync] suppressed error', _e); }
   }
@@ -386,18 +376,15 @@ async function doPull(userId: string) {
     try {
       const { useWeightStore } = require("../../meals/weightStore");
       const weightStore = useWeightStore;
-      const existingIds = new Set(weightStore.getState().entries.map((e: any) => e.id));
-      const newEntries: any[] = (weightData as Array<Record<string, unknown>>)
-        .filter((r) => !existingIds.has(r.id as string))
-        .map((r) => ({
-          id: r.id as string,
-          date: r.date as string,
-          weightKg: r.weight_kg as number,
-          notes: (r.notes as string) ?? "",
-        }));
-      if (newEntries.length > 0) {
-        const merged = [...newEntries, ...weightStore.getState().entries];
-        merged.sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
+      const cloudEntries: any[] = (weightData as Array<Record<string, unknown>>).map((r) => ({
+        id: r.id as string,
+        date: r.date as string,
+        weightKg: r.weight_kg as number,
+        notes: (r.notes as string) ?? "",
+      }));
+      const merged = reconcileById(weightStore.getState().entries as any[], cloudEntries, 'weight_logs', pendingIds);
+      merged.sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime());
+      if (JSON.stringify(merged) !== JSON.stringify(weightStore.getState().entries)) {
         weightStore.setState({ entries: merged });
       }
     } catch (_e) { /* no-op */ __DEV__ && console.warn('[usePersonalSync] suppressed error', _e); }
@@ -413,29 +400,49 @@ async function doPull(userId: string) {
     try {
       const { useHabitStore } = require("../../habits/store");
       const habitStore = useHabitStore;
-      const existing = new Set(habitStore.getState().days.map((d: any) => d.day));
-      const newDays: any[] = (habitData as Array<Record<string, unknown>>)
-        .filter((r) => !existing.has(r.log_date as string))
-        .filter((r) => !pendingIds.has(`habit_logs|${r.id as string}`))
-        .map((r) => ({
-          id: r.id as string,
-          day: r.log_date as string,
-          habits: (() => {
-            try { return JSON.parse(r.habits as string); } catch { return []; }
-          })(),
-          notes: (r.notes as string) ?? '',
-        }));
-      if (newDays.length > 0) {
-        const merged = [...newDays, ...habitStore.getState().days];
-        merged.sort((a: any, b: any) => (a.day < b.day ? 1 : -1));
-        habitStore.setState({ days: merged });
+      const cloudDays: any[] = (habitData as Array<Record<string, unknown>>).map((r) => ({
+        id: r.id as string,
+        day: r.log_date as string,
+        habits: (() => {
+          try { return JSON.parse(r.habits as string); } catch { return []; }
+        })(),
+        notes: (r.notes as string) ?? '',
+      }));
+      // Reconcile by day: cloud replaces local per day (web edits win),
+      // days missing from cloud drop unless a habit_logs op is pending.
+      const cloudByDay = new Map(cloudDays.map((d: any) => [d.day, d]));
+      const localDays = habitStore.getState().days as any[];
+      const localDaySet = new Set(localDays.map((d: any) => d.day));
+      const mergedDays: any[] = [];
+      for (const local of localDays) {
+        const cloud = cloudByDay.get(local.day);
+        const pending = cloud ? pendingIds.has(`habit_logs|${cloud.id}`) : pendingIds.has(`habit_logs|${local.id ?? ''}`);
+        if (pending) mergedDays.push(local);
+        else if (cloud) mergedDays.push(cloud);
+      }
+      for (const cloud of cloudDays) {
+        if (!localDaySet.has(cloud.day) && !pendingIds.has(`habit_logs|${cloud.id}`)) {
+          mergedDays.push(cloud);
+        }
+      }
+      mergedDays.sort((a: any, b: any) => (a.day < b.day ? 1 : -1));
+      if (JSON.stringify(mergedDays) !== JSON.stringify(localDays)) {
+        habitStore.setState({ days: mergedDays });
       }
     } catch (_e) { /* no-op */ __DEV__ && console.warn('[usePersonalSync] suppressed error', _e); }
   }
 
   // --- USER SETTINGS (editable habit defs + career goals) ---
   // Latest write wins: only pull when no local user_settings ops are queued.
-  const hasSettingsPending = [...pendingIds].some((k) => k.startsWith("user_settings|"));
+  // (pendingIds keys on data.id, which settings ops don't carry — check the
+  // queue by entity instead.)
+  let hasSettingsPending = [...pendingIds].some((k) => k.startsWith("user_settings|"));
+  if (!hasSettingsPending) {
+    try {
+      const { hasPendingEntity } = require("../../../services/syncQueue");
+      hasSettingsPending = await hasPendingEntity("user_settings");
+    } catch (_e) { /* proceed without the guard */  __DEV__ && console.warn('[usePersonalSync] suppressed error', _e); }
+  }
   if (!hasSettingsPending) {
     const { data: settingsData, error: settingsErr } = await supabase
       .from("user_settings")
@@ -565,21 +572,17 @@ async function doPull(userId: string) {
     try {
       const { useMealPlannerStore } = require("../../meals/plannerStore");
       const plannerStore = useMealPlannerStore;
-      const existing = new Set(plannerStore.getState().plans.map((p: any) => p.id));
-      const newPlans: any[] = (mealPlanData as Array<Record<string, unknown>>)
-        .filter((r) => !existing.has(r.id as string))
-        .filter((r) => !pendingIds.has(`meal_plans|${r.id as string}`))
-        .map((r) => ({
-          id: r.id as string,
-          date: r.plan_date as string,
-          slot: r.slot as string,
-          recipeId: (r.recipe_id as string | null) ?? null,
-          title: r.title as string,
-          notes: (r.notes as string) ?? "",
-          done: Boolean(r.done),
-        }));
-      if (newPlans.length > 0) {
-        const merged = [...newPlans, ...plannerStore.getState().plans];
+      const cloudPlans: any[] = (mealPlanData as Array<Record<string, unknown>>).map((r) => ({
+        id: r.id as string,
+        date: r.plan_date as string,
+        slot: r.slot as string,
+        recipeId: (r.recipe_id as string | null) ?? null,
+        title: r.title as string,
+        notes: (r.notes as string) ?? "",
+        done: Boolean(r.done),
+      }));
+      const merged = reconcileById(plannerStore.getState().plans as any[], cloudPlans, 'meal_plans', pendingIds);
+      if (JSON.stringify(merged) !== JSON.stringify(plannerStore.getState().plans)) {
         plannerStore.setState({ plans: merged });
       }
     } catch (_e) { /* best-effort */  __DEV__ && console.warn('[usePersonalSync] suppressed error', _e); }
@@ -592,21 +595,18 @@ async function doPull(userId: string) {
     .eq("user_id", userId);
 
   if (!buyErr && buyData) {
-    const existingIds = new Set(store.getState().buyListItems.map((i: BuyListItem) => i.id));
-    const newItems: BuyListItem[] = (buyData as Array<Record<string, unknown>>)
-      .filter((r) => !existingIds.has(r.id as string))
-      .filter((r) => !pendingIds.has(`buy_list_items|${r.id}`))
-      .map((r) => ({
-        id: r.id as string,
-        name: r.name as string,
-        price: Number(r.price ?? 0),
-        itemDate: (r.item_date as string | null) ?? null,
-        link: (r.link as string | null) ?? '',
-        notes: (r.notes as string | null) ?? '',
-        completed: Boolean(r.completed),
-      }));
-    if (newItems.length > 0) {
-      store.setState({ buyListItems: [...newItems, ...store.getState().buyListItems] });
+    const cloudItems: BuyListItem[] = (buyData as Array<Record<string, unknown>>).map((r) => ({
+      id: r.id as string,
+      name: r.name as string,
+      price: Number(r.price ?? 0),
+      itemDate: (r.item_date as string | null) ?? null,
+      link: (r.link as string | null) ?? '',
+      notes: (r.notes as string | null) ?? '',
+      completed: Boolean(r.completed),
+    }));
+    const merged = reconcileById(store.getState().buyListItems, cloudItems, 'buy_list_items', pendingIds);
+    if (JSON.stringify(merged) !== JSON.stringify(store.getState().buyListItems)) {
+      store.setState({ buyListItems: merged });
     }
   }
 
@@ -631,22 +631,19 @@ async function doPull(userId: string) {
     .eq("user_id", userId);
 
   if (!groceryErr && groceryData) {
-    const existingIds = new Set(store.getState().groceryItems.map((i: GroceryItem) => i.id));
-    const newItems: GroceryItem[] = (groceryData as Array<Record<string, unknown>>)
-      .filter((r) => !existingIds.has(r.id as string))
-      .filter((r) => !pendingIds.has(`grocery_items|${r.id}`))
-      .map((r) => ({
-        id: r.id as string,
-        name: r.name as string,
-        quantity: (r.quantity as string | null) ?? '',
-        price: Number(r.price ?? 0),
-        itemDate: (r.item_date as string | null) ?? null,
-        link: (r.link as string | null) ?? '',
-        notes: (r.notes as string | null) ?? '',
-        completed: Boolean(r.completed),
-      }));
-    if (newItems.length > 0) {
-      store.setState({ groceryItems: [...newItems, ...store.getState().groceryItems] });
+    const cloudItems: GroceryItem[] = (groceryData as Array<Record<string, unknown>>).map((r) => ({
+      id: r.id as string,
+      name: r.name as string,
+      quantity: (r.quantity as string | null) ?? '',
+      price: Number(r.price ?? 0),
+      itemDate: (r.item_date as string | null) ?? null,
+      link: (r.link as string | null) ?? '',
+      notes: (r.notes as string | null) ?? '',
+      completed: Boolean(r.completed),
+    }));
+    const merged = reconcileById(store.getState().groceryItems, cloudItems, 'grocery_items', pendingIds);
+    if (JSON.stringify(merged) !== JSON.stringify(store.getState().groceryItems)) {
+      store.setState({ groceryItems: merged });
     }
   }
 
@@ -673,20 +670,8 @@ async function doPull(userId: string) {
     .eq("user_id", userId);
 
   if (!routineErr && routineData) {
-    const local = store.getState().routineEssentials;
-    const byId = new Map(local.map((i) => [i.id, i]));
-    const merged: RoutineEssentialItem[] = [...local];
-    for (const r of routineData as Array<Record<string, unknown>>) {
-      const row = routineFromRow(r);
-      if (pendingIds.has(`routine_essentials|${row.id}`)) continue;
-      const existing = byId.get(row.id);
-      if (!existing) {
-        merged.push(row);
-      } else if ((row.updatedAt || '') >= (existing.updatedAt || '')) {
-        const idx = merged.findIndex((i) => i.id === row.id);
-        if (idx >= 0) merged[idx] = row;
-      }
-    }
+    const cloudItems = (routineData as Array<Record<string, unknown>>).map((r) => routineFromRow(r));
+    const merged = reconcileById(store.getState().routineEssentials, cloudItems, 'routine_essentials', pendingIds);
     store.setState({ routineEssentials: merged });
 
     // Push only essentials missing in cloud
@@ -840,19 +825,6 @@ export function queueGoalSync(
   }).catch((e: Error) => console.warn('[PersonalSync] queueGoalSync failed:', e));
 }
 
-export function queueNoteSync(
-  userId: string,
-  action: "create" | "update" | "delete",
-  note: Partial<Note> & { id: string }
-) {
-  const data: Record<string, unknown> = { id: note.id, user_id: userId };
-  if (note.title !== undefined) data.title = note.title;
-  if (note.content !== undefined) data.content = note.content;
-  if (note.date !== undefined) data.created_at = note.date;
-  data.updated_at = new Date().toISOString();
-  enqueue("notes", action, data).catch((e: Error) => console.warn('[PersonalSync] queueNoteSync failed:', e));
-}
-
 export function queueRecipeSync(
   userId: string,
   action: "create" | "update" | "delete",
@@ -866,16 +838,4 @@ export function queueRecipeSync(
   if (recipe.steps !== undefined) data.steps = JSON.stringify(recipe.steps);
   data.updated_at = new Date().toISOString();
   enqueue("recipes", action, data).catch((e: Error) => console.warn('[PersonalSync] queueRecipeSync failed:', e));
-}
-
-export function queueDietSync(
-  userId: string,
-  day: string,
-  slot: string,
-  mealName: string
-) {
-  enqueue("diet_plans", "create", {
-    id: uuid(), user_id: userId, day, meal_type: slot,
-    meal_name: mealName, updated_at: new Date().toISOString(),
-  }).catch((e: Error) => console.warn('[PersonalSync] queueDietSync failed:', e));
 }

@@ -195,6 +195,13 @@ export const useGarageStore = create<GarageState>()(
             },
           },
         }));
+        // Persist in user_settings (service_reminder_json, migration 0062)
+        // so the intervals follow the user across devices instead of
+        // living only in this device's AsyncStorage.
+        queueGarageSync('user_settings', 'upsert', {
+          user_id: null,
+          service_reminder_json: JSON.stringify(get().serviceReminderSettings),
+        });
       },
       addVehicle: (name, userId) => {
         set((state) => ({
@@ -213,9 +220,30 @@ export const useGarageStore = create<GarageState>()(
                 Object.entries(state.serviceReminderSettings).map(([k, v]) => [k === oldName ? newName : k, v])
               ),
         }));
+        queueGarageSync('vehicles', 'delete', { name: oldName, user_id: userId || null });
         queueGarageSync('vehicles', 'upsert', { name: newName, user_id: userId || null });
+        // Renamed fills/logs must be re-enqueued or the cloud keeps the old
+        // name and the pull resurrects them under it.
+        for (const f of get().fills.filter((x) => x.vehicle === newName)) {
+          queueGarageSync('fuel_fills', 'upsert', {
+            id: f.id, user_id: userId || null, vehicle: f.vehicle, date: f.date,
+            amount: f.amount, liters: f.liters, price_per_liter: f.pricePerLiter,
+            odometer: f.odometer, station: f.station ?? null, note: f.note ?? null,
+            payment_mode: f.paymentMode ?? 'cash',
+          });
+        }
+        for (const m of get().maintenance.filter((x) => x.vehicle === newName)) {
+          queueGarageSync('maintenance_logs', 'upsert', {
+            id: m.id, user_id: userId || null, vehicle: m.vehicle, date: m.date,
+            amount: m.amount, service_type: m.serviceType,
+            odometer: m.odometer ?? null, notes: m.notes ?? null,
+          });
+        }
       },
       deleteVehicle: (name, userId) => {
+        // Capture cloud cleanup targets before local state drops them.
+        const removedFills = get().fills.filter((f) => f.vehicle === name);
+        const removedLogs = get().maintenance.filter((m) => m.vehicle === name);
         set((state) => {
           const remainingSettings: Record<string, ServiceReminderSettings> = {};
           for (const [key, value] of Object.entries(state.serviceReminderSettings)) {
@@ -229,6 +257,12 @@ export const useGarageStore = create<GarageState>()(
           };
         });
         queueGarageSync('vehicles', 'delete', { name, user_id: userId || null });
+        for (const f of removedFills) {
+          queueGarageSync('fuel_fills', 'delete', { id: f.id, user_id: userId || null });
+        }
+        for (const m of removedLogs) {
+          queueGarageSync('maintenance_logs', 'delete', { id: m.id, user_id: userId || null });
+        }
       },
       addFuelFill: (fill, userId) => {
         const newFill: FuelFill = {

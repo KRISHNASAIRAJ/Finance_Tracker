@@ -70,11 +70,12 @@ function getNextDueDate(currentDue: string, recurrence: RecurrenceType): string 
   return d.toISOString();
 }
 
-function makeTaskPayload(id: string, userId: string | undefined | null, name: string, description: string | undefined | null, priority: string, dueDate: string, isCompleted: boolean, subtasks: Subtask[], recurrence: string) {
+function makeTaskPayload(id: string, userId: string | undefined | null, name: string, description: string | undefined | null, priority: string, dueDate: string, isCompleted: boolean, subtasks: Subtask[], recurrence: string, completedAt: string | null = null) {
   return {
     id, user_id: userId || null, title: name,
     description: description ?? null, priority,
     due_date: dueDate, is_completed: isCompleted,
+    completed_at: completedAt,
     subtasks: JSON.stringify(subtasks), recurrence,
   };
 }
@@ -84,7 +85,7 @@ function findTaskById(tasks: Task[], id: string): Task | undefined {
 }
 
 function syncTask(task: Task, userId?: string): void {
-  enqueueThenFlush('tasks', 'create', makeTaskPayload(task.id, userId, task.name, task.description, task.priority, task.dueDate, task.completed, task.subtasks, task.recurrence));
+  enqueueThenFlush('tasks', 'create', makeTaskPayload(task.id, userId, task.name, task.description, task.priority, task.dueDate, task.completed, task.subtasks, task.recurrence, task.completedAt));
   syncTaskReminder(task);
 }
 
@@ -121,7 +122,7 @@ export const useTasksStore = create<TasksState>()(
           recurrence: newTaskData.recurrence ?? 'none',
         };
         set((state) => ({ tasks: [newTask, ...state.tasks] }));
-        enqueueThenFlush('tasks', 'create', makeTaskPayload(newTask.id, userId, newTask.name, newTask.description, newTask.priority, newTask.dueDate, false, subtasks, newTask.recurrence));
+        enqueueThenFlush('tasks', 'create', makeTaskPayload(newTask.id, userId, newTask.name, newTask.description, newTask.priority, newTask.dueDate, false, subtasks, newTask.recurrence, null));
         syncTaskReminder(newTask);
       },
       updateTask: (id, updatedFields, userId) => {
@@ -174,12 +175,12 @@ export const useTasksStore = create<TasksState>()(
               ...state.tasks.map((t) => (t.id === id ? { ...t, completed: newCompleted, completedAt } : t)),
             ],
           }));
-          enqueueThenFlush('tasks', 'create', makeTaskPayload(nextTask.id, userId, nextTask.name, nextTask.description, nextTask.priority, nextTask.dueDate, false, resetSubtasks, nextTask.recurrence));
+          enqueueThenFlush('tasks', 'create', makeTaskPayload(nextTask.id, userId, nextTask.name, nextTask.description, nextTask.priority, nextTask.dueDate, false, resetSubtasks, nextTask.recurrence, null));
           syncTaskReminder(nextTask);
         } else {
           set((state) => ({ tasks: state.tasks.map((t) => (t.id === id ? { ...t, completed: newCompleted, completedAt } : t)) }));
         }
-        enqueueThenFlush('tasks', 'create', makeTaskPayload(id, userId, task.name, task.description, task.priority, task.dueDate, newCompleted, task.subtasks, task.recurrence));
+        enqueueThenFlush('tasks', 'create', makeTaskPayload(id, userId, task.name, task.description, task.priority, task.dueDate, newCompleted, task.subtasks, task.recurrence, completedAt));
         // Completed → cancel the pending due-time reminder; re-opened → reschedule.
         syncTaskReminder({ ...task, completed: newCompleted });
       },
@@ -199,17 +200,25 @@ export const useTasksStore = create<TasksState>()(
         }));
         const task = get().tasks.find((t) => t.id === taskId);
         if (task) {
-          enqueueThenFlush('tasks', 'create', makeTaskPayload(task.id, userId, task.name, task.description, task.priority, task.dueDate, task.completed, task.subtasks, task.recurrence));
+          enqueueThenFlush('tasks', 'create', makeTaskPayload(task.id, userId, task.name, task.description, task.priority, task.dueDate, task.completed, task.subtasks, task.recurrence, task.completedAt));
         }
       },
       purgeOldCompletedTasks: () => {
         const cutoff = Date.now() - 7 * 86400000;
+        const purged = get().tasks.filter(
+          (t) => t.completed && t.completedAt && new Date(t.completedAt).getTime() <= cutoff,
+        );
         set((state) => ({
           tasks: state.tasks.filter((t) => {
             if (!t.completed || !t.completedAt) return true;
             return new Date(t.completedAt).getTime() > cutoff;
           }),
         }));
+        // Enqueue cloud deletes too, otherwise the next pull resurrects them.
+        for (const t of purged) {
+          enqueueThenFlush('tasks', 'delete', { id: t.id, user_id: null });
+          syncTaskReminder(t, true);
+        }
       },
     }),
     {

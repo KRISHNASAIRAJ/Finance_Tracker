@@ -253,12 +253,3 @@ export async function syncTasksNow(userId: string): Promise<void> {
   _hasSeeded = true;
   await doPull(userId);
 }
-
-export async function queueTaskSync(entity: string, action: "create" | "delete", payload: Record<string, unknown>) {
-  try {
-    const { enqueue } = require("../../../services/syncQueue");
-    await enqueue(entity, action, payload);
-  } catch (e) {
-    console.warn('[TasksSync] queueTaskSync failed:', e);
-  }
-}

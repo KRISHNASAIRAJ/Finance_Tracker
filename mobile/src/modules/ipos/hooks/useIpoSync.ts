@@ -55,15 +55,17 @@ export async function pullIpoDecisions(userId: string): Promise<void> {
   }
 
   const local = useIpoStore.getState().decisions;
+  // Cloud-wins: locals missing from the cloud were removed on web and
+  // drop — unless their op is still pending locally.
   const merged = { ...cloud };
   for (const [ipoId, d] of Object.entries(local)) {
-    if (!merged[ipoId] || pending.has(`ipo_decisions|${d.id}`)) merged[ipoId] = d;
+    if (pending.has(`ipo_decisions|${d.id}`)) merged[ipoId] = d;
   }
   useIpoStore.setState({ decisions: merged });
 
-  // Push local decisions the cloud has never seen (fresh install, failed queue).
+  // Rescue-enqueue only pending locals the cloud has never seen.
   for (const d of Object.values(local)) {
-    if (cloud[d.ipoId]) continue;
+    if (cloud[d.ipoId] || !pending.has(`ipo_decisions|${d.id}`)) continue;
     await enqueue('ipo_decisions', 'create', decisionRow(d, userId));
   }
   processSyncQueue().catch(() => {});

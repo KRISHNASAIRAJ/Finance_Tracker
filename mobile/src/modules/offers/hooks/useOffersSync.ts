@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../../../services/supabaseClient";
 import { useAuth } from "../../../services/AuthProvider";
 import { useOffersStore, Offer } from "../store";
+import { reconcileById } from "../../../services/reconcileList";
 
 interface SyncState {
   loading: boolean;
@@ -79,10 +80,7 @@ async function doPull(userId: string) {
   const store = useOffersStore;
 
   if (data && data.length > 0) {
-    const existingIds = new Set(store.getState().offers.map((o: Offer) => o.id));
-    const incoming: Offer[] = (data as Array<Record<string, unknown>>)
-      .filter((r) => !existingIds.has(r.id as string))
-      .filter((r) => !pendingIds.has(`offers|${r.id}`))
+    const cloudItems: Offer[] = (data as Array<Record<string, unknown>>)
       .map((r) => ({
         id: r.id as string,
         title: (r.title as string) ?? '',
@@ -97,9 +95,9 @@ async function doPull(userId: string) {
         notes: (r.notes as string) ?? '',
       }))
       .filter((o) => o.expiresOn && o.title);
-    if (incoming.length > 0) {
-      const merged = [...incoming, ...store.getState().offers];
-      merged.sort((a, b) => (a.expiresOn < b.expiresOn ? -1 : 1));
+    const merged = reconcileById(store.getState().offers, cloudItems, 'offers', pendingIds);
+    merged.sort((a, b) => (a.expiresOn < b.expiresOn ? -1 : 1));
+    if (JSON.stringify(merged) !== JSON.stringify(store.getState().offers)) {
       store.setState({ offers: merged });
     }
   } else if (!_hasOffersSeeded && data && data.length === 0) {

@@ -306,6 +306,19 @@ const FIELD_ALIASES: Record<string, Record<string, string>> = {
     appliedAt: 'applied_at',
     updatedAt: 'updated_at',
   },
+  // Entities whose payloads are already snake_case row builders. Empty
+  // alias maps still matter: they enable the camelCase drop-guard so a
+  // future camelCase key can never leak through to PostgREST raw.
+  wallets: {},
+  buy_list_items: {},
+  grocery_items: {},
+  routine_essentials: {},
+  medications: {},
+  note: {},
+  folder: {},
+  tag: {},
+  note_tag: {},
+  note_link: {},
 };
 
 function normalizePayload(entity: string, raw: Record<string, unknown>): Record<string, unknown> {
@@ -343,7 +356,37 @@ const ON_CONFLICT_TARGET: Record<string, string> = {
   habit_logs: 'user_id,log_date',
   meal_plans: 'user_id,plan_date,slot',
   ipo_decisions: 'user_id,ipo_id',
+  weekly_diary: 'user_id,week_year,week_number',
+  category_budgets: 'user_id,category',
+  holdings: 'user_id,symbol',
+  note_tag: 'note_id,tag_id',
+  note_link: 'note_id,entity_type,entity_id',
 };
+
+/**
+ * Tables that have no `updated_at` column (verified against migrations).
+ * Injecting one makes PostgREST reject the whole row, so the item would
+ * retry forever. Junction tables additionally have no `user_id`.
+ */
+const NO_UPDATED_AT_ENTITIES = new Set(['tag', 'note_tag', 'note_link', 'payzapp_loads']);
+const NO_USER_ID_ENTITIES = new Set(['note_tag', 'note_link']);
+
+/** Build the wire payload: normalized fields + session user/timestamp,
+ *  but only for tables that actually have those columns. */
+function withMetaColumns(
+  entity: string,
+  normalized: Record<string, unknown>,
+  sessionUserId: string,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...normalized };
+  if (!NO_USER_ID_ENTITIES.has(entity)) {
+    out.user_id = normalized.user_id || sessionUserId;
+  }
+  if (!NO_UPDATED_AT_ENTITIES.has(entity)) {
+    out.updated_at = new Date().toISOString();
+  }
+  return out;
+}
 
 /**
  * Collapse the queue to ONE operation per (entity, id) before processing.
@@ -430,6 +473,17 @@ export async function getPendingEntityIds(): Promise<Set<string>> {
     if (id) out.add(`${item.entity}|${id}`);
   }
   return out;
+}
+
+/**
+ * True when ANY queued op targets this entity (for row-less settings
+ * entities like habit_logs/user_settings whose payloads key on user_id,
+ * not data.id — getPendingEntityIds can never match those).
+ */
+export async function hasPendingEntity(entity: string): Promise<boolean> {
+  try { await _enqueueChain; } catch (e) { /* chain never rejects; be safe */  __DEV__ && console.warn('[syncQueue] suppressed error', e); }
+  const items = await getQueue();
+  return items.some((i) => i.entity === entity);
 }
 
 /**
@@ -528,45 +582,50 @@ async function runSyncQueue(force = false): Promise<SyncRunResult> {
       }
 
       const normalized = normalizePayload(item.entity, item.data);
-      const resolvedData = {
-        ...normalized,
-        user_id: normalized.user_id || sessionUser.id,
-        updated_at: new Date().toISOString(),
-      };
+      const resolvedData = withMetaColumns(item.entity, normalized, sessionUser.id);
 
       try {
         if (item.action === "delete") {
+          let deleteQuery: any = null;
           // vehicles is name-keyed (no stable local id) — delete by name.
+          // Fall back to the session user: prod callers historically passed
+          // user_id: null, which matched 0 rows and silently "succeeded".
           if (item.entity === 'vehicles') {
-            const { error } = await supabase
+            deleteQuery = supabase
               .from(item.entity)
               .delete()
               .eq("name", item.data.name as string)
-              .eq("user_id", item.data.user_id as string);
-            if (error) {
-              errorMessages.push(`delete ${item.entity}/${item.data.name}: ${error.message}`);
-              throw error;
-            }
+              .eq("user_id", (item.data.user_id as string) || sessionUser.id);
+          } else if (item.entity === 'note_tag') {
+            deleteQuery = supabase
+              .from(item.entity)
+              .delete()
+              .eq("note_id", item.data.note_id as string)
+              .eq("tag_id", item.data.tag_id as string);
+          } else if (item.entity === 'note_link') {
+            deleteQuery = supabase
+              .from(item.entity)
+              .delete()
+              .eq("note_id", item.data.note_id as string)
+              .eq("entity_type", item.data.entity_type as string)
+              .eq("entity_id", item.data.entity_id as string);
           } else {
-            const { error } = await supabase
+            deleteQuery = supabase
               .from(item.entity)
               .delete()
               .eq("id", item.data.id as string);
-            if (error) {
-              errorMessages.push(`delete ${item.entity}/${item.data.id}: ${error.message}`);
-              throw error;
-            }
           }
-        } else if (item.action === "update") {
+          const { error } = await deleteQuery;
+          if (error) {
+            errorMessages.push(`delete ${item.entity}/${item.data.id ?? item.data.name ?? ''}: ${error.message}`);
+            throw error;
+          }
+        } else if (item.action === "update" && item.data.id) {
           // UPDATE by id — partial rows (e.g. card balance, paid amount)
           // must NOT go through upsert, whose INSERT branch fails on
           // NOT NULL columns not present in the payload.
           const normalizedUpdate = normalizePayload(item.entity, item.data);
-          const fields: Record<string, unknown> = {
-            ...normalizedUpdate,
-            user_id: normalizedUpdate.user_id || sessionUser.id,
-            updated_at: new Date().toISOString(),
-          };
+          const fields = withMetaColumns(item.entity, normalizedUpdate, sessionUser.id);
           delete fields.id;
           const { data: updatedRows, error } = await supabase
             .from(item.entity)
@@ -579,11 +638,21 @@ async function runSyncQueue(force = false): Promise<SyncRunResult> {
           }
           // The row was not in the cloud (a brand-new offline row, or an id
           // the cloud never saw). Updating 0 rows reports no error, so the
-          // write would be silently lost — create the row instead.
+          // write would be silently lost — insert the row instead. Merge
+          // over the existing cloud row when one exists so a partial
+          // payload can never insert a skeleton missing NOT NULL columns.
           if (!updatedRows || updatedRows.length === 0) {
+            const existing = await supabase
+              .from(item.entity)
+              .select("*")
+              .eq("id", item.data.id as string)
+              .maybeSingle();
+            const merged = existing?.data
+              ? { ...(existing.data as Record<string, unknown>), ...resolvedData }
+              : resolvedData;
             const { error: upsertError } = await supabase
               .from(item.entity)
-              .upsert(resolvedData, { onConflict: ON_CONFLICT_TARGET[item.entity] ?? "id" });
+              .upsert(merged, { onConflict: ON_CONFLICT_TARGET[item.entity] ?? "id" });
             if (upsertError) {
               errorMessages.push(
                 `upsert ${item.entity}/${item.data.id} (update matched no row): ${upsertError.message}`
@@ -592,6 +661,8 @@ async function runSyncQueue(force = false): Promise<SyncRunResult> {
             }
           }
         } else {
+          // create — or an update with no id (composite-key junctions),
+          // which can only be an upsert on the natural key.
           const conflictTarget = ON_CONFLICT_TARGET[item.entity] ?? "id";
           const { error } = await supabase
             .from(item.entity)

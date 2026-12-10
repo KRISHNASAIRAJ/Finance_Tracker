@@ -207,7 +207,10 @@ async function doPull(userId: string) {
 
   // --- PORTFOLIO SNAPSHOTS ---
 
-  if (!snapErr && snapData && snapData.length > 0) {
+  // Replace whenever the query succeeded (including an authoritative
+  // empty result) — the old length>0 guard kept stale rows forever after
+  // a delete-all. Errors still leave local state untouched.
+  if (!snapErr && snapData) {
     const mapped = (snapData as Array<Record<string, unknown>>).map((r) => ({
       date: r.date as string,
       totalValue: (r.total_value as number) ?? 0,
@@ -220,11 +223,11 @@ async function doPull(userId: string) {
 
   // --- REALIZED TRADES (closed lots; Trendlyne import, read-only here) ---
   // Holdings/unrealized are untouched by this — realized P&L is a separate
-  // dataset. Only replace local state when the cloud returns rows, so a
-  // transient empty/error response never wipes the persisted copy.
+  // dataset. Replace on any successful query (empty clears stale imports);
+  // errors leave the persisted copy untouched.
   // (realized_trades fetched in parallel above)
 
-  if (!realizedErr && realizedData && realizedData.length > 0) {
+  if (!realizedErr && realizedData) {
     const mapped = (realizedData as Array<Record<string, unknown>>).map((r) => ({
       id: r.id as string,
       stock: (r.stock as string) ?? "",
@@ -244,7 +247,9 @@ async function doPull(userId: string) {
 
   // --- PORTFOLIO ACTION PLAN ---
 
-  if (!planErr && planData?.content !== undefined && planData.content !== null) {
+  // Action plan is a single settings row: a present row (even with null
+  // content after a web clear) is authoritative when forced/refreshed.
+  if (!planErr && planData && typeof planData.content === 'string') {
     store.setState({ portfolioActionPlan: planData.content as string });
   }
 

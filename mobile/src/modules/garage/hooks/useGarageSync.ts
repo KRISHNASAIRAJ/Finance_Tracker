@@ -129,6 +129,7 @@ async function doPull(userId: string) {
             odometer: r.odometer as number ?? 0,
             station: r.station as string ?? undefined,
             note: r.note as string ?? undefined,
+            paymentMode: (r.payment_mode as string) ?? "cash",
           } as FuelFill,
         ])
       );
@@ -149,6 +150,7 @@ async function doPull(userId: string) {
         id: f.id, user_id: userId, vehicle: f.vehicle, date: f.date,
         amount: f.amount, liters: f.liters, price_per_liter: f.pricePerLiter,
         odometer: f.odometer, station: f.station ?? null, note: f.note ?? null,
+        payment_mode: f.paymentMode ?? 'cash',
       }));
       supabase.from("fuel_fills").upsert(rows, { onConflict: "id" }).then(({ error }) => {
         if (error) console.warn('[GarageSync] pushMissing fuel_fills:', error.message);
@@ -222,9 +224,23 @@ async function doPull(userId: string) {
     const state = store.getState();
     const cloudRows = vehicleData ?? [];
     const cloudNames = (cloudRows as Array<Record<string, unknown>>).map((r) => r.name as string);
-    const merged = [...new Set([...state.vehicles, ...cloudNames])];
-    if (merged.length !== state.vehicles.length) {
-      store.setState({ vehicles: merged });
+    // Cloud-wins replace (the old union resurrected renamed/deleted
+    // vehicles forever) — but keep the local list while a vehicle op is
+    // still queued, since name-keyed ops can't be matched by id.
+    let vehiclesPending = false;
+    try {
+      const { hasPendingEntity } = require("../../../services/syncQueue");
+      vehiclesPending = await hasPendingEntity('vehicles');
+    } catch (_e) { /* proceed with cloud list */  __DEV__ && console.warn('[useGarageSync] suppressed error', _e); }
+    if (!vehiclesPending) {
+      if (JSON.stringify(cloudNames) !== JSON.stringify(state.vehicles)) {
+        store.setState({ vehicles: cloudNames });
+      }
+    } else {
+      const merged = [...new Set([...state.vehicles, ...cloudNames])];
+      if (merged.length !== state.vehicles.length) {
+        store.setState({ vehicles: merged });
+      }
     }
     // Push only vehicles missing in cloud (upsert by user_id+name)
     const localOnly = state.vehicles.filter((v: string) => !cloudNames.includes(v));
@@ -243,6 +259,26 @@ async function doPull(userId: string) {
   } else if (!_hasSeeded) {
     await seedVehicles(userId);
   }
+
+  // Service-reminder intervals (user_settings.service_reminder_json,
+  // migration 0062) — pull unless a settings write is still queued.
+  try {
+    const { hasPendingEntity } = require("../../../services/syncQueue");
+    if (!(await hasPendingEntity('user_settings'))) {
+      const { data: settingsData, error: settingsErr } = await supabase
+        .from("user_settings")
+        .select("service_reminder_json")
+        .eq("user_id", userId)
+        .maybeSingle();
+      const raw = !settingsErr ? (settingsData as Record<string, unknown> | null)?.service_reminder_json as string | null : null;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          useGarageStore.setState({ serviceReminderSettings: parsed });
+        }
+      }
+    }
+  } catch (_e) { /* best-effort */  __DEV__ && console.warn('[useGarageSync] suppressed error', _e); }
 }
 
 export function GarageSyncInitializer() {
@@ -259,6 +295,7 @@ async function seedFuelFills(userId: string) {
     id: f.id, user_id: userId, vehicle: f.vehicle, date: f.date,
     amount: f.amount, liters: f.liters, price_per_liter: f.pricePerLiter,
     odometer: f.odometer, station: f.station ?? null, note: f.note ?? null,
+    payment_mode: f.paymentMode ?? 'cash',
   }));
   supabase.from("fuel_fills").upsert(rows, { onConflict: "id" }).then(({ error }) => {
     if (error) console.warn('[GarageSync] seed fuel_fills:', error.message);

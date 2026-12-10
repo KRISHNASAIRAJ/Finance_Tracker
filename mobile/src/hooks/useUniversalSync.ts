@@ -159,19 +159,26 @@ export async function pull(userId: string) {
     }
 
     const cloudRows = (data ?? []) as Array<Record<string, unknown>>;
+    // Cloud-wins reconcile: locals missing from the cloud drop (deleted
+    // on web) unless a local op is still pending for them.
     const byId = new Map<string, DiaryEntry | CareerEvent | ServiceIssue>();
-    for (const local of spec.local()) byId.set(local.id, local);
     for (const row of cloudRows) {
       const id = row.id as string;
       if (!id || pendingIds.has(`${spec.table}|${id}`)) continue;
       byId.set(id, spec.map(row));
     }
+    for (const local of spec.local()) {
+      if (pendingIds.has(`${spec.table}|${local.id}`)) byId.set(local.id, local);
+    }
     spec.set(Array.from(byId.values()));
 
-    // Brand-new offline rows are already queued by the stores; enqueue any
-    // that somehow never made it into the queue.
+    // Rescue-enqueue only pending locals the cloud has never seen (rows
+    // already in the queue). Non-pending missing rows were deleted on
+    // web — re-enqueueing them would resurrect them.
     const cloudIds = new Set(cloudRows.map((r) => r.id as string));
-    const missing = spec.local().filter((item) => !cloudIds.has(item.id));
+    const missing = spec.local().filter(
+      (item) => !cloudIds.has(item.id) && pendingIds.has(`${spec.table}|${item.id}`),
+    );
     if (missing.length > 0) {
       try {
         const { enqueue } = require('../services/syncQueue');

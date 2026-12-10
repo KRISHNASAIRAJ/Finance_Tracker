@@ -5,7 +5,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../../../services/supabaseClient";
 import { useAuth } from "../../../services/AuthProvider";
-import { enqueue } from "../../../services/syncQueue";
 import type {
   Transaction,
   CreditCard,
@@ -266,7 +265,24 @@ const TABLE_MAP: SyncTable[] = [
     mergeIntoStore: makeMerge(
       () => getStore().getState().transactions as Transaction[],
       (items) => getStore().setState({ transactions: items }),
-      (r) => r as unknown as Transaction
+      // Cloud rows are snake_case; local Transaction is camelCase. Casting
+      // the raw row made paymentMode/linked* invisible after a pull.
+      (r) => ({
+        id: r.id as string,
+        type: r.type as Transaction["type"],
+        amount: r.amount as number ?? 0,
+        currency: (r.currency as string) ?? "INR",
+        date: r.date as string ?? "",
+        category: r.category as string ?? "",
+        notes: (r.notes as string) ?? undefined,
+        source: (r.source as Transaction["source"]) ?? "manual",
+        paymentMode: (r.payment_mode as string) ?? undefined,
+        linkedCardId: (r.linked_card_id as string) ?? undefined,
+        linkedVehicleId: (r.linked_vehicle_id as string) ?? undefined,
+        linkedFuelFillId: (r.linked_fuel_fill_id as string) ?? undefined,
+        linkedAccountId: (r.linked_account_id as string) ?? undefined,
+        linkedHoldingId: (r.linked_holding_id as string) ?? undefined,
+      })
     ),
     getLocalItems: () => getStore().getState().transactions as Transaction[],
     toRows(userId, items) {
@@ -276,6 +292,10 @@ const TABLE_MAP: SyncTable[] = [
         notes: t.notes ?? null, source: t.source,
         payment_mode: t.paymentMode ?? null,
         linked_card_id: (t as any).linkedCardId ?? null,
+        linked_vehicle_id: (t as any).linkedVehicleId ?? null,
+        linked_fuel_fill_id: (t as any).linkedFuelFillId ?? null,
+        linked_account_id: (t as any).linkedAccountId ?? null,
+        linked_holding_id: (t as any).linkedHoldingId ?? null,
       }));
     },
   },
@@ -441,7 +461,10 @@ const TABLE_MAP: SyncTable[] = [
       const store = getStore();
       const row = rows[0] as Record<string, unknown> | undefined;
       if (row && typeof row.monthly_budget === 'number') {
-        store.getState().setMonthlyBudget(row.monthly_budget as number);
+        // Direct setState: the setMonthlyBudget ACTION writes back to the
+        // cloud (previously a null-user upsert that errored silently and
+        // could clobber a queued offline budget change).
+        store.setState({ monthlyBudget: row.monthly_budget as number });
       }
     },
     getLocalItems: () => [],
@@ -477,62 +500,3 @@ const TABLE_MAP: SyncTable[] = [
 ];
 
 export { TABLE_MAP as _internal };
-
-export function queueTransactionSync(
-  userId: string,
-  action: "create" | "update" | "delete",
-  data: Record<string, unknown>
-) {
-  enqueue("transactions", action, { ...data, user_id: userId }).catch((e: Error) =>
-    console.warn('[FinanceSync] queueTransactionSync failed:', e)
-  );
-}
-
-export function queueCardSync(
-  userId: string,
-  action: "update",
-  data: Record<string, unknown>
-) {
-  enqueue("credit_cards", action, { ...data, user_id: userId }).catch((e: Error) =>
-    console.warn('[FinanceSync] queueCardSync failed:', e)
-  );
-}
-
-export function queueBankAccountSync(
-  userId: string,
-  action: "update",
-  data: Record<string, unknown>
-) {
-  enqueue("bank_accounts", action, { ...data, user_id: userId }).catch((e: Error) =>
-    console.warn('[FinanceSync] queueBankAccountSync failed:', e)
-  );
-}
-
-export function queueFixedExpenseSync(
-  userId: string,
-  action: "update",
-  data: Record<string, unknown>
-) {
-  enqueue("fixed_expenses", action, { ...data, user_id: userId }).catch((e: Error) =>
-    console.warn('[FinanceSync] queueFixedExpenseSync failed:', e)
-  );
-}
-
-export function queueExpectedIncomeSync(
-  userId: string,
-  action: "create" | "update" | "delete",
-  data: Record<string, unknown>
-) {
-  enqueue("expected_incomes", action, { ...data, user_id: userId }).catch((e: Error) =>
-    console.warn('[FinanceSync] queueExpectedIncomeSync failed:', e)
-  );
-}
-
-export function queueUserSettingsSync(
-  userId: string,
-  data: Record<string, unknown>
-) {
-  enqueue("user_settings", "update", { ...data, user_id: userId }).catch((e: Error) =>
-    console.warn('[FinanceSync] queueUserSettingsSync failed:', e)
-  );
-}

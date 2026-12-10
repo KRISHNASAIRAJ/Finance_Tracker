@@ -95,7 +95,15 @@ export const useNotesStore = create<NotesV2State>()((set, get) => {
     },
 
     purgeExpired: async () => {
-      await commit(ops.purgeExpired(get()));
+      const before = get().notes;
+      const next = ops.purgeExpired(get());
+      const remaining = new Set(next.notes.map((n) => n.id));
+      const purged = before.filter((n) => !remaining.has(n.id));
+      await commit(next, purged.map((n) => ({
+        entity: 'note',
+        action: 'delete' as const,
+        data: { id: n.id, user_id: get().userId || null },
+      })));
     },
 
     togglePin: async (id) => {

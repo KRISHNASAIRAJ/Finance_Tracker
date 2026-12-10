@@ -11,6 +11,7 @@ import { supabase } from '../../../services/supabaseClient';
 import { useAuth } from '../../../services/AuthProvider';
 import { usePeopleStore, type Person } from '../store';
 import { DEFAULT_CADENCE, type PeopleCadence } from '../peopleCadence';
+import { reconcileById } from '../../../services/reconcileList';
 
 interface SyncState {
   loading: boolean;
@@ -70,10 +71,7 @@ export async function pullPeople(userId: string) {
   const store = usePeopleStore;
 
   if (data && data.length > 0) {
-    const existingIds = new Set(store.getState().people.map((p) => p.id));
-    const incoming: Person[] = (data as Array<Record<string, unknown>>)
-      .filter((r) => !existingIds.has(r.id as string))
-      .filter((r) => !pendingIds.has(`people|${r.id}`))
+    const cloudItems: Person[] = (data as Array<Record<string, unknown>>)
       .map((r) => ({
         id: r.id as string,
         name: (r.name as string) ?? '',
@@ -86,8 +84,9 @@ export async function pullPeople(userId: string) {
         nextDueAt: (r.next_due_at as string) ?? new Date().toISOString(),
       }))
       .filter((p) => p.name);
-    if (incoming.length > 0) {
-      store.setState({ people: [...store.getState().people, ...incoming] });
+    const merged = reconcileById(store.getState().people, cloudItems, 'people', pendingIds);
+    if (JSON.stringify(merged) !== JSON.stringify(store.getState().people)) {
+      store.setState({ people: merged });
     }
   }
 
