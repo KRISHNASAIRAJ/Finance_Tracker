@@ -1573,6 +1573,39 @@ export async function applyScheduledFixedExpenseChanges(userId?: string): Promis
       });
     }
 
+    // Edelweiss Recent IPO Fund SIP (₹1,000 from 2027-01-01): activate the
+    // parked v5 row by clearing its '2026-12' sentinel, or create it active
+    // if the v5 seed never ran on this device. A row already paid for Jan
+    // (lastPaidMonth >= '2027-01') is never touched — only the exact parked
+    // sentinel is cleared.
+    const edelIdx = fixedExpenses.findIndex((f) => (f.name || '').toLowerCase().includes('edelweiss'));
+    if (edelIdx !== -1) {
+      const edel = fixedExpenses[edelIdx];
+      if (edel.lastPaidMonth === '2026-12') {
+        const inJan2027 = istDateKey().slice(0, 7) === '2027-01';
+        fixedExpenses[edelIdx] = {
+          ...edel,
+          lastPaidMonth: '',
+          dueDate: inJan2027 ? edel.dueDate : nextDayOfMonth(1).toISOString(),
+        };
+        changes.push({ data: fixedExpenseRow(fixedExpenses[edelIdx], userId) });
+      }
+    } else {
+      const edelweiss: FixedExpense = {
+        id: `fx_edelweiss_${Math.random().toString(36).substring(2, 8)}`,
+        name: 'Edelweiss Recent IPO Fund',
+        amount: 100000,
+        billingDay: 1,
+        category: 'Investments',
+        lastPaidMonth: '',
+        dueDate: istDateKey().slice(0, 7) === '2027-01'
+          ? new Date(2027, 0, 1).toISOString()
+          : nextDayOfMonth(1).toISOString(),
+      };
+      fixedExpenses.push(edelweiss);
+      changes.push({ data: fixedExpenseRow(edelweiss, userId) });
+    }
+
     if (changes.length > 0) {
       useFinanceStore.setState({ fixedExpenses });
       for (const c of changes) {
@@ -1581,9 +1614,52 @@ export async function applyScheduledFixedExpenseChanges(userId?: string): Promis
       }
     }
     await AsyncStorage.setItem(FIXED_EXPENSE_SCHEDULE_V4_FLAG, 'done');
-    console.warn('[FinanceStore] Applied scheduled 2027 fixed expense changes (mid/small ₹500, motilal ₹1,000)');
+    console.warn('[FinanceStore] Applied scheduled 2027 fixed expense changes (mid/small ₹500, motilal ₹1,000, Edelweiss SIP live)');
   } catch (e) {
     console.warn('[FinanceStore] applyScheduledFixedExpenseChanges failed:', e);
+  }
+}
+
+const FIXED_EXPENSES_FIX_V5_FLAG = 'meridian-fixed-expense-fixes-v5';
+
+/**
+ * One-time seed (v5): adds the Edelweiss Recent IPO Fund SIP (₹1,000,
+ * category Investments, due on the 1st) as a monthly fixed expense. Before
+ * 2027-01-01 it is seeded parked — lastPaidMonth '2026-12' with a
+ * 2027-01-01 due date — so December forecasts and reminders ignore it; it
+ * goes live on 1 Jan 2027 when applyScheduledFixedExpenseChanges clears the
+ * parked month. If first run on/after 2027-01-01 it is created active.
+ * Runs AFTER the cloud pull and enqueues the full row to Supabase; guarded
+ * by its own AsyncStorage flag and by name, so it never duplicates or
+ * overwrites an existing row.
+ */
+export async function seedFixedExpenseFixesV5(userId?: string): Promise<void> {
+  try {
+    const flag = await AsyncStorage.getItem(FIXED_EXPENSES_FIX_V5_FLAG);
+    if (flag === 'done') return;
+
+    const state = useFinanceStore.getState();
+    const exists = state.fixedExpenses.some((f) =>
+      (f.name || '').toLowerCase().includes('edelweiss')
+    );
+    if (!exists) {
+      const parked = istDateKey() < SCHEDULE_V4_EFFECTIVE;
+      const edelweiss: FixedExpense = {
+        id: `fx_edelweiss_${Math.random().toString(36).substring(2, 8)}`,
+        name: 'Edelweiss Recent IPO Fund',
+        amount: 100000, // ₹1,000
+        billingDay: 1,
+        category: 'Investments',
+        lastPaidMonth: parked ? '2026-12' : '',
+        dueDate: parked ? new Date(2027, 0, 1).toISOString() : nextDayOfMonth(1).toISOString(),
+      };
+      useFinanceStore.setState((s) => ({ fixedExpenses: [...s.fixedExpenses, edelweiss] }));
+      enqFlush('fixed_expenses', 'create', fixedExpenseRow(edelweiss, userId));
+      console.warn('[FinanceStore] Seeded Edelweiss Recent IPO Fund SIP ₹1,000 (due 1st monthly, from 2027-01-01)');
+    }
+    await AsyncStorage.setItem(FIXED_EXPENSES_FIX_V5_FLAG, 'done');
+  } catch (e) {
+    console.warn('[FinanceStore] seedFixedExpenseFixesV5 failed:', e);
   }
 }
 

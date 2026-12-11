@@ -124,9 +124,11 @@ async function doFullSync(userId: string) {
   // Fund SIP) AFTER the cloud pull so they edit real data, then flush the
   // enqueued updates back to the cloud.
   try {
-    const { seedFixedExpenseFixesV3, seedFixedExpenseFixesV4, applyScheduledFixedExpenseChanges, activateInvescoFlexiCapSIP, repairInvescoPaidState, dedupeFixedExpenses } = require("../store");
+    const { seedFixedExpenseFixesV3, seedFixedExpenseFixesV4, seedFixedExpenseFixesV5, applyScheduledFixedExpenseChanges, activateInvescoFlexiCapSIP, repairInvescoPaidState, dedupeFixedExpenses } = require("../store");
     await seedFixedExpenseFixesV3(userId);
     await seedFixedExpenseFixesV4(userId);
+    // Edelweiss Recent IPO Fund SIP ₹1,000 — seeded parked until 2027-01-01.
+    await seedFixedExpenseFixesV5(userId);
     // Applies the armed 2027-01-01 amount changes on the first boot on/after
     // that date; exits immediately otherwise.
     await applyScheduledFixedExpenseChanges(userId);
