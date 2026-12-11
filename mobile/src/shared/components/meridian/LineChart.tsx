@@ -4,7 +4,7 @@
  * Optionally fills the area under the line and can draw a dashed reference
  * line (the average / target).
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Line, Path, Stop } from 'react-native-svg';
 
@@ -62,8 +62,6 @@ export default function LineChart({
 }: LineChartProps) {
   const reduced = useReducedMotion();
   const anim = useRef(new Animated.Value(0)).current;
-  const pathRef = useRef<any>(null);
-  const [len, setLen] = useState(0);
 
   const points: Point[] = useMemo(
     () => toPoints(data, width, height, paddingTop, paddingBottom),
@@ -78,11 +76,14 @@ export default function LineChart({
     return `${path} L${round(points[points.length - 1].x)},${round(base)} L${round(points[0].x)},${round(base)} Z`;
   }, [area, path, points, height, paddingBottom]);
 
-  // Measure the real path length when the platform can, otherwise estimate it.
-  useEffect(() => {
-    const measured = pathRef.current?.getTotalLength?.();
-    setLen(typeof measured === 'number' && measured > 0 ? measured : estimateLength(points));
-  }, [path, points.length]);
+  // Dash length from the synchronous estimate — never measured async.
+  // The old measured-in-effect version rendered frame 1 with len=0
+  // (dasharray "0 0" = fully visible line), then swapped in the real
+  // length mid-draw and the line visibly jumped/hid/redrew (flicker on
+  // every first chart mount). The polyline estimate is within a few
+  // percent of the smooth curve and, critically, stable from frame 1;
+  // at anim=1 the offset is 0 so the final line is exact regardless.
+  const len = useMemo(() => estimateLength(points), [points]);
 
   const hasDrawnRef = useRef(false);
   useEffect(() => {
@@ -159,7 +160,6 @@ export default function LineChart({
 
         {points.length > 1 ? (
           <AnimatedPath
-            ref={pathRef}
             d={path}
             fill="none"
             stroke={color}

@@ -13,7 +13,16 @@
  * skip `setState` entirely (`merged !== local`), so a routine cloud
  * fetch that changed nothing causes zero repaints instead of replacing
  * every row object and rebuilding every screen.
+ *
+ * Merge-time pending re-check: callers snapshot `pendingIds` before
+ * their fetch, so edits landing DURING the fetch are missing from it.
+ * The synchronous pending registry (updated in the same tick as the
+ * local write) is unioned here, at merge time — an edit made any time
+ * before this merge keeps its local row. Mutating the caller's set is
+ * deliberate: later merges in the same pull reuse the fresher union.
  */
+
+import { peekPending } from './pendingRegistry';
 
 /** JSON.stringify with sorted object keys — key order never matters. */
 export function stableStringify(value: unknown): string {
@@ -50,6 +59,18 @@ export function reconcileById<T extends { id: string }>(
   entity: string,
   pendingIds: Set<string>,
 ): T[] {
+  // Union edits registered since the caller's pre-fetch snapshot.
+  const prefix = `${entity}|`;
+  let entityWidePending = pendingIds.has(`${entity}|*`);
+  for (const k of peekPending()) {
+    if (k.startsWith(prefix)) {
+      pendingIds.add(k);
+      if (k === `${entity}|*`) entityWidePending = true;
+    }
+  }
+  // An id-less pending op for this entity (user_settings-style) can't be
+  // attributed to rows — keep the whole local list untouched this pull.
+  if (entityWidePending) return local;
   const cloudById = new Map(cloud.map((c) => [c.id, c]));
   const localIds = new Set(local.map((i) => i.id));
   const out: T[] = [];

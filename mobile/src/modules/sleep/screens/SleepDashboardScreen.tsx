@@ -599,7 +599,10 @@ export default function SleepDashboardScreen() {
       startTime: bed.toISOString(),
       endTime: wake.toISOString(),
       quality,
-      mood: null,
+      // Preserve the existing mood — this form has no mood field, and
+      // hard-coding null silently wiped it on every dashboard edit
+      // (and synced the wipe to the cloud).
+      mood: editing?.mood ?? null,
       interruptions,
       notes: form.notes,
       source: editing?.source ?? 'manual',

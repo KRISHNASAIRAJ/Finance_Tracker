@@ -16,6 +16,15 @@
  *    have unsynced local changes (prevents old data resurrecting over edits).
  */
 
+import {
+  clearPendingRegistry,
+  hasPendingForEntity,
+  peekPending,
+  pendingKey,
+  registerPending,
+  unregisterPending,
+} from "./pendingRegistry";
+
 const SYNC_QUEUE_KEY = "meridian_sync_queue";
 
 /** Soft cap for retry bookkeeping (never drops items, only paces retries). */
@@ -86,6 +95,11 @@ export function enqueue(entity: string, action: SyncQueueItem["action"], data: R
     queuedAt: new Date().toISOString(),
     retryCount: 0,
   };
+  // Synchronous pending registration — same tick as the caller's
+  // optimistic local write, BEFORE the async AsyncStorage persist. This
+  // closes the window where a pull snapshot (taken before the persist
+  // landed) concluded "nothing pending" and later overwrote the edit.
+  registerPending(pendingKey(entity, item.data?.id as string | undefined));
   const task = _enqueueChain.then(() => writeToQueue(item));
   // Keep the chain alive even if a write rejects (the caller still sees it).
   _enqueueChain = task.catch(() => { /* noop */ });
@@ -98,6 +112,7 @@ export async function dequeueAll(): Promise<SyncQueueItem[]> {
   const raw = await readQueueRaw(storage);
   if (!raw) return [];
   await storage.removeItem(SYNC_QUEUE_KEY);
+  clearPendingRegistry();
   return JSON.parse(raw);
 }
 
@@ -113,6 +128,7 @@ export async function clearQueue(): Promise<void> {
   if (storage) {
     await storage.removeItem(SYNC_QUEUE_KEY);
   }
+  clearPendingRegistry();
 }
 
 type SyncRunResult = { succeeded: number; failed: number; dropped: number; error?: string };
@@ -361,6 +377,7 @@ const ON_CONFLICT_TARGET: Record<string, string> = {
   holdings: 'user_id,symbol',
   note_tag: 'note_id,tag_id',
   note_link: 'note_id,entity_type,entity_id',
+  portfolio_action_plans: 'user_id',
 };
 
 /**
@@ -469,9 +486,13 @@ export async function getPendingEntityIds(): Promise<Set<string>> {
   const items = await getQueue();
   const out = new Set<string>();
   for (const item of items) {
-    const id = item.data?.id as string | undefined;
-    if (id) out.add(`${item.entity}|${id}`);
+    // Id-less ops (user_settings & friends) register as entity-wide `*`
+    // so row-based filters can at least see the entity is dirty.
+    out.add(pendingKey(item.entity, item.data?.id as string | undefined));
   }
+  // Union the synchronous registry: covers edits whose persist is still
+  // in flight (snapshot taken in the same tick as the local write).
+  peekPending().forEach((k) => out.add(k));
   return out;
 }
 
@@ -481,6 +502,7 @@ export async function getPendingEntityIds(): Promise<Set<string>> {
  * not data.id — getPendingEntityIds can never match those).
  */
 export async function hasPendingEntity(entity: string): Promise<boolean> {
+  if (hasPendingForEntity(entity)) return true;
   try { await _enqueueChain; } catch (e) { /* chain never rejects; be safe */  __DEV__ && console.warn('[syncQueue] suppressed error', e); }
   const items = await getQueue();
   return items.some((i) => i.entity === entity);
@@ -492,11 +514,26 @@ export async function hasPendingEntity(entity: string): Promise<boolean> {
  * immediately while an edit is still being written (which caused stale cloud
  * data to overwrite fresh local edits).
  */
+let _rerunRequested = false;
+
 export function processSyncQueue(force = false): Promise<SyncRunResult> {
-  if (_processingPromise) return _processingPromise;
+  if (_processingPromise) {
+    // A run is already flying. Items enqueued during it are preserved in
+    // storage but NOT processed by that run — without a re-run, this
+    // caller's flush trigger is silently consumed and its edits sit
+    // unpushed (cloud stays stale, widening the flip-flop window).
+    _rerunRequested = true;
+    return _processingPromise;
+  }
   const run = runSyncQueue(force);
-  _processingPromise = run.finally(() => {
+  _processingPromise = run.finally(async () => {
     _processingPromise = null;
+    if (_rerunRequested) {
+      _rerunRequested = false;
+      // Respect backoff on the drain pass (force=false): only the newly
+      // enqueued items (no nextAttemptAt) actually run.
+      await processSyncQueue(false);
+    }
   });
   return _processingPromise;
 }
@@ -673,6 +710,10 @@ async function runSyncQueue(force = false): Promise<SyncRunResult> {
           }
         }
         succeeded++;
+        // Network ack — the local intent is durable in the cloud, so the
+        // row is no longer pending. (Failures stay registered: the op is
+        // still queued for retry and pulls must keep protecting it.)
+        unregisterPending(pendingKey(item.entity, item.data?.id as string | undefined));
       } catch (e: any) {
         console.warn(`[SyncQueue] ${item.action} failed for ${item.entity}/${item.data.id}:`, e?.message ?? e);
         const backoffMs = Math.min(Math.pow(2, item.retryCount) * 1000, MAX_BACKOFF_MS);

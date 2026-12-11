@@ -5,6 +5,11 @@ import {
   stableEqual,
   waitForHydration,
 } from '../reconcileList';
+import {
+  clearPendingRegistry,
+  registerPending,
+  unregisterPending,
+} from '../pendingRegistry';
 
 type Row = { id: string; name: string; amount: number };
 
@@ -38,6 +43,33 @@ describe('reconcileById flicker guards', () => {
     const cloud: Row[] = [{ id: '1', name: 'Cloud', amount: 2 }];
     const merged = reconcileById(local, cloud, 't', new Set(['t|1']));
     expect(merged[0]).toBe(local[0]);
+  });
+
+  it('protects rows registered AFTER the caller snapshot (edit during fetch)', () => {
+    // The user's edit-flip repro: pull snapshots pendingIds (empty),
+    // fetch starts, user edits the row (registered synchronously in
+    // the pending registry as enqueue() fires), merge must keep the
+    // local row even though the snapshot never saw the op.
+    clearPendingRegistry();
+    const local: Row[] = [{ id: '1', name: 'Edited', amount: 5 }];
+    const cloud: Row[] = [{ id: '1', name: 'Stale', amount: 1 }];
+    const snapshot = new Set<string>();
+    registerPending('t|1');
+    const merged = reconcileById(local, cloud, 't', snapshot);
+    expect(merged[0]).toBe(local[0]);
+    // The union is written back into the caller's set for later merges.
+    expect(snapshot.has('t|1')).toBe(true);
+    unregisterPending('t|1');
+    clearPendingRegistry();
+  });
+
+  it('entity-wide pending (id-less op) leaves the whole list untouched', () => {
+    clearPendingRegistry();
+    const local: Row[] = [{ id: '1', name: 'A', amount: 10 }];
+    const cloud: Row[] = [{ id: '1', name: 'B', amount: 99 }];
+    registerPending('t|*');
+    expect(reconcileById(local, cloud, 't', new Set())).toBe(local);
+    clearPendingRegistry();
   });
 
   it('drops cloud-missing locals (deleted elsewhere) unless pending', () => {

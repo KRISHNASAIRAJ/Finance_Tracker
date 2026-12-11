@@ -29,12 +29,18 @@ export default function CountUp({
   const reduced = useReducedMotion();
   const [shown, setShown] = useState(reduced ? value : 0);
   const anim = useRef(new Animated.Value(reduced ? value : 0)).current;
+  // The count-up flourish runs once, on first mount. Later value changes
+  // (every cloud pull that lands) snap straight to the new figure —
+  // re-timing the digits on each sync made headline numbers churn and
+  // flicker while the user was reading them.
+  const hasPlayedRef = useRef(reduced);
 
   useEffect(() => {
-    if (reduced) {
+    if (reduced || hasPlayedRef.current) {
       anim.setValue(value);
       setShown(value);
-      return;
+      hasPlayedRef.current = true;
+      return undefined;
     }
     const id = anim.addListener(({ value: v }) => {
       const next = Math.round(v * 100) / 100;
@@ -46,7 +52,9 @@ export default function CountUp({
       delay: 120,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: false,
-    }).start();
+    }).start(({ finished }) => {
+      if (finished) hasPlayedRef.current = true;
+    });
     return () => anim.removeListener(id);
   }, [value, anim, duration, reduced]);
 

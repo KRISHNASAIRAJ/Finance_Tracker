@@ -414,7 +414,11 @@ function TabNavigator() {
             fontWeight: '600',
           },
           headerShown: false,
-          animation: 'shift' as const,
+          // Instant tab switches: 'shift' cross-faded/slid the incoming
+          // screen while it mounted, stacking under the cards' Rise
+          // springs — screens started blank and blinked in (the reported
+          // flicker, clearest on the first Wealth visit).
+          animation: 'none' as const,
         };
       }}
     >
@@ -508,7 +512,10 @@ export default function RootNavigator() {
       <RootStack.Navigator
         screenOptions={{
           headerShown: false,
-          animation: 'fade' as const,
+          // No container fade: it cross-faded MainTabs against the modal
+          // screens, flashing a blank frame on return. Modals keep their
+          // own slide options below.
+          animation: 'none' as const,
           contentStyle: { backgroundColor: colors.background },
         }}
       >

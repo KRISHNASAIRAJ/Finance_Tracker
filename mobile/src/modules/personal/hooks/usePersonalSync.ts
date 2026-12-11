@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../../../services/supabaseClient";
 import { useAuth } from "../../../services/AuthProvider";
 import { enqueue } from "../../../services/syncQueue";
+import { hasPendingForEntity, unionPeekPendingInto } from "../../../services/pendingRegistry";
 import { listsEqual, reconcileById, stableEqual, waitForHydration } from "../../../services/reconcileList";
 import { usePersonalStore, PersonalGoal, Note, Recipe, MealPlan, BuyListItem, GroceryItem } from "../store";
 import type { RoutineEssentialItem } from "../routineUtils";
@@ -177,6 +178,46 @@ export async function forcePullPersonal(userId: string): Promise<void> {
         completed: Boolean(r.completed),
       })) as GroceryItem[],
     });
+  }
+
+  // Sleep entries + settings (omitted from recovery before — a forced
+  // restore could never bring sleep back).
+  const sleepRows = await read('sleep_logs');
+  if (sleepRows.length > 0) {
+    try {
+      const { useSleepStore } = require("../../sleep/store");
+      const { isSleepNightRangeDeleted } = require("../../sleep/deletedNights");
+      const parseWakeUps = (r: Record<string, unknown>): any[] => {
+        const raw = r.wake_ups;
+        if (Array.isArray(raw)) return raw;
+        if (typeof raw === 'string') {
+          try { const p = JSON.parse(raw); return Array.isArray(p) ? p : []; } catch { return []; }
+        }
+        return [];
+      };
+      const cloudEntries: any[] = [];
+      for (const r of sleepRows) {
+        if (await isSleepNightRangeDeleted(r.start_time as string, r.end_time as string | undefined)) continue;
+        cloudEntries.push({
+          id: r.id as string,
+          startTime: r.start_time as string,
+          endTime: r.end_time as string,
+          quality: (r.quality as number) ?? null,
+          mood: (r.mood as string) ?? null,
+          interruptions: (r.interruptions as number) ?? 0,
+          wakeUps: parseWakeUps(r),
+          notes: (r.notes as string) ?? '',
+          source: (r.source as string) ?? 'manual',
+        });
+      }
+      const cloudIds = new Set(cloudEntries.map((e: any) => e.id));
+      const locals = (useSleepStore.getState().entries as any[]).filter((e: any) => !cloudIds.has(e.id));
+      const merged = [...locals, ...cloudEntries]
+        .sort((a: any, b: any) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
+      if (!listsEqual(merged, useSleepStore.getState().entries)) {
+        useSleepStore.setState({ entries: merged });
+      }
+    } catch (_e) { /* best-effort */  __DEV__ && console.warn('[usePersonalSync] suppressed error', _e); }
   }
 }
 
@@ -357,8 +398,13 @@ async function doPull(userId: string) {
   }
 
   // --- DIET PLANS ---
-  
-  if (!dietErr && dietData && dietData.length > 0) {
+
+  // mergeMeals has no per-row pending concept (7 day-objects aggregated
+  // from many diet_plans rows): if any slot edit is still queued, keep
+  // the local plan whole this pull — the next pull (after the flush)
+  // applies cloud state. Without this, a slot edit made during the
+  // fetch flipped back to the stale cloud meal name.
+  if (!dietErr && dietData && dietData.length > 0 && !hasPendingForEntity("diet_plans")) {
     const mealsFromDB = mealsFromRows(dietData as Array<Record<string, unknown>>);
     const localMeals = store.getState().meals;
     const merged = mergeMeals(localMeals, mealsFromDB);
@@ -496,6 +542,32 @@ async function doPull(userId: string) {
     }
   }
 
+  // --- SLEEP SETTINGS (reminder + auto-tracker config) ---
+  // Separate best-effort query: before migration 0063 is pushed the
+  // column doesn't exist and this select errors harmlessly (isolated
+  // from the habit/goals settings above). Guarded by the same
+  // user_settings-pending check so a queued local edit isn't flipped.
+  if (!hasSettingsPending) {
+    try {
+      const { data: sleepSettingsRow, error: sleepSettingsErr } = await supabase
+        .from("user_settings")
+        .select("sleep_settings_json")
+        .eq("user_id", userId)
+        .maybeSingle();
+      const rawSleepSettings = !sleepSettingsErr ? (sleepSettingsRow as Record<string, unknown> | null)?.sleep_settings_json as string | null : null;
+      if (rawSleepSettings) {
+        const parsed = JSON.parse(rawSleepSettings);
+        const { useSleepStore } = require("../../sleep/store");
+        const cur = useSleepStore.getState();
+        const nextAuto = parsed?.autoConfig ? { ...cur.autoConfig, ...parsed.autoConfig } : cur.autoConfig;
+        const nextReminder = parsed && 'reminderTime' in parsed ? parsed.reminderTime : cur.reminderTime;
+        if (!stableEqual(nextAuto, cur.autoConfig) || !stableEqual(nextReminder, cur.reminderTime)) {
+          useSleepStore.setState({ autoConfig: nextAuto, reminderTime: nextReminder });
+        }
+      }
+    } catch (_e) { /* best-effort */  __DEV__ && console.warn('[usePersonalSync] suppressed error', _e); }
+  }
+
   // --- SLEEP LOGS ---
   
   if (!sleepErr && sleepData) {
@@ -523,21 +595,46 @@ async function doPull(userId: string) {
       // refreshed in place, not skipped as "already present" — otherwise the
       // log would freeze at the hour they were first pulled.
       const liveRefresh = new Map<string, { startTime: string; endTime: string; interruptions: number; wakeUps: any[]; notes: string; source: string }>();
+      // Merge-time pending re-check (edits made during the fetch).
+      unionPeekPendingInto(pendingIds);
+      const cloudIds = new Set<string>();
+      const cloudUpdates = new Map<string, any>();
+      const toEntry = (r: Record<string, unknown>) => ({
+        id: r.id as string,
+        startTime: r.start_time as string,
+        endTime: r.end_time as string,
+        quality: (r.quality as number) ?? null,
+        mood: (r.mood as string) ?? null,
+        interruptions: (r.interruptions as number) ?? 0,
+        wakeUps: parseWakeUps(r),
+        notes: (r.notes as string) ?? '',
+        source: (r.source as string) ?? 'manual',
+      });
       for (const r of sleepData as Array<Record<string, unknown>>) {
         const id = r.id as string;
+        cloudIds.add(id);
         // The user deleted this night — never re-add or refresh it.
         // Nights can straddle midnight; check both local days.
         if (await isSleepNightRangeDeleted(r.start_time as string, r.end_time as string | undefined)) continue;
         if (existingIds.has(id)) {
           if (id.startsWith('live_')) {
-            liveRefresh.set(id, {
-              startTime: r.start_time as string,
-              endTime: r.end_time as string,
-              interruptions: (r.interruptions as number) ?? 0,
-              wakeUps: parseWakeUps(r),
-              notes: (r.notes as string) ?? 'Auto-detected (live)',
-              source: (r.source as string) ?? 'auto-motion',
-            });
+            // Pending guard: a user edit to the live night (queued)
+            // beats the inference backup — previously this refresh
+            // overwrote local edits with stale cloud values.
+            if (!pendingIds.has(`sleep_logs|${id}`)) {
+              liveRefresh.set(id, {
+                startTime: r.start_time as string,
+                endTime: r.end_time as string,
+                interruptions: (r.interruptions as number) ?? 0,
+                wakeUps: parseWakeUps(r),
+                notes: (r.notes as string) ?? 'Auto-detected (live)',
+                source: (r.source as string) ?? 'auto-motion',
+              });
+            }
+          } else if (!pendingIds.has(`sleep_logs|${id}`)) {
+            // Cloud version of an existing night wins (web edits reach
+            // mobile). Was add-only before: web edits never arrived.
+            cloudUpdates.set(id, toEntry(r));
           }
           continue;
         }
@@ -562,20 +659,39 @@ async function doPull(userId: string) {
           source: (r.source as string) ?? 'manual',
         });
       }
-      if (liveRefresh.size > 0) {
-        const currentEntries = sleepStore.getState().entries as any[];
-        const refreshed = currentEntries.map((e: any) => {
-          const r = liveRefresh.get(e.id);
-          return r && !stableEqual(e, { ...e, ...r }) ? { ...e, ...r } : e;
-        });
-        if (!listsEqual(refreshed, currentEntries)) {
-          sleepStore.setState({ entries: refreshed });
-        }
+      // Apply over the FRESHEST local entries (edits made during the
+      // fetch are pending-protected above and keep their local rows).
+      const currentEntries = sleepStore.getState().entries as any[];
+      let mergedAll = currentEntries.map((e: any) => {
+        const upd = cloudUpdates.get(e.id);
+        if (upd) return stableEqual(e, upd) ? e : upd;
+        const r = liveRefresh.get(e.id);
+        return r && !stableEqual(e, { ...e, ...r }) ? { ...e, ...r } : e;
+      });
+      if (newEntries.length > 0) mergedAll = [...newEntries, ...mergedAll];
+      mergedAll.sort((a: any, b: any) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
+      if (!listsEqual(mergedAll, currentEntries)) {
+        sleepStore.setState({ entries: mergedAll });
       }
-      if (newEntries.length > 0) {
-        const merged = [...newEntries, ...sleepStore.getState().entries];
-        merged.sort((a: any, b: any) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
-        sleepStore.setState({ entries: merged });
+      // Push-missing rescue (siblings do this; sleep never did): a
+      // local night the cloud has never seen — lost queue op, by any
+      // path — goes back up instead of living only on this device.
+      for (const e of localEntries as any[]) {
+        if (e.id.startsWith('live_') || cloudIds.has(e.id) || pendingIds.has(`sleep_logs|${e.id}`)) continue;
+        if (await isSleepNightRangeDeleted(e.startTime, e.endTime)) continue;
+        enqueue('sleep_logs', 'create', {
+          id: e.id,
+          user_id: userId,
+          start_time: e.startTime,
+          end_time: e.endTime,
+          quality: e.quality ?? null,
+          mood: e.mood ?? null,
+          interruptions: e.interruptions ?? 0,
+          wake_ups: e.wakeUps ?? [],
+          notes: e.notes ?? '',
+          source: e.source ?? 'manual',
+          updated_at: new Date().toISOString(),
+        }).catch((err: Error) => console.warn('[PersonalSync] sleep push-missing failed:', err.message));
       }
     } catch (_e) { /* no-op */ __DEV__ && console.warn('[usePersonalSync] suppressed error', _e); }
   }

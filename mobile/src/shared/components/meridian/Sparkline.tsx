@@ -9,7 +9,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import { mm } from '../../theme/meridian';
 import useReducedMotion from './useReducedMotion';
-import { smoothPath, toPoints } from './chartMath';
+import { estimateLength, smoothPath, toPoints } from './chartMath';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
@@ -31,10 +31,15 @@ export default function Sparkline({
   const reduced = useReducedMotion();
   const anim = useRef(new Animated.Value(0)).current;
 
-  const path = useMemo(() => {
-    if (data.length < 2) return '';
-    return smoothPath(toPoints(data, width, height, 3, 3));
-  }, [data, width, height]);
+  const points = useMemo(
+    () => (data.length < 2 ? [] : toPoints(data, width, height, 3, 3)),
+    [data, width, height]
+  );
+  const path = useMemo(() => (points.length < 2 ? '' : smoothPath(points)), [points]);
+  // Real (estimated) length instead of a hard-coded 2000: with a 2000 dash
+  // on a ~70px path the whole line popped in at ~3% of the draw instead
+  // of drawing progressively — a blink on every holding row mount.
+  const len = useMemo(() => estimateLength(points), [points]);
 
   const hasDrawnRef = useRef(false);
   useEffect(() => {
@@ -66,8 +71,8 @@ export default function Sparkline({
           strokeWidth={strokeWidth}
           strokeLinecap="round"
           strokeLinejoin="round"
-          strokeDasharray={2000}
-          strokeDashoffset={anim.interpolate({ inputRange: [0, 1], outputRange: [2000, 0] })}
+          strokeDasharray={`${len} ${len}`}
+          strokeDashoffset={anim.interpolate({ inputRange: [0, 1], outputRange: [len, 0] })}
         />
       </Svg>
     </View>

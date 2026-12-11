@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../../../services/supabaseClient";
+import { hasPendingForEntity } from "../../../services/pendingRegistry";
 import { useAuth } from "../../../services/AuthProvider";
 import type {
   Transaction,
@@ -464,7 +465,12 @@ const TABLE_MAP: SyncTable[] = [
       const store = getStore();
       const row = rows[0] as Record<string, unknown> | undefined;
       if (row && typeof row.monthly_budget === 'number'
-        && (row.monthly_budget as number) !== store.getState().monthlyBudget) {
+        && (row.monthly_budget as number) !== store.getState().monthlyBudget
+        // user_settings ops are id-less, so the id-keyed pending snapshot
+        // can never match them — check the synchronous registry at merge
+        // time or a budget edit made during the fetch flips back to the
+        // stale cloud value (then forward again after the push lands).
+        && !hasPendingForEntity("user_settings")) {
         // Direct setState: the setMonthlyBudget ACTION writes back to the
         // cloud (previously a null-user upsert that errored silently and
         // could clobber a queued offline budget change).

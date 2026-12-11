@@ -16,7 +16,7 @@
  * Capturing the mount-time params in a ref keeps the first entrance
  * identical while making later re-renders/reorders animation-neutral.
  */
-import React, { useEffect, useRef } from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { Animated, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 
 import { mm } from '../../theme/meridian';
@@ -62,7 +62,10 @@ export default function Rise({
   const reduced = useReducedMotion();
   const mountParams = useRef({ index, step, variant }).current;
 
-  useEffect(() => {
+  // Layout effect: start the spring before the first paint lands, so a
+  // slow first mount (charts/layout) can't leave a blank, opacity-0
+  // frame on screen while the effect queue drains.
+  useLayoutEffect(() => {
     if (reduced) {
       anim.setValue(1);
       return undefined;
@@ -87,7 +90,11 @@ export default function Rise({
       style={[
         styles.base,
         {
-          opacity: anim,
+          // Opacity floor: cards start at 35% visible rather than fully
+          // transparent, so on a slow first mount (busy JS thread) the
+          // screen is never blank while the spring waits to start —
+          // that blank-then-pop was the "fade/flicker" on every screen.
+          opacity: anim.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }),
           transform: [
             { translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [fromY, 0] }) },
             { scale: anim.interpolate({ inputRange: [0, 1], outputRange: [fromScale, 1] }) },

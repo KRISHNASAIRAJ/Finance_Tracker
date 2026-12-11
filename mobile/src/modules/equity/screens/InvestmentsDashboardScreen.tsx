@@ -266,7 +266,19 @@ export default function InvestmentsDashboardScreen() {
   const firstLoan = loans[0];
 
   return (
-    <Screen bottomInset={120}>
+    <Screen
+      bottomInset={120}
+      // Floating layer (not scroll content): inside the ScrollView this
+      // button scrolled with the page and rode across the charts.
+      floating={
+        <DraggableFab
+          icon="sparkles"
+          color={mc.white}
+          storageKey="meridian-fab-wealth"
+          onPress={() => navigation.navigate('AIRecommendations')}
+        />
+      }
+    >
       {/* Ambient aurora wash behind the header */}
       <AuroraBackdrop />
       {/* Header */}
@@ -880,13 +892,6 @@ export default function InvestmentsDashboardScreen() {
         </Rise>
       ) : null}
 
-      {/* Floating AI Button — draggable */}
-      <DraggableFab
-        icon="sparkles"
-        color={mc.white}
-        storageKey="meridian-fab-wealth"
-        onPress={() => navigation.navigate('AIRecommendations')}
-      />
     </Screen>
   );
 }

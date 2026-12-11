@@ -5,6 +5,7 @@
 import { create } from 'zustand';
 
 import { loadState, persist, type SyncEvent } from './repository';
+import { processSyncQueue } from '../../services/syncQueue';
 import * as ops from './ops';
 import { addRecentSearch, buildIndex, searchNotes } from './search';
 import { pullAndMerge, folderToRow, noteToRow, tagToRow, noteLinkToRow } from './sync';
@@ -214,9 +215,59 @@ export const useNotesStore = create<NotesV2State>()((set, get) => {
     syncNow: async () => {
       const { userId, deviceId } = get();
       if (!userId) return;
-      const merged = await pullAndMerge(userId, get(), deviceId);
-      await persist(merged.state, merged.events);
-      set(merged.state as Partial<NotesV2State>);
+      // Flush first (every other module's pull does): queued note edits
+      // land in the cloud before we read it back.
+      try { await processSyncQueue(true); } catch { /* queue handles retry */ }
+      const atStart = get();
+      const merged = await pullAndMerge(userId, atStart, deviceId);
+      // Edits made DURING the fetch are absent from the snapshot the
+      // merge ran against — re-apply them over the merged result:
+      // fresh rows whose updated_at beats the merged row (or that the
+      // merge never saw) win; rows deleted during the fetch stay
+      // deleted when the merged copy is still the at-start version.
+      const fresh = get();
+      const finalState: NotesState = { ...merged.state };
+      const preserveNewer = <T extends { id: string; updated_at: string }>(
+        mergedList: T[], freshList: T[], startList: T[],
+      ): T[] => {
+        const startById = new Map(startList.map((i) => [i.id, i]));
+        const deletedDuringFetch = new Set(
+          startList.filter((i) => !freshList.some((f) => f.id === i.id)).map((i) => i.id),
+        );
+        const out = mergedList.filter((m) => {
+          const start = startById.get(m.id);
+          return !(deletedDuringFetch.has(m.id) && start && JSON.stringify(m) === JSON.stringify(start));
+        });
+        const indexById = new Map(out.map((i, ix) => [i.id, ix]));
+        for (const f of freshList) {
+          const ix = indexById.get(f.id);
+          if (ix === undefined) {
+            out.push(f);
+            indexById.set(f.id, out.length - 1);
+          } else if (f.updated_at > out[ix].updated_at) {
+            out[ix] = f;
+          }
+        }
+        return out;
+      };
+      finalState.notes = preserveNewer(finalState.notes as Note[], fresh.notes as Note[], atStart.notes as Note[]);
+      finalState.folders = preserveNewer(
+        finalState.folders as Array<{ id: string; updated_at: string }>,
+        fresh.folders as Array<{ id: string; updated_at: string }>,
+        atStart.folders as Array<{ id: string; updated_at: string }>,
+      ) as NotesState['folders'];
+      // Tags/junctions have no timestamps: union anything created during
+      // the fetch that the merge (running on the snapshot) never saw.
+      const unionMissing = <T,>(mergedList: T[], freshList: T[], keyOf: (t: T) => string): T[] => {
+        const seen = new Set(mergedList.map(keyOf));
+        const extra = freshList.filter((t) => !seen.has(keyOf(t)));
+        return extra.length ? [...mergedList, ...extra] : mergedList;
+      };
+      finalState.tags = unionMissing(finalState.tags, fresh.tags, (t) => t.id);
+      finalState.noteTags = unionMissing(finalState.noteTags, fresh.noteTags, (t) => `${t.note_id}|${t.tag_id}`);
+      finalState.noteLinks = unionMissing(finalState.noteLinks, fresh.noteLinks, (t) => `${t.note_id}|${t.entity_type}|${t.entity_id}`);
+      await persist(finalState, merged.events);
+      set(finalState as Partial<NotesV2State>);
     },
 
     backup: async () => { await createMigrationBackup(); },

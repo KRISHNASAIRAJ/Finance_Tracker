@@ -5,7 +5,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../../../services/supabaseClient";
 import { useAuth } from "../../../services/AuthProvider";
-import { enqueue } from "../../../services/syncQueue";
+import { enqueue, processSyncQueue } from "../../../services/syncQueue";
+import { hasPendingForEntity, unionPeekPendingInto } from "../../../services/pendingRegistry";
 import { useInvestmentsStore, Holding, InvestmentGoal, Loan, FixedDeposit, MF_SIP_DAY } from "../store";
 import { listsEqual, reuseLocalRefs, waitForHydration } from "../../../services/reconcileList";
 
@@ -263,12 +264,19 @@ async function doPull(userId: string) {
   // --- PORTFOLIO ACTION PLAN ---
 
   // Action plan is a single settings row: a present row (even with null
-  // content after a web clear) is authoritative when forced/refreshed.
-  if (!planErr && planData && typeof planData.content === 'string' && planData.content !== store.getState().portfolioActionPlan) {
+  // content after a web clear) is authoritative when forced/refreshed —
+  // unless a local plan edit is still queued (merge-time registry check;
+  // the pre-fetch pending snapshot can't see edits made during the fetch).
+  if (!planErr && planData && typeof planData.content === 'string' && planData.content !== store.getState().portfolioActionPlan
+    && !hasPendingForEntity("portfolio_action_plans")) {
     store.setState({ portfolioActionPlan: planData.content as string });
   }
 
   // --- LOANS ---
+
+  // Merge-time pending re-check: union edits registered during the fetch
+  // (the pre-fetch snapshot above can't see them).
+  unionPeekPendingInto(pendingIds);
 
   if (!loansErr && loansData) {
     const mapped: Loan[] = (loansData as Array<Record<string, unknown>>)
@@ -406,13 +414,17 @@ export function queueGoalSync(
 }
 
 export async function syncActionPlan(userId: string, content: string) {
-  await supabase
-    .from("portfolio_action_plans")
-    .upsert({
-      user_id: userId,
-      content,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "user_id" });
+  // Via the offline queue (was a direct upsert): the queue path registers
+  // the entity as pending synchronously, so a pull landing between the
+  // local edit and the network write can no longer overwrite the plan
+  // with the stale cloud copy — and offline edits retry instead of
+  // vanishing. user_id is injected by the queue from the session.
+  void userId;
+  await enqueue("portfolio_action_plans", "create", {
+    content,
+    updated_at: new Date().toISOString(),
+  });
+  await processSyncQueue().catch(() => {});
 }
 
 export async function deleteCloudSnapshot(userId: string, date: string) {

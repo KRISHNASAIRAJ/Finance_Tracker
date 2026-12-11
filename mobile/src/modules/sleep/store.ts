@@ -87,6 +87,24 @@ async function enq(entity: string, action: string, data: Record<string, unknown>
   } catch (_e) { /* no-op */ __DEV__ && console.warn('[store] suppressed error', _e); }
 }
 
+/**
+ * Push sleep settings (reminder + auto-tracker config) to user_settings
+ * as one JSON blob — same pattern as habit_defs / career_goals_json /
+ * service_reminder_json. Was local-only by construction: edits on this
+ * device never reached the cloud (or the web app).
+ */
+function syncSleepSettings() {
+  try {
+    const s = useSleepStore.getState();
+    enq('user_settings', 'create', {
+      sleep_settings_json: JSON.stringify({
+        reminderTime: s.reminderTime,
+        autoConfig: s.autoConfig,
+      }),
+    });
+  } catch (_e) { /* no-op */ __DEV__ && console.warn('[store] suppressed error', _e); }
+}
+
 /** Refresh the home-screen Clock + Sleep widget (best-effort). */
 function refreshWidget() {
   try {
@@ -215,13 +233,13 @@ export const useSleepStore = create<SleepState>()(
       },
 
       setReminderTime: (time) => {
-        // Local-only setting (persisted via AsyncStorage by zustand persist).
-        // Not synced to user_settings to avoid schema coupling.
         set({ reminderTime: time });
+        syncSleepSettings();
       },
 
       setAutoConfig: (patch) => {
         set((s) => ({ autoConfig: { ...s.autoConfig, ...patch } }));
+        syncSleepSettings();
       },
 
       setAutoSession: (session) => {
