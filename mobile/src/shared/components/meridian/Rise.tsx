@@ -9,6 +9,11 @@
  *  - `pop`: scales up from 0.7 with an overshoot settle.
  * Honours the system "reduce motion" setting.
  *
+ * Opacity is NEVER animated — `pass 2` kept a 35% floor, but cards still
+ * visibly faded in on every screen mount, which is exactly the reported
+ * "fading issues". The springs now move/scale/tilt only, at full opacity
+ * from the first frame.
+ *
  * Runs exactly once on mount. Earlier versions listed `index`/`variant`
  * in the effect deps, so a list row whose position changed (a task
  * completed and sank, sync reordering rows) reset to opacity 0 and
@@ -90,11 +95,9 @@ export default function Rise({
       style={[
         styles.base,
         {
-          // Opacity floor: cards start at 35% visible rather than fully
-          // transparent, so on a slow first mount (busy JS thread) the
-          // screen is never blank while the spring waits to start —
-          // that blank-then-pop was the "fade/flicker" on every screen.
-          opacity: anim.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }),
+          // No opacity animation at all: the card is fully visible from
+          // the first frame and only settles via transform (the pass-2
+          // 35% floor still read as a fade on every screen).
           transform: [
             { translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [fromY, 0] }) },
             { scale: anim.interpolate({ inputRange: [0, 1], outputRange: [fromScale, 1] }) },

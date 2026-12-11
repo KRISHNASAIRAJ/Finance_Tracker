@@ -91,8 +91,8 @@ export default function FinanceHomeScreen() {
       useNativeDriver: true,
     }).start();
   }, [donutAnim]);
+  // Rotation only — the donut used to fade 0→1 over 900ms on mount.
   const donutRotate = donutAnim.interpolate({ inputRange: [0, 1], outputRange: ['-90deg', '0deg'] });
-  const donutOpacity = donutAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
 
   // ---- Money ----
   const totalBalance = getTotalBalance();
@@ -513,7 +513,7 @@ export default function FinanceHomeScreen() {
               <>
                 <View style={styles.donutRow}>
                   <View style={styles.donutWrap}>
-                    <Animated.View style={{ opacity: donutOpacity, transform: [{ rotate: donutRotate }] }}>
+                    <Animated.View style={{ transform: [{ rotate: donutRotate }] }}>
                       <Svg width={116} height={116} viewBox="0 0 100 100">
                         <Defs>
                           {CATEGORY_COLORS.map((c, i) => (

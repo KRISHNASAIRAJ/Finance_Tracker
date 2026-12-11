@@ -64,19 +64,24 @@ export default function MoreMenuScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      entrance.setValue(0);
-      Animated.timing(entrance, {
-        toValue: 1,
-        duration: 450,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }).start();
       pullPersonal();
       pullEquity();
       pullTasks();
       processSyncQueue().catch((e: Error) => console.warn('[MoreMenu] syncQueue flush failed:', e));
-    }, [pullPersonal, pullEquity, pullTasks, entrance])
+    }, [pullPersonal, pullEquity, pullTasks])
   );
+
+  // Section entrance runs once on mount (transform only — it used to
+  // reset an opacity 0→1 fade on EVERY focus, so merely opening More
+  // flashed/faded the whole screen).
+  useEffect(() => {
+    Animated.timing(entrance, {
+      toValue: 1,
+      duration: 450,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [entrance]);
   const [backupState, setBackupState] = useState<'idle' | 'backing' | 'done' | 'error'>('idle');
   const [showAuth, setShowAuth] = useState(false);
   const [kiteSyncing, setKiteSyncing] = useState(false);
@@ -493,9 +498,9 @@ export default function MoreMenuScreen() {
   const modalScale = modalAnim.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] });
   const modalOpacity = modalAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
 
-  // Staggered section entrance on focus (including back navigation)
+  // Staggered section entrance on mount — transform only, sections are
+  // fully visible from the first frame (no opacity fade).
   const sectionAnim = (i: number) => ({
-    opacity: entrance.interpolate({ inputRange: [0, 1], outputRange: [0, 1] }),
     transform: [{
       translateY: entrance.interpolate({
         inputRange: [0, 1],

@@ -207,7 +207,6 @@ export default function ExpenseConfirmationScreen() {
           style={[
             styles.sealWrap,
             {
-              opacity: sealAnim,
               transform: [{ scale: sealAnim.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }],
             },
           ]}
@@ -220,12 +219,11 @@ export default function ExpenseConfirmationScreen() {
           </View>
         </Animated.View>
 
-        {/* Status line — blur-up stand-in: fade + rise */}
+        {/* Status line — rise only (no fade) */}
         <Animated.Text
           style={[
             styles.statusTitle,
             {
-              opacity: titleAnim,
               transform: [
                 { translateY: titleAnim.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) },
                 { scale: titleAnim.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1] }) },
@@ -247,7 +245,6 @@ export default function ExpenseConfirmationScreen() {
             style={[
               styles.cardWrap,
               {
-                opacity: cardAnim,
                 transform: [
                   { translateY: cardAnim.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) },
                   { scale: cardAnim.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) },
@@ -339,7 +336,6 @@ export default function ExpenseConfirmationScreen() {
         style={[
           styles.actions,
           {
-            opacity: ctaAnim,
             transform: [
               { translateY: ctaAnim.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) },
             ],
