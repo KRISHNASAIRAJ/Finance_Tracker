@@ -423,9 +423,12 @@ async function setupChannels() {
         { identifier: MEDICATION_ACTION_REMIND_30, buttonTitle: 'Remind in 30 min' },
       ]);
       // Task reminders: expanding the notification shows these two actions.
+      // opensAppToForeground:false — pressing Complete/Snooze must NEVER
+      // launch the app (the response goes to the background task instead);
+      // without it Android foregrounds Meridian on the action tap.
       await Notifications.setNotificationCategoryAsync(TASK_CATEGORY, [
-        { identifier: TASK_ACTION_COMPLETE, buttonTitle: 'Mark as complete' },
-        { identifier: TASK_ACTION_SNOOZE, buttonTitle: 'Snooze 30 min' },
+        { identifier: TASK_ACTION_COMPLETE, buttonTitle: 'Mark as complete', options: { opensAppToForeground: false } },
+        { identifier: TASK_ACTION_SNOOZE, buttonTitle: 'Snooze 30 min', options: { opensAppToForeground: false } },
       ]);
     }
     channelsCreated = true;

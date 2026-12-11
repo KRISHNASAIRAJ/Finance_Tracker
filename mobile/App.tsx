@@ -21,7 +21,7 @@ import RestorePrompt from './src/shared/components/RestorePrompt';
 import AuthGate from './src/shared/components/AuthGate';
 import { exportAllData, TASK_NAME, cleanOldBackups } from './src/services/backupService';
 import { scheduleNextBackup, registerBackupTask } from './src/services/backupScheduler';
-import { scheduleAllReminders, requestNotificationPermission } from './src/services/notificationService';
+import { scheduleAllReminders, requestNotificationPermission, TASK_ACTION_COMPLETE, TASK_ACTION_SNOOZE } from './src/services/notificationService';
 import { loadIpos } from './src/modules/ipos/hooks/useIpoFeed';
 import { setupNotificationHandler } from './src/services/pushNotifications';
 import { applyMealReminderUpdatePolicy } from './src/services/mealReminderPolicy';
@@ -154,12 +154,22 @@ TaskManager.defineTask(TASK_NAME, async () => {
   }
 });
 
-// Background handling for the pill-reminder notification buttons. Defined
-// at module scope so it is registered even when the app is not running.
-const MEDICATION_ACTION_TASK = 'meridian-medication-action';
-TaskManager.defineTask(MEDICATION_ACTION_TASK, async ({ data, actionIdentifier }: any) => {
+// Background handling for notification ACTION buttons (pill Skip/Remind
+// AND task Mark-as-complete/Snooze). Defined at module scope so it is
+// registered even when the app is not running: expo-notifications runs
+// this headlessly on an action tap instead of launching the UI — task
+// actions previously had no background task, so Android foregrounded
+// the app (and the cold-start replay could navigate to the task) when
+// the user pressed "Mark as complete". The task-name string is kept
+// from the medication-only version so the existing native registration
+// keeps resolving after an update.
+const NOTIFICATION_ACTION_TASK = 'meridian-medication-action';
+TaskManager.defineTask(NOTIFICATION_ACTION_TASK, async ({ data, actionIdentifier }: any) => {
   try {
-    await handleMedicationAction(actionIdentifier, data ?? {});
+    const handled = await handleMedicationAction(actionIdentifier, data ?? {});
+    if (!handled) {
+      await handleTaskNotificationAction(actionIdentifier, data ?? {});
+    }
   } catch (e) {
     /* best-effort */
     __DEV__ && console.warn('[App] suppressed error', e);
@@ -306,11 +316,11 @@ export default function App() {
     // itself is reused for four hours.
     refreshWeather();
 
-    // Background handler for the pill-reminder action buttons.
+    // Background handler for notification action buttons (pills + tasks).
     try {
       const Notifications = require('expo-notifications');
       if (typeof Notifications.registerTaskAsync === 'function') {
-        Notifications.registerTaskAsync(MEDICATION_ACTION_TASK).catch(() => {});
+        Notifications.registerTaskAsync(NOTIFICATION_ACTION_TASK).catch(() => {});
       }
     } catch (_e) { /* notifications unavailable (Expo Go) */  __DEV__ && console.warn('[App] suppressed error', _e); }
 
@@ -322,6 +332,11 @@ export default function App() {
         if (handled) return;
         const taskHandled = await handleTaskNotificationAction(actionIdentifier, data, notificationId);
         if (taskHandled) return;
+        // A Complete/Snooze press is NOT a notification tap: never open
+        // the app or navigate for it, even if the task is already gone
+        // (handler returned false). Body taps use the DEFAULT action
+        // identifier and still route below.
+        if (actionIdentifier === TASK_ACTION_COMPLETE || actionIdentifier === TASK_ACTION_SNOOZE) return;
       }
 
       // Route via an explicit reset state (see notificationNavigation.ts):

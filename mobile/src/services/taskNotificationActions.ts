@@ -1,9 +1,12 @@
 /**
  * Action buttons on task reminder notifications: "Mark as complete" and
- * "Snooze 30 min". Handled from the notification response listener (normal
- * taps and the cold-start replay), so no background task is needed.
+ * "Snooze 30 min". Handled from the foreground response listener, the
+ * cold-start replay, AND the background notification task (App.tsx) —
+ * the background path is what lets Complete/Snooze work while the app
+ * is backgrounded/killed without launching the UI.
  */
 import { supabase } from './supabaseClient';
+import { waitForHydration } from './reconcileList';
 import { useTasksStore } from '../modules/tasks/store';
 import {
   scheduleLocal,
@@ -41,6 +44,10 @@ export async function handleTaskNotificationAction(
     } catch (_e) { /* already dismissed */  __DEV__ && console.warn('[taskNotificationActions] suppressed error', _e); }
   }
 
+  // Cold/background handling races AsyncStorage hydration: looking the
+  // task up before the persisted store lands missed it entirely (and the
+  // foreground caller then fell through to NAVIGATING to the task).
+  await waitForHydration(useTasksStore as never);
   const task = useTasksStore.getState().tasks.find((t) => t.id === taskId);
   if (!task) return false;
 

@@ -274,6 +274,14 @@ export const useSleepStore = create<SleepState>()(
       // when the store hydrates.
       onRehydrateStorage: () => (state) => {
         if (!state) return;
+        // Push the just-hydrated night to the home-screen widgets.
+        // Entry mutations push on change, but hydration pushed nothing —
+        // and an early cold-start push (before hydration) cached a blank
+        // hasSleep=false payload that nothing overwrote. Deferred like
+        // the dedupe below: the store is still being created here.
+        setTimeout(() => {
+          refreshWidget();
+        }, 0);
         const entries = state.entries ?? [];
         if (entries.length < 2) return;
         const sorted = [...entries].sort(

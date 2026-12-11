@@ -23,6 +23,7 @@ import {
 } from '../modules/sleep/sleepStages';
 import { sleepScore } from '../modules/sleep/sleepScore';
 import { nightKeyForMinute } from '../modules/sleep/sleepInference';
+import { waitForHydration } from './reconcileList';
 
 function warnSuppressed(e: unknown): void {
   if (__DEV__) console.warn('[sleepWidget] suppressed error', e);
@@ -394,6 +395,11 @@ async function cachedWeather(): Promise<{
 export async function pushSleepWidget(payload?: SleepWidgetPayload): Promise<void> {
   let data = payload;
   if (!data) {
+    // A push that lands before the persisted store hydrates reads an
+    // EMPTY entries list and overwrites the widget's good cached payload
+    // with hasSleep=false — the block then stays blank until some later
+    // push happens to win the race. Wait for hydration (2.5s cap inside).
+    await waitForHydration(useSleepStore as never).catch(() => {});
     const sleep = useSleepStore.getState();
     const buckets = await getMotionBuckets().catch(() => [] as MotionBucket[]);
     const weather = await cachedWeather();
