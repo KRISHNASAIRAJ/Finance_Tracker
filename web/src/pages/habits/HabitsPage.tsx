@@ -170,8 +170,8 @@ export function HabitsPage() {
                   />
                 </svg>
                 <div className="min-w-0 flex-1">
-                  <p className="app-label !text-[#FF4D66]">Today · {dayPercent(ticked, habitList)}</p>
-                  <p className="mt-1 text-[22px] font-medium text-[#F2F2F4]">
+                  <p className="app-label !text-red-soft">Today · {dayPercent(ticked, habitList)}</p>
+                  <p className="mt-1 text-[22px] font-medium text-text">
                     {ticked.length} of {habitList.length} done
                   </p>
                   <p className="mt-0.5 text-xs text-text-dim">Long-press a habit to edit</p>
@@ -181,7 +181,7 @@ export function HabitsPage() {
 
               <div className="h-2 overflow-hidden rounded-full bg-track">
                 <div
-                  className="h-full rounded-full bg-[#EB0028] transition-all"
+                  className="h-full rounded-full bg-red transition-all"
                   style={{ width: `${Math.max(dayProgress(ticked, habitList) * 100, 3)}%` }}
                 />
               </div>
@@ -216,12 +216,12 @@ export function HabitsPage() {
                         )}
                       </span>
                       <span className="text-base">{h.emoji}</span>
-                      <span className={`flex-1 text-[15px] ${done ? 'text-text-dim line-through' : 'text-[#F2F2F4]'}`}>
+                      <span className={`flex-1 text-[15px] ${done ? 'text-text-dim line-through' : 'text-text'}`}>
                         {h.label}
                       </span>
                       <Pencil className="h-3 w-3 shrink-0 text-transparent transition-colors group-hover:text-text-faint" />
                       {streak >= 3 && (
-                        <span className="flex items-center gap-1 rounded-tag bg-[#3A0A14] px-2 py-0.5 text-[12px] font-semibold text-[#FF4D66]">
+                        <span className="flex items-center gap-1 rounded-tag bg-red-dim px-2 py-0.5 text-[12px] font-semibold text-red-soft">
                           <Flame className="h-3 w-3" /> {streak}
                         </span>
                       )}
@@ -245,7 +245,7 @@ export function HabitsPage() {
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
                 <div className="text-center">
-                  <p className="text-[17px] font-medium text-[#F2F2F4]">{monthLabel(viewMonth)}</p>
+                  <p className="text-[17px] font-medium text-text">{monthLabel(viewMonth)}</p>
                   <p className="text-xs text-text-dim">Monthly average {Math.round(monthAverage * 100)}%</p>
                 </div>
                 <Button
@@ -271,7 +271,7 @@ export function HabitsPage() {
                         <th
                           key={d}
                           className={`w-[22px] text-[9px] font-semibold ${
-                            d === today ? 'rounded-md bg-[#3A0A14] text-[#FF4D66]' : 'text-text-dim'
+                            d === today ? 'rounded-md bg-red-dim text-red-soft' : 'text-text-dim'
                           }`}
                         >
                           {String(Number(d.slice(-2))).padStart(2, '0')}
@@ -286,7 +286,7 @@ export function HabitsPage() {
                         {monthDays.map((d) => {
                           const done = (byDay.get(d) ?? []).includes(h.key)
                           return (
-                            <td key={d} className={d === today ? 'rounded-md bg-[#3A0A14]' : ''}>
+                            <td key={d} className={d === today ? 'rounded-md bg-red-dim' : ''}>
                               <div
                                 className={`h-[22px] w-[22px] rounded-md ${
                                   done ? 'bg-mint' : 'bg-raised'

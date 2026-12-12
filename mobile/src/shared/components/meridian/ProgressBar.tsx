@@ -5,6 +5,7 @@ import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { clamp01, mc } from '../../theme/meridian';
+import { IS_LIGHT } from '../../theme/themeMode';
 import useReducedMotion from './useReducedMotion';
 
 interface ProgressBarProps {
@@ -22,7 +23,8 @@ export default function ProgressBar({
   value,
   color = mc.mint,
   trackColor = mc.track,
-  height = 10,
+  // Light uses the reference's thick squircle bar; dark keeps its 10px bar.
+  height = IS_LIGHT ? 16 : 10,
   radius,
   style,
   duration = 900,

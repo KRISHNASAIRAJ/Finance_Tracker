@@ -21,6 +21,7 @@ import {
   CalendarRange,
 } from 'lucide-react'
 import { PageHeader } from '../../components/ui/Shared'
+import { ThemeToggle } from '../../components/ui/ThemeToggle'
 import { cn } from '../../lib/utils'
 
 const LINKS = [
@@ -65,10 +66,14 @@ export function MoreMenuPage() {
             >
               <Icon className="h-5 w-5" strokeWidth={1.75} />
             </span>
-            <p className="mt-3 text-sm font-semibold text-[#F2F2F4]">{title}</p>
-            <p className="mt-1 text-xs leading-relaxed text-[#8E8E96]">{subtitle}</p>
+            <p className="mt-3 text-sm font-semibold text-text">{title}</p>
+            <p className="mt-1 text-xs leading-relaxed text-text-dim">{subtitle}</p>
           </Link>
         ))}
+      </div>
+      <div className="rounded-card border border-line-soft bg-card p-5">
+        <p className="app-label mb-4">Appearance</p>
+        <ThemeToggle />
       </div>
     </div>
   )

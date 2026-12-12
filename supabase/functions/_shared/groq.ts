@@ -6,7 +6,11 @@
  * Significantly cheaper than Anthropic Claude.
  *
  * Text models: openai/gpt-oss-120b (default), openai/gpt-oss-20b (fast).
- * Vision model: qwen/qwen3.6-27b (supports images + text, JSON mode).
+ * Vision model: qwen/qwen3.8-27b (supports images + text, JSON mode).
+ * NOTE: Groq retires vision models ~quarterly (qwen3.6-27b shut down
+ * 2026-09-14, which silently broke every vision call with a 404). If
+ * vision starts failing everywhere at once, check
+ * https://console.groq.com/docs/deprecations for the replacement id.
  */
 
 export interface GroqConfig {
@@ -16,7 +20,7 @@ export interface GroqConfig {
 
 const DEFAULT_MODEL = "openai/gpt-oss-120b";
 const FAST_MODEL = "openai/gpt-oss-20b";
-const VISION_MODEL = "qwen/qwen3.6-27b";
+const VISION_MODEL = "qwen/qwen3.8-27b";
 
 export interface ContentPart {
   type: "text";

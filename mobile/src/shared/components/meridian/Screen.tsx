@@ -25,7 +25,6 @@ import {
 } from 'react-native';
 
 import { mc } from '../../theme/meridian';
-import { ScreenEnter } from '../motion';
 
 interface ScreenProps {
   children: React.ReactNode;
@@ -122,12 +121,15 @@ const Screen = forwardRef<ScrollView | null, ScreenProps>(function Screen(
     gap: 10,
   };
 
+  // No ScreenEnter fade wrapper here: every reskinned screen already
+  // animates its cards with Rise springs, and stacking a second
+  // opacity-0 container fade under the native slide transition made
+  // screens start blank and blink in (the reported "flicker"). The
+  // native transition + Rise springs are the one entrance system.
   if (!scroll) {
     return (
       <View style={[styles.root, style]}>
-        <ScreenEnter style={styles.flex}>
-          <View style={[styles.body, contentStyle]}>{children}</View>
-        </ScreenEnter>
+        <View style={[styles.body, contentStyle]}>{children}</View>
         {floating}
       </View>
     );
@@ -135,20 +137,18 @@ const Screen = forwardRef<ScrollView | null, ScreenProps>(function Screen(
 
   return (
     <View style={[styles.root, style]}>
-      <ScreenEnter style={styles.flex}>
-        <ScrollView
-          ref={setRefs}
-          style={styles.flex}
-          contentContainerStyle={[styles.content, pad, contentStyle]}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets
-          onScroll={handleScroll}
-          scrollEventThrottle={Math.max(16, scrollEventThrottle)}
-        >
-          {children}
-        </ScrollView>
-      </ScreenEnter>
+      <ScrollView
+        ref={setRefs}
+        style={styles.flex}
+        contentContainerStyle={[styles.content, pad, contentStyle]}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        onScroll={handleScroll}
+        scrollEventThrottle={Math.max(16, scrollEventThrottle)}
+      >
+        {children}
+      </ScrollView>
       {floating}
     </View>
   );

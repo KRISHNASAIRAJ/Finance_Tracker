@@ -7,6 +7,7 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Modal } from '../../../shared/components/KeyboardModal';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 import { colors } from '../../../shared/theme/colors';
 import { rounded } from '../../../shared/theme/spacing';
 
@@ -23,14 +24,30 @@ interface Props {
 
 export default function WalletBalanceEditor({ visible, name, amount, onSave, onClose }: Props) {
   const [value, setValue] = useState('');
+  const [quickValue, setQuickValue] = useState('');
 
   useEffect(() => {
-    if (visible) setValue(amount > 0 ? String(amount / 100) : '');
+    if (visible) {
+      setValue(amount > 0 ? String(amount / 100) : '');
+      setQuickValue('');
+    }
   }, [visible, amount]);
 
   const save = () => {
-    const rupees = parseFloat(value.replace(/,/g, ''));
+    const rupees = parseFloat(sanitizeMoneyInput(value));
     onSave(Number.isFinite(rupees) ? Math.round(rupees * 100) : 0);
+  };
+
+  // Same +/− quick adjust as the bank balance editor: bump the field
+  // value by an amount instead of retyping the whole balance. One-shot —
+  // the quick field clears after applying.
+  const applyQuickAmount = (mode: 'plus' | 'minus') => {
+    const quick = parseFloat(sanitizeMoneyInput(quickValue));
+    if (!Number.isFinite(quick) || quick <= 0) return;
+    const current = parseFloat(sanitizeMoneyInput(value)) || 0;
+    const next = mode === 'plus' ? current + quick : Math.max(0, current - quick);
+    setValue(String(Math.round(next * 100) / 100));
+    setQuickValue('');
   };
 
   return (
@@ -42,12 +59,39 @@ export default function WalletBalanceEditor({ visible, name, amount, onSave, onC
           <TextInput
             style={styles.input}
             value={value}
-            onChangeText={setValue}
-            keyboardType="numeric"
+            onChangeText={(t) => setValue(sanitizeMoneyInput(t))}
+            keyboardType="decimal-pad"
+            maxLength={12}
             placeholder="0"
             placeholderTextColor={colors.onSurfaceVariant}
             autoFocus
           />
+          <Text style={styles.quickLabel}>QUICK AMOUNT (₹)</Text>
+          <TextInput
+            style={styles.quickInput}
+            value={quickValue}
+            onChangeText={(t) => setQuickValue(sanitizeMoneyInput(t))}
+            keyboardType="decimal-pad"
+            maxLength={12}
+            placeholder="Enter amount to add/subtract"
+            placeholderTextColor={colors.onSurfaceVariant}
+          />
+          <View style={styles.quickRow}>
+            <TouchableOpacity
+              style={[styles.quickBtn, styles.quickBtnPlus]}
+              onPress={() => applyQuickAmount('plus')}
+              accessibilityLabel="Add quick amount"
+            >
+              <Text style={[styles.quickBtnText, { color: colors.success }]}>+</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.quickBtn, styles.quickBtnMinus]}
+              onPress={() => applyQuickAmount('minus')}
+              accessibilityLabel="Subtract quick amount"
+            >
+              <Text style={[styles.quickBtnText, { color: colors.error }]}>−</Text>
+            </TouchableOpacity>
+          </View>
           <View style={styles.actions}>
             <TouchableOpacity style={styles.cancel} onPress={onClose}>
               <Text style={styles.cancelText}>Cancel</Text>
@@ -87,6 +131,29 @@ const styles = StyleSheet.create({
     color: colors.onSurface,
     textAlign: 'center',
   },
+  quickLabel: { fontSize: 10, letterSpacing: 1, color: colors.onSurfaceVariant, marginTop: 4 },
+  quickInput: {
+    backgroundColor: colors.background,
+    borderRadius: rounded.DEFAULT,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: colors.onSurface,
+  },
+  quickRow: { flexDirection: 'row', gap: 10 },
+  quickBtn: {
+    width: 44,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  quickBtnPlus: { borderColor: colors.success },
+  quickBtnMinus: { borderColor: colors.error },
+  quickBtnText: { fontSize: 20, fontWeight: '700' },
   actions: { flexDirection: 'row', gap: 10, marginTop: 8 },
   cancel: { flex: 1, paddingVertical: 12, borderRadius: rounded.DEFAULT, alignItems: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   cancelText: { fontSize: 14, fontWeight: '700', color: colors.onSurfaceVariant },

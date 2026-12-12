@@ -21,6 +21,7 @@ import { spacing, rounded } from '../../../shared/theme/spacing';
 import { useInvestmentsStore } from '../store';
 import { deleteCloudSnapshot } from '../hooks/useEquitySync';
 import { useAuth } from '../../../services/AuthProvider';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 const formatCurrency = (paise: number) =>
   `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
@@ -125,7 +126,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     backgroundColor: colors.surface,
-    borderColor: 'rgba(155,165,255,0.08)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.09)' : 'rgba(155,165,255,0.08)'),
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: rounded.lg,
     padding: spacing.cardPadding,

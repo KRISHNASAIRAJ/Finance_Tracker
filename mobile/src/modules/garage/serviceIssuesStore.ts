@@ -86,11 +86,15 @@ export const useServiceIssuesStore = create<ServiceIssuesState>()(
         set((s) => ({
           issues: s.issues.map((i) => (i.id === id ? { ...i, ...patch } : i)),
         }));
-        enq('vehicle_service_issues', 'update', {
-          id,
-          ...patch,
-          user_id: userId || null,
-        });
+        // Full merged row: vehicle/title are NOT NULL, so a partial update
+        // whose cloud row is missing would insert a skeleton and wedge.
+        const merged = get().issues.find((i) => i.id === id);
+        if (merged) {
+          enq('vehicle_service_issues', 'update', {
+            ...merged,
+            user_id: userId || null,
+          });
+        }
       },
 
       toggleFixed: (id, userId) => {

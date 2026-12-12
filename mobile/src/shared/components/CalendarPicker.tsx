@@ -101,9 +101,20 @@ export default function CalendarPicker({ visible, selected, onSelect, onClose }:
     onClose();
   };
 
+  /**
+   * The day grid (and the typed YYYY-MM-DD) is midnight-only, but callers such
+   * as the task form carry a chosen time-of-day in `selected`. Keep it, so
+   * picking a date never silently resets the time to 12:00 am.
+   */
+  const keepSelectedTime = (day: Date): Date => {
+    const merged = new Date(day);
+    merged.setHours(selected.getHours(), selected.getMinutes(), selected.getSeconds(), 0);
+    return merged;
+  };
+
   const commitInput = () => {
     const parsed = fromYMD(inputValue);
-    if (parsed) handleCommit(parsed);
+    if (parsed) handleCommit(keepSelectedTime(parsed));
   };
 
   const isPastDate = (d: Date) => d.getTime() < today.getTime();
@@ -200,7 +211,7 @@ export default function CalendarPicker({ visible, selected, onSelect, onClose }:
                           sel && styles.dayCellSelected,
                           isTodayDate && !sel && styles.dayCellToday,
                         ]}
-                        onPress={() => handleCommit(day)}
+                        onPress={() => handleCommit(keepSelectedTime(day))}
                       >
                         <Text
                           style={[

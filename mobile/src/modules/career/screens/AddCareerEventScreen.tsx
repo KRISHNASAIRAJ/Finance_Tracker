@@ -195,7 +195,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '500',
   },
-  notesInput: { height: 80, paddingTop: 12 },
+  notesInput: { minHeight: 80, paddingTop: 12 },
   typeRow: { flexDirection: 'row', gap: 10 },
   typeChip: {
     flex: 1,

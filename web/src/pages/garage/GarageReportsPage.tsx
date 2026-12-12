@@ -153,10 +153,10 @@ export function GarageReportsPage() {
                     <select
                       value={activeMileageVehicle}
                       onChange={(e) => setMileageVehicle(e.target.value)}
-                      className="h-8 rounded-lg border border-white/10 bg-[#16161A] px-2 text-xs text-white focus:outline-none"
+                      className="h-8 rounded-lg border border-white/10 bg-raised px-2 text-xs text-white focus:outline-none"
                     >
                       {(vehicles ?? []).map((v) => (
-                        <option key={v.id} value={v.name} className="bg-[#16161A] text-white">
+                        <option key={v.id} value={v.name} className="bg-raised text-white">
                           {v.name}
                         </option>
                       ))}

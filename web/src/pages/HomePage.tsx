@@ -14,18 +14,18 @@ import { useFixedExpenses } from '../hooks/data/useFixedExpenses'
 import { useReceivables } from '../hooks/data/useReceivables'
 import { useHoldings } from '../hooks/data/useInvestments'
 import { useFuelFills } from '../hooks/data/useGarage'
-import { useHabitLogs, useSleepLogs } from '../hooks/data/usePersonal'
+import { useHabitLogs, useSettingsContent, useSleepLogs } from '../hooks/data/usePersonal'
 import { Card } from '../components/ui/Card'
-import { StatCard } from '../components/ui/Shared'
+import { StatCard, Skeleton } from '../components/ui/Shared'
 import { TrendArea, GroupedBars, Donut } from '../components/charts/Charts'
-import { AnimatedNumber, staggerContainer, riseItem } from '../components/motion/shared'
+import { AnimatedNumber, AuroraBackdrop, blurItem, dropItem, staggerContainer, riseItem } from '../components/motion/shared'
 import { SEO } from '../components/SEO'
 import { getCategoryIcon } from '../lib/categoryMap'
 import { formatDate, paiseToRupees, paiseToRupeesCompact } from '../lib/format'
 import { istMonthKey, istNow } from '../lib/istDate'
 import { quoteForDate, stressTechniquesForDate, PRINCIPLES, manifestationForDate, imaginationForDate } from '../lib/dailyContent'
 import { getCategory } from '../lib/categoryMap'
-import { HABITS, todayKey, parseHabits, dayProgress, habitStreak } from '../lib/habits'
+import { todayKey, parseHabits, dayProgress, habitStreak, effectiveHabits, parseHabitDefs } from '../lib/habits'
 import { supabase } from '../lib/supabase'
 import type { Transaction } from '../types'
 
@@ -56,14 +56,15 @@ export function HomePage() {
   const { user } = useAuth()
   const userId = user?.id ?? ''
 
-  const { data: txns } = useTransactions(userId)
-  const { data: accounts } = useBankAccounts(userId)
+  const { data: txns, isLoading: txLoading } = useTransactions(userId)
+  const { data: accounts, isLoading: accLoading } = useBankAccounts(userId)
   const { data: cards } = useCreditCards(userId)
   const { data: fixed } = useFixedExpenses(userId)
   const { data: receivables } = useReceivables(userId)
   const { data: holdings } = useHoldings(userId)
   const { data: fuelFills } = useFuelFills(userId)
   const { data: habitLogs } = useHabitLogs(userId)
+  const { data: settings } = useSettingsContent(userId)
   const { data: sleepLogs } = useSleepLogs(userId)
 
   // Daily quote + habits (Home hero)
@@ -76,8 +77,15 @@ export function HomePage() {
     return m
   }, [habitLogs])
   const ticked = habitByDay.get(today) ?? []
-  const habitPct = Math.round(dayProgress(ticked) * 100)
-  const bestStreak = HABITS.reduce(
+  // The user's own habit set (edited/added in Habits), not the 10-item catalog:
+  // a removed habit must not inflate the denominator ("8 of 10" with 8 habits).
+  const habitList = useMemo(
+    () => effectiveHabits(parseHabitDefs(settings?.habit_defs)),
+    [settings?.habit_defs]
+  )
+  const habitDone = ticked.filter((k) => habitList.some((h) => h.key === k)).length
+  const habitPct = Math.round(dayProgress(ticked, habitList) * 100)
+  const bestStreak = habitList.reduce(
     (m, h) => Math.max(m, habitStreak(h.key, (k) => habitByDay.get(k) ?? [])),
     0
   )
@@ -333,13 +341,16 @@ export function HomePage() {
 
   const recentTxns = (txns ?? []).filter((t) => t.type !== 'credit_card_bill').slice(0, 5)
 
+  if (txLoading || accLoading) return <Skeleton className="h-[480px] w-full" />
+
   return (
     <motion.div
-      className="space-y-6"
+      className="relative space-y-6"
       initial="hidden"
       animate="show"
       variants={staggerContainer(0.07)}
     >
+      <AuroraBackdrop />
       <SEO
         title="Meridian — Personal Life Tracker"
         description="Your whole life, one dark dashboard: daily quotes, habits, sleep, AI money notes, finance, wealth, and more."
@@ -349,10 +360,15 @@ export function HomePage() {
       <motion.div variants={riseItem} className="grid grid-cols-1 gap-4 lg:grid-cols-4">
         <Card className="lg:col-span-2">
           <div className="space-y-2.5 px-5 pt-5 pb-6">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#9B8CFF]">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-violet">
               ☀️ Today's quote
             </p>
-            <p className="text-lg font-semibold leading-relaxed text-white">"{quote.text}"</p>
+            <motion.p
+              variants={blurItem}
+              className="text-lg font-semibold leading-relaxed text-white"
+            >
+              "{quote.text}"
+            </motion.p>
             <p className="text-right text-xs text-white/40">— {quote.source}</p>
           </div>
         </Card>
@@ -369,12 +385,12 @@ export function HomePage() {
               <p className="text-3xl font-extrabold tracking-tight text-white tnum">{habitPct}%</p>
               <div className="h-2 overflow-hidden rounded-full bg-white/8">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#9B8CFF] to-[#4DA3FF]"
+                  className="h-full rounded-full bg-gradient-to-r from-violet to-sky"
                   style={{ width: `${Math.max(habitPct, 3)}%` }}
                 />
               </div>
               <p className="text-xs text-white/40">
-                {ticked.length} of {HABITS.length} done
+                {habitDone} of {habitList.length} done
                 {bestStreak > 0 ? ` · best streak ${bestStreak}d 🔥` : ''}
               </p>
             </div>
@@ -413,17 +429,17 @@ export function HomePage() {
 
       {/* Daily Manifestation + Imagination (phone parity — rotates daily, no reminders) */}
       <motion.div variants={riseItem} className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Card className="border-[#9B8CFF]/25">
+        <Card className="border-violet/25">
           <div className="space-y-2.5 px-5 py-5">
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#9B8CFF]">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-violet">
               <Sparkles className="h-3.5 w-3.5" /> Manifestation
             </p>
             <p className="text-[15px] font-medium leading-relaxed text-white">“{manifestation}”</p>
           </div>
         </Card>
-        <Card className="border-[#FFB547]/25">
+        <Card className="border-amber/25">
           <div className="space-y-2.5 px-5 py-5">
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#FFB547]">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-amber">
               <Eye className="h-3.5 w-3.5" /> Imagination
             </p>
             <p className="text-[15px] font-medium leading-relaxed text-white">“{imagination}”</p>
@@ -433,7 +449,7 @@ export function HomePage() {
 
       {/* AI finance note + stress + principles carousel */}
       <motion.div variants={riseItem} className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:auto-rows-fr">
-        <Card className="lg:col-span-1 border-[#FFB547]/20">
+        <Card className="lg:col-span-1 border-amber/20">
           <div
             className="flex h-full cursor-pointer flex-col justify-between gap-4 px-5 py-5"
             role="button"
@@ -450,7 +466,7 @@ export function HomePage() {
           >
             <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#FFB547]">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber">
                 ✨ Money note · AI
               </p>
               <button
@@ -498,10 +514,10 @@ export function HomePage() {
           </div>
         </Card>
 
-        <Card className="lg:col-span-1 border-[#3EE6B0]/20 bg-gradient-to-br from-[#3EE6B0]/6 to-transparent">
+        <Card className="lg:col-span-1 border-mint/20 bg-gradient-to-br from-mint/6 to-transparent">
           <div className="flex h-full flex-col justify-between gap-4 px-5 py-5">
             <div>
-              <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#3EE6B0]">
+              <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-mint">
                 Growth principles
               </p>
               <div key={principleIndex} className="animate-[fadeIn_0.4s_ease]">
@@ -514,7 +530,7 @@ export function HomePage() {
                 <span
                   key={i}
                   className={`h-1.5 rounded-full transition-all ${
-                    i === principleIndex ? 'w-5 bg-[#3EE6B0]' : 'w-1.5 bg-white/15'
+                    i === principleIndex ? 'w-5 bg-mint' : 'w-1.5 bg-white/15'
                   }`}
                 />
               ))}
@@ -523,8 +539,8 @@ export function HomePage() {
         </Card>
       </motion.div>
 
-      {/* Row of stat cards */}
-      <motion.div variants={riseItem} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Row of stat cards — physics drop-in settle */}
+      <motion.div variants={dropItem} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Total Balance" value={totalBalance} format={paiseToRupeesCompact} />
         <StatCard
           label="Card Outstanding"
@@ -598,9 +614,9 @@ export function HomePage() {
                   className="flex items-center gap-3 border-b border-white/5 py-2.5 last:border-0"
                 >
                   {r.type === 'lent' ? (
-                    <ArrowUpRight className="h-4 w-4 text-[#3EE6B0]" />
+                    <ArrowUpRight className="h-4 w-4 text-mint" />
                   ) : (
-                    <ArrowDownLeft className="h-4 w-4 text-[#FF4D66]" />
+                    <ArrowDownLeft className="h-4 w-4 text-red-soft" />
                   )}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm text-white/80">{r.person_name}</p>
@@ -662,7 +678,7 @@ export function HomePage() {
                   <AnimatedNumber
                     value={monthIncome}
                     format={paiseToRupeesCompact}
-                    className="mt-1 text-lg font-semibold text-[#3EE6B0] tnum"
+                    className="mt-1 text-lg font-semibold text-mint tnum"
                   />
                 </div>
               </div>
@@ -684,7 +700,7 @@ export function HomePage() {
                 <AnimatedNumber
                   value={income30}
                   format={paiseToRupeesCompact}
-                  className="text-sm font-semibold text-[#3EE6B0] tnum"
+                  className="text-sm font-semibold text-mint tnum"
                 />
               </div>
             </div>
@@ -735,7 +751,7 @@ export function HomePage() {
                     <p className="truncate text-sm text-white/80">{t.category}</p>
                     <p className="text-xs text-white/35">{formatDate(t.date)}</p>
                   </div>
-                  <span className={`text-sm font-medium tnum ${isOut ? 'text-white' : 'text-[#3EE6B0]'}`}>
+                  <span className={`text-sm font-medium tnum ${isOut ? 'text-white' : 'text-mint'}`}>
                     {isOut ? '−' : '+'}
                     {paiseToRupees(t.amount)}
                   </span>

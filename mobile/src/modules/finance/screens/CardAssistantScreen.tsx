@@ -13,6 +13,8 @@ import { recommendCards, type SuggestionInput } from '../cardEngine';
 import { CARD_DEFINITIONS } from '../cardData';
 import { useFinanceStore } from '../store';
 import { FinanceStackParamList } from '../../../navigation/RootNavigator';
+import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 type SpendMode = 'online' | 'offline' | 'upi';
 
@@ -44,6 +46,7 @@ export default function CardAssistantScreen() {
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState<SpendMode>('online');
   const [storeName, setStoreName] = useState('');
+  const { scrollRef: kbScrollRef, onScroll: kbOnScroll, onFocus: kbOnFocus } = useKeyboardScrollIntoView();
 
   const ownedCardNames = new Set(cards.map((c: any) => c.name.toLowerCase()));
 
@@ -85,7 +88,7 @@ export default function CardAssistantScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <ScrollView ref={kbScrollRef} onScroll={kbOnScroll} scrollEventThrottle={16} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         {/* Spend Mode Toggle */}
         <View style={styles.modeToggleRow}>
           {([
@@ -114,6 +117,7 @@ export default function CardAssistantScreen() {
                 style={styles.textInput}
                 value={amount}
                 onChangeText={setAmount}
+                onFocus={kbOnFocus}
                 keyboardType="decimal-pad"
                 placeholder="Enter spend amount"
                 placeholderTextColor={colors.outline}
@@ -131,6 +135,7 @@ export default function CardAssistantScreen() {
               style={styles.textInput}
               value={storeName}
               onChangeText={setStoreName}
+              onFocus={kbOnFocus}
               placeholder="Amazon, Swiggy..."
               placeholderTextColor={colors.outline}
               autoCapitalize="none"
@@ -218,13 +223,13 @@ export default function CardAssistantScreen() {
         )}
 
         {/* IDFC Fuel Calculator */}
-        <FuelCalculatorBlock />
+        <FuelCalculatorBlock onInputFocus={kbOnFocus} />
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-function FuelCalculatorBlock() {
+function FuelCalculatorBlock({ onInputFocus }: { onInputFocus?: () => void }) {
   const [fuelAmt, setFuelAmt] = useState('');
   const [mode, setMode] = useState<'wallet' | 'tap' | 'none'>('wallet');
   const [grocery, setGrocery] = useState(false);
@@ -268,7 +273,7 @@ function FuelCalculatorBlock() {
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <View style={{ flex: 1 }}>
           <Text style={styles.label}>AMOUNT (₹)</Text>
-          <TextInput style={styles.textInput} value={fuelAmt} onChangeText={setFuelAmt} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor={colors.outline} />
+          <TextInput style={styles.textInput} value={fuelAmt} onChangeText={setFuelAmt} onFocus={onInputFocus} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor={colors.outline} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.label}>TYPE</Text>
@@ -407,7 +412,7 @@ const styles = StyleSheet.create({
   },
   cardSub: { fontSize: 10, color: colors.onSurfaceVariant, marginTop: 2 },
   bestChip: {
-    backgroundColor: 'rgba(226,164,92,0.15)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: rounded.full,
+    backgroundColor: (IS_LIGHT ? 'rgba(255,75,31,0.15)' : 'rgba(226,164,92,0.15)'), paddingHorizontal: 8, paddingVertical: 3, borderRadius: rounded.full,
   },
   bestChipText: { fontSize: 9, fontWeight: '800', color: colors.amber },
   metricsRow: { flexDirection: 'row', gap: 28 },
@@ -416,14 +421,14 @@ const styles = StyleSheet.create({
   metricLbl: { fontSize: 10, color: colors.onSurfaceVariant },
   warnRow: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: 'rgba(226,164,92,0.08)', paddingHorizontal: 8, paddingVertical: 5, borderRadius: rounded.DEFAULT,
+    backgroundColor: (IS_LIGHT ? 'rgba(255,75,31,0.08)' : 'rgba(226,164,92,0.08)'), paddingHorizontal: 8, paddingVertical: 5, borderRadius: rounded.DEFAULT,
   },
   warnText: { fontSize: 10, color: colors.amber, flex: 1 },
   emptyWrap: { alignItems: 'center', paddingVertical: 32, gap: 10 },
   emptyTitle: { fontSize: 15, fontWeight: '700', color: colors.onSurface },
   emptyDesc: { fontSize: 12, color: colors.onSurfaceVariant, textAlign: 'center', lineHeight: 20 },
   fuelBlock: {
-    backgroundColor: 'rgba(89,214,199,0.04)', borderRadius: rounded.lg,
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(89,214,199,0.04)'), borderRadius: rounded.lg,
     borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
     padding: 16, gap: 14, marginTop: 8,
   },
@@ -446,7 +451,7 @@ const styles = StyleSheet.create({
   modeSubPct: { fontSize: 14, fontWeight: '800', color: colors.onSurface },
   modeSubPctSel: { color: colors.primary },
   savingCard: {
-    backgroundColor: 'rgba(89,214,199,0.06)', borderRadius: rounded.DEFAULT,
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.06)' : 'rgba(89,214,199,0.06)'), borderRadius: rounded.DEFAULT,
     borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, padding: 14, gap: 12,
   },
   savingTitle: { fontSize: 13, fontWeight: '700', color: colors.stable, textAlign: 'center' },
@@ -454,7 +459,7 @@ const styles = StyleSheet.create({
   savingVal: { fontSize: 16, fontWeight: '800', color: colors.onSurface },
   savingTotal: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingTop: 10, borderTopWidth: 1, borderTopColor: 'rgba(89,214,199,0.12)',
+    paddingTop: 10, borderTopWidth: 1, borderTopColor: (IS_LIGHT ? 'rgba(20,19,16,0.12)' : 'rgba(89,214,199,0.12)'),
   },
   savingTotalLabel: { fontSize: 11, fontWeight: '700', color: colors.onSurfaceVariant, letterSpacing: 0.5 },
   savingTotalVal: { fontSize: 20, fontWeight: '800', color: colors.stable },

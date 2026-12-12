@@ -134,6 +134,77 @@ describe('buildStateForTabScreen', () => {
     expect(state.routes[0].name).toBe('MainTabs');
   });
 
+  it('rebuilds tab history when jumping FROM Home to another tab (Back must not exit the app)', () => {
+    // Live state while sitting on Home: hydrated (stale:false) with
+    // history=[HomeTab] only. Cloning it verbatim and retargeting the
+    // index to Tasks made TabRouter accept index=Tasks + history=[Home]
+    // — Back at the Tasks root then declined everywhere and Android
+    // exited the app ("Back in Tasks closes the app").
+    const homeKey = 'HomeTab-live';
+    const tasksKey = 'TasksTab-live';
+    const current: any = {
+      index: 0,
+      routes: [
+        {
+          key: 'MainTabs-live',
+          name: 'MainTabs',
+          state: {
+            index: 0,
+            stale: false,
+            history: [{ type: 'route', key: homeKey }],
+            routes: TAB_ORDER.map((name) => ({
+              key: name === 'HomeTab' ? homeKey : name === 'TasksTab' ? tasksKey : `${name}-live`,
+              name,
+            })),
+          },
+        },
+      ],
+    };
+    const state = buildStateForTabScreen(current, 'TasksTab', 'TasksDashboard');
+    const tabs = state.routes[0].state;
+    expect(tabs.index).toBe(TAB_ORDER.indexOf('TasksTab'));
+    expect(tabs.history).toEqual([
+      { type: 'route', key: homeKey },
+      { type: 'route', key: tasksKey },
+    ]);
+  });
+
+  it('history collapses to [HomeTab] when the target IS Home', () => {
+    const current: any = {
+      index: 0,
+      routes: [
+        {
+          key: 'MainTabs-live',
+          name: 'MainTabs',
+          state: {
+            index: 3,
+            stale: false,
+            history: [
+              { type: 'route', key: 'HomeTab-live' },
+              { type: 'route', key: 'TasksTab-live' },
+            ],
+            routes: TAB_ORDER.map((name) => ({ key: `${name}-live`, name })),
+          },
+        },
+      ],
+    };
+    const state = buildStateForTabScreen(current, 'HomeTab');
+    expect(state.routes[0].state.history).toEqual([{ type: 'route', key: 'HomeTab-live' }]);
+  });
+
+  it('SleepTracker sits on MainHome in the Home tab (Back must not land on MoreMenu)', () => {
+    // Regression: the Home sleep card deep-linked into the MoreStack, so
+    // Back from Sleep traversed to MoreMenu. Sleep now also lives in the
+    // HomeStack and Home entry points route there (same fix as habits).
+    const state = buildStateForTabScreen(undefined, 'HomeTab', 'SleepTracker');
+    expect(state.routes.map((r: any) => r.name)).toEqual(['MainTabs']);
+    const home = tabRoute(state, 'HomeTab');
+    expect(stackNames(home)).toEqual(['MainHome', 'SleepTracker']);
+    expect(home.state.index).toBe(1);
+    const history = buildStateForTabScreen(undefined, 'HomeTab', 'SleepHistory');
+    expect(stackNames(tabRoute(history, 'HomeTab'))).toEqual(['MainHome', 'SleepHistory']);
+  });
+
   it('route keys are unique within the built state', () => {
     const state = buildStateForTabScreen(undefined, 'FinanceTab', 'MonthlySpend');
     const keys: string[] = [];

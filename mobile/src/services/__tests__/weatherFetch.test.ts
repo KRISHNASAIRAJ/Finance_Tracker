@@ -2,7 +2,7 @@
  * weather — the live fetch path (GPS, permission, cache and failures).
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Location } from 'expo-location';
+import * as ExpoLocation from 'expo-location';
 
 import {
   clearWeatherCache,
@@ -12,19 +12,21 @@ import {
   type WeatherNow,
 } from '../weather';
 
+// expo-location v19 has NO `Location` namespace export — everything is a
+// top-level named export. The mock mirrors that real shape so a regression
+// to `const { Location } = require('expo-location')` (undefined → silently
+// swallowed → prompt never appears) fails here loudly.
 jest.mock('expo-location', () => ({
-  Location: {
-    getForegroundPermissionsAsync: jest.fn(),
-    requestForegroundPermissionsAsync: jest.fn(),
-    getProviderStatusAsync: jest.fn(),
-    getLastKnownPositionAsync: jest.fn(),
-    getCurrentPositionAsync: jest.fn(),
-    reverseGeocodeAsync: jest.fn(async () => []),
-    Accuracy: { Balanced: 3 },
-  },
+  getForegroundPermissionsAsync: jest.fn(),
+  requestForegroundPermissionsAsync: jest.fn(),
+  getProviderStatusAsync: jest.fn(),
+  getLastKnownPositionAsync: jest.fn(),
+  getCurrentPositionAsync: jest.fn(),
+  reverseGeocodeAsync: jest.fn(async () => []),
+  Accuracy: { Balanced: 3 },
 }));
 
-const loc = Location as unknown as {
+const loc = ExpoLocation as unknown as {
   getForegroundPermissionsAsync: jest.Mock;
   requestForegroundPermissionsAsync: jest.Mock;
   getProviderStatusAsync: jest.Mock;

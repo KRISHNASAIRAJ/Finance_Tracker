@@ -26,6 +26,7 @@ import { useTasksStore } from '../../modules/tasks/store';
 import { useGarageStore } from '../../modules/garage/store';
 import { usePersonalStore } from '../../modules/personal/store';
 import EKGLoader from './EKGLoader';
+import { IS_LIGHT } from '../theme/themeMode';
 
 interface Props {
   children: React.ReactNode;
@@ -262,7 +263,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceContainer,
     borderRadius: rounded.DEFAULT,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.06)' : 'rgba(255,255,255,0.06)'),
     height: 48,
     paddingHorizontal: 14,
     color: colors.onSurface,
@@ -270,7 +271,7 @@ const styles = StyleSheet.create({
   },
   primaryBtn: {
     width: '100%',
-    backgroundColor: colors.primaryContainer,
+    backgroundColor: IS_LIGHT ? '#101010' : colors.primaryContainer,
     borderRadius: rounded.DEFAULT,
     paddingVertical: 14,
     alignItems: 'center',

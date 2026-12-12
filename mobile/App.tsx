@@ -17,13 +17,15 @@ import RootNavigator from './src/navigation/RootNavigator';
 import DrawerMenu from './src/shared/components/DrawerMenu';
 import LoadingScreen from './src/shared/components/LoadingScreen';
 import { navigationTheme } from './src/shared/theme/colors';
+import { IS_LIGHT } from './src/shared/theme/themeMode';
 import RestorePrompt from './src/shared/components/RestorePrompt';
 import AuthGate from './src/shared/components/AuthGate';
 import { exportAllData, TASK_NAME, cleanOldBackups } from './src/services/backupService';
 import { scheduleNextBackup, registerBackupTask } from './src/services/backupScheduler';
-import { scheduleAllReminders, requestNotificationPermission } from './src/services/notificationService';
+import { scheduleAllReminders, requestNotificationPermission, TASK_ACTION_COMPLETE, TASK_ACTION_SNOOZE } from './src/services/notificationService';
 import { loadIpos } from './src/modules/ipos/hooks/useIpoFeed';
 import { setupNotificationHandler } from './src/services/pushNotifications';
+import { applyMealReminderUpdatePolicy } from './src/services/mealReminderPolicy';
 import { AuthProvider } from './src/services/AuthProvider';
 import { registerSyncTask } from './src/services/syncScheduler';
 import { registerSleepLiveSync, triggerSleepLiveSync } from './src/services/sleepLiveSync';
@@ -32,6 +34,7 @@ import { promptBatteryOptimization } from './src/services/batteryOptimization';
 import { pushStatsWidget } from './src/services/statsWidget';
 import { runMarketSyncWatchdog } from './src/services/marketSyncWatchdog';
 import { scheduleMedicationReminders, handleMedicationAction } from './src/services/medicationReminders';
+import { handleTaskNotificationAction } from './src/services/taskNotificationActions';
 import { startMotionTracking } from './src/modules/sleep/sleepMotion';
 import { autoSaveLastNight } from './src/modules/sleep/autoSave';
 import { useSleepStore } from './src/modules/sleep/store';
@@ -112,7 +115,7 @@ function AssistantFab() {
   if (bottom === undefined) return null;
   return (
     <TouchableOpacity
-      onPress={() => (navigationRef as any).navigate('MoreStack', { screen: 'Assistant' })}
+      onPress={() => (navigationRef as any).navigate('Assistant')}
       accessibilityRole="button"
       accessibilityLabel="Open AI assistant"
       style={[assistantFabStyles.fab, { bottom }]}
@@ -152,12 +155,22 @@ TaskManager.defineTask(TASK_NAME, async () => {
   }
 });
 
-// Background handling for the pill-reminder notification buttons. Defined
-// at module scope so it is registered even when the app is not running.
-const MEDICATION_ACTION_TASK = 'meridian-medication-action';
-TaskManager.defineTask(MEDICATION_ACTION_TASK, async ({ data, actionIdentifier }: any) => {
+// Background handling for notification ACTION buttons (pill Skip/Remind
+// AND task Mark-as-complete/Snooze). Defined at module scope so it is
+// registered even when the app is not running: expo-notifications runs
+// this headlessly on an action tap instead of launching the UI — task
+// actions previously had no background task, so Android foregrounded
+// the app (and the cold-start replay could navigate to the task) when
+// the user pressed "Mark as complete". The task-name string is kept
+// from the medication-only version so the existing native registration
+// keeps resolving after an update.
+const NOTIFICATION_ACTION_TASK = 'meridian-medication-action';
+TaskManager.defineTask(NOTIFICATION_ACTION_TASK, async ({ data, actionIdentifier }: any) => {
   try {
-    await handleMedicationAction(actionIdentifier, data ?? {});
+    const handled = await handleMedicationAction(actionIdentifier, data ?? {});
+    if (!handled) {
+      await handleTaskNotificationAction(actionIdentifier, data ?? {});
+    }
   } catch (e) {
     /* best-effort */
     __DEV__ && console.warn('[App] suppressed error', e);
@@ -270,16 +283,19 @@ export default function App() {
     // after that date (exits immediately otherwise). The sync queue attaches
     // the session user id on flush, so no userId is needed here.
     applyScheduledFixedExpenseChanges().catch(() => {});
-    requestNotificationPermission().then(() => {
-      // Refresh the IPO calendar in the background; it re-arms its own
-      // reminders when new dates land (never blocks the other schedules).
-      loadIpos().catch(() => {});
-      scheduleAllReminders();
-      // Pill reminders are scheduled a moment later so the persisted
-      // medication list has finished hydrating.
-      setTimeout(() => scheduleMedicationReminders().catch(() => {}), 1500);
-      setTimeout(() => promptBatteryOptimization(), 3000);
-    });
+    applyMealReminderUpdatePolicy()
+      .catch(() => {})
+      .then(() => requestNotificationPermission())
+      .then(() => {
+        // Refresh the IPO calendar in the background; it re-arms its own
+        // reminders when new dates land (never blocks the other schedules).
+        loadIpos().catch(() => {});
+        scheduleAllReminders();
+        // Pill reminders are scheduled a moment later so the persisted
+        // medication list has finished hydrating.
+        setTimeout(() => scheduleMedicationReminders().catch(() => {}), 1500);
+        setTimeout(() => promptBatteryOptimization(), 3000);
+      });
 
     // The automatic sleep tracker only runs at night (21:30 → 09:30 by
     // default). Re-arm it whenever the app opens: during the day it just
@@ -301,11 +317,11 @@ export default function App() {
     // itself is reused for four hours.
     refreshWeather();
 
-    // Background handler for the pill-reminder action buttons.
+    // Background handler for notification action buttons (pills + tasks).
     try {
       const Notifications = require('expo-notifications');
       if (typeof Notifications.registerTaskAsync === 'function') {
-        Notifications.registerTaskAsync(MEDICATION_ACTION_TASK).catch(() => {});
+        Notifications.registerTaskAsync(NOTIFICATION_ACTION_TASK).catch(() => {});
       }
     } catch (_e) { /* notifications unavailable (Expo Go) */  __DEV__ && console.warn('[App] suppressed error', _e); }
 
@@ -315,6 +331,13 @@ export default function App() {
       if (actionIdentifier) {
         const handled = await handleMedicationAction(actionIdentifier, data, notificationId);
         if (handled) return;
+        const taskHandled = await handleTaskNotificationAction(actionIdentifier, data, notificationId);
+        if (taskHandled) return;
+        // A Complete/Snooze press is NOT a notification tap: never open
+        // the app or navigate for it, even if the task is already gone
+        // (handler returned false). Body taps use the DEFAULT action
+        // identifier and still route below.
+        if (actionIdentifier === TASK_ACTION_COMPLETE || actionIdentifier === TASK_ACTION_SNOOZE) return;
       }
 
       // Route via an explicit reset state (see notificationNavigation.ts):
@@ -354,7 +377,11 @@ export default function App() {
               ToastAndroid.show('Task completed', ToastAndroid.SHORT);
             } catch (_e) { /* best-effort */  __DEV__ && console.warn('[App] suppressed error', _e); }
           }
-          if (nav.canGoBack()) nav.goBack();
+          // Reset to Home (not a single goBack — that popped to whatever
+          // sat under the current screen, or stayed on Finance/Garage).
+          nav.dispatch(CommonActions.reset(tabStackNavigationState('HomeTab', [
+            { name: 'MainHome' },
+          ]) as any));
         } else if (url.includes('add-expense')) {
           nav.dispatch(CommonActions.reset(tabStackNavigationState('FinanceTab', [
             { name: 'FinanceHome' }, { name: 'AddExpense' },
@@ -508,7 +535,7 @@ export default function App() {
         <AuthGate>
           <SafeAreaProvider>
             <NavigationContainer ref={navigationRef} theme={navigationTheme}>
-              <StatusBar style="light" />
+              <StatusBar style={IS_LIGHT ? 'dark' : 'light'} />
               <RestorePrompt />
               <RootNavigator />
               <DrawerMenu />

@@ -36,6 +36,7 @@ import { FinanceStackParamList } from '../../../navigation/RootNavigator';
 import { navigateToTabScreen } from '../../../navigation/deepNavigate';
 import { useGarageStore } from '../../garage/store';
 import { useAuth } from '../../../services/AuthProvider';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 
 type NavigationProp = NativeStackNavigationProp<FinanceStackParamList, 'MonthlySpend'>;
 
@@ -448,8 +449,9 @@ export default function MonthlySpendScreen() {
               <TextInput
                 style={styles.inp}
                 value={budgetInput}
-                onChangeText={setBudgetInput}
+                onChangeText={(t) => setBudgetInput(sanitizeMoneyInput(t))}
                 keyboardType="decimal-pad"
+                  maxLength={12}
                 placeholder="0"
                 placeholderTextColor={mc.textFaint}
                 autoFocus

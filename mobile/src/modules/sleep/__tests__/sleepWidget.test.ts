@@ -4,6 +4,7 @@
  */
 import {
   computeSleepWidgetPayload,
+  computeStageSegments,
   lastNightBuckets,
   latestSleepEntry,
 } from '../../../services/sleepWidget';
@@ -39,11 +40,14 @@ describe('lastNightBuckets', () => {
     expect(lastNightBuckets(all).map((x) => x.m)).toEqual([2000]);
   });
 
-  it('falls back to the gap split when the window misses the recorded sleep', () => {
-    // A misconfigured night window must never blank the widget lanes.
+  it('returns nothing when only stray daytime buckets exist (no fake night)', () => {
+    // Regression: the old fall-through returned the noon buckets as the
+    // "night", shipping 3 flat lines to the widget. With no night-length
+    // group anywhere, the honest answer is empty — computeStageSegments
+    // then anchors on the saved entry instead.
     const noon = minute(2026, 11, 17, 14, 0);
     const all = [bucket(noon), bucket(noon + 5)];
-    expect(lastNightBuckets(all, START, END).map((x) => x.m)).toEqual([noon, noon + 5]);
+    expect(lastNightBuckets(all, START, END)).toEqual([]);
   });
 });
 import type { SleepEntry } from '../store';
@@ -137,5 +141,76 @@ describe('computeSleepWidgetPayload', () => {
     };
     const payload = computeSleepWidgetPayload([night], now);
     expect(payload.quality).toBe(5);
+  });
+});
+
+describe('stage lanes (DEEP/LIGHT/AWAKE) — flat-line regressions', () => {
+  /** A full recorded night: still minutes with one awake interruption. */
+  function nightBuckets(bedMin: number, minutes = 420): MotionBucket[] {
+    const out: MotionBucket[] = [];
+    for (let i = 0; i < minutes; i++) {
+      const m = bedMin + i;
+      // One awake minute (sustained movement) halfway through.
+      const awake = i === Math.floor(minutes / 2);
+      out.push({ m, v: awake ? 2.5 : 0.1, s: awake ? 45 : 0 });
+    }
+    return out;
+  }
+
+  const bed = minute(2026, 11, 16, 22, 30); // 22:30 local
+  const wake = bed + 420; // +7h → 05:30 local, inside the 21:30→09:30 window
+
+  it('draws DEEP/LIGHT/AWAKE bars for a normal recorded night', () => {
+    const segs = computeStageSegments(nightBuckets(bed), 'medium', START, END);
+    const total = (l: number[][]) => l.reduce((s, [, len]) => s + len, 0);
+    expect(total(segs.deep)).toBeGreaterThan(0.5);
+    expect(total(segs.awake)).toBeGreaterThan(0);
+    expect(total(segs.deep) + total(segs.light) + total(segs.awake)).toBeCloseTo(1, 1);
+  });
+
+  it('anchors on the saved entry when the window misses the night', () => {
+    // Regression: the night was recorded under an older window (or the
+    // window was changed since). The entry times/score showed, but the
+    // window-based selection returned only a post-wake morning stray and
+    // the lanes rendered as 3 flat lines.
+    const saved = entry(
+      new Date(bed * 60000).toISOString(),
+      new Date(wake * 60000).toISOString(),
+    );
+    // Window that excludes the night entirely.
+    const segs = computeStageSegments(nightBuckets(bed), 'medium', 8 * 60, 17 * 60, saved);
+    const total = (l: number[][]) => l.reduce((s, [, len]) => s + len, 0);
+    expect(total(segs.deep)).toBeGreaterThan(0.5);
+    expect(total(segs.awake)).toBeGreaterThan(0);
+    expect(total(segs.deep) + total(segs.light) + total(segs.awake)).toBeCloseTo(1, 1);
+  });
+
+  it('never ships a lone post-wake group as the night', () => {
+    // Buckets only AFTER the night (morning phone use): the gap-split tail
+    // is 2 buckets 5 minutes apart — a stray, not a night. Without an
+    // entry there is nothing honest to draw.
+    const morning = [bucket(wake + 30), bucket(wake + 35)];
+    expect(lastNightBuckets(morning, START, END)).toEqual([]);
+    expect(computeStageSegments(morning, 'medium', START, END)).toEqual({
+      deep: [],
+      light: [],
+      awake: [],
+    });
+  });
+
+  it('payload stages come from the entry when the window misses', () => {
+    const saved = entry(
+      new Date(bed * 60000).toISOString(),
+      new Date(wake * 60000).toISOString(),
+    );
+    const now = new Date(wake * 60000 + 3600000);
+    const payload = computeSleepWidgetPayload([saved], now, {
+      buckets: nightBuckets(bed),
+      sleepStartMin: 8 * 60,
+      sleepEndMin: 17 * 60,
+    });
+    expect(payload.hasSleep).toBe(true);
+    const total = (l: number[][]) => l.reduce((s, [, len]) => s + len, 0);
+    expect(total(payload.stages.deep)).toBeGreaterThan(0.5);
   });
 });

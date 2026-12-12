@@ -3,7 +3,11 @@
  *
  * The glyphs are the flat, solid MaterialCommunityIcons set — the same
  * minimal filled style OxygenOS uses — so every glyph is one colour.
+ *
+ * Colours are the dark-mode pastels; in light mode they are deepened at
+ * load (LIGHT_COLOR_FOR) so icons stay legible on white cards/tints.
  */
+import { IS_LIGHT } from './theme/themeMode';
 export interface Category {
   name: string;
   icon: string;
@@ -83,13 +87,68 @@ export function getCategoryIcon(category: string): string {
   return found ? found.icon : "dots-horizontal";
 }
 
-const PALETTE = [
+/** Dark pastel → light-mode deepened equivalent (same hues, white-safe). */
+const LIGHT_COLOR_FOR: Record<string, string> = {
+  '#ffb2b9': '#D6336C',
+  '#5ee6ff': '#0891B2',
+  '#ea6479': '#D63A4E',
+  '#59d6c7': '#0E9384',
+  '#d0bcff': '#7C5CFF',
+  '#ffdadc': '#E56B7A',
+  '#00cbe6': '#0284C7',
+  '#38bdf8': '#0369A1',
+  '#a78bfa': '#7C3AED',
+  '#f472b6': '#DB2777',
+  '#e879f9': '#C026D3',
+  '#ef4444': '#DC2626',
+  '#22d3ee': '#0E7490',
+  '#9ba5ff': '#5B6BE0',
+  '#b8bfff': '#8B9BF5',
+  '#7c89e8': '#5568D8',
+  '#6b7add': '#4758C4',
+  '#5a6bd1': '#3B4BAE',
+  '#7de0d5': '#14A08E',
+  '#3ec2b3': '#0B7A6E',
+  '#2daea0': '#0A665C',
+  '#1c9a8e': '#085349',
+  '#ff887d': '#E14B3C',
+  '#ffa69d': '#EA6A5C',
+  '#ff6b5e': '#D63A2A',
+  '#e87065': '#C22F24',
+  '#d1584e': '#A9251E',
+  '#e2a45c': '#B97A26',
+  '#ecb87a': '#C98F3D',
+  '#d4903e': '#A96F24',
+  '#e8c590': '#B98A45',
+  '#f0d4a8': '#A87F3E',
+  '#bce85d': '#6E9A12',
+  '#ccf07a': '#7FA81C',
+  '#a8d440': '#648A0E',
+  '#94c028': '#55750B',
+  '#80a814': '#476108',
+};
+
+function lighten(hex: string): string {
+  return IS_LIGHT ? (LIGHT_COLOR_FOR[hex.toLowerCase()] ?? hex) : hex;
+}
+
+// Deepen the canonical category colours for the light design (in place —
+// the arrays above stay the single source for names/icons either way).
+if (IS_LIGHT) {
+  for (const c of [...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES]) {
+    c.color = lighten(c.color);
+  }
+}
+
+const PALETTE_DARK = [
   '#9BA5FF', '#B8BFFF', '#7C89E8', '#6B7ADD', '#5A6BD1',
   '#59D6C7', '#7DE0D5', '#3EC2B3', '#2DAEA0', '#1C9A8E',
   '#FF887D', '#FFA69D', '#FF6B5E', '#E87065', '#D1584E',
   '#E2A45C', '#ECB87A', '#D4903E', '#E8C590', '#F0D4A8',
   '#BCE85D', '#CCF07A', '#A8D440', '#94C028', '#80A814',
 ];
+
+const PALETTE = PALETTE_DARK.map(lighten);
 
 function hashString(s: string): number {
   let hash = 0;

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../../../services/supabaseClient';
 import { useAuth } from '../../../services/AuthProvider';
 import { useMedicationsStore, Medication, parseDoseTimes } from '../store';
+import { reconcileById, waitForHydration } from '../../../services/reconcileList';
 
 interface SyncState {
   loading: boolean;
@@ -27,7 +28,7 @@ export function useMedicationsSync() {
   useEffect(() => {
     if (!user || synced.current) return;
     synced.current = true;
-    doPull(user.id).then(() => {
+    pullMedications(user.id).then(() => {
       setState({ loading: false, error: null, lastSyncAt: new Date() });
     });
   }, [user]);
@@ -35,14 +36,15 @@ export function useMedicationsSync() {
   const pullFromCloud = useCallback(async () => {
     if (!user) return;
     setState({ loading: true, error: null, lastSyncAt: null });
-    await doPull(user.id);
+    await pullMedications(user.id);
     setState({ loading: false, error: null, lastSyncAt: new Date() });
   }, [user]);
 
   return { ...state, pullFromCloud };
 }
 
-async function doPull(userId: string) {
+export async function pullMedications(userId: string) {
+  await waitForHydration(useMedicationsStore);
   try {
     const { processSyncQueue } = require('../../../services/syncQueue');
     await processSyncQueue(true);
@@ -67,10 +69,7 @@ async function doPull(userId: string) {
   const store = useMedicationsStore;
 
   if (data && data.length > 0) {
-    const existingIds = new Set(store.getState().medications.map((m) => m.id));
-    const incoming: Medication[] = (data as Array<Record<string, unknown>>)
-      .filter((r) => !existingIds.has(r.id as string))
-      .filter((r) => !pendingIds.has(`medications|${r.id}`))
+    const cloudItems: Medication[] = (data as Array<Record<string, unknown>>)
       .map((r) => ({
         id: r.id as string,
         name: (r.name as string) ?? '',
@@ -80,8 +79,9 @@ async function doPull(userId: string) {
         active: r.active !== false,
       }))
       .filter((m) => m.name);
-    if (incoming.length > 0) {
-      store.setState({ medications: [...store.getState().medications, ...incoming] });
+    const merged = reconcileById(store.getState().medications, cloudItems, 'medications', pendingIds);
+    if (JSON.stringify(merged) !== JSON.stringify(store.getState().medications)) {
+      store.setState({ medications: merged });
     }
   }
 

@@ -17,7 +17,11 @@
   <!-- The weather (the temperature in the widget) — the GPS + Open-Meteo.
        These have to be in the committed manifest: the CI builds it as it is
        (it does not run expo prebuild), so the permission in app.json alone
-       would never make it into the APK. -->
+       would never make it into the APK. The rationale string lives here for
+       the same reason (app.json plugins are ignored in this committed
+       android/ project — adding them fails expo-doctor's
+       AppConfigFieldsNotSynced check): "Meridian uses your location only to
+       show the local weather temperature." -->
   <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
   <!-- Android 13+ notifications (merged in from expo-notifications as well) -->

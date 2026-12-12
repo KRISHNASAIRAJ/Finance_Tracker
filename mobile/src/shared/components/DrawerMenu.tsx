@@ -285,6 +285,14 @@ export default function DrawerMenu() {
         onPress: () => go(() => navigateToTabScreen('HomeTab', 'MainHome')),
       },
       {
+        id: 'habits',
+        label: 'Habits',
+        icon: 'flame-outline',
+        color: mc.redSoft,
+        bg: mc.redDim,
+        onPress: () => go(() => navigateToTabScreen('HomeTab', 'HabitTracker')),
+      },
+      {
         id: 'meals',
         label: 'Meals',
         icon: 'restaurant-outline',
@@ -298,7 +306,7 @@ export default function DrawerMenu() {
         icon: 'moon-outline',
         color: mc.violet,
         bg: mc.violetDim,
-        onPress: () => go(() => navigateToMoreScreen('SleepTracker')),
+        onPress: () => go(() => navigateToTabScreen('HomeTab', 'SleepTracker')),
       },
       {
         id: 'occipital',
@@ -376,7 +384,7 @@ export default function DrawerMenu() {
         icon: 'mic-outline',
         color: mc.violet,
         bg: mc.violetDim,
-        onPress: () => go(() => navigateToMoreScreen('Assistant')),
+        onPress: () => go(() => (navigationRef as any).navigate('Assistant')),
       },
       {
         id: 'offers',

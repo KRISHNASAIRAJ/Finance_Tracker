@@ -110,6 +110,19 @@ export function buildStateForTabScreen(
   }
   const tabIndex = TAB_ORDER.indexOf(tabName);
   tabsRoute.state.index = tabIndex >= 0 ? tabIndex : 0;
+  // Rebuild tab history to match the new index (firstRoute semantics:
+  // [HomeTab] at Home, [HomeTab, target] elsewhere). The cloned live
+  // state carries history=[HomeTab] + stale:false when jumping FROM
+  // Home, and TabRouter returns such state verbatim without rebuilding
+  // history — so Back at the target tab root found history.length===1,
+  // declined, and Android exited the app (Tasks-via-Home-card repro).
+  tabsRoute.state.history =
+    tabsRoute.state.index === 0
+      ? [{ type: 'route', key: tabsRoute.state.routes[0].key }]
+      : [
+          { type: 'route', key: tabsRoute.state.routes[0].key },
+          { type: 'route', key: tabsRoute.state.routes[tabsRoute.state.index].key },
+        ];
   const tabRoute = tabsRoute.state.routes[tabsRoute.state.index];
   // Clear any stale nested params (e.g. {screen, params} left by an earlier
   // nested navigate) so they can't be reinterpreted against the new state.

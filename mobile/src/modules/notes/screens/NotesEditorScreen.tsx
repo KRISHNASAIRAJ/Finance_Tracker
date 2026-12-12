@@ -7,7 +7,7 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AppState, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View,
+  AppState, KeyboardAvoidingView, Platform, ScrollView, Share, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,7 +20,7 @@ import {
   AUTOSAVE_MS,
 } from '../types';
 import {
-  exportAsText, FormatKind, formatRange, titleFromBody,
+  autoformatOnSpace, continueListOnEnter, exportAsText, FormatKind, formatRange, titleFromBody,
 } from '../markdown';
 import {
   currentText, flushDraft, makeHistory, pushHistory, redo, undo,
@@ -101,6 +101,30 @@ export default function NotesEditorScreen() {
     setHistory((h) => pushHistory(h, text));
   };
 
+  /** Move the caret after a programmatic rewrite (autoformat / list continue). */
+  const applyAuto = (result: { text: string; cursor: number }) => {
+    applyText(result.text);
+    setSelection({ start: result.cursor, end: result.cursor });
+    setTimeout(() => inputRef.current?.setSelection?.(result.cursor, result.cursor), 0);
+  };
+
+  const handleChangeText = (next: string) => {
+    const prev = draftRef.current;
+    // Only react to a single inserted character, located by diffing: the
+    // caret position is not needed (and selection state may lag a keystroke).
+    if (next.length === prev.length + 1) {
+      const at = firstDiff(prev, next);
+      if (next[at] === ' ') {
+        const auto = autoformatOnSpace(next, at + 1);
+        if (auto) { applyAuto(auto); return; }
+      } else if (next[at] === '\n') {
+        const cont = continueListOnEnter(next, at + 1);
+        if (cont) { applyAuto(cont); return; }
+      }
+    }
+    applyText(next);
+  };
+
   const applyFormat = (kind: FormatKind) => {
     const result = formatRange(draftRef.current, selection.start, selection.end, kind);
     applyText(result.text);
@@ -163,7 +187,9 @@ export default function NotesEditorScreen() {
         right={
           <View style={styles.headerActions}>
             <PressScale
-              onPress={() => setActionsVisible(true)}
+              onPress={() => {
+                Share.share({ message: shareText() }).catch(() => {});
+              }}
               scale={0.9}
               accessibilityLabel="Share note"
               style={styles.headerBtn}
@@ -194,7 +220,7 @@ export default function NotesEditorScreen() {
           ref={inputRef}
           style={styles.input}
           value={draft}
-          onChangeText={applyText}
+          onChangeText={handleChangeText}
           onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
           placeholder="Start writing…"
           placeholderTextColor={mc.textGhost}
@@ -251,6 +277,14 @@ export default function NotesEditorScreen() {
       />
     </KeyboardAvoidingView>
   );
+}
+
+/** Index of the first differing character (the edit position). */
+function firstDiff(a: string, b: string): number {
+  const max = Math.min(a.length, b.length);
+  let i = 0;
+  while (i < max && a[i] === b[i]) i++;
+  return i;
 }
 
 const styles = StyleSheet.create({

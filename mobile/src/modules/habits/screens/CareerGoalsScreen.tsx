@@ -31,6 +31,7 @@ import { useCareerGoalsStore } from '../careerGoalsStore';
 import { useAuth } from '../../../services/AuthProvider';
 import { MoreStackParamList } from '../../../navigation/RootNavigator';
 import { styles } from './CareerGoalsScreen.styles';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 type Nav = NativeStackNavigationProp<MoreStackParamList>;
 
@@ -134,7 +135,7 @@ export default function CareerGoalsScreen() {
           <Entrance index={0}>
             <View style={styles.activeBanner}>
               <LinearGradient
-                colors={['rgba(139,149,255,0.16)', 'rgba(79,219,204,0.08)', 'rgba(0,0,0,0)']}
+                colors={[(IS_LIGHT ? 'rgba(255,75,31,0.16)' : 'rgba(139,149,255,0.16)'), (IS_LIGHT ? 'rgba(255,75,31,0.08)' : 'rgba(79,219,204,0.08)'), 'rgba(0,0,0,0)']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={StyleSheet.absoluteFill}

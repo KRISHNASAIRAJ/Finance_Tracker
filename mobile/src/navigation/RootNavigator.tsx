@@ -1,17 +1,17 @@
 /**
  * RootNavigator — Root React Navigation setup: bottom tab navigator and all stack screens.
  */
-import React from 'react';
-import { StyleSheet } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, StyleSheet, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { getFocusedRouteNameFromRoute, NavigatorScreenParams } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { View } from 'react-native';
 
 import { colors } from '../shared/theme/colors';
 import { mc } from '../shared/theme/meridian';
+import { IS_LIGHT } from '../shared/theme/themeMode';
 import { GarageSyncInitializer } from '../modules/garage/hooks/useGarageSync';
 import AppSyncInitializer from '../services/AppSyncInitializer';
 
@@ -167,7 +167,6 @@ export type MoreStackParamList = {
   BuyList: undefined;
   GroceryList: undefined;
   RoutineEssentials: { essentialId?: string } | undefined;
-  Assistant: undefined;
   Offers: undefined;
   PillReminder: undefined;
   People: undefined;
@@ -175,7 +174,7 @@ export type MoreStackParamList = {
   AddCareerEvent: { eventId?: string } | undefined;
   MealLogger: undefined;
   MealAISuggestions: undefined;
-  MealAIConfirm: { imageBase64?: string; textDescription?: string; mealType?: string } | undefined;
+  MealAIConfirm: { imageBase64?: string; textDescription?: string; mealType?: string; date?: string } | undefined;
   MealEdit: { entryId?: string; date?: string; mealType?: string } | undefined;
   QuickMeals: { date?: string } | undefined;
   MealChat: { date?: string } | undefined;
@@ -200,11 +199,20 @@ export type RootTabParamList = {
 
 export type HomeStackParamList = {
   MainHome: undefined;
+  HabitTracker: undefined;
+  // Opened from the Home sleep card / drawer / sleep notifications /
+  // assistant so Back returns to Home instead of the More menu. The same
+  // screens are ALSO registered in the MoreStack (entered from the More
+  // menu) — a screen name may exist in two stacks; navigation picks the
+  // stack it is dispatched from.
+  SleepTracker: undefined;
+  SleepHistory: undefined;
 };
 
 export type RootStackParamList = {
   MainTabs: NavigatorScreenParams<RootTabParamList> | undefined;
   Notifications: undefined;
+  Assistant: undefined;
   MoreStack: NavigatorScreenParams<MoreStackParamList> | undefined;
 };
 
@@ -244,6 +252,11 @@ function HomeStackNavigator() {
   return (
     <HomeStack.Navigator screenOptions={stackScreenOptions}>
       <HomeStack.Screen name="MainHome" component={MainHomeScreen} />
+      {/* Opened from the Home cards: pushed on the Home stack so Back
+          returns to Home instead of the More menu. */}
+      <HomeStack.Screen name="HabitTracker" component={HabitTrackerScreen} />
+      <HomeStack.Screen name="SleepTracker" component={SleepDashboardScreen} />
+      <HomeStack.Screen name="SleepHistory" component={SleepHistoryScreen} />
     </HomeStack.Navigator>
   );
 }
@@ -333,7 +346,6 @@ function MoreStackNavigator() {
       <MoreStack.Screen name="BuyList" component={BuyListScreen} />
       <MoreStack.Screen name="GroceryList" component={GroceryListScreen} />
       <MoreStack.Screen name="RoutineEssentials" component={RoutineEssentialsScreen} />
-      <MoreStack.Screen name="Assistant" component={AssistantScreen} options={modalScreenOptions} />
       <MoreStack.Screen name="Offers" component={OffersScreen} />
       <MoreStack.Screen name="PillReminder" component={PillReminderScreen} />
       <MoreStack.Screen name="People" component={PeopleScreen} />
@@ -382,18 +394,14 @@ function TabNavigator() {
           }
 
           return (
-            <View
-              style={[
-                styles.tabIcon,
-                focused && { backgroundColor: mc.redDim },
-              ]}
-            >
-              <Ionicons name={iconName} size={21} color={focused ? mc.redSoft : color} />
-            </View>
+            <TabIcon focused={focused} iconName={iconName} color={color} />
           );
           },
-          tabBarActiveTintColor: mc.redSoft,
-          tabBarInactiveTintColor: mc.textFaint,
+          // Dark: the shipped pill (card fill, red-soft active). Light: the
+          // reference's floating BLACK pill — white active icon/label,
+          // orange dot (see TabIcon), warm grey inactive tint.
+          tabBarActiveTintColor: IS_LIGHT ? '#FFFFFF' : mc.redSoft,
+          tabBarInactiveTintColor: IS_LIGHT ? '#7A7A76' : mc.textFaint,
           tabBarStyle: showTabBar
             ? {
                 position: 'absolute',
@@ -404,12 +412,12 @@ function TabNavigator() {
                 paddingBottom: 6,
                 paddingTop: 6,
                 borderRadius: 30,
-                backgroundColor: mc.card,
+                backgroundColor: IS_LIGHT ? mc.cardBlack : mc.card,
                 borderTopWidth: 0,
                 borderWidth: 0,
                 shadowColor: '#000000',
                 shadowOffset: { width: 0, height: 6 },
-                shadowOpacity: 0.35,
+                shadowOpacity: IS_LIGHT ? 0.28 : 0.35,
                 shadowRadius: 16,
                 elevation: 10,
               }
@@ -419,7 +427,11 @@ function TabNavigator() {
             fontWeight: '600',
           },
           headerShown: false,
-          animation: 'shift' as const,
+          // Instant tab switches: 'shift' cross-faded/slid the incoming
+          // screen while it mounted, stacking under the cards' Rise
+          // springs — screens started blank and blinked in (the reported
+          // flicker, clearest on the first Wealth visit).
+          animation: 'none' as const,
         };
       }}
     >
@@ -452,6 +464,55 @@ function TabNavigator() {
   );
 }
 
+/**
+ * TabIcon — the bottom-tab glyph with a spring pop when its tab becomes
+ * active (the reference reels' springy tab feedback). Mounts at the
+ * resting scale so there is no pop on first layout, only on focus change.
+ */
+function TabIcon({
+  focused,
+  iconName,
+  color,
+}: {
+  focused: boolean;
+  iconName: keyof typeof Ionicons.glyphMap;
+  color: string;
+}) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+    scale.setValue(focused ? 0.82 : 1);
+    Animated.spring(scale, {
+      toValue: focused ? 1 : 0.92,
+      stiffness: 320,
+      damping: 14,
+      mass: 0.6,
+      useNativeDriver: true,
+    }).start();
+  }, [focused, scale]);
+  return (
+    <Animated.View
+      style={[
+        styles.tabIcon,
+        // Light: no chip — white icon + orange dot under it (reference pill).
+        focused && !IS_LIGHT && { backgroundColor: mc.redDim },
+        { transform: [{ scale }] },
+      ]}
+    >
+      <Ionicons
+        name={iconName}
+        size={21}
+        color={focused ? (IS_LIGHT ? '#FFFFFF' : mc.redSoft) : color}
+      />
+      {focused && IS_LIGHT ? <View style={styles.tabDot} /> : null}
+    </Animated.View>
+  );
+}
+
 const styles = StyleSheet.create({
   tabIcon: {
     width: 44,
@@ -459,6 +520,13 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  tabDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: mc.signal,
+    marginTop: 2,
   },
 });
 
@@ -470,13 +538,20 @@ export default function RootNavigator() {
       <RootStack.Navigator
         screenOptions={{
           headerShown: false,
-          animation: 'fade' as const,
+          // No container fade: it cross-faded MainTabs against the modal
+          // screens, flashing a blank frame on return. Modals keep their
+          // own slide options below.
+          animation: 'none' as const,
           contentStyle: { backgroundColor: colors.background },
         }}
       >
         <RootStack.Screen name="MainTabs" component={TabNavigator} />
         <RootStack.Screen name="MoreStack" component={MoreStackNavigator} />
         <RootStack.Screen name="Notifications" component={NotificationsScreen} options={modalScreenOptions} />
+        {/* Assistant is a root-level modal (like Notifications) so the FAB
+            and drawer open it directly and Back always returns to the
+            originating tab — no partial MoreStack state involved. */}
+        <RootStack.Screen name="Assistant" component={AssistantScreen} options={modalScreenOptions} />
       </RootStack.Navigator>
     </>
   );

@@ -199,13 +199,13 @@ export function OccipitalCarePage() {
         action={
           <div className="flex items-center gap-2">
             {streak > 0 && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFB547]/15 px-3 py-1.5 text-xs font-semibold text-[#FFB547]">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber/15 px-3 py-1.5 text-xs font-semibold text-amber">
                 <Flame className="h-3.5 w-3.5" /> {streak}-day streak
               </span>
             )}
             <button
               onClick={() => setShowGuide((v) => !v)}
-              className="rounded-full border border-line-soft bg-card px-3.5 py-1.5 text-xs font-medium text-[#8E8E96] transition-colors hover:text-[#F2F2F4]"
+              className="rounded-full border border-line-soft bg-card px-3.5 py-1.5 text-xs font-medium text-text-dim transition-colors hover:text-text"
             >
               {showGuide ? 'Hide guide' : 'Care guide'}
             </button>
@@ -217,13 +217,13 @@ export function OccipitalCarePage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="app-label">Today's care checklist</p>
-            <p className="mt-1.5 text-2xl font-medium text-[#F2F2F4] tnum">
+            <p className="mt-1.5 text-2xl font-medium text-text tnum">
               {todayData.done.length} of {HABITS.length} · {pct}%
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <HeartPulse className="h-4 w-4 text-[#FF4D66]" />
-            <span className="text-xs text-[#8E8E96]">Pain today</span>
+            <HeartPulse className="h-4 w-4 text-red-soft" />
+            <span className="text-xs text-text-dim">Pain today</span>
             {[0, 2, 4, 6, 8, 10].map((v) => (
               <button
                 key={v}
@@ -232,9 +232,9 @@ export function OccipitalCarePage() {
                   'h-8 w-8 rounded-full text-xs font-semibold tnum transition-colors',
                   todayData.pain === v
                     ? v >= 7
-                      ? 'bg-[#EB0028] text-white'
-                      : 'bg-[#FFB547] text-[#0A0A0C]'
-                    : 'bg-raised text-[#8E8E96] hover:text-[#F2F2F4]',
+                      ? 'bg-red text-white'
+                      : 'bg-amber text-[#0A0A0C]'
+                    : 'bg-raised text-text-dim hover:text-text',
                 )}
               >
                 {v}
@@ -244,7 +244,7 @@ export function OccipitalCarePage() {
         </div>
         <div className="mt-4 h-2 overflow-hidden rounded-full bg-track">
           <div
-            className="h-full rounded-full bg-[#3EE6B0] transition-all duration-500"
+            className="h-full rounded-full bg-mint transition-all duration-500"
             style={{ width: `${Math.max(pct, 2)}%` }}
           />
         </div>
@@ -266,13 +266,13 @@ export function OccipitalCarePage() {
                         className={cn(
                           'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors',
                           done
-                            ? 'border-transparent bg-[#3EE6B0] text-[#0A0A0C]'
+                            ? 'border-transparent bg-mint text-[#0A0A0C]'
                             : 'border-checkbox text-transparent',
                         )}
                       >
                         <Check className="h-3.5 w-3.5" strokeWidth={3} />
                       </span>
-                      <span className={cn(done ? 'text-[#6E6E76] line-through' : 'text-[#F2F2F4]')}>
+                      <span className={cn(done ? 'text-text-faint line-through' : 'text-text')}>
                         {habit.label}
                       </span>
                     </button>
@@ -282,7 +282,7 @@ export function OccipitalCarePage() {
             </div>
           ))}
         </div>
-        <p className="mt-4 text-[11px] text-[#55555C]">
+        <p className="mt-4 text-[11px] text-text-ghost">
           Saved on this browser (localStorage). The phone keeps its own on-device copy for this
           module — tick both places if you use them side by side.
         </p>
@@ -291,17 +291,17 @@ export function OccipitalCarePage() {
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
         {EXERCISES.map((ex) => (
           <Card key={ex.title} className="p-5">
-            <p className="text-sm font-semibold text-[#F2F2F4]">{ex.title}</p>
-            <p className="mt-0.5 text-xs text-[#8E8E96]">{ex.subtitle}</p>
-            <span className="mt-2.5 inline-block rounded-full bg-[#9B8CFF]/12 px-2.5 py-1 text-[11px] font-semibold text-[#9B8CFF]">
+            <p className="text-sm font-semibold text-text">{ex.title}</p>
+            <p className="mt-0.5 text-xs text-text-dim">{ex.subtitle}</p>
+            <span className="mt-2.5 inline-block rounded-full bg-violet/12 px-2.5 py-1 text-[11px] font-semibold text-violet">
               {ex.dose}
             </span>
-            <ol className="mt-3 list-decimal space-y-1.5 pl-4 text-[13px] leading-relaxed text-[#8E8E96]">
+            <ol className="mt-3 list-decimal space-y-1.5 pl-4 text-[13px] leading-relaxed text-text-dim">
               {ex.steps.map((step) => (
                 <li key={step}>{step}</li>
               ))}
             </ol>
-            <p className="mt-3 rounded-xl bg-[#FFB547]/10 px-3 py-2 text-[11px] leading-relaxed text-[#FFB547]">
+            <p className="mt-3 rounded-xl bg-amber/10 px-3 py-2 text-[11px] leading-relaxed text-amber">
               {ex.caution}
             </p>
           </Card>
@@ -311,9 +311,9 @@ export function OccipitalCarePage() {
       {showGuide && (
         <Card>
           <CardHeader title="Care guide" subtitle="What helps, what to limit, and when to get checked" />
-          <CardBody className="grid grid-cols-1 gap-5 text-sm leading-relaxed text-[#8E8E96] md:grid-cols-2">
+          <CardBody className="grid grid-cols-1 gap-5 text-sm leading-relaxed text-text-dim md:grid-cols-2">
             <div>
-              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-[#3EE6B0]">Foods that help</p>
+              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-mint">Foods that help</p>
               <ul className="list-disc space-y-1 pl-5">
                 <li>Anti-inflammatory staples: fatty fish, leafy greens, berries, turmeric/ginger.</li>
                 <li>Magnesium-rich foods (nuts, seeds, whole grains) support muscle relaxation.</li>
@@ -321,7 +321,7 @@ export function OccipitalCarePage() {
               </ul>
             </div>
             <div>
-              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-[#FF4D66]">Foods & habits to limit</p>
+              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-red-soft">Foods & habits to limit</p>
               <ul className="list-disc space-y-1 pl-5">
                 <li>Processed foods, excess sugar and alcohol can worsen inflammation and sleep.</li>
                 <li>Long screen sessions with the neck flexed (“tech neck”) — raise the screen.</li>
@@ -329,14 +329,14 @@ export function OccipitalCarePage() {
               </ul>
             </div>
             <div>
-              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-[#FFB547]">Common causes</p>
+              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-amber">Common causes</p>
               <ul className="list-disc space-y-1 pl-5">
                 <li>Irritation where the occipital nerves exit the skull — tight upper-neck muscles.</li>
                 <li>Cervical spine issues (discs, arthritis), whiplash, or prolonged poor posture.</li>
               </ul>
             </div>
             <div>
-              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-[#FF4D66]">Red flags — see a doctor promptly</p>
+              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-red-soft">Red flags — see a doctor promptly</p>
               <ul className="list-disc space-y-1 pl-5">
                 <li>Weakness, numbness spreading down an arm, or trouble walking.</li>
                 <li>Fever, stiff neck with fever, or pain after a head/neck injury.</li>

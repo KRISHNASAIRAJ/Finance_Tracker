@@ -127,7 +127,7 @@ export function MaintenancePage() {
                     <Link to={`/garage/maintenance/${m.id}/edit`} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-white">
                       <Pencil className="h-3.5 w-3.5" />
                     </Link>
-                    <button onClick={() => setDeleting(m.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-[#FF4D66]">
+                    <button onClick={() => setDeleting(m.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-red-soft">
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
@@ -344,9 +344,9 @@ function MaintenanceFields({
  * the mobile vehicle_service_issues list exactly.
  */
 const SEVERITY_CLS: Record<string, string> = {
-  high: 'bg-[#EB0028]/15 text-[#FF4D66]',
-  medium: 'bg-[#FFB547]/15 text-[#FFB547]',
-  low: 'bg-raised text-[#8E8E96]',
+  high: 'bg-red/15 text-red-soft',
+  medium: 'bg-amber/15 text-amber',
+  low: 'bg-raised text-text-dim',
 }
 
 function ServiceIssuesSection({ userId }: { userId: string }) {
@@ -422,8 +422,8 @@ function ServiceIssuesSection({ userId }: { userId: string }) {
         className={cn(
           'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors',
           issue.status === 'fixed'
-            ? 'border-transparent bg-[#3EE6B0] text-[#0A0A0C]'
-            : 'border-checkbox text-transparent hover:border-[#3EE6B0] hover:text-[#3EE6B0]/60',
+            ? 'border-transparent bg-mint text-[#0A0A0C]'
+            : 'border-checkbox text-transparent hover:border-mint hover:text-mint/60',
         )}
       >
         <Check className="h-3.5 w-3.5" strokeWidth={3} />
@@ -444,7 +444,7 @@ function ServiceIssuesSection({ userId }: { userId: string }) {
       </span>
       <button
         onClick={() => void remove.mutateAsync(issue.id).catch(() => toast.error('Failed to delete'))}
-        className="shrink-0 rounded-lg p-1.5 text-white/30 transition-colors hover:bg-white/10 hover:text-[#FF4D66]"
+        className="shrink-0 rounded-lg p-1.5 text-white/30 transition-colors hover:bg-white/10 hover:text-red-soft"
         aria-label="Delete issue"
       >
         <Trash2 className="h-3.5 w-3.5" />
@@ -457,7 +457,7 @@ function ServiceIssuesSection({ userId }: { userId: string }) {
       <div className="flex items-center justify-between px-5 pt-5">
         <div>
           <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
-            <AlertTriangle className="h-4 w-4 text-[#FFB547]" /> Report at next service
+            <AlertTriangle className="h-4 w-4 text-amber" /> Report at next service
           </h3>
           <p className="mt-0.5 text-xs text-white/50">
             {open.length} open issue{open.length === 1 ? '' : 's'} to mention at the garage

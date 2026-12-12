@@ -25,6 +25,7 @@ import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 
 import { mc, mr } from '../../../shared/theme/meridian';
 import {
+  AuroraBackdrop,
   BarChart,
   Card,
   CountUp,
@@ -46,6 +47,7 @@ import { useInvestmentsStore } from '../../equity/store';
 import { useAuth } from '../../../services/AuthProvider';
 import { processSyncQueue } from '../../../services/syncQueue';
 import { navigateToTabScreen } from '../../../navigation/deepNavigate';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 type Nav = NativeStackNavigationProp<any>;
 
@@ -90,8 +92,8 @@ export default function FinanceHomeScreen() {
       useNativeDriver: true,
     }).start();
   }, [donutAnim]);
+  // Rotation only — the donut used to fade 0→1 over 900ms on mount.
   const donutRotate = donutAnim.interpolate({ inputRange: [0, 1], outputRange: ['-90deg', '0deg'] });
-  const donutOpacity = donutAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
 
   // ---- Money ----
   const totalBalance = getTotalBalance();
@@ -265,6 +267,8 @@ export default function FinanceHomeScreen() {
         </PressScale>
       }
     >
+      {/* Ambient aurora wash behind the header */}
+      <AuroraBackdrop />
       {/* Top bar */}
       <Rise index={0}>
         <View style={styles.appBar}>
@@ -287,7 +291,7 @@ export default function FinanceHomeScreen() {
       {/* Total net worth */}
       <Rise index={1}>
         <PressScale onPress={() => navigation.navigate('BalanceSummary')} scale={0.99}>
-          <Card>
+          <Card style={IS_LIGHT ? styles.heroCardBlack : undefined}>
             <Label>TOTAL NET WORTH</Label>
             <View style={styles.heroRow}>
               <CountUp
@@ -312,7 +316,7 @@ export default function FinanceHomeScreen() {
                   data={trendSeries}
                   width={280}
                   height={80}
-                  color={mc.red}
+                  color={IS_LIGHT ? mc.signal : mc.red}
                   area
                   style={styles.heroChart}
                 />
@@ -470,6 +474,35 @@ export default function FinanceHomeScreen() {
         </Rise>
       </View>
 
+      {/* Tools — recurring expenses + the card assistant (previously
+          registered but unreachable from anywhere in the app) */}
+      <View style={styles.twoUp}>
+        <Rise index={9} style={styles.flexCell}>
+          <PressScale onPress={() => navigation.navigate('RecurringExpenses')} scale={0.98}>
+            <Card style={styles.insightCard}>
+              <View style={styles.insightHead}>
+                <Ionicons name="repeat-outline" size={17} color={mc.sky} />
+                <Label small>RECURRING</Label>
+              </View>
+              <Text style={styles.insightTitle}>Recurring</Text>
+              <Text style={styles.insightSub}>Subscriptions &amp; auto-pay spends</Text>
+            </Card>
+          </PressScale>
+        </Rise>
+        <Rise index={10} style={styles.flexCell}>
+          <PressScale onPress={() => navigation.navigate('CardAssistant')} scale={0.98}>
+            <Card style={styles.insightCard}>
+              <View style={styles.insightHead}>
+                <Ionicons name="sparkles-outline" size={17} color={mc.violet} />
+                <Label small>CARD ASSISTANT</Label>
+              </View>
+              <Text style={styles.insightTitle}>Card assistant</Text>
+              <Text style={styles.insightSub}>Ask about your cards &amp; bills</Text>
+            </Card>
+          </PressScale>
+        </Rise>
+      </View>
+
       {/* Top categories + the expense donut */}
       <Rise index={9}>
         <PressScale onPress={() => navigation.navigate('FinanceReports')} scale={0.99}>
@@ -481,7 +514,7 @@ export default function FinanceHomeScreen() {
               <>
                 <View style={styles.donutRow}>
                   <View style={styles.donutWrap}>
-                    <Animated.View style={{ opacity: donutOpacity, transform: [{ rotate: donutRotate }] }}>
+                    <Animated.View style={{ transform: [{ rotate: donutRotate }] }}>
                       <Svg width={116} height={116} viewBox="0 0 100 100">
                         <Defs>
                           {CATEGORY_COLORS.map((c, i) => (
@@ -695,7 +728,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 6,
-    shadowColor: '#EB0028',
+    shadowColor: (IS_LIGHT ? '#FF4B1F' : '#EB0028'),
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.4,
     shadowRadius: 12,
@@ -729,10 +762,13 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 4,
   },
+  heroCardBlack: {
+    backgroundColor: mc.cardBlack,
+  },
   heroValue: {
     fontSize: 36,
-    fontWeight: '500',
-    color: mc.text,
+    fontWeight: IS_LIGHT ? '800' : '500',
+    color: IS_LIGHT ? '#FFFFFF' : mc.text,
   },
   heroChip: {
     flexDirection: 'row',

@@ -16,6 +16,7 @@ import {
   TextInput,
   Alert,
   Switch,
+  ScrollView,
 } from 'react-native';
 import { Modal } from '../../../shared/components/KeyboardModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -63,7 +64,7 @@ import {
 } from '../dismissedDetections';
 import { scheduleAllReminders } from '../../../services/notificationService';
 import { supabase } from '../../../services/supabaseClient';
-import { MoreStackParamList } from '../../../navigation/RootNavigator';
+import { HomeStackParamList, MoreStackParamList } from '../../../navigation/RootNavigator';
 import { toLocalInput, parseLocalInput } from './sleepTime';
 import { mc } from '../../../shared/theme/meridian';
 import {
@@ -78,8 +79,13 @@ import {
   Sparkline,
   Toggle,
 } from '../../../shared/components/meridian';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
-type Nav = NativeStackNavigationProp<MoreStackParamList>;
+// This screen is registered in BOTH the MoreStack (from the More menu) and
+// the HomeStack (from the Home sleep card, drawer, notifications and the
+// assistant). The navigation prop is untyped for the union; the only
+// onward navigation is to SleepHistory, which exists in both stacks.
+type Nav = NativeStackNavigationProp<HomeStackParamList & MoreStackParamList>;
 
 const STORAGE_KEY = 'meridian_sleep_pending_bedtime';
 
@@ -598,7 +604,10 @@ export default function SleepDashboardScreen() {
       startTime: bed.toISOString(),
       endTime: wake.toISOString(),
       quality,
-      mood: null,
+      // Preserve the existing mood — this form has no mood field, and
+      // hard-coding null silently wiped it on every dashboard edit
+      // (and synced the wipe to the cloud).
+      mood: editing?.mood ?? null,
       interruptions,
       notes: form.notes,
       source: editing?.source ?? 'manual',
@@ -1041,6 +1050,7 @@ export default function SleepDashboardScreen() {
       <Modal visible={showLog} transparent animationType="slide" onRequestClose={() => setShowLog(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalScrollContent}>
             <Text style={styles.modalTitle}>{editing ? 'Edit Sleep' : 'Log Sleep Manually'}</Text>
 
             <Text style={styles.fieldLabel}>Bed time (YYYY-MM-DD HH:MM)</Text>
@@ -1131,6 +1141,7 @@ export default function SleepDashboardScreen() {
             <TouchableOpacity style={styles.cancelBtn} onPress={() => setShowLog(false)}>
               <Text style={styles.cancelBtnText}>Cancel</Text>
             </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -1209,7 +1220,7 @@ const styles = StyleSheet.create({
     gap: 28,
     marginTop: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(155,140,255,0.25)',
+    borderTopColor: (IS_LIGHT ? 'rgba(20,19,16,0.12)' : 'rgba(155,140,255,0.25)'),
     paddingTop: 10,
   },
   heroMetaItem: {
@@ -1539,6 +1550,9 @@ const styles = StyleSheet.create({
     backgroundColor: mc.card,
     borderRadius: 26,
     padding: 20,
+    maxHeight: '92%',
+  },
+  modalScrollContent: {
     gap: 10,
   },
   modalTitle: {

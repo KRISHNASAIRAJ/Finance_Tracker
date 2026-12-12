@@ -24,6 +24,7 @@ import { spacing, rounded } from '../../../shared/theme/spacing';
 import { tc } from '../../../shared/theme/tracend';
 import { usePersonalStore, Note } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 const RECENTLY_DELETED = 'Recently Deleted';
 const ALL_NOTES = 'All iCloud';
@@ -142,10 +143,10 @@ export default function PersonalNotesScreen() {
   };
 
   const folderColor = (name: string): string => {
-    if (name === ALL_NOTES) return '#ffd9a0';
-    if (name === RECENTLY_DELETED) return '#9BA5FF';
-    if (name === 'Notes') return '#5ee6ff';
-    return '#59D6C7';
+    if (name === ALL_NOTES) return (IS_LIGHT ? '#B97A26' : '#ffd9a0');
+    if (name === RECENTLY_DELETED) return (IS_LIGHT ? '#5B6BE0' : '#9BA5FF');
+    if (name === 'Notes') return (IS_LIGHT ? '#0891B2' : '#5ee6ff');
+    return (IS_LIGHT ? '#0E9384' : '#59D6C7');
   };
 
   const isCustomFolder = (name: string) =>
@@ -227,7 +228,7 @@ export default function PersonalNotesScreen() {
                 <Text style={styles.folderName}>{f.name}</Text>
               </View>
               <Text style={styles.folderCount}>{f.count}</Text>
-              <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.2)" />
+              <Ionicons name="chevron-forward" size={16} color={(IS_LIGHT ? 'rgba(20,19,16,0.2)' : 'rgba(255,255,255,0.2)')} />
             </TouchableOpacity>
           ))}
           <Text style={styles.foldersHint}>
@@ -239,17 +240,17 @@ export default function PersonalNotesScreen() {
         <View style={{ flex: 1 }}>
           {openFolder !== RECENTLY_DELETED && (
             <View style={styles.searchBar}>
-              <Ionicons name="search-outline" size={15} color="rgba(255,255,255,0.4)" />
+              <Ionicons name="search-outline" size={15} color={(IS_LIGHT ? 'rgba(20,19,16,0.4)' : 'rgba(255,255,255,0.4)')} />
               <TextInput
                 style={styles.searchInput}
                 placeholder="Search"
-                placeholderTextColor="rgba(255,255,255,0.35)"
+                placeholderTextColor={(IS_LIGHT ? 'rgba(20,19,16,0.35)' : 'rgba(255,255,255,0.35)')}
                 value={search}
                 onChangeText={setSearch}
               />
               {search.length > 0 && (
                 <TouchableOpacity onPress={() => setSearch('')} hitSlop={8}>
-                  <Ionicons name="close-circle" size={15} color="rgba(255,255,255,0.4)" />
+                  <Ionicons name="close-circle" size={15} color={(IS_LIGHT ? 'rgba(20,19,16,0.4)' : 'rgba(255,255,255,0.4)')} />
                 </TouchableOpacity>
               )}
             </View>
@@ -273,7 +274,7 @@ export default function PersonalNotesScreen() {
                   activeOpacity={0.75}
                 >
                   <View style={styles.noteRowTop}>
-                    {n.pinned && <Ionicons name="pin" size={13} color="#ffd9a0" style={{ marginRight: 5 }} />}
+                    {n.pinned && <Ionicons name="pin" size={13} color={(IS_LIGHT ? '#B97A26' : (IS_LIGHT ? '#B97A26' : '#ffd9a0'))} style={{ marginRight: 5 }} />}
                     <Text style={styles.noteTitle} numberOfLines={1}>{n.title || 'New Note'}</Text>
                     <Text style={styles.noteDate}>{timeLabel(n.date)}</Text>
                   </View>
@@ -286,8 +287,8 @@ export default function PersonalNotesScreen() {
                     {n.deletedAt ? (
                       <>
                         <TouchableOpacity style={styles.actionChip} onPress={() => restoreNote(n.id, user?.id)}>
-                          <Ionicons name="arrow-undo-outline" size={13} color="#59D6C7" />
-                          <Text style={[styles.actionText, { color: '#59D6C7' }]}>Recover</Text>
+                          <Ionicons name="arrow-undo-outline" size={13} color={(IS_LIGHT ? '#0E9384' : (IS_LIGHT ? '#0E9384' : '#59D6C7'))} />
+                          <Text style={[styles.actionText, { color: (IS_LIGHT ? '#0E9384' : '#59D6C7') }]}>Recover</Text>
                         </TouchableOpacity>
                         <TouchableOpacity style={styles.actionChip} onPress={() => purgeNote(n.id, user?.id)}>
                           <Ionicons name="trash-outline" size={13} color={colors.error} />
@@ -297,14 +298,14 @@ export default function PersonalNotesScreen() {
                     ) : (
                       <>
                         <TouchableOpacity style={styles.actionChip} onPress={() => toggleNotePinned(n.id, user?.id)}>
-                          <Ionicons name={n.pinned ? 'pin' : 'pin-outline'} size={13} color={n.pinned ? '#ffd9a0' : 'rgba(255,255,255,0.5)'} />
+                          <Ionicons name={n.pinned ? 'pin' : 'pin-outline'} size={13} color={n.pinned ? (IS_LIGHT ? '#B97A26' : '#ffd9a0') : (IS_LIGHT ? 'rgba(20,19,16,0.5)' : 'rgba(255,255,255,0.5)')} />
                           <Text style={styles.actionText}>{n.pinned ? 'Unpin' : 'Pin'}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
                           style={styles.actionChip}
                           onPress={() => { setMovingNote(n); setMoveModal(true); }}
                         >
-                          <Ionicons name="folder-open-outline" size={13} color="rgba(255,255,255,0.5)" />
+                          <Ionicons name="folder-open-outline" size={13} color={(IS_LIGHT ? 'rgba(20,19,16,0.5)' : 'rgba(255,255,255,0.5)')} />
                           <Text style={styles.actionText}>Move</Text>
                         </TouchableOpacity>
                         <TouchableOpacity style={styles.actionChip} onPress={() => trashNote(n.id, user?.id)}>
@@ -336,7 +337,7 @@ export default function PersonalNotesScreen() {
                   setMovingNote(null);
                 }}
               >
-                <Ionicons name="folder-outline" size={18} color="#59D6C7" />
+                <Ionicons name="folder-outline" size={18} color={(IS_LIGHT ? '#0E9384' : (IS_LIGHT ? '#0E9384' : '#59D6C7'))} />
                 <Text style={styles.modalRowText}>{fname}</Text>
               </TouchableOpacity>
             ))}
@@ -359,7 +360,7 @@ export default function PersonalNotesScreen() {
             <TextInput
               style={styles.modalInput}
               placeholder="Folder name"
-              placeholderTextColor="rgba(255,255,255,0.35)"
+              placeholderTextColor={(IS_LIGHT ? 'rgba(20,19,16,0.35)' : 'rgba(255,255,255,0.35)')}
               value={folderNameInput}
               onChangeText={setFolderNameInput}
               autoFocus
@@ -400,7 +401,7 @@ export default function PersonalNotesScreen() {
                 <Ionicons
                   name={editing.pinned ? 'pin' : 'pin-outline'}
                   size={20}
-                  color={editing.pinned ? '#ffd9a0' : colors.primary}
+                  color={editing.pinned ? (IS_LIGHT ? '#B97A26' : '#ffd9a0') : colors.primary}
                 />
               </TouchableOpacity>
             ) : (
@@ -415,7 +416,7 @@ export default function PersonalNotesScreen() {
             <TextInput
               style={styles.editorTitle}
               placeholder="Title"
-              placeholderTextColor="rgba(255,255,255,0.3)"
+              placeholderTextColor={(IS_LIGHT ? 'rgba(20,19,16,0.3)' : 'rgba(255,255,255,0.3)')}
               value={draftTitle}
               onChangeText={setDraftTitle}
             />
@@ -425,7 +426,7 @@ export default function PersonalNotesScreen() {
             <TextInput
               style={styles.editorBody}
               placeholder="Start writing…"
-              placeholderTextColor="rgba(255,255,255,0.3)"
+              placeholderTextColor={(IS_LIGHT ? 'rgba(20,19,16,0.3)' : 'rgba(255,255,255,0.3)')}
               value={draftBody}
               onChangeText={setDraftBody}
               multiline
@@ -484,7 +485,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.05)' : 'rgba(255,255,255,0.05)'),
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -495,12 +496,12 @@ const styles = StyleSheet.create({
   },
   folderCount: {
     fontSize: 14,
-    color: 'rgba(255,255,255,0.35)',
+    color: (IS_LIGHT ? 'rgba(20,19,16,0.35)' : 'rgba(255,255,255,0.35)'),
     fontVariant: ['tabular-nums'],
   },
   foldersHint: {
     fontSize: 11,
-    color: 'rgba(255,255,255,0.28)',
+    color: (IS_LIGHT ? 'rgba(20,19,16,0.28)' : 'rgba(255,255,255,0.28)'),
     marginTop: 16,
     textAlign: 'center',
   },
@@ -513,9 +514,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     height: 38,
     borderRadius: 19,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.06)' : 'rgba(255,255,255,0.06)'),
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.08)' : 'rgba(255,255,255,0.08)'),
   },
   searchInput: {
     flex: 1,
@@ -530,15 +531,15 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     textAlign: 'center',
-    color: 'rgba(255,255,255,0.3)',
+    color: (IS_LIGHT ? 'rgba(20,19,16,0.3)' : 'rgba(255,255,255,0.3)'),
     marginTop: 40,
     fontSize: 13,
   },
   noteCard: {
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(255,255,255,0.04)'),
     borderRadius: rounded.lg,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.08)' : 'rgba(255,255,255,0.08)'),
     padding: 14,
     gap: 6,
   },
@@ -554,16 +555,16 @@ const styles = StyleSheet.create({
   },
   noteDate: {
     fontSize: 11,
-    color: 'rgba(255,255,255,0.3)',
+    color: (IS_LIGHT ? 'rgba(20,19,16,0.3)' : 'rgba(255,255,255,0.3)'),
   },
   notePreview: {
     fontSize: 13,
-    color: 'rgba(255,255,255,0.55)',
+    color: (IS_LIGHT ? 'rgba(20,19,16,0.55)' : 'rgba(255,255,255,0.55)'),
     lineHeight: 18,
   },
   notePreviewEmpty: {
     fontSize: 13,
-    color: 'rgba(255,255,255,0.25)',
+    color: (IS_LIGHT ? 'rgba(20,19,16,0.25)' : 'rgba(255,255,255,0.25)'),
   },
   noteActions: {
     flexDirection: 'row',
@@ -574,7 +575,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.05)' : 'rgba(255,255,255,0.05)'),
     borderRadius: 12,
     paddingHorizontal: 9,
     paddingVertical: 5,
@@ -582,7 +583,7 @@ const styles = StyleSheet.create({
   actionText: {
     fontSize: 11,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.55)',
+    color: (IS_LIGHT ? 'rgba(20,19,16,0.55)' : 'rgba(255,255,255,0.55)'),
   },
   modalBackdrop: {
     flex: 1,
@@ -593,10 +594,10 @@ const styles = StyleSheet.create({
   },
   modalCard: {
     width: '100%',
-    backgroundColor: '#14141C',
+    backgroundColor: IS_LIGHT ? '#FFFFFF' : '#14141C',
     borderRadius: rounded.xl,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.1)' : 'rgba(255,255,255,0.1)'),
     padding: 18,
     gap: 10,
   },
@@ -607,7 +608,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   modalInput: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.06)' : 'rgba(255,255,255,0.06)'),
     borderRadius: rounded.DEFAULT,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -649,10 +650,10 @@ const styles = StyleSheet.create({
     borderRadius: rounded.DEFAULT,
     alignItems: 'center',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.15)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.15)' : 'rgba(255,255,255,0.15)'),
   },
   modalCancelText: {
-    color: 'rgba(255,255,255,0.6)',
+    color: (IS_LIGHT ? 'rgba(20,19,16,0.6)' : 'rgba(255,255,255,0.6)'),
     fontWeight: '600',
     fontSize: 14,
   },
@@ -674,7 +675,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 13,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.45)',
+    color: (IS_LIGHT ? 'rgba(20,19,16,0.45)' : 'rgba(255,255,255,0.45)'),
   },
   editorScroll: {
     padding: spacing.containerPadding,
@@ -688,7 +689,7 @@ const styles = StyleSheet.create({
   },
   editorMeta: {
     fontSize: 11,
-    color: 'rgba(255,255,255,0.3)',
+    color: (IS_LIGHT ? 'rgba(20,19,16,0.3)' : 'rgba(255,255,255,0.3)'),
     marginBottom: 14,
   },
   editorBody: {

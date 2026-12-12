@@ -18,7 +18,7 @@ interface ChatMessage {
 function ChatPanel({ cardId, onBack }: { cardId: string; onBack?: () => void }) {
   const { user } = useAuth()
   const userId = user?.id ?? ''
-  const { data: cards } = useCreditCards(userId)
+  const { data: cards, isLoading } = useCreditCards(userId)
   const askCard = useAskCardTnC()
 
   const card = (cards ?? []).find((c) => c.id === cardId)
@@ -54,7 +54,10 @@ function ChatPanel({ cardId, onBack }: { cardId: string; onBack?: () => void }) 
     }
   }
 
-  if (!card) return <EmptyState icon={MessageCircle} title="Card not found" subtitle="Select a credit card to ask about its T&C" />
+  if (!card) {
+    if (isLoading) return <LoadingSpinner />
+    return <EmptyState icon={MessageCircle} title="Card not found" subtitle="Select a credit card to ask about its T&C" />
+  }
 
   return (
     <div className="flex flex-col h-[calc(100vh-14rem)]">
@@ -86,7 +89,7 @@ function ChatPanel({ cardId, onBack }: { cardId: string; onBack?: () => void }) 
                 className={`max-w-[80%] rounded-2xl px-4 py-2.5 ${
                   m.role === 'user'
                     ? 'bg-white/10 text-white'
-                    : 'border border-white/10 bg-[#1B1B20] text-white/90'
+                    : 'border border-white/10 bg-raised text-white/90'
                 }`}
               >
                 <p className="text-sm whitespace-pre-wrap">{m.content}</p>
@@ -98,7 +101,7 @@ function ChatPanel({ cardId, onBack }: { cardId: string; onBack?: () => void }) 
           ))}
           {askCard.isPending && (
             <div className="flex justify-start">
-              <div className="rounded-2xl border border-white/10 bg-[#1B1B20] px-4 py-3">
+              <div className="rounded-2xl border border-white/10 bg-raised px-4 py-3">
                 <div className="flex gap-1.5">
                   <span className="h-2 w-2 animate-bounce rounded-full bg-white/30" style={{ animationDelay: '0ms' }} />
                   <span className="h-2 w-2 animate-bounce rounded-full bg-white/30" style={{ animationDelay: '150ms' }} />

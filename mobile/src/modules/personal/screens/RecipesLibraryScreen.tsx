@@ -24,6 +24,7 @@ import { spacing, rounded } from '../../../shared/theme/spacing';
 import { usePersonalStore, Recipe } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { queueRecipeSync } from '../hooks/usePersonalSync';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 export default function RecipesLibraryScreen() {
   const navigation = useNavigation();
@@ -193,6 +194,7 @@ export default function RecipesLibraryScreen() {
       <Modal visible={modalVisible} transparent animationType="slide" onRequestClose={() => setModalVisible(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalScrollContent}>
             <Text style={styles.modalTitle}>{editingRecipe ? 'Edit Recipe' : 'Add New Recipe'}</Text>
 
             <View style={styles.inputGroup}>
@@ -203,7 +205,6 @@ export default function RecipesLibraryScreen() {
                 placeholderTextColor={colors.outline}
                 value={title}
                 onChangeText={setTitle}
-                autoFocus
               />
             </View>
 
@@ -269,6 +270,7 @@ export default function RecipesLibraryScreen() {
                 <Text style={styles.modalBtnTextSave}>Save Recipe</Text>
               </TouchableOpacity>
             </View>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -373,7 +375,7 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.05)' : 'rgba(255,255,255,0.05)'),
   },
   sectionLabel: {
     fontSize: 11,
@@ -424,8 +426,11 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 24,
-    gap: 16,
     maxHeight: '90%',
+  },
+  modalScrollContent: {
+    gap: 16,
+    paddingBottom: 4,
   },
   modalTitle: {
     fontSize: 18,

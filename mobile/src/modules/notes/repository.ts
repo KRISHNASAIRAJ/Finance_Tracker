@@ -4,7 +4,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { enqueue } from '../../services/syncQueue';
+import { enqueue, processSyncQueue } from '../../services/syncQueue';
 import { emptyNotesState, NotesState } from './types';
 import { normalizeState } from './ops';
 
@@ -42,5 +42,10 @@ export async function persist(state: NotesState, events: SyncEvent[] = []): Prom
       // The row is durable locally; syncQueue will retry on next launch.
       console.warn('[NotesRepository] enqueue failed:', event.entity, e);
     }
+  }
+  // Flush immediately — without this, notes edits only sync when some
+  // other module happens to flush the queue (stale on the web until then).
+  if (events.length > 0) {
+    processSyncQueue().catch((e: Error) => console.warn('[NotesRepository] flush failed:', e.message));
   }
 }

@@ -16,11 +16,11 @@
 | **Backend** | Supabase Edge Functions (Deno/TypeScript) — no FastAPI (see ADR-008) |
 | **Database** | PostgreSQL (Supabase-hosted), RLS on all tables |
 | **Auth** | Supabase Auth / JWT (shared mobile + web) |
-| **AI Layer** | Groq API — `openai/gpt-oss-120b` + `openai/gpt-oss-20b` (text), `qwen/qwen3.6-27b` (vision) — free-tier friendly |
+| **AI Layer** | Groq API — `openai/gpt-oss-120b` + `openai/gpt-oss-20b` (text), `qwen/qwen3.8-27b` (vision; Groq retires models quarterly — check deprecations if vision 404s) — free-tier friendly |
 | **Notifications** | Expo Push Notifications + expo-notifications local scheduling |
-| **Design** | Dark mode first — all screens implemented in dark. See `DESIGN.md` |
+| **Design** | Dark mode first — all screens implemented in dark. See `docs/DESIGN.md` |
 | **Stitch Project** | https://stitch.withgoogle.com/projects/4997376971246377666 |
-| **PRD Reference** | `PRD.md` — read it before implementing any feature |
+| **PRD Reference** | `docs/PRD.md` — read it before implementing any feature |
 
 ---
 
@@ -31,17 +31,18 @@ krishnas-tracker/
 ├── AGENTS.md                  ← This file (read first)
 ├── CLAUDE.md                  ← Claude Code session instructions
 ├── COMMIT_RULES.md            ← Commit/branch conventions (incl. [AI] prefix rule)
-├── PLAN.md                    ← Feature implementation plan (v4 feature log)
-├── PRD.md                     ← Product Requirements Document
-├── ARCHITECTURE.md            ← System design & data models
-├── BOUNDARIES.md              ← Hard constraints & off-limits rules
-├── SAFETY.md                  ← AI safety & data privacy guardrails
-├── DESIGN.md                  ← UI design system, component specs, screen breakdown (Stitch-sourced)
+├── README.md                  ← Repo overview + setup
 ├── ADR/                       ← Architecture Decision Records
 │   ├── ADR-001-tech-stack.md
 │   ├── ADR-002-unified-transactions.md
 │   └── ... (ADR-008 = current BaaS-first architecture)
-├── docs/
+├── docs/                      ← All product/architecture reference docs
+│   ├── PLAN.md                ← Feature implementation plan (v4 feature log)
+│   ├── PRD.md                 ← Product Requirements Document
+│   ├── ARCHITECTURE.md        ← System design & data models
+│   ├── BOUNDARIES.md          ← Hard constraints & off-limits rules
+│   ├── SAFETY.md              ← AI safety & data privacy guardrails
+│   ├── DESIGN.md              ← UI design system, component specs, screen breakdown (Stitch-sourced)
 │   ├── api-contracts.md       ← Edge function contracts
 │   ├── db-schema.md           ← Full DB schema reference
 │   ├── notification-flows.md  ← Notification trigger maps
@@ -78,6 +79,19 @@ krishnas-tracker/
 │   └── install-dev.ps1        ← Windows dev install script
 └── .env.example               ← Required environment variables
 ```
+
+### 2.1 Folder hygiene (repo stays app-only)
+
+This repository contains **only** the Meridian app (`mobile/`, `web/`, `supabase/`, `docs/`, `ADR/`, `scripts/`, `.github/`) plus the root governance files above. Unrelated material NEVER lives here:
+
+| Material | Goes to |
+|---|---|
+| Research / reference HTML & notes | `D:\Krishna-Research-Stash\research\` |
+| Screenshots & loose images | `D:\Krishna-Research-Stash\screenshots\` |
+| Scratch / side projects (e.g. job-agent, tools, widgets) | `D:\Krishna-Research-Stash\projects\` |
+| Debug APKs & shared builds | `D:\Krishna-Research-Stash\builds\` |
+
+No loose `.png` / `.html` / `.apk` / temp files at the repo root or in `mobile/` root. If a research file is generated during a session, save it straight into the stash folder (or move it there the same day). Release APKs are built under `mobile/android/app/build/outputs/apk/release/` (git-ignored); copy one into `builds/` only when sharing it outside git.
 
 ---
 
@@ -150,7 +164,7 @@ Modules **share** only:
 - Notification service
 
 ### 4.4 The Unified Transactions Spine
-**CRITICAL**: Every financial event (expense, fuel fill, vehicle service, portfolio buy/sell, lending) MUST write to the `transactions` table. Do not create isolated spend tables that bypass this spine. See `ARCHITECTURE.md` for the full schema.
+**CRITICAL**: Every financial event (expense, fuel fill, vehicle service, portfolio buy/sell, lending) MUST write to the `transactions` table. Do not create isolated spend tables that bypass this spine. See `docs/ARCHITECTURE.md` for the full schema.
 
 ### 4.5 Offline-First Rule
 Manual data entry (expenses, fuel fills, tasks) must work with no internet. Use the local Zustand store (AsyncStorage-persisted) + central sync queue pattern; sync when connectivity returns. Do not block the UI on network calls for CRUD operations.
@@ -190,8 +204,8 @@ supabase secrets set KEY=VALUE    # Set Edge Function secrets
 2. **Schema before screens**: Always define/migrate DB schema before building UI
 3. **Write RLS policy before using table**: Every table read/written from mobile must have a RLS policy
 4. **Test the happy path**: Write at minimum one integration test per new feature
-5. **Do not modify `transactions` table structure** without updating `ARCHITECTURE.md` and creating a Supabase migration
-6. **All AI calls** must follow the rules in `SAFETY.md` — read it before touching `supabase/functions/`
+5. **Do not modify `transactions` table structure** without updating `docs/ARCHITECTURE.md` and creating a Supabase migration
+6. **All AI calls** must follow the rules in `docs/SAFETY.md` — read it before touching `supabase/functions/`
 7. **Notification scheduling** must survive app kill (expo-notifications local scheduling — never JS timers) — see `docs/notification-flows.md`
 8. **AppDoctor gate before shipping**: run the [AppDoctor](https://appdoctor.pages.dev/) checks over both `web/` and `mobile/` and fix every finding except the two accepted heuristics in §6.1
 
@@ -217,11 +231,11 @@ Accepted heuristics (low severity, −3 score points each by design): **QUAL-005
 
 | Area | File |
 |---|---|
-| Full product spec | `PRD.md` |
-| System design | `ARCHITECTURE.md` |
-| Hard constraints | `BOUNDARIES.md` |
-| AI safety rules | `SAFETY.md` |
-| UI design system + screens | `DESIGN.md` ← **dark mode first; 16 canonical dark screens + 30 light legacy** |
+| Full product spec | `docs/PRD.md` |
+| System design | `docs/ARCHITECTURE.md` |
+| Hard constraints | `docs/BOUNDARIES.md` |
+| AI safety rules | `docs/SAFETY.md` |
+| UI design system + screens | `docs/DESIGN.md` ← **dark mode first; 16 canonical dark screens + 30 light legacy** |
 | DB schema | `docs/db-schema.md` |
 | Notification flows | `docs/notification-flows.md` |
 | Screen screenshots index | `docs/screens.md` |

@@ -537,7 +537,9 @@ export function AssistantPage() {
 
       if (intent === 'nav.open') {
         const target = str(result.fields, 'target').toLowerCase()
-        const hit = NAV_ROUTES.find(([k]) => target.includes(k))
+        // Longest key first so "daily report" beats "report" (and
+        // "meal planner" beats "meal") on substring matching.
+        const hit = [...NAV_ROUTES].sort((a, b) => b[0].length - a[0].length).find(([k]) => target.includes(k))
         if (hit) {
           navigate(hit[1])
           pushMsg('bot', `Opening ${hit[1] === '/' ? 'Home' : hit[1].replace('/', '')} for you.`)
@@ -795,7 +797,7 @@ export function AssistantPage() {
               date: str(f, 'dateISO') ? `${str(f, 'dateISO')}T12:00:00+05:30` : new Date().toISOString(),
               amount,
               liters,
-              price_per_liter: Math.round((amount / liters) / 100 * 100) / 100,
+              price_per_liter: Math.round(amount / liters),
               odometer: num(f, 'odometer') || lastOdo,
               station: str(f, 'station') || null,
             },
@@ -1104,9 +1106,9 @@ export function AssistantPage() {
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-5">
       <div>
-        <p className="eyebrow text-[#9B8CFF]">AI Assistant</p>
-        <h1 className="mt-1 text-[28px] font-medium tracking-tight text-[#F2F2F4]">Say or type. I’ll set it up for you.</h1>
-        <p className="mt-1 text-sm text-[#8E8E96]">
+        <p className="eyebrow text-violet">AI Assistant</p>
+        <h1 className="mt-1 text-[28px] font-medium tracking-tight text-text">Say or type. I’ll set it up for you.</h1>
+        <p className="mt-1 text-sm text-text-dim">
           Tasks, expenses, fuel, meals, lists, people, medicines, habits — confirm before anything is saved.
         </p>
       </div>
@@ -1126,16 +1128,16 @@ export function AssistantPage() {
                 className={cn(
                   'flex h-16 w-16 items-center justify-center rounded-full border',
                   listening
-                    ? 'border-[#FF4D66]/60 bg-[#FF4D66]/20 text-[#FF4D66]'
-                    : 'border-[#9B8CFF]/50 bg-[#9B8CFF]/15 text-[#9B8CFF]',
+                    ? 'border-red-soft/60 bg-red-soft/20 text-red-soft'
+                    : 'border-violet/50 bg-violet/15 text-violet',
                 )}
               >
                 {listening ? <Square className="h-6 w-6" /> : <Mic className="h-7 w-7" />}
               </span>
             </span>
           </motion.button>
-          <h2 className="mt-5 text-[22px] font-medium text-[#F2F2F4]">What should I do for you?</h2>
-          <p className="mt-1 text-sm text-[#8E8E96]">{listening ? 'Listening… speak now.' : 'Tap the mic and say it, or pick one below.'}</p>
+          <h2 className="mt-5 text-[22px] font-medium text-text">What should I do for you?</h2>
+          <p className="mt-1 text-sm text-text-dim">{listening ? 'Listening… speak now.' : 'Tap the mic and say it, or pick one below.'}</p>
 
           <div className="mt-6 w-full overflow-hidden rounded-card border border-line-soft bg-card">
             {SUGGESTIONS.map((s, i) => (
@@ -1143,7 +1145,7 @@ export function AssistantPage() {
                 key={s.text}
                 onClick={() => void send(s.text)}
                 className={cn(
-                  'flex w-full items-center gap-3 px-4 py-3.5 text-left text-sm text-[#F2F2F4] transition-colors hover:bg-raised',
+                  'flex w-full items-center gap-3 px-4 py-3.5 text-left text-sm text-text transition-colors hover:bg-raised',
                   i > 0 && 'border-t border-line-soft',
                 )}
               >
@@ -1154,7 +1156,7 @@ export function AssistantPage() {
                   <s.icon className="h-[18px] w-[18px]" />
                 </span>
                 <span className="min-w-0 flex-1 truncate">{s.text}</span>
-                <ArrowUp className="h-4 w-4 -rotate-45 shrink-0 text-[#6E6E76]" />
+                <ArrowUp className="h-4 w-4 -rotate-45 shrink-0 text-text-faint" />
               </button>
             ))}
           </div>
@@ -1169,8 +1171,8 @@ export function AssistantPage() {
               className={cn(
                 'max-w-[85%] rounded-row px-4 py-2.5 text-sm leading-relaxed',
                 m.role === 'user'
-                  ? 'rounded-br-md bg-[#9B8CFF]/25 text-[#F2F2F4]'
-                  : 'rounded-bl-md bg-card text-[#F2F2F4] border border-line-soft',
+                  ? 'rounded-br-md bg-violet/25 text-text'
+                  : 'rounded-bl-md bg-card text-text border border-line-soft',
               )}
             >
               {m.text}
@@ -1179,8 +1181,8 @@ export function AssistantPage() {
         ))}
         {parse.isPending && (
           <div className="flex justify-start">
-            <div className="flex items-center gap-2 rounded-row rounded-bl-md border border-line-soft bg-card px-4 py-3 text-sm text-[#8E8E96]">
-              <Sparkles className="h-4 w-4 animate-pulse text-[#9B8CFF]" /> Understanding…
+            <div className="flex items-center gap-2 rounded-row rounded-bl-md border border-line-soft bg-card px-4 py-3 text-sm text-text-dim">
+              <Sparkles className="h-4 w-4 animate-pulse text-violet" /> Understanding…
             </div>
           </div>
         )}
@@ -1194,16 +1196,16 @@ export function AssistantPage() {
           transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
           className="rounded-card border border-line-soft bg-card p-5"
         >
-          <p className="eyebrow text-[#9B8CFF]">Check and confirm</p>
+          <p className="eyebrow text-violet">Check and confirm</p>
           <div className="mt-3 flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-tile bg-[#9B8CFF]/15 text-[#9B8CFF]">
+            <span className="flex h-11 w-11 items-center justify-center rounded-tile bg-violet/15 text-violet">
               <Sparkles className="h-5 w-5" />
             </span>
             <div className="min-w-0">
-              <p className="truncate text-base font-medium text-[#F2F2F4]">
+              <p className="truncate text-base font-medium text-text">
                 {str(fields, 'title') || str(fields, 'name') || str(fields, 'targetName') || def.label}
               </p>
-              <p className="text-xs text-[#8E8E96]">{def.label}</p>
+              <p className="text-xs text-text-dim">{def.label}</p>
             </div>
           </div>
 
@@ -1214,25 +1216,25 @@ export function AssistantPage() {
                 return (
                   <div key={spec.name} className="flex items-center gap-2.5 border-t border-line-soft py-2.5 text-sm">
                     {spec.type === 'datetime' || spec.type === 'date' ? (
-                      <CalendarDays className="h-4 w-4 shrink-0 text-[#FF4D66]" />
+                      <CalendarDays className="h-4 w-4 shrink-0 text-red-soft" />
                     ) : spec.type === 'money' ? (
-                      <IndianRupee className="h-4 w-4 shrink-0 text-[#3EE6B0]" />
+                      <IndianRupee className="h-4 w-4 shrink-0 text-mint" />
                     ) : spec.type === 'time' ? (
-                      <Clock className="h-4 w-4 shrink-0 text-[#FFB547]" />
+                      <Clock className="h-4 w-4 shrink-0 text-amber" />
                     ) : (
-                      <Check className="h-4 w-4 shrink-0 text-[#8E8E96]" />
+                      <Check className="h-4 w-4 shrink-0 text-text-dim" />
                     )}
-                    <span className="flex-1 text-[#F2F2F4]">{spec.label}</span>
+                    <span className="flex-1 text-text">{spec.label}</span>
                     {isMissing ? (
-                      <span className="rounded-full bg-[#FFB547]/15 px-2.5 py-1 text-[11px] font-semibold text-[#FFB547]">
+                      <span className="rounded-full bg-amber/15 px-2.5 py-1 text-[11px] font-semibold text-amber">
                         needed
                       </span>
                     ) : spec.type === 'select' && fields[spec.name] ? (
-                      <span className="rounded-full bg-[#4DA3FF]/15 px-2.5 py-1 text-[11px] font-semibold text-[#4DA3FF]">
+                      <span className="rounded-full bg-sky/15 px-2.5 py-1 text-[11px] font-semibold text-sky">
                         {displayValue(spec, fields[spec.name])}
                       </span>
                     ) : (
-                      <span className="max-w-[55%] truncate font-medium text-[#8E8E96]">
+                      <span className="max-w-[55%] truncate font-medium text-text-dim">
                         {displayValue(spec, fields[spec.name])}
                       </span>
                     )}
@@ -1278,16 +1280,16 @@ export function AssistantPage() {
 
           {candidates.length > 0 && (
             <div className="mt-3 rounded-2xl bg-raised p-3">
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#8E8E96]">Which one did you mean?</p>
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-text-dim">Which one did you mean?</p>
               <div className="space-y-1.5">
                 {candidates.map((c) => (
                   <button
                     key={c.id}
                     onClick={() => void pickTask(c)}
-                    className="block w-full truncate rounded-xl bg-card px-3 py-2 text-left text-sm text-[#F2F2F4] transition-colors hover:border-checkbox border border-line-soft"
+                    className="block w-full truncate rounded-xl bg-card px-3 py-2 text-left text-sm text-text transition-colors hover:border-checkbox border border-line-soft"
                   >
                     {c.title}
-                    {c.due_date ? <span className="text-[#6E6E76]"> · {formatDateSafe(c.due_date)}</span> : null}
+                    {c.due_date ? <span className="text-text-faint"> · {formatDateSafe(c.due_date)}</span> : null}
                   </button>
                 ))}
               </div>
@@ -1303,7 +1305,7 @@ export function AssistantPage() {
             ) : (
               <Button variant="secondary" onClick={() => setEditingPreview(false)}>Review</Button>
             )}
-            <button onClick={resetFlow} className="ml-auto inline-flex items-center gap-1 px-2 py-2 text-sm font-medium text-[#8E8E96] transition-colors hover:text-[#F2F2F4]">
+            <button onClick={resetFlow} className="ml-auto inline-flex items-center gap-1 px-2 py-2 text-sm font-medium text-text-dim transition-colors hover:text-text">
               <X className="h-4 w-4" /> Cancel
             </button>
           </div>
@@ -1319,18 +1321,18 @@ export function AssistantPage() {
           className="rounded-card border border-line-soft bg-card p-5"
         >
           {isAnswer ? (
-            <p className="eyebrow text-[#9B8CFF]">Answer</p>
+            <p className="eyebrow text-violet">Answer</p>
           ) : (
             <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-tile bg-[#3EE6B0]/15 text-[#3EE6B0]">
+              <span className="flex h-11 w-11 items-center justify-center rounded-tile bg-mint/15 text-mint">
                 <Check className="h-5 w-5" strokeWidth={2.5} />
               </span>
-              <p className="text-base font-medium text-[#F2F2F4]">Done</p>
+              <p className="text-base font-medium text-text">Done</p>
             </div>
           )}
-          <p className={cn('mt-3 text-[15px] leading-relaxed text-[#F2F2F4]')}>{doneText}</p>
+          <p className={cn('mt-3 text-[15px] leading-relaxed text-text')}>{doneText}</p>
           {doneView && (
-            <Link to={doneView} className="mt-2.5 inline-flex items-center gap-1.5 text-sm font-semibold text-[#9B8CFF] hover:text-[#F2F2F4]">
+            <Link to={doneView} className="mt-2.5 inline-flex items-center gap-1.5 text-sm font-semibold text-violet hover:text-text">
               {doneLabel?.startsWith('Open') ? doneLabel : `Open ${doneLabel ?? 'it'}`} <ChevronRight className="h-4 w-4" />
             </Link>
           )}
@@ -1351,7 +1353,7 @@ export function AssistantPage() {
             aria-label={listening ? 'Stop listening' : 'Speak'}
             className={cn(
               'flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors',
-              listening ? 'bg-[#FF4D66] text-white' : 'bg-[#3EE6B0]/12 text-[#3EE6B0] hover:bg-[#3EE6B0]/20',
+              listening ? 'bg-red-soft text-white' : 'bg-mint/12 text-mint hover:bg-mint/20',
             )}
           >
             {listening ? <Square className="h-4 w-4" /> : <Mic className="h-5 w-5" />}
@@ -1363,20 +1365,20 @@ export function AssistantPage() {
               if (e.key === 'Enter') void send()
             }}
             placeholder={listening ? 'Listening…' : 'Ask me to add a task, log an expense'}
-            className="min-w-0 flex-1 bg-transparent px-2 text-sm text-[#F2F2F4] outline-none placeholder:text-[#55555C]"
+            className="min-w-0 flex-1 bg-transparent px-2 text-sm text-text outline-none placeholder:text-text-ghost"
           />
           <button
             onClick={() => void send()}
             disabled={!input.trim() || parse.isPending}
             aria-label="Send"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#9B8CFF] text-[#0A0A0C] transition-all hover:brightness-110 disabled:opacity-40"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet text-[#0A0A0C] transition-all hover:brightness-110 disabled:opacity-40"
           >
             <ArrowUp className="h-5 w-5" strokeWidth={2.5} />
           </button>
         </div>
       </div>
 
-      <p className="text-center text-[11px] text-[#55555C]">
+      <p className="text-center text-[11px] text-text-ghost">
         The assistant only reads your words and capped name lists — nothing is saved until you confirm.
       </p>
     </div>

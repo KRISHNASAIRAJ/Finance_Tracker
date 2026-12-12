@@ -21,7 +21,9 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 
 import { mc, mr } from '../../../shared/theme/meridian';
-import { Label, Screen } from '../../../shared/components/meridian';
+import { Label, Screen, Toggle } from '../../../shared/components/meridian';
+import { useThemeStore } from '../../../shared/theme/themeStore';
+import { initialThemeMode } from '../../../shared/theme/themeMode';
 import { useFinanceStore } from '../../finance/store';
 import { triggerBackupNow } from '../../../services/backupScheduler';
 import { MoreStackParamList } from '../../../navigation/RootNavigator';
@@ -40,6 +42,7 @@ import { isFeatureEnabled } from '../../../shared/featureFlags';
 
 
 import SyncStatusCard from '../../../shared/components/SyncStatusCard';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 
 type NavigationProp = NativeStackNavigationProp<MoreStackParamList, 'MoreMenu'>;
 
@@ -63,19 +66,24 @@ export default function MoreMenuScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      entrance.setValue(0);
-      Animated.timing(entrance, {
-        toValue: 1,
-        duration: 450,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }).start();
       pullPersonal();
       pullEquity();
       pullTasks();
       processSyncQueue().catch((e: Error) => console.warn('[MoreMenu] syncQueue flush failed:', e));
-    }, [pullPersonal, pullEquity, pullTasks, entrance])
+    }, [pullPersonal, pullEquity, pullTasks])
   );
+
+  // Section entrance runs once on mount (transform only — it used to
+  // reset an opacity 0→1 fade on EVERY focus, so merely opening More
+  // flashed/faded the whole screen).
+  useEffect(() => {
+    Animated.timing(entrance, {
+      toValue: 1,
+      duration: 450,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [entrance]);
   const [backupState, setBackupState] = useState<'idle' | 'backing' | 'done' | 'error'>('idle');
   const [showAuth, setShowAuth] = useState(false);
   const [kiteSyncing, setKiteSyncing] = useState(false);
@@ -98,6 +106,25 @@ export default function MoreMenuScreen() {
     const unsub = onSyncStatusChange(setSyncStatus);
     return unsub;
   }, []);
+
+  // Appearance — persisted choice; the design itself swaps on next launch
+  // (style sheets freeze at boot — see themeMode.ts). The toggle reflects
+  // the CHOICE; the subtitle flags when they differ.
+  const chosenMode = useThemeStore((s) => s.chosen);
+  const setThemeMode = useThemeStore((s) => s.setMode);
+  const handleThemeToggle = useCallback(
+    (next: boolean) => {
+      const mode = next ? 'light' : 'dark';
+      setThemeMode(mode);
+      Alert.alert(
+        'Appearance',
+        mode === 'light'
+          ? 'Light mode uses the new widget-grid design. It applies on the next app restart — close and reopen Meridian.'
+          : 'Dark mode is the original design. It applies on the next app restart — close and reopen Meridian.'
+      );
+    },
+    [setThemeMode]
+  );
 
   const financeLastSync = useFinanceStore((s) => s.lastSyncedAt);
   const equityLastSync = useInvestmentsStore((s) => s.lastEquitySyncedAt);
@@ -216,7 +243,7 @@ export default function MoreMenuScreen() {
           id: 'assistant',
           label: 'AI Assistant',
           icon: 'mic-outline',
-          onPress: () => navigation.navigate('Assistant'),
+          onPress: () => (navigation.navigate as any)('Assistant'),
         },
         {
           id: 'grocerylist',
@@ -492,9 +519,9 @@ export default function MoreMenuScreen() {
   const modalScale = modalAnim.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] });
   const modalOpacity = modalAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
 
-  // Staggered section entrance on focus (including back navigation)
+  // Staggered section entrance on mount — transform only, sections are
+  // fully visible from the first frame (no opacity fade).
   const sectionAnim = (i: number) => ({
-    opacity: entrance.interpolate({ inputRange: [0, 1], outputRange: [0, 1] }),
     transform: [{
       translateY: entrance.interpolate({
         inputRange: [0, 1],
@@ -566,8 +593,38 @@ export default function MoreMenuScreen() {
           </View>
         </Animated.View>
 
-        {/* Cloud Sync */}
+        {/* Appearance — dark (original) / light (new widget design) */}
         <Animated.View style={sectionAnim(GRID_SECTIONS.length + 1)}>
+          <View style={styles.section}>
+            <Label style={styles.sectionLabel}>APPEARANCE</Label>
+            <View style={styles.appearanceCard}>
+              <View style={[styles.gridCircle, { backgroundColor: mc.violetDim }]}>
+                <Ionicons
+                  name={chosenMode === 'light' ? 'sunny-outline' : 'moon-outline'}
+                  size={24}
+                  color={mc.violet}
+                />
+              </View>
+              <View style={styles.appearanceText}>
+                <Text style={styles.appearanceTitle}>Light mode</Text>
+                <Text style={styles.appearanceSub}>
+                  {chosenMode === 'light'
+                    ? 'New widget design'
+                    : 'Original dark design'}
+                  {chosenMode !== initialThemeMode ? ' · applies on restart' : ''}
+                </Text>
+              </View>
+              <Toggle
+                value={chosenMode === 'light'}
+                onChange={handleThemeToggle}
+                accessibilityLabel="Light mode"
+              />
+            </View>
+          </View>
+        </Animated.View>
+
+        {/* Cloud Sync */}
+        <Animated.View style={sectionAnim(GRID_SECTIONS.length + 2)}>
           <View style={styles.section}>
             <Label style={styles.sectionLabel}>ACCOUNT</Label>
             {!user ? (
@@ -664,7 +721,8 @@ export default function MoreMenuScreen() {
             <Text style={styles.modalTitle}>Monthly Budget</Text>
             <View style={styles.inpGrp}>
               <Text style={styles.inpLabel}>BUDGET (₹)</Text>
-              <TextInput style={styles.inp} value={budgetInput} onChangeText={setBudgetInput} keyboardType="decimal-pad" placeholder="0" placeholderTextColor={mc.textGhost} autoFocus />
+              <TextInput style={styles.inp} value={budgetInput} onChangeText={(t) => setBudgetInput(sanitizeMoneyInput(t))} keyboardType="decimal-pad"
+                  maxLength={12} placeholder="0" placeholderTextColor={mc.textGhost} autoFocus />
             </View>
             <View style={styles.modalBtns}>
               <TouchableOpacity style={styles.modalCancel} onPress={() => setBudgetModalVisible(false)}>
@@ -715,6 +773,27 @@ const styles = StyleSheet.create({
     lineHeight: 15,
     color: mc.text,
     textAlign: 'center',
+  },
+  appearanceCard: {
+    backgroundColor: mc.card,
+    borderRadius: mr.row,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  appearanceText: {
+    flex: 1,
+    gap: 2,
+  },
+  appearanceTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: mc.text,
+  },
+  appearanceSub: {
+    fontSize: 12,
+    color: mc.textDim,
   },
   authCard: {
     backgroundColor: mc.card,

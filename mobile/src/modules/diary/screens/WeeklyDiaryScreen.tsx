@@ -21,6 +21,7 @@ import { colors } from '../../../shared/theme/colors';
 import { spacing, rounded } from '../../../shared/theme/spacing';
 import { useDiaryStore } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
+import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 
 function getWeekNumber(d: Date): number {
   const start = new Date(d.getFullYear(), 0, 1);
@@ -42,6 +43,7 @@ export default function WeeklyDiaryScreen() {
   const navigation = useNavigation();
   const { user } = useAuth();
   const { entries, addEntry, updateEntry, deleteEntry } = useDiaryStore();
+  const { scrollRef: kbScrollRef, onScroll: kbOnScroll, onFocus: kbOnFocus } = useKeyboardScrollIntoView();
 
   const now = new Date();
   const currentWeekYear = now.getFullYear();
@@ -157,7 +159,7 @@ export default function WeeklyDiaryScreen() {
         style={styles.keyboardView}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <ScrollView ref={kbScrollRef} onScroll={kbOnScroll} scrollEventThrottle={16} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
           <View style={styles.weekNav}>
             <TouchableOpacity onPress={goToPrevWeek} style={styles.weekNavBtn}>
               <Ionicons name="chevron-back" size={20} color={colors.primary} />
@@ -202,6 +204,7 @@ export default function WeeklyDiaryScreen() {
                 textAlignVertical="top"
                 value={content}
                 onChangeText={setContent}
+                onFocus={kbOnFocus}
                 autoFocus
               />
               <View style={styles.editButtons}>

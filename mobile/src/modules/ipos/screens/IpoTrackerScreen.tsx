@@ -7,7 +7,7 @@
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -18,6 +18,7 @@ import { useAuth } from '../../../services/AuthProvider';
 import { useIpoStore } from '../store';
 import { useIpoFeed } from '../hooks/useIpoFeed';
 import { useIpoSync } from '../hooks/useIpoSync';
+import { RULEBOOK, GMP_MIN_PCT, QIB_MIN_TIMES, ipoStrategyVerdict } from '../rulebook';
 import IpoCard from '../components/IpoCard';
 import IpoDetailSheet from '../components/IpoDetailSheet';
 
@@ -50,13 +51,25 @@ export default function IpoTrackerScreen() {
 
   const [filter, setFilter] = useState<Filter>('active');
   const [detail, setDetail] = useState<Ipo | null>(null);
+  const [rulebookVisible, setRulebookVisible] = useState(false);
+  const [now, setNow] = useState(() => new Date());
   const today = todayIst();
 
   // Re-read GMP / subscription every time the tab gains focus (60 s TTL).
   useFocusEffect(
     useCallback(() => {
+      setNow(new Date());
       refreshMarket().catch(() => {});
     }, [refreshMarket]),
+  );
+
+  // Rule verdict per IPO: only shows on the closing day (mainboard only).
+  const verdicts = useMemo(
+    () =>
+      Object.fromEntries(
+        feed.map((ipo) => [ipo.id, ipoStrategyVerdict(ipo, market[ipo.id], now)]),
+      ),
+    [feed, market, now],
   );
 
   const rows = useMemo(() => {
@@ -105,21 +118,32 @@ export default function IpoTrackerScreen() {
         subtitle={`${openCount} open · mainboard · 1 lot`}
         onBack={() => navigation.goBack()}
         right={
-          <PressScale
-            onPress={() => {
-              refresh(true).catch(() => {});
-              refreshMarket(true).catch(() => {});
-            }}
-            scale={0.9}
-            style={styles.refresh}
-            accessibilityLabel="Refresh IPO list"
-          >
-            <Ionicons
-              name={refreshing || marketRefreshing ? 'sync' : 'refresh'}
-              size={16}
-              color={refreshing || marketRefreshing ? mc.red : mc.textDim}
-            />
-          </PressScale>
+          <View style={styles.headerActions}>
+            <PressScale
+              onPress={() => setRulebookVisible(true)}
+              scale={0.9}
+              style={styles.refresh}
+              accessibilityLabel="IPO strategy rulebook"
+            >
+              <Ionicons name="book-outline" size={16} color={mc.textDim} />
+            </PressScale>
+            <PressScale
+              onPress={() => {
+                setNow(new Date());
+                refresh(true).catch(() => {});
+                refreshMarket(true).catch(() => {});
+              }}
+              scale={0.9}
+              style={styles.refresh}
+              accessibilityLabel="Refresh IPO list"
+            >
+              <Ionicons
+                name={refreshing || marketRefreshing ? 'sync' : 'refresh'}
+                size={16}
+                color={refreshing || marketRefreshing ? mc.red : mc.textDim}
+              />
+            </PressScale>
+          </View>
         }
       />
 
@@ -171,6 +195,7 @@ export default function IpoTrackerScreen() {
               today={today}
               decision={decisions[ipo.id]}
               market={market[ipo.id]}
+              strategy={verdicts[ipo.id]}
               onOpen={() => setDetail(ipo)}
               onDecide={(status) => setDecision(ipo, status, user?.id)}
               onClear={() => clearDecision(ipo.id, user?.id)}
@@ -201,6 +226,46 @@ export default function IpoTrackerScreen() {
         </Text>
       </PressScale>
 
+      <Modal
+        visible={rulebookVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setRulebookVisible(false)}
+      >
+        <Pressable style={styles.rulebookBackdrop} onPress={() => setRulebookVisible(false)}>
+          <Pressable style={styles.rulebookCard} onPress={() => {}}>
+            <View style={styles.rulebookHeader}>
+              <Ionicons name="book-outline" size={16} color={mc.redSoft} />
+              <Text style={styles.rulebookTitle}>{RULEBOOK.title}</Text>
+              <PressScale
+                onPress={() => setRulebookVisible(false)}
+                scale={0.9}
+                accessibilityLabel="Close rulebook"
+              >
+                <Ionicons name="close" size={18} color={mc.textDim} />
+              </PressScale>
+            </View>
+            <Text style={styles.rulebookSummary}>{RULEBOOK.summary}</Text>
+            <ScrollView style={styles.rulebookScroll} showsVerticalScrollIndicator={false}>
+              {RULEBOOK.sections.map((section) => (
+                <View key={section.heading} style={styles.rulebookSection}>
+                  <Label small>{section.heading}</Label>
+                  {section.lines.map((line) => (
+                    <View key={line} style={styles.rulebookLine}>
+                      <View style={styles.rulebookDot} />
+                      <Text style={styles.rulebookText}>{line}</Text>
+                    </View>
+                  ))}
+                </View>
+              ))}
+            </ScrollView>
+            <Text style={styles.rulebookFoot}>
+              GMP &gt; {GMP_MIN_PCT}% · QIB &gt; {QIB_MIN_TIMES}×
+            </Text>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
       <IpoDetailSheet
         ipo={detail}
         status={detail ? ipoStatusOf(detail, today) : 'open'}
@@ -212,6 +277,10 @@ export default function IpoTrackerScreen() {
 }
 
 const styles = StyleSheet.create({
+  headerActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
   refresh: {
     width: 34,
     height: 34,
@@ -265,5 +334,65 @@ const styles = StyleSheet.create({
   creditText: {
     fontSize: 10,
     color: mc.textGhost,
+  },
+  rulebookBackdrop: {
+    flex: 1,
+    backgroundColor: mc.overlay,
+    justifyContent: 'center',
+    padding: 22,
+  },
+  rulebookCard: {
+    backgroundColor: mc.card,
+    borderRadius: mr.card,
+    padding: 18,
+    maxHeight: '78%',
+    gap: 10,
+  },
+  rulebookHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  rulebookTitle: {
+    flex: 1,
+    fontSize: 16,
+    fontWeight: '600',
+    color: mc.text,
+  },
+  rulebookSummary: {
+    fontSize: 12,
+    lineHeight: 18,
+    color: mc.textDim,
+  },
+  rulebookScroll: {
+    marginTop: 2,
+  },
+  rulebookSection: {
+    gap: 6,
+    marginTop: 10,
+  },
+  rulebookLine: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  rulebookDot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: mc.redSoft,
+    marginTop: 7,
+  },
+  rulebookText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 18,
+    color: mc.text,
+  },
+  rulebookFoot: {
+    fontSize: 10,
+    color: mc.textGhost,
+    textAlign: 'center',
+    marginTop: 6,
   },
 });

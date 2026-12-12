@@ -13,6 +13,7 @@
  * on every app open/foreground, so it is as fresh as the device can make it.
  */
 import { processSyncQueue } from './syncQueue';
+import { peekPending } from './pendingRegistry';
 import { useSleepStore } from '../modules/sleep/store';
 import {
   DEFAULT_SLEEP_MOTION_CONFIG,
@@ -138,6 +139,12 @@ export async function pushLiveNight(now: number = Date.now()): Promise<LiveSyncR
       }
       return 'none';
     }
+    // A queued user edit to this live row (e.g. corrected times) wins
+    // over the inference snapshot — this direct upsert bypasses the
+    // queue, so without the guard it clobbered those edits in the cloud
+    // every hour. The flush above usually lands the edit first; if it
+    // is still pending (offline/failed), skip this backup round.
+    if (peekPending().has(`sleep_logs|${id}`)) return 'none';
     const { error } = await supabase.from('sleep_logs').upsert(
       {
         id,

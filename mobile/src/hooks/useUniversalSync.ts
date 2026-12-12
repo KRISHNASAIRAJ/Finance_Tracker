@@ -19,6 +19,9 @@ import {
   useServiceIssuesStore,
   type ServiceIssue,
 } from '../modules/garage/serviceIssuesStore';
+import { reconcileById, waitForHydration } from '../services/reconcileList';
+
+type AnyRow = DiaryEntry | CareerEvent | ServiceIssue;
 
 function warnSuppressed(e: unknown): void {
   if (__DEV__) console.warn('[useUniversalSync] suppressed error', e);
@@ -131,6 +134,15 @@ export function useUniversalSync() {
 }
 
 export async function pull(userId: string) {
+  // Never merge before the persisted stores have hydrated — a late
+  // hydration would overwrite the cloud merge and the screen would flash
+  // cloud → stale → cloud (the initial pull runs exactly once).
+  await Promise.all([
+    waitForHydration(useDiaryStore),
+    waitForHydration(useCareerStore),
+    waitForHydration(useServiceIssuesStore),
+  ]);
+
   try {
     const { processSyncQueue } = require('../services/syncQueue');
     await processSyncQueue(true);
@@ -148,30 +160,38 @@ export async function pull(userId: string) {
     warnSuppressed(e);
   }
 
-  for (const spec of SPECS) {
-    const { data, error } = await supabase
-      .from(spec.table)
-      .select('*')
-      .eq('user_id', userId);
+  // Fetch all three tables in parallel, then apply back-to-back — the old
+  // sequential awaits repainted each screen section as its table landed.
+  const results = await Promise.all(
+    SPECS.map((spec) => supabase.from(spec.table).select('*').eq('user_id', userId)),
+  );
+
+  for (let ri = 0; ri < SPECS.length; ri++) {
+    const spec = SPECS[ri];
+    const { data, error } = results[ri];
     if (error) {
       console.warn(`[UniversalSync] ${spec.table} pull failed:`, error.message);
       continue;
     }
 
     const cloudRows = (data ?? []) as Array<Record<string, unknown>>;
-    const byId = new Map<string, DiaryEntry | CareerEvent | ServiceIssue>();
-    for (const local of spec.local()) byId.set(local.id, local);
-    for (const row of cloudRows) {
-      const id = row.id as string;
-      if (!id || pendingIds.has(`${spec.table}|${id}`)) continue;
-      byId.set(id, spec.map(row));
+    // Cloud-wins reconcile via the shared helper: unchanged rows keep
+    // their local refs, and a fully unchanged list returns the local
+    // array itself so we skip setState (zero repaint on a no-op fetch).
+    const localRows = spec.local() as AnyRow[];
+    const cloudItems = cloudRows.map((row) => spec.map(row)) as AnyRow[];
+    const merged = reconcileById(localRows, cloudItems, spec.table, pendingIds);
+    if ((merged as unknown) !== (localRows as unknown)) {
+      spec.set(merged);
     }
-    spec.set(Array.from(byId.values()));
 
-    // Brand-new offline rows are already queued by the stores; enqueue any
-    // that somehow never made it into the queue.
+    // Rescue-enqueue only pending locals the cloud has never seen (rows
+    // already in the queue). Non-pending missing rows were deleted on
+    // web — re-enqueueing them would resurrect them.
     const cloudIds = new Set(cloudRows.map((r) => r.id as string));
-    const missing = spec.local().filter((item) => !cloudIds.has(item.id));
+    const missing = spec.local().filter(
+      (item) => !cloudIds.has(item.id) && pendingIds.has(`${spec.table}|${item.id}`),
+    );
     if (missing.length > 0) {
       try {
         const { enqueue } = require('../services/syncQueue');

@@ -22,9 +22,18 @@ function warnSuppressed(e: unknown): void {
   if (__DEV__) console.warn('[weather] suppressed error', e);
 }
 
+/**
+ * expo-location v19 exposes ONLY top-level named exports — there is no
+ * `Location` namespace object. `const { Location } = require('expo-location')`
+ * is `undefined`, so every call threw inside its try/catch and the OS
+ * permission prompt could never appear ("Meridian never asks for location").
+ * Import the namespace as `* as Location` instead.
+ */
 function getLocationModule() {
   return require('expo-location');
 }
+
+type LocationModule = typeof import('expo-location');
 
 export type WeatherIcon = 'sun' | 'cloud' | 'rain' | 'snow' | 'storm';
 
@@ -193,7 +202,7 @@ export async function setManualCity(city: string): Promise<void> {
 export async function ensureLocationPermission(): Promise<boolean> {
   if (Platform.OS !== 'android' && Platform.OS !== 'ios') return false;
   try {
-    const { Location } = getLocationModule();
+    const Location = getLocationModule() as LocationModule;
     const current = (await Location.getForegroundPermissionsAsync())?.status;
     if (current === 'granted') return true;
     const next = (await Location.requestForegroundPermissionsAsync())?.status;
@@ -206,7 +215,7 @@ export async function ensureLocationPermission(): Promise<boolean> {
 /** True when the OS-level location services are switched on (unknown → true). */
 export async function locationServicesEnabled(): Promise<boolean> {
   try {
-    const { Location } = getLocationModule();
+    const Location = getLocationModule() as LocationModule;
     const status = await Location.getProviderStatusAsync();
     if (status && typeof status.locationServicesEnabled === 'boolean') {
       return status.locationServicesEnabled;
@@ -225,7 +234,7 @@ export async function locationServicesEnabled(): Promise<boolean> {
  */
 export async function canAskLocationAgain(): Promise<boolean> {
   try {
-    const { Location } = getLocationModule();
+    const Location = getLocationModule() as LocationModule;
     const perm = await Location.getForegroundPermissionsAsync();
     if (perm?.status === 'granted') return true;
     return perm?.canAskAgain !== false;
@@ -255,7 +264,7 @@ export async function subscribeToPositionChanges(
 ): Promise<(() => void) | null> {
   if (Platform.OS !== 'android' && Platform.OS !== 'ios') return null;
   try {
-    const { Location } = getLocationModule();
+    const Location = getLocationModule() as LocationModule;
     const perm = await Location.getForegroundPermissionsAsync();
     if (perm?.status !== 'granted') return null;
     if (typeof Location.watchPositionAsync !== 'function') return null;
@@ -371,7 +380,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
 async function getGpsPosition(): Promise<{ lat: number; lon: number } | null> {
   if (Platform.OS !== 'android' && Platform.OS !== 'ios') return null;
   try {
-    const { Location } = getLocationModule();
+    const Location = getLocationModule() as LocationModule;
     // 1. The last known position — instant.
     try {
       const last = await withTimeout<PositionLike>(
@@ -430,7 +439,7 @@ async function getGpsPosition(): Promise<{ lat: number; lon: number } | null> {
  */
 async function resolvePlaceName(lat: number, lon: number): Promise<string> {
   try {
-    const { Location } = getLocationModule();
+    const Location = getLocationModule() as LocationModule;
     if (typeof Location.reverseGeocodeAsync !== 'function') return '';
     const results = await withTimeout<any[]>(
       Location.reverseGeocodeAsync({ latitude: lat, longitude: lon }),
@@ -556,7 +565,14 @@ async function fetchForecastOnce(
 export async function getWeather(force = false): Promise<WeatherNow | null> {
   lastFailure = null;
   const cached = await readCache();
-  if (!force && cached && Date.now() - cached.fetchedAt < FRESH_MS) return cached;
+
+  // Cold start with nothing cached: ask for location permission FIRST, before
+  // any cache/manual-city shortcut. (Previously the unforced path could
+  // return a stale reading or fall through to the manual city without ever
+  // showing the OS prompt — the user reported "Meridian never asks for
+  // location". The prompt must fire on the very first weather load.)
+  const coldStart = !cached;
+  if (!coldStart && !force && cached && Date.now() - cached.fetchedAt < FRESH_MS) return cached;
 
   // 1. The GPS — ask for the permission explicitly so the OS prompt can show.
   const granted = await ensureLocationPermission();

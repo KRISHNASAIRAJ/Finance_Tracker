@@ -11,7 +11,6 @@ import {
   ScrollView,
   TextInput,
   TouchableOpacity,
-  KeyboardAvoidingView,
   Platform,
   StatusBar,
   
@@ -26,6 +25,7 @@ import { saveAIChatToFile } from '../../../services/chatExportService';
 import { useFinanceStore } from '../store';
 import { FinanceStackParamList } from '../../../navigation/RootNavigator';
 import EKGLoader from '../../../shared/components/EKGLoader';
+import { KeyboardRisingComposer } from '../../../shared/components/KeyboardRisingComposer';
 
 type CardChatRouteProp = RouteProp<FinanceStackParamList, 'CardChat'>;
 
@@ -292,11 +292,7 @@ ${recent || '- none'}`;
         )}
       </ScrollView>
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
-      >
-        <View style={styles.inputContainer}>
+      <KeyboardRisingComposer style={styles.inputContainer}>
           <TextInput
             style={styles.inputField}
             placeholder={
@@ -320,8 +316,7 @@ ${recent || '- none'}`;
               <Ionicons name="send" size={18} color={colors.textPrimary} />
             )}
           </TouchableOpacity>
-        </View>
-      </KeyboardAvoidingView>
+        </KeyboardRisingComposer>
     </SafeAreaView>
   );
 }

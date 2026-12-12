@@ -25,6 +25,7 @@ import { EXPENSE_CATEGORIES, getCategoryColor } from '../../../shared/categoryMa
 import CategoryIcon from '../../../shared/CategoryIcon';
 import { useAuth } from '../../../services/AuthProvider';
 import { useGarageStore } from '../../garage/store';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 const formatCurrency = (paise: number) =>
   `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0, minimumFractionDigits: 0 })}`;
@@ -135,7 +136,7 @@ export default function CategoryBudgetsScreen() {
                       <Text style={styles.itemTitle} numberOfLines={1} ellipsizeMode="tail">{budget.category}</Text>
                       <Text style={[styles.itemSubtitle, over && { color: colors.error }]}>
                         {formatCurrency(spent)}{' '}
-                        <Text style={{ color: 'rgba(255,255,255,0.35)' }}>/</Text>
+                        <Text style={{ color: (IS_LIGHT ? 'rgba(20,19,16,0.35)' : 'rgba(255,255,255,0.35)') }}>/</Text>
                         {' '}{formatCurrency(budget.amountPaise)}
                         {over ? ' · over limit' : ''}
                       </Text>

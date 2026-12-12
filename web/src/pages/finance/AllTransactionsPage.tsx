@@ -112,17 +112,17 @@ export function AllTransactionsPage() {
                     <p className="text-sm font-medium text-white/90">{t.category}</p>
                     <p className="text-xs text-white/40">{formatDate(t.date)}{t.notes ? ` · ${t.notes}` : ''}</p>
                   </div>
-                  <span className={`text-sm font-semibold tnum ${isOut ? 'text-white' : 'text-[#3EE6B0]'}`}>
+                  <span className={`text-sm font-semibold tnum ${isOut ? 'text-white' : 'text-mint'}`}>
                     {isOut ? '−' : '+'}
                     {paiseToRupees(t.amount)}
                   </span>
-                  <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex gap-1 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                     <Link to={`/finance/transactions/${t.id}/edit`} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-white">
                       <Pencil className="h-3.5 w-3.5" />
                     </Link>
                     <button
                       onClick={() => setDeleteId(t.id)}
-                      className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-[#FF4D66]"
+                      className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-red-soft"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

@@ -35,6 +35,7 @@ import {
 import { useFinanceStore, Transaction } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { styles } from './PayzappWalletScreen.styles';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 
 const formatCur = (paise: number) =>
   `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
@@ -304,8 +305,9 @@ export default function PayzappWalletScreen() {
               <TextInput
                 style={styles.inp}
                 value={loadAmt}
-                onChangeText={setLoadAmt}
+                onChangeText={(t) => setLoadAmt(sanitizeMoneyInput(t))}
                 keyboardType="decimal-pad"
+                  maxLength={12}
                 placeholder="0"
                 placeholderTextColor={mc.textFaint}
                 autoFocus
@@ -358,8 +360,9 @@ export default function PayzappWalletScreen() {
               <TextInput
                 style={styles.inp}
                 value={editAmt}
-                onChangeText={setEditAmt}
+                onChangeText={(t) => setEditAmt(sanitizeMoneyInput(t))}
                 keyboardType="decimal-pad"
+                  maxLength={12}
                 placeholderTextColor={mc.textFaint}
                 autoFocus
               />

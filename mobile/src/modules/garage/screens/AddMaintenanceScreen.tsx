@@ -24,6 +24,7 @@ import { useGarageStore } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { GarageStackParamList } from '../../../navigation/RootNavigator';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
+import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 
 type RouteProps = RouteProp<GarageStackParamList, 'AddMaintenance'>;
 
@@ -44,6 +45,7 @@ export default function AddMaintenanceScreen() {
   const editId = route.params?.maintenanceId;
   const { user } = useAuth();
   const { vehicles, maintenance, addMaintenanceLog, editMaintenanceLog } = useGarageStore() as any;
+  const { scrollRef: kbScrollRef, onScroll: kbOnScroll, onFocus: kbOnFocus } = useKeyboardScrollIntoView();
 
   const isEditing = !!editId;
 
@@ -112,6 +114,9 @@ export default function AddMaintenanceScreen() {
       />
 
       <ScrollView
+        ref={kbScrollRef}
+        onScroll={kbOnScroll}
+        scrollEventThrottle={16}
         style={styles.keyboardView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -172,6 +177,7 @@ export default function AddMaintenanceScreen() {
             style={[styles.textInput, styles.amountInput]}
             value={amount}
             onChangeText={setAmount}
+            onFocus={kbOnFocus}
             keyboardType="decimal-pad"
             placeholder="₹ 0.00"
             placeholderTextColor={mc.textGhost}
@@ -185,6 +191,7 @@ export default function AddMaintenanceScreen() {
             style={styles.textInput}
             value={odometer}
             onChangeText={setOdometer}
+            onFocus={kbOnFocus}
             keyboardType="number-pad"
             placeholder="e.g. 5600"
             placeholderTextColor={mc.textGhost}
@@ -214,6 +221,7 @@ export default function AddMaintenanceScreen() {
             style={[styles.textInput, styles.notesInput]}
             value={notes}
             onChangeText={setNotes}
+            onFocus={kbOnFocus}
             placeholder="Garage name, next due, and so on"
             placeholderTextColor={mc.textGhost}
             multiline

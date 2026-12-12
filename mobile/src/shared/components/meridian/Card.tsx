@@ -9,6 +9,7 @@ import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { mc, mr } from '../../theme/meridian';
+import { IS_LIGHT } from '../../theme/themeMode';
 
 export type CardTone = 'default' | 'alt' | 'red' | 'violet' | 'mint' | 'amber' | 'sky';
 
@@ -50,5 +51,15 @@ export default function Card({ children, tone = 'default', pad = true, radius = 
 const styles = StyleSheet.create({
   card: {
     overflow: 'hidden',
+    // Light cards float on the pale page (reference); dark stays flat.
+    ...(IS_LIGHT
+      ? {
+          shadowColor: '#141310',
+          shadowOffset: { width: 0, height: 6 },
+          shadowOpacity: 0.08,
+          shadowRadius: 18,
+          elevation: 3,
+        }
+      : {}),
   },
 });

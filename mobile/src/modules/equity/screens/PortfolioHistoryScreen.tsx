@@ -25,6 +25,7 @@ import { useInvestmentsStore } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { deleteCloudSnapshot } from '../hooks/useEquitySync';
 import { InvestmentsStackParamList } from '../../../navigation/RootNavigator';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 const formatCurrency = (paise: number) =>
   `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
@@ -126,12 +127,12 @@ export default function PortfolioHistoryScreen() {
   const [selectedIndex, setSelectedIndex] = useState(points.length - 1);
 
   const ALLOC_COLORS: Record<string, string> = {
-    Equity: '#9BA5FF',
-    'Mutual Funds': 'rgba(255,255,255,0.7)',
-    Gold: '#E2A45C',
-    Realty: '#59D6C7',
-    ETF: '#FF887D',
-    Other: 'rgba(255,255,255,0.7)',
+    Equity: (IS_LIGHT ? '#FF4B1F' : '#9BA5FF'),
+    'Mutual Funds': (IS_LIGHT ? 'rgba(20,19,16,0.7)' : 'rgba(255,255,255,0.7)'),
+    Gold: (IS_LIGHT ? '#B97A26' : '#E2A45C'),
+    Realty: (IS_LIGHT ? '#0E9384' : '#59D6C7'),
+    ETF: (IS_LIGHT ? '#D63A4E' : '#FF887D'),
+    Other: (IS_LIGHT ? 'rgba(20,19,16,0.7)' : 'rgba(255,255,255,0.7)'),
   };
 
   return (
@@ -249,7 +250,7 @@ const styles = StyleSheet.create({
     height: 64,
     paddingHorizontal: spacing.containerPadding,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.04)',
+    borderBottomColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(255,255,255,0.04)'),
   },
   logoText: {
     fontSize: 18,
@@ -284,7 +285,7 @@ const styles = StyleSheet.create({
   },
   heroCard: {
     backgroundColor: colors.surface,
-    borderColor: 'rgba(155,165,255,0.08)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.09)' : 'rgba(155,165,255,0.08)'),
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: rounded.xl,
     padding: spacing.cardPadding,
@@ -317,7 +318,7 @@ const styles = StyleSheet.create({
   },
   chartCard: {
     backgroundColor: colors.surface,
-    borderColor: 'rgba(155,165,255,0.08)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.09)' : 'rgba(155,165,255,0.08)'),
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: rounded.xl,
     padding: spacing.cardPadding,
@@ -336,10 +337,10 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 4,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.04)',
+    borderBottomColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(255,255,255,0.04)'),
   },
   pointRowActive: {
-    backgroundColor: 'rgba(155,165,255,0.08)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.09)' : 'rgba(155,165,255,0.08)'),
     borderRadius: rounded.DEFAULT,
   },
   pointDate: {
@@ -365,7 +366,7 @@ const styles = StyleSheet.create({
   allocBarTrack: {
     flex: 1,
     height: 6,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(255,255,255,0.04)'),
     borderRadius: 3,
     overflow: 'hidden',
   },

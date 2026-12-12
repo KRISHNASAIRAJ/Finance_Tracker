@@ -5,8 +5,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../../../services/supabaseClient";
 import { useAuth } from "../../../services/AuthProvider";
-import { enqueue } from "../../../services/syncQueue";
+import { enqueue, processSyncQueue } from "../../../services/syncQueue";
+import { hasPendingForEntity, unionPeekPendingInto } from "../../../services/pendingRegistry";
 import { useInvestmentsStore, Holding, InvestmentGoal, Loan, FixedDeposit, MF_SIP_DAY } from "../store";
+import { listsEqual, reuseLocalRefs, waitForHydration } from "../../../services/reconcileList";
 
 interface SyncState {
   loading: boolean;
@@ -81,6 +83,7 @@ async function doPull(userId: string) {
   } catch (_e) { /* no pending protection available — proceed */  __DEV__ && console.warn('[useEquitySync] suppressed error', _e); }
 
   const store = useInvestmentsStore;
+  await waitForHydration(store);
 
   // Fetch every table in parallel, then apply the merges below back-to-back
   // in one synchronous pass. The old sequential awaits repainted the Wealth
@@ -141,7 +144,13 @@ async function doPull(userId: string) {
     // Rows with pending local ops keep their (newer) local state instead of
     // being replaced by the cloud's stale copy.
     const localProtected = store.getState().holdings.filter((h) => pendingIds.has(`holdings|${h.id}`));
-    store.setState({ holdings: [...merged, ...localProtected] });
+    // Reuse local refs for unchanged rows and skip the write entirely when
+    // the cloud copy matches local — replacing every object on each fetch
+    // repainted the whole Wealth screen (flicker during sync).
+    const mergedHoldings = reuseLocalRefs(store.getState().holdings, [...merged, ...localProtected]);
+    if (mergedHoldings !== store.getState().holdings) {
+      store.setState({ holdings: mergedHoldings });
+    }
   } else if (holdingsData && holdingsData.length === 0) {
     await seedHoldings(userId);
   }
@@ -185,9 +194,12 @@ async function doPull(userId: string) {
       }));
     // Rows with pending local ops keep their (newer) local state.
     const localProtected = store.getState().goals.filter((g) => pendingIds.has(`investment_goals|${g.id}`));
-    store.setState({ goals: [...goals, ...localProtected] });
+    const mergedGoals = reuseLocalRefs(store.getState().goals, [...goals, ...localProtected]);
+    if (mergedGoals !== store.getState().goals) {
+      store.setState({ goals: mergedGoals });
+    }
   } else if (_hasEquitySeeded && goalsData && goalsData.length === 0) {
-    store.setState({ goals: [] });
+    if (store.getState().goals.length > 0) store.setState({ goals: [] });
   }
 
   // Push only goals missing in cloud
@@ -207,7 +219,10 @@ async function doPull(userId: string) {
 
   // --- PORTFOLIO SNAPSHOTS ---
 
-  if (!snapErr && snapData && snapData.length > 0) {
+  // Replace whenever the query succeeded (including an authoritative
+  // empty result) — the old length>0 guard kept stale rows forever after
+  // a delete-all. Errors still leave local state untouched.
+  if (!snapErr && snapData) {
     const mapped = (snapData as Array<Record<string, unknown>>).map((r) => ({
       date: r.date as string,
       totalValue: (r.total_value as number) ?? 0,
@@ -215,16 +230,18 @@ async function doPull(userId: string) {
       dayChangePct: (r.day_change_pct as number) ?? 0,
       allocation: (r.allocation_json as Record<string, number>) ?? {},
     }));
-    store.setState({ snapshots: mapped });
+    if (!listsEqual(mapped, store.getState().snapshots)) {
+      store.setState({ snapshots: mapped });
+    }
   }
 
   // --- REALIZED TRADES (closed lots; Trendlyne import, read-only here) ---
   // Holdings/unrealized are untouched by this — realized P&L is a separate
-  // dataset. Only replace local state when the cloud returns rows, so a
-  // transient empty/error response never wipes the persisted copy.
+  // dataset. Replace on any successful query (empty clears stale imports);
+  // errors leave the persisted copy untouched.
   // (realized_trades fetched in parallel above)
 
-  if (!realizedErr && realizedData && realizedData.length > 0) {
+  if (!realizedErr && realizedData) {
     const mapped = (realizedData as Array<Record<string, unknown>>).map((r) => ({
       id: r.id as string,
       stock: (r.stock as string) ?? "",
@@ -239,16 +256,27 @@ async function doPull(userId: string) {
       cagrPct: r.cagr_pct === null || r.cagr_pct === undefined ? null : toFinite(r.cagr_pct),
       source: (r.source as string) ?? "trendlyne",
     }));
-    store.setState({ realizedTrades: mapped });
+    if (!listsEqual(mapped, store.getState().realizedTrades)) {
+      store.setState({ realizedTrades: mapped });
+    }
   }
 
   // --- PORTFOLIO ACTION PLAN ---
 
-  if (!planErr && planData?.content !== undefined && planData.content !== null) {
+  // Action plan is a single settings row: a present row (even with null
+  // content after a web clear) is authoritative when forced/refreshed —
+  // unless a local plan edit is still queued (merge-time registry check;
+  // the pre-fetch pending snapshot can't see edits made during the fetch).
+  if (!planErr && planData && typeof planData.content === 'string' && planData.content !== store.getState().portfolioActionPlan
+    && !hasPendingForEntity("portfolio_action_plans")) {
     store.setState({ portfolioActionPlan: planData.content as string });
   }
 
   // --- LOANS ---
+
+  // Merge-time pending re-check: union edits registered during the fetch
+  // (the pre-fetch snapshot above can't see them).
+  unionPeekPendingInto(pendingIds);
 
   if (!loansErr && loansData) {
     const mapped: Loan[] = (loansData as Array<Record<string, unknown>>)
@@ -260,7 +288,10 @@ async function doPull(userId: string) {
     }));
     // Rows with pending local ops keep their (newer) local state.
     const localProtected = store.getState().loans.filter((l) => pendingIds.has(`loans|${l.id}`));
-    store.setState({ loans: [...mapped, ...localProtected] });
+    const mergedLoans = reuseLocalRefs(store.getState().loans, [...mapped, ...localProtected]);
+    if (mergedLoans !== store.getState().loans) {
+      store.setState({ loans: mergedLoans });
+    }
 
     // Push loans missing in cloud (brand-new offline loans)
     const cloudLoanIds = new Set(loansData.map((r: any) => r.id as string));
@@ -288,7 +319,10 @@ async function doPull(userId: string) {
     }));
     // Rows with pending local ops keep their (newer) local state.
     const localProtectedFDs = store.getState().fds.filter((f) => pendingIds.has(`fixed_deposits|${f.id}`));
-    store.setState({ fds: [...mappedFDs, ...localProtectedFDs] });
+    const mergedFDs = reuseLocalRefs(store.getState().fds, [...mappedFDs, ...localProtectedFDs]);
+    if (mergedFDs !== store.getState().fds) {
+      store.setState({ fds: mergedFDs });
+    }
 
     // Push FDs missing in cloud (brand-new offline FDs)
     const cloudFDIds = new Set(fdsData.map((r: any) => r.id as string));
@@ -304,7 +338,10 @@ async function doPull(userId: string) {
     }
   }
 
-  store.getState().setLastEquitySyncedAt(new Date().toISOString());
+  const prevEquitySync = store.getState().lastEquitySyncedAt;
+  if (!prevEquitySync || Date.now() - new Date(prevEquitySync).getTime() > 60000) {
+    store.getState().setLastEquitySyncedAt(new Date().toISOString());
+  }
 }
 
 async function seedHoldings(userId: string) {
@@ -377,13 +414,17 @@ export function queueGoalSync(
 }
 
 export async function syncActionPlan(userId: string, content: string) {
-  await supabase
-    .from("portfolio_action_plans")
-    .upsert({
-      user_id: userId,
-      content,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "user_id" });
+  // Via the offline queue (was a direct upsert): the queue path registers
+  // the entity as pending synchronously, so a pull landing between the
+  // local edit and the network write can no longer overwrite the plan
+  // with the stale cloud copy — and offline edits retry instead of
+  // vanishing. user_id is injected by the queue from the session.
+  void userId;
+  await enqueue("portfolio_action_plans", "create", {
+    content,
+    updated_at: new Date().toISOString(),
+  });
+  await processSyncQueue().catch(() => {});
 }
 
 export async function deleteCloudSnapshot(userId: string, date: string) {

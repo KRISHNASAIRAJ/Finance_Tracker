@@ -12,7 +12,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Platform,
   ScrollView,
   StatusBar,
@@ -27,6 +26,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { alpha, mc, mr } from '../../../shared/theme/meridian';
 import { PressScale } from '../../../shared/components/meridian';
+import { KeyboardRisingComposer } from '../../../shared/components/KeyboardRisingComposer';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import TimePicker from '../../../shared/components/TimePicker';
 import { useAuth } from '../../../services/AuthProvider';
@@ -36,6 +36,7 @@ import { executeIntent, getActionDef } from '../../../services/assistant/intentR
 import type { FieldDef, ViewTarget } from '../../../services/assistant/assistantTypes';
 import { navigateToMoreScreen, navigateToTabScreen } from '../../../navigation/deepNavigate';
 import { toLocalISODate } from '../../personal/routineUtils';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 interface ChatMsg {
   id: number;
@@ -734,11 +735,12 @@ export default function AssistantScreen() {
         </View>
       </View>
 
-      {/* behavior="padding" on BOTH platforms: this screen is a modal
-          (dialog) window, which does not resize with the keyboard like
-          normal stack screens — without padding the input bar hides
-          behind the keyboard on Android. */}
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      {/* This screen is a modal (dialog) window, which does not resize
+          with the keyboard like normal stack screens. The composer rides
+          the keyboard via KeyboardRisingComposer (UI-thread translateY),
+          so the input glides with the keys instead of hiding behind them
+          or snapping after a layout pass. */}
+      <View style={{ flex: 1 }}>
         <ScrollView
           ref={scrollRef}
           contentContainerStyle={styles.chatScroll}
@@ -765,17 +767,24 @@ export default function AssistantScreen() {
                       styles.orbCore,
                       {
                         backgroundColor: alpha(
-                          voice.listening ? mc.redSoft : mc.violet,
+                          voice.listening
+                            ? IS_LIGHT
+                              ? mc.signal
+                              : mc.redSoft
+                            : mc.violet,
                           voice.listening ? 0.28 : 0.2
                         ),
-                        borderColor: alpha(voice.listening ? mc.redSoft : mc.violet, 0.55),
+                        borderColor: alpha(
+                          voice.listening ? (IS_LIGHT ? mc.signal : mc.redSoft) : mc.violet,
+                          0.55
+                        ),
                       },
                     ]}
                   >
                     <Ionicons
                       name={voice.listening ? 'stop' : 'mic-outline'}
                       size={30}
-                      color={voice.listening ? mc.redSoft : mc.violet}
+                      color={voice.listening ? (IS_LIGHT ? mc.signal : mc.redSoft) : mc.violet}
                     />
                   </View>
                 </View>
@@ -837,7 +846,7 @@ export default function AssistantScreen() {
           {voiceHint && phase === 'idle' ? <Text style={styles.voiceHint}>{voiceHint}</Text> : null}
         </ScrollView>
 
-        <View style={styles.inputBar}>
+        <KeyboardRisingComposer style={styles.inputBar}>
           <TextInput
             style={styles.input}
             value={input}
@@ -866,11 +875,11 @@ export default function AssistantScreen() {
           >
             <Ionicons name="arrow-up" size={20} color={mc.ink} />
           </PressScale>
-        </View>
+        </KeyboardRisingComposer>
         {voice.listening ? (
           <Text style={styles.listeningHint}>Listening… tap the mic again to stop.</Text>
         ) : null}
-      </KeyboardAvoidingView>
+      </View>
 
       <CalendarPicker
         visible={picker?.kind === 'date' || picker?.kind === 'datetime-date'}

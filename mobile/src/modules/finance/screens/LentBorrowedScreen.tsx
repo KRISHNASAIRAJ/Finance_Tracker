@@ -38,6 +38,7 @@ import {
 import { useFinanceStore, Receivable, ExpectedIncome, ReceiveLogEntry } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 
 const toPaise = (rupees: number) => Math.round(rupees * 100);
 
@@ -713,6 +714,7 @@ export default function LentBorrowedScreen() {
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalScrollContent}>
             <Text style={styles.modalTitle}>
               {selectedItem ? 'Edit entry' : 'Add lent or borrowed'}
             </Text>
@@ -754,9 +756,10 @@ export default function LentBorrowedScreen() {
                 style={[styles.textInput, styles.amountInput]}
                 placeholder="0.00"
                 placeholderTextColor={mc.textGhost}
-                keyboardType="numeric"
+                keyboardType="decimal-pad"
+                  maxLength={12}
                 value={amount}
-                onChangeText={setAmount}
+                onChangeText={(t) => setAmount(sanitizeMoneyInput(t))}
               />
             </View>
 
@@ -789,9 +792,10 @@ export default function LentBorrowedScreen() {
                     style={styles.textInput}
                     placeholder="0.00"
                     placeholderTextColor={mc.textFaint}
-                    keyboardType="numeric"
+                    keyboardType="decimal-pad"
+                  maxLength={12}
                     value={quickAmount}
-                    onChangeText={setQuickAmount}
+                    onChangeText={(t) => setQuickAmount(sanitizeMoneyInput(t))}
                   />
                 </View>
 
@@ -829,9 +833,10 @@ export default function LentBorrowedScreen() {
                   style={styles.textInput}
                   placeholder="0.00"
                   placeholderTextColor={mc.textFaint}
-                  keyboardType="numeric"
+                  keyboardType="decimal-pad"
+                  maxLength={12}
                   value={quickAmount}
-                  onChangeText={setQuickAmount}
+                  onChangeText={(t) => setQuickAmount(sanitizeMoneyInput(t))}
                 />
               </View>
               <View style={styles.quickMathRow}>
@@ -905,6 +910,7 @@ export default function LentBorrowedScreen() {
                 <Text style={styles.modalBtnTextSave}>Save</Text>
               </TouchableOpacity>
             </View>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -930,7 +936,8 @@ export default function LentBorrowedScreen() {
 
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>AMOUNT (₹)</Text>
-              <TextInput style={styles.textInput} placeholder="0.00" placeholderTextColor={mc.textFaint} keyboardType="numeric" value={incomeAmount} onChangeText={setIncomeAmount} />
+              <TextInput style={styles.textInput} placeholder="0.00" placeholderTextColor={mc.textFaint} keyboardType="decimal-pad"
+                  maxLength={12} value={incomeAmount} onChangeText={(t) => setIncomeAmount(sanitizeMoneyInput(t))} />
             </View>
 
             <View style={styles.inputGroup}>
@@ -993,9 +1000,10 @@ export default function LentBorrowedScreen() {
                     style={styles.textInput}
                     placeholder="0.00"
                     placeholderTextColor={mc.textFaint}
-                    keyboardType="numeric"
+                    keyboardType="decimal-pad"
+                  maxLength={12}
                     value={paymentAmount}
-                    onChangeText={setPaymentAmount}
+                    onChangeText={(t) => setPaymentAmount(sanitizeMoneyInput(t))}
                     autoFocus
                   />
                 </View>
@@ -1030,9 +1038,10 @@ export default function LentBorrowedScreen() {
                 style={styles.textInput}
                 placeholder="0.00"
                 placeholderTextColor={mc.textFaint}
-                keyboardType="numeric"
+                keyboardType="decimal-pad"
+                  maxLength={12}
                 value={receiveAmount}
-                onChangeText={setReceiveAmount}
+                onChangeText={(t) => setReceiveAmount(sanitizeMoneyInput(t))}
                 autoFocus
               />
             </View>
@@ -1353,11 +1362,16 @@ const styles = StyleSheet.create({
     paddingTop: 14,
     paddingBottom: 18,
     gap: 12,
+    maxHeight: '92%',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -10 },
     shadowOpacity: 0.5,
     shadowRadius: 30,
     elevation: 24,
+  },
+  modalScrollContent: {
+    gap: 12,
+    paddingBottom: 4,
   },
   modalTitle: {
     fontSize: 20,

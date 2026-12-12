@@ -4,8 +4,9 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../../../services/supabaseClient";
+import { hasPendingForEntity } from "../../../services/pendingRegistry";
+import { reconcileById, waitForHydration } from "../../../services/reconcileList";
 import { useAuth } from "../../../services/AuthProvider";
-import { enqueue } from "../../../services/syncQueue";
 import type {
   Transaction,
   CreditCard,
@@ -75,9 +76,16 @@ export function useFinanceSync() {
 /**
  * Recovery path: overwrite local rows with the cloud versions WITHOUT
  * flushing the local queue first. Used once after a bad local restore so the
- * restored stale rows cannot be pushed back over good cloud data.
+ * restored stale rows cannot be pushed back over good cloud data. Pending
+ * local writes are still protected (same reconcile as the normal pull) —
+ * only the pre-pull flush is skipped.
  */
 export async function forcePullFinance(userId: string): Promise<void> {
+  let pendingIds: Set<string> = new Set();
+  try {
+    const { getPendingEntityIds } = require("../../../services/syncQueue");
+    pendingIds = await getPendingEntityIds();
+  } catch (_e) { /* no pending protection available — proceed */  __DEV__ && console.warn('[useFinanceSync] suppressed error', _e); }
   const results = await Promise.all(
     TABLE_MAP.map((table) =>
       supabase.from(table.supabaseTable).select('*').eq('user_id', userId),
@@ -90,9 +98,7 @@ export async function forcePullFinance(userId: string): Promise<void> {
       console.warn('[FinanceSync] force pull failed:', table.supabaseTable, error.message);
       continue;
     }
-    if (data && data.length > 0) {
-      table.mergeIntoStore(data as Record<string, unknown>[]);
-    }
+    table.mergeIntoStore((data ?? []) as Record<string, unknown>[], pendingIds);
   }
 }
 
@@ -124,9 +130,11 @@ async function doFullSync(userId: string) {
   // Fund SIP) AFTER the cloud pull so they edit real data, then flush the
   // enqueued updates back to the cloud.
   try {
-    const { seedFixedExpenseFixesV3, seedFixedExpenseFixesV4, applyScheduledFixedExpenseChanges, activateInvescoFlexiCapSIP, repairInvescoPaidState, dedupeFixedExpenses } = require("../store");
+    const { seedFixedExpenseFixesV3, seedFixedExpenseFixesV4, seedFixedExpenseFixesV5, applyScheduledFixedExpenseChanges, activateInvescoFlexiCapSIP, repairInvescoPaidState, dedupeFixedExpenses } = require("../store");
     await seedFixedExpenseFixesV3(userId);
     await seedFixedExpenseFixesV4(userId);
+    // Edelweiss Recent IPO Fund SIP ₹1,000 — seeded parked until 2027-01-01.
+    await seedFixedExpenseFixesV5(userId);
     // Applies the armed 2027-01-01 amount changes on the first boot on/after
     // that date; exits immediately otherwise.
     await applyScheduledFixedExpenseChanges(userId);
@@ -138,6 +146,9 @@ async function doFullSync(userId: string) {
     // Collapse same-name duplicates (e.g. two "Electricity Bill" rows from a
     // cross-device restore) after all seeds, keeping the paid/current row.
     await dedupeFixedExpenses(userId);
+    // A settled card keeps its old due date forever otherwise: once the
+    // billing date has crossed with nothing left to pay, roll it forward.
+    require("../store").useFinanceStore.getState().rollCardDueDates(userId);
     await processSyncQueueNow();
   } catch (_e) { /* seed is guarded by its own flag */  __DEV__ && console.warn('[useFinanceSync] suppressed error', _e); }
 }
@@ -155,6 +166,13 @@ async function doPull(userId: string) {
     const { getPendingEntityIds } = require("../../../services/syncQueue");
     pendingIds = await getPendingEntityIds();
   } catch (_e) { /* no pending protection available — proceed */  __DEV__ && console.warn('[useFinanceSync] suppressed error', _e); }
+
+  // Merge-time pending re-check: edits landing during the fetch must be
+  // protected too — union the synchronous registry once here and pass the
+  // shared set to every table merge (reconcileById also unions per-merge
+  // via peekPending, so an edit landing mid-pass is still covered).
+  const { unionPeekPendingInto } = require("../../../services/pendingRegistry");
+  unionPeekPendingInto(pendingIds);
 
   // Fetch every table in parallel, then merge back-to-back in one
   // synchronous pass. The old sequential awaits repainted the UI table by
@@ -174,11 +192,8 @@ async function doPull(userId: string) {
     }
 
     const rows = (data ?? []) as Record<string, unknown>[];
-    const safeRows = rows.filter((r) => !pendingIds.has(`${table.supabaseTable}|${r.id}`));
 
-    if (safeRows.length > 0) {
-      table.mergeIntoStore(safeRows);
-    }
+    table.mergeIntoStore(rows, pendingIds);
 
     // Push only rows that are missing in cloud (brand-new offline rows).
     // Existing rows are never overwritten here — edits travel through the
@@ -193,7 +208,10 @@ async function doPull(userId: string) {
 
   const now = new Date().toISOString();
   const storeModule = require("../store");
-  storeModule.useFinanceStore.getState().setLastSyncedAt(now);
+  const prevFinanceSync = storeModule.useFinanceStore.getState().lastSyncedAt;
+  if (!prevFinanceSync || Date.now() - new Date(prevFinanceSync).getTime() > 60000) {
+    storeModule.useFinanceStore.getState().setLastSyncedAt(now);
+  }
 }
 
 function getStore() {
@@ -203,9 +221,11 @@ function getStore() {
 
 interface SyncTable {
   supabaseTable: string;
-  /** Cloud-wins merge: existing local rows with same id get REPLACED by
-   *  cloud values; brand-new cloud rows get added; local-only rows stay. */
-  mergeIntoStore: (rows: Record<string, unknown>[]) => void;
+  /** Cloud-wins merge (reconcileById): matching rows are replaced by cloud
+   *  values, brand-new cloud rows are added, and locals missing from the
+   *  cloud are dropped (deleted on the other device) — EXCEPT rows with a
+   *  pending local op, which keep their local version. */
+  mergeIntoStore: (rows: Record<string, unknown>[], pendingIds: Set<string>) => void;
   /** Map local store items to cloud rows. */
   toRows: (userId: string, items: any[]) => Record<string, unknown>[];
   /** Get the local items for this table from the store. */
@@ -214,30 +234,33 @@ interface SyncTable {
   pushMissing?: (userId: string, cloudRows: Record<string, unknown>[]) => void;
 }
 
-/** Build a cloud-wins merge for any table. fromRow maps a cloud row → local item. */
+/**
+ * Build a cloud-wins merge for any table. fromRow maps a cloud row → local
+ * item. Delegates to reconcileById (the shared merge every other module
+ * uses): cloud rows replace matching locals, brand-new cloud rows are
+ * added, locals missing from the cloud are dropped — EXCEPT rows with a
+ * pending local op. reconcileById returns the caller's own array when
+ * nothing changed, so no-op pulls never repaint (the open-app flicker fix
+ * is preserved), and it unions the synchronous pending registry at merge
+ * time, so an edit made during the fetch can never be overwritten by the
+ * stale cloud row (the new → old → new flip-flop fix).
+ *
+ * The previous inline merge was add-only: it kept locals missing from the
+ * cloud forever and pushMissingRows then resurrected them — wallet edits
+ * made on web (e.g. zeroing a balance) never reached the phone, and
+ * web-deleted wallets kept reappearing.
+ */
 function makeMerge(
   getLocal: () => any[],
   setLocal: (items: any[]) => void,
-  fromRow: (r: Record<string, unknown>) => any
+  fromRow: (r: Record<string, unknown>) => any,
+  entity: string
 ) {
-  return (rows: Record<string, unknown>[]) => {
+  return (rows: Record<string, unknown>[], pendingIds: Set<string>) => {
     const local = getLocal();
-    const cloudById = new Map(rows.map((r) => [r.id as string, fromRow(r)]));
-    // Replace matching local rows with cloud versions, keep local-only rows
-    const merged = local.map((item) => cloudById.get(item.id) ?? item);
-    // Add brand-new cloud rows
-    const localIds = new Set(local.map((item) => item.id));
-    for (const [id, item] of cloudById) {
-      if (!localIds.has(id)) merged.push(item);
-    }
-    // Skip the write when the merge produced identical rows — a fresh array
-    // reference would repaint every subscriber for no visible change (much
-    // of the open-app flicker). Real changes (same count, stale values from
-    // a restored backup) still compare unequal here and are written.
-    const unchanged =
-      merged.length === local.length &&
-      merged.every((item, idx) => JSON.stringify(item) === JSON.stringify(local[idx]));
-    if (!unchanged) setLocal(merged);
+    const cloudItems = rows.map(fromRow);
+    const merged = reconcileById(local, cloudItems, entity, pendingIds);
+    if (merged !== local) setLocal(merged);
   };
 }
 
@@ -263,7 +286,25 @@ const TABLE_MAP: SyncTable[] = [
     mergeIntoStore: makeMerge(
       () => getStore().getState().transactions as Transaction[],
       (items) => getStore().setState({ transactions: items }),
-      (r) => r as unknown as Transaction
+      // Cloud rows are snake_case; local Transaction is camelCase. Casting
+      // the raw row made paymentMode/linked* invisible after a pull.
+      (r) => ({
+        id: r.id as string,
+        type: r.type as Transaction["type"],
+        amount: r.amount as number ?? 0,
+        currency: (r.currency as string) ?? "INR",
+        date: r.date as string ?? "",
+        category: r.category as string ?? "",
+        notes: (r.notes as string) ?? undefined,
+        source: (r.source as Transaction["source"]) ?? "manual",
+        paymentMode: (r.payment_mode as string) ?? undefined,
+        linkedCardId: (r.linked_card_id as string) ?? undefined,
+        linkedVehicleId: (r.linked_vehicle_id as string) ?? undefined,
+        linkedFuelFillId: (r.linked_fuel_fill_id as string) ?? undefined,
+        linkedAccountId: (r.linked_account_id as string) ?? undefined,
+        linkedHoldingId: (r.linked_holding_id as string) ?? undefined,
+      }),
+      "transactions"
     ),
     getLocalItems: () => getStore().getState().transactions as Transaction[],
     toRows(userId, items) {
@@ -273,6 +314,10 @@ const TABLE_MAP: SyncTable[] = [
         notes: t.notes ?? null, source: t.source,
         payment_mode: t.paymentMode ?? null,
         linked_card_id: (t as any).linkedCardId ?? null,
+        linked_vehicle_id: (t as any).linkedVehicleId ?? null,
+        linked_fuel_fill_id: (t as any).linkedFuelFillId ?? null,
+        linked_account_id: (t as any).linkedAccountId ?? null,
+        linked_holding_id: (t as any).linkedHoldingId ?? null,
       }));
     },
   },
@@ -298,7 +343,8 @@ const TABLE_MAP: SyncTable[] = [
         annualChargeDate: r.annual_charge_date as string ?? undefined,
         isLtf: r.is_ltf as boolean ?? false,
         points: r.points as number ?? 0,
-      })
+      }),
+      "credit_cards"
     ),
     getLocalItems: () => getStore().getState().cards as CreditCard[],
     toRows(userId, items) {
@@ -321,7 +367,8 @@ const TABLE_MAP: SyncTable[] = [
     mergeIntoStore: makeMerge(
       () => getStore().getState().accounts as BankAccount[],
       (items) => getStore().setState({ accounts: items }),
-      (r) => r as unknown as BankAccount
+      (r) => r as unknown as BankAccount,
+      "bank_accounts"
     ),
     getLocalItems: () => getStore().getState().accounts as BankAccount[],
     toRows(userId, items) {
@@ -339,7 +386,8 @@ const TABLE_MAP: SyncTable[] = [
         id: r.id as string,
         name: r.name as string ?? "",
         amount: (r.amount as number) ?? 0,
-      })
+      }),
+      "wallets"
     ),
     getLocalItems: () => getStore().getState().wallets as Wallet[],
     toRows(userId, items) {
@@ -362,7 +410,8 @@ const TABLE_MAP: SyncTable[] = [
         note: r.note as string ?? undefined,
         type: (r.type as "lent" | "borrowed") ?? "lent",
         status: (r.status as "pending" | "partial" | "paid") ?? "pending",
-      })
+      }),
+      "receivables"
     ),
     getLocalItems: () => getStore().getState().receivables as Receivable[],
     toRows(userId, items) {
@@ -386,7 +435,8 @@ const TABLE_MAP: SyncTable[] = [
         category: r.category as string ?? "",
         lastPaidMonth: r.last_paid_month as string ?? "",
         dueDate: r.due_date as string ?? "",
-      })
+      }),
+      "fixed_expenses"
     ),
     getLocalItems: () => getStore().getState().fixedExpenses as FixedExpense[],
     toRows(userId, items) {
@@ -402,7 +452,8 @@ const TABLE_MAP: SyncTable[] = [
     mergeIntoStore: makeMerge(
       () => getStore().getState().payzappLoads as PayzappLoad[],
       (items) => getStore().setState({ payzappLoads: items }),
-      (r) => r as unknown as PayzappLoad
+      (r) => r as unknown as PayzappLoad,
+      "payzapp_loads"
     ),
     getLocalItems: () => getStore().getState().payzappLoads as PayzappLoad[],
     toRows(userId, items) {
@@ -422,7 +473,8 @@ const TABLE_MAP: SyncTable[] = [
         amount: r.amount as number ?? 0,
         notes: (r.notes as string) || undefined,
         date: r.date as string ?? "",
-      })
+      }),
+      "expected_incomes"
     ),
     getLocalItems: () => getStore().getState().expectedIncomes as ExpectedIncome[],
     toRows(userId, items) {
@@ -437,8 +489,17 @@ const TABLE_MAP: SyncTable[] = [
     mergeIntoStore(rows: Record<string, unknown>[]) {
       const store = getStore();
       const row = rows[0] as Record<string, unknown> | undefined;
-      if (row && typeof row.monthly_budget === 'number') {
-        store.getState().setMonthlyBudget(row.monthly_budget as number);
+      if (row && typeof row.monthly_budget === 'number'
+        && (row.monthly_budget as number) !== store.getState().monthlyBudget
+        // user_settings ops are id-less, so the id-keyed pending snapshot
+        // can never match them — check the synchronous registry at merge
+        // time or a budget edit made during the fetch flips back to the
+        // stale cloud value (then forward again after the push lands).
+        && !hasPendingForEntity("user_settings")) {
+        // Direct setState: the setMonthlyBudget ACTION writes back to the
+        // cloud (previously a null-user upsert that errored silently and
+        // could clobber a queued offline budget change).
+        store.setState({ monthlyBudget: row.monthly_budget as number });
       }
     },
     getLocalItems: () => [],
@@ -462,7 +523,8 @@ const TABLE_MAP: SyncTable[] = [
         id: r.id as string,
         category: r.category as string,
         amountPaise: r.amount_paise as number ?? 0,
-      })
+      }),
+      "category_budgets"
     ),
     getLocalItems: () => getStore().getState().categoryBudgets as CategoryBudget[],
     toRows(userId, items) {
@@ -474,62 +536,3 @@ const TABLE_MAP: SyncTable[] = [
 ];
 
 export { TABLE_MAP as _internal };
-
-export function queueTransactionSync(
-  userId: string,
-  action: "create" | "update" | "delete",
-  data: Record<string, unknown>
-) {
-  enqueue("transactions", action, { ...data, user_id: userId }).catch((e: Error) =>
-    console.warn('[FinanceSync] queueTransactionSync failed:', e)
-  );
-}
-
-export function queueCardSync(
-  userId: string,
-  action: "update",
-  data: Record<string, unknown>
-) {
-  enqueue("credit_cards", action, { ...data, user_id: userId }).catch((e: Error) =>
-    console.warn('[FinanceSync] queueCardSync failed:', e)
-  );
-}
-
-export function queueBankAccountSync(
-  userId: string,
-  action: "update",
-  data: Record<string, unknown>
-) {
-  enqueue("bank_accounts", action, { ...data, user_id: userId }).catch((e: Error) =>
-    console.warn('[FinanceSync] queueBankAccountSync failed:', e)
-  );
-}
-
-export function queueFixedExpenseSync(
-  userId: string,
-  action: "update",
-  data: Record<string, unknown>
-) {
-  enqueue("fixed_expenses", action, { ...data, user_id: userId }).catch((e: Error) =>
-    console.warn('[FinanceSync] queueFixedExpenseSync failed:', e)
-  );
-}
-
-export function queueExpectedIncomeSync(
-  userId: string,
-  action: "create" | "update" | "delete",
-  data: Record<string, unknown>
-) {
-  enqueue("expected_incomes", action, { ...data, user_id: userId }).catch((e: Error) =>
-    console.warn('[FinanceSync] queueExpectedIncomeSync failed:', e)
-  );
-}
-
-export function queueUserSettingsSync(
-  userId: string,
-  data: Record<string, unknown>
-) {
-  enqueue("user_settings", "update", { ...data, user_id: userId }).catch((e: Error) =>
-    console.warn('[FinanceSync] queueUserSettingsSync failed:', e)
-  );
-}

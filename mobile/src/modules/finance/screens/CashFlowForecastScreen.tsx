@@ -50,6 +50,7 @@ import {
   computeCashFlow,
   type ForecastEvent,
 } from '../forecast';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 const SPEND_OVERRIDE_KEY = 'meridian-cashflow-dailyspend';
 
@@ -425,7 +426,7 @@ function StepBalanceChart({
               cx={mx}
               cy={my}
               r={4}
-              fill={isIn ? mc.mint : '#FF5A6E'}
+              fill={isIn ? mc.mint : (IS_LIGHT ? '#141310' : '#FF5A6E')}
               stroke={mc.canvas}
               strokeWidth={1.5}
             />
@@ -462,7 +463,7 @@ function TimelineRow({ event, first }: { event: ForecastEvent; first: boolean })
         </Text>
         <Text style={styles.rowSub}>{event.subtitle}</Text>
       </View>
-      <Text style={[styles.rowAmount, { color: isIn ? mc.mint : '#FF6F82' }]}>
+      <Text style={[styles.rowAmount, { color: isIn ? mc.mint : (IS_LIGHT ? '#141310' : '#FF6F82') }]}>
         {isIn ? '+' : '-'}
         {formatRupees(Math.abs(event.amountPaise))}
       </Text>
@@ -506,7 +507,7 @@ const styles = StyleSheet.create({
   },
   warnCard: {
     borderWidth: 1,
-    borderColor: '#6A4A12',
+    borderColor: (IS_LIGHT ? '#B97A26' : '#6A4A12'),
   },
   warnRow: {
     flexDirection: 'row',
@@ -520,7 +521,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     lineHeight: 19,
-    color: '#E8D9B5',
+    color: (IS_LIGHT ? '#8B8B88' : '#E8D9B5'),
   },
   warnStrong: {
     color: mc.amber,

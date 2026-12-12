@@ -23,6 +23,7 @@ import { usePersonalStore } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { queueGoalSync } from '../hooks/usePersonalSync';
 import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 export default function GoalsTrackerScreen() {
   const navigation = useNavigation();
@@ -183,7 +184,7 @@ const styles = StyleSheet.create({
   },
   progressBarBg: {
     height: 8,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.05)' : 'rgba(255,255,255,0.05)'),
     borderRadius: rounded.full,
     overflow: 'hidden',
   },

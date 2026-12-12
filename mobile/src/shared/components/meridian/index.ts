@@ -5,6 +5,7 @@
  * Label, the TopBar, the charts, the small controls and the motion helpers.
  * No screen should hand-roll this markup again.
  */
+export { default as AuroraBackdrop } from './AuroraBackdrop';
 export { default as BarChart } from './BarChart';
 export { default as Card, type CardTone } from './Card';
 export { default as Chip } from './Chip';

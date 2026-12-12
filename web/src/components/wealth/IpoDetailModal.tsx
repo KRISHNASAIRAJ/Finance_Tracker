@@ -29,7 +29,7 @@ function SubRow({
       </span>
       <span
         className={
-          strong ? 'text-lg font-bold text-[#FF7A7A]' : 'text-xs font-medium text-white/70'
+          strong ? 'text-lg font-bold text-red-soft' : 'text-xs font-medium text-white/70'
         }
       >
         {times(value)}
@@ -62,7 +62,7 @@ export function IpoDetailModal({
     >
       <div className="space-y-4">
         {market && market.gmp !== null && (
-          <div className="rounded-row bg-[#EB0028]/10 p-4">
+          <div className="rounded-row bg-red/10 p-4">
             <p className="text-[9px] font-semibold uppercase tracking-widest text-white/40">
               Grey market premium
             </p>
@@ -71,7 +71,7 @@ export function IpoDetailModal({
                 {market.gmp > 0 ? '+' : ''}₹{market.gmp.toLocaleString('en-IN')}
               </span>
               {market.gmpPct !== null && (
-                <span className="text-sm font-semibold text-[#FF7A7A]">
+                <span className="text-sm font-semibold text-red-soft">
                   {market.gmpPct > 0 ? '+' : ''}
                   {market.gmpPct}%
                 </span>

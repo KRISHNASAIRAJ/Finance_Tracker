@@ -9,6 +9,7 @@ import { useEffect, useRef } from 'react';
 import { supabase } from '../../../services/supabaseClient';
 import { useAuth } from '../../../services/AuthProvider';
 import { decisionRow, useIpoStore, type IpoDecision, type IpoDecisionStatus } from '../store';
+import { stableEqual, waitForHydration } from '../../../services/reconcileList';
 
 const STATUSES: IpoDecisionStatus[] = ['applied', 'not_interested', 'allotted', 'not_allotted'];
 
@@ -36,7 +37,8 @@ function toDecision(r: Record<string, unknown>): IpoDecision | null {
   };
 }
 
-async function pullDecisions(userId: string): Promise<void> {
+export async function pullIpoDecisions(userId: string): Promise<void> {
+  await waitForHydration(useIpoStore);
   const { processSyncQueue, getPendingEntityIds, enqueue } = require('../../../services/syncQueue');
   await processSyncQueue(true).catch(() => {});
   let pending = new Set<string>();
@@ -55,15 +57,27 @@ async function pullDecisions(userId: string): Promise<void> {
   }
 
   const local = useIpoStore.getState().decisions;
+  // Cloud-wins: locals missing from the cloud were removed on web and
+  // drop — unless their op is still pending locally.
   const merged = { ...cloud };
   for (const [ipoId, d] of Object.entries(local)) {
-    if (!merged[ipoId] || pending.has(`ipo_decisions|${d.id}`)) merged[ipoId] = d;
+    if (pending.has(`ipo_decisions|${d.id}`)) merged[ipoId] = d;
   }
-  useIpoStore.setState({ decisions: merged });
+  // Keep local refs for unchanged decisions and skip the write when the
+  // merged record is identical — no repaint for a no-change fetch.
+  for (const [ipoId, d] of Object.entries(merged)) {
+    const l = local[ipoId];
+    if (l && stableEqual(l, d)) merged[ipoId] = l;
+  }
+  const ipoUnchanged = Object.keys(merged).length === Object.keys(local).length
+    && Object.entries(merged).every(([ipoId, d]) => local[ipoId] === d);
+  if (!ipoUnchanged) {
+    useIpoStore.setState({ decisions: merged });
+  }
 
-  // Push local decisions the cloud has never seen (fresh install, failed queue).
+  // Rescue-enqueue only pending locals the cloud has never seen.
   for (const d of Object.values(local)) {
-    if (cloud[d.ipoId]) continue;
+    if (cloud[d.ipoId] || !pending.has(`ipo_decisions|${d.id}`)) continue;
     await enqueue('ipo_decisions', 'create', decisionRow(d, userId));
   }
   processSyncQueue().catch(() => {});
@@ -76,7 +90,7 @@ export function useIpoSync() {
   useEffect(() => {
     if (!user || synced.current) return;
     synced.current = true;
-    pullDecisions(user.id).catch((e) => {
+    pullIpoDecisions(user.id).catch((e) => {
       if (__DEV__) console.warn('[useIpoSync] pull failed', e);
     });
   }, [user]);

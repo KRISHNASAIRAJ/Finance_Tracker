@@ -126,13 +126,13 @@ export function HoldingsListPage() {
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="text-sm font-semibold text-white tnum">{paiseToRupees(value)}</p>
-                  <p className={`text-xs font-medium ${pnlPct >= 0 ? 'text-[#3EE6B0]' : 'text-[#FF4D66]'}`}>
+                  <p className={`text-xs font-medium ${pnlPct >= 0 ? 'text-mint' : 'text-red-soft'}`}>
                     {pnlPct >= 0 ? '+' : '−'}
                     {paiseToRupees(Math.abs(value - h.quantity * h.avg_buy_price))} ({pnlPct >= 0 ? '+' : ''}
                     {pnlPct.toFixed(1)}%)
                   </p>
                 </div>
-                <div className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                <div className="flex shrink-0 gap-1 opacity-100 lg:opacity-0 transition-opacity lg:group-hover:opacity-100 focus-within:opacity-100">
                   <Link
                     to={`/wealth/holdings/${h.id}/edit`}
                     className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-white"
@@ -141,7 +141,7 @@ export function HoldingsListPage() {
                   </Link>
                   <button
                     onClick={() => setDeleting(h.id)}
-                    className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-[#FF4D66]"
+                    className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-red-soft"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -217,6 +217,21 @@ function HoldingForm({ id }: { id?: string }) {
       toast.error('Enter a valid quantity')
       return
     }
+    // Prices: buy price is required and must be positive; current/SIP
+    // prices are optional but never negative (parseRupees keeps signs).
+    const avg = parseRupees(avgPrice)
+    if (!avgPrice.trim() || Number.isNaN(avg) || avg <= 0) {
+      toast.error('Enter the buy price')
+      return
+    }
+    if (currentPrice.trim() && parseRupees(currentPrice) < 0) {
+      toast.error('Current price cannot be negative')
+      return
+    }
+    if (sipAmount.trim() && parseRupees(sipAmount) < 0) {
+      toast.error('SIP amount cannot be negative')
+      return
+    }
     setSaving(true)
     const row: Partial<Holding> = {
       symbol: symbol.trim().toUpperCase(),
@@ -258,6 +273,21 @@ function HoldingForm({ id }: { id?: string }) {
     )
   }
 
+  if (id && !existing) {
+    return (
+      <EmptyState
+        icon={Pencil}
+        title="Holding not found"
+        subtitle="It may have been deleted, or the sync has not caught up yet."
+        action={
+          <Link to="/wealth/holdings">
+            <Button size="sm">View holdings</Button>
+          </Link>
+        }
+      />
+    )
+  }
+
   return (
     <div className="fade-up mx-auto max-w-lg space-y-5">
       <PageHeader
@@ -265,7 +295,13 @@ function HoldingForm({ id }: { id?: string }) {
         subtitle={existing ? 'Update this position' : 'Add a new position to your portfolio'}
       />
 
-      <div className="space-y-5">
+      <form
+        className="space-y-5"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void onSubmit()
+        }}
+      >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field.Input
             label="Symbol"
@@ -375,7 +411,7 @@ function HoldingForm({ id }: { id?: string }) {
         />
 
         <div className="flex gap-3">
-          <Button className="flex-1" onClick={onSubmit} loading={saving}>
+          <Button type="submit" className="flex-1" loading={saving}>
             {existing ? 'Save changes' : 'Add holding'}
           </Button>
           <Link to="/wealth/holdings" className="flex-1">
@@ -384,7 +420,7 @@ function HoldingForm({ id }: { id?: string }) {
             </Button>
           </Link>
         </div>
-      </div>
+      </form>
     </div>
   )
 }

@@ -168,7 +168,7 @@ export function TaskDetailPage() {
                     aria-label={s.completed ? 'Mark incomplete' : 'Mark complete'}
                     className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-md border transition-colors ${
                       s.completed
-                        ? 'border-[#3EE6B0] bg-[#3EE6B0]/20 text-[#3EE6B0]'
+                        ? 'border-mint bg-mint/20 text-mint'
                         : 'border-white/25 text-transparent hover:border-white/50'
                     }`}
                   >
@@ -307,6 +307,21 @@ function TaskForm({ id }: { id?: string }) {
     )
   }
 
+  if (id && !existing) {
+    return (
+      <EmptyState
+        icon={Trash2}
+        title="Task not found"
+        subtitle="It may have been deleted, or the sync has not caught up yet."
+        action={
+          <Link to="/tasks">
+            <Button size="sm">Back to tasks</Button>
+          </Link>
+        }
+      />
+    )
+  }
+
   return (
     <div className="fade-up mx-auto max-w-lg space-y-5">
       <PageHeader
@@ -314,7 +329,13 @@ function TaskForm({ id }: { id?: string }) {
         subtitle={existing ? 'Update this task' : 'Create a new task'}
       />
 
-      <div className="space-y-5">
+      <form
+        className="space-y-5"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void onSubmit()
+        }}
+      >
         <Field.Input
           label="Title"
           value={title}
@@ -367,8 +388,9 @@ function TaskForm({ id }: { id?: string }) {
                 placeholder={`Subtask ${i + 1}`}
               />
               <button
+                type="button"
                 onClick={() => removeSubtask(i)}
-                className="rounded-lg p-2 text-white/30 transition-colors hover:bg-white/10 hover:text-[#FF4D66]"
+                className="rounded-lg p-2 text-white/30 transition-colors hover:bg-white/10 hover:text-red-soft"
                 aria-label="Remove subtask"
               >
                 <Trash2 className="h-4 w-4" />
@@ -387,7 +409,7 @@ function TaskForm({ id }: { id?: string }) {
         </div>
 
         <div className="flex gap-3">
-          <Button className="flex-1" onClick={onSubmit} loading={saving}>
+          <Button type="submit" className="flex-1" loading={saving}>
             {existing ? 'Save changes' : 'Add task'}
           </Button>
           <Link to="/tasks" className="flex-1">
@@ -396,7 +418,7 @@ function TaskForm({ id }: { id?: string }) {
             </Button>
           </Link>
         </div>
-      </div>
+      </form>
     </div>
   )
 }

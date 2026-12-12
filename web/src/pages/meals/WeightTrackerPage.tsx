@@ -88,24 +88,24 @@ export function WeightTrackerPage() {
         }
       />
 
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <Card className="p-4">
           <p className="text-xs font-medium text-white/50">Latest</p>
           <p className="mt-1 text-xl font-bold text-white tnum">{latest ? formatNumber(latest.weight_kg) : '—'}</p>
         </Card>
         <Card className="p-4">
           <p className="text-xs font-medium text-white/50">Change</p>
-          <p className={`mt-1 text-xl font-bold tnum ${changeSinceFirst > 0 ? 'text-[#FF4D66]' : changeSinceFirst < 0 ? 'text-[#3EE6B0]' : 'text-white'}`}>
+          <p className={`mt-1 text-xl font-bold tnum ${changeSinceFirst > 0 ? 'text-red-soft' : changeSinceFirst < 0 ? 'text-mint' : 'text-white'}`}>
             {latest ? `${changeSinceFirst > 0 ? '+' : ''}${formatNumber(changeSinceFirst)}` : '—'}
           </p>
         </Card>
         <Card className="p-4">
           <p className="text-xs font-medium text-white/50">Min</p>
-          <p className="mt-1 text-xl font-bold text-[#3EE6B0] tnum">{minEntry ? formatNumber(minEntry.weight_kg) : '—'}</p>
+          <p className="mt-1 text-xl font-bold text-mint tnum">{minEntry ? formatNumber(minEntry.weight_kg) : '—'}</p>
         </Card>
         <Card className="p-4">
           <p className="text-xs font-medium text-white/50">Max</p>
-          <p className="mt-1 text-xl font-bold text-[#FF4D66] tnum">{maxEntry ? formatNumber(maxEntry.weight_kg) : '—'}</p>
+          <p className="mt-1 text-xl font-bold text-red-soft tnum">{maxEntry ? formatNumber(maxEntry.weight_kg) : '—'}</p>
         </Card>
       </div>
 
@@ -126,7 +126,8 @@ export function WeightTrackerPage() {
       ) : (
         <Card>
           <CardBody className="p-0">
-            <table className="w-full text-sm">
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-[480px] text-sm">
               <thead>
                 <tr className="border-b border-white/10 text-left text-xs text-white/40">
                   <th className="px-5 py-3 font-medium">Date</th>
@@ -142,11 +143,11 @@ export function WeightTrackerPage() {
                     <td className="px-5 py-3 font-bold text-white tnum">{formatNumber(e.weight_kg)}</td>
                     <td className="px-5 py-3 text-white/50">{e.notes ?? '—'}</td>
                     <td className="px-5 py-3 text-right">
-                      <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="flex justify-end gap-1 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                         <button onClick={() => openEdit(e.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-white">
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
-                        <button onClick={() => setDeleting(e.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-[#FF4D66]">
+                        <button onClick={() => setDeleting(e.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-red-soft">
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
@@ -155,6 +156,7 @@ export function WeightTrackerPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </CardBody>
         </Card>
       )}

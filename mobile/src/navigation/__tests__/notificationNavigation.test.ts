@@ -74,13 +74,27 @@ describe('navigationStateForNotificationData', () => {
   });
 
   it('opens MoreStack screens over MoreMenu on the root stack', () => {
-    for (const screen of ['MealLogger', 'SleepTracker', 'PillReminder', 'Offers', 'BuyList']) {
+    for (const screen of ['MealLogger', 'PillReminder', 'Offers', 'BuyList']) {
       const state: any = navigationStateForNotificationData({ screen });
       expect(state.index).toBe(1);
       expect(state.routes[0].name).toBe('MainTabs');
       expect(state.routes[1].name).toBe('MoreStack');
       expect(state.routes[1].state.routes).toEqual([{ name: 'MoreMenu' }, { name: screen }]);
     }
+  });
+
+  it('opens sleep screens in the Home tab so Back lands on Home', () => {
+    // Regression: Sleep used to be MoreStack-only, so Back from a sleep
+    // notification (or the Home sleep card) landed on MoreMenu.
+    expect(focusedTab(navigationStateForNotificationData({ screen: 'SleepTracker' }), 'HomeTab')).toEqual([
+      { name: 'MainHome' },
+      { name: 'SleepTracker' },
+    ]);
+    expect(focusedTab(navigationStateForNotificationData({ screen: 'SleepHistory' }), 'HomeTab')).toEqual([
+      { name: 'MainHome' },
+      { name: 'SleepTracker' },
+      { name: 'SleepHistory' },
+    ]);
   });
 
   it('returns null for payloads without a navigable destination', () => {

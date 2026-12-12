@@ -18,6 +18,61 @@ export interface FormatResult {
   selectionEnd: number;
 }
 
+/**
+ * OnePlus-Notes-style autoformat: typing a space right after a list marker
+ * turns the line into the matching Markdown marker (`* ` → `- `, `1) ` →
+ * `1. `, `[] ` → `- [ ] `). Returns null when nothing should change, so a
+ * plain space never moves the caret.
+ */
+export function autoformatOnSpace(
+  body: string,
+  cursor: number
+): { text: string; cursor: number } | null {
+  const before = body.slice(0, cursor);
+  const lineStart = before.lastIndexOf('\n') + 1;
+  const line = before.slice(lineStart);
+  const m = /^(\s*)([*+-]|\d+[.)]|\[\s?\])\s$/.exec(line);
+  if (!m) return null;
+  const [, indent, marker] = m;
+  let replacement: string;
+  if (/^\d/.test(marker)) replacement = `${indent}${parseInt(marker, 10)}. `;
+  else if (marker.startsWith('[')) replacement = `${indent}- [ ] `;
+  else replacement = `${indent}- `;
+  if (replacement === line) return null;
+  return {
+    text: body.slice(0, lineStart) + replacement + body.slice(cursor),
+    cursor: lineStart + replacement.length,
+  };
+}
+
+/**
+ * Enter at the end of a list item continues the list (`- ` / `1. `), and Enter
+ * on an empty item ends it (the marker is removed) — the OnePlus Notes
+ * behaviour. Returns null for non-list lines.
+ */
+export function continueListOnEnter(
+  body: string,
+  cursor: number
+): { text: string; cursor: number } | null {
+  if (body[cursor - 1] !== '\n') return null;
+  const prevLineStart = body.lastIndexOf('\n', cursor - 2) + 1;
+  const prevLine = body.slice(prevLineStart, cursor - 1);
+  const m = /^(\s*)([-*+]|\d+\.)\s+(.*)$/.exec(prevLine);
+  if (!m) return null;
+  const [, indent, marker, content] = m;
+  if (!content.trim()) {
+    return {
+      text: body.slice(0, prevLineStart) + body.slice(cursor),
+      cursor: prevLineStart,
+    };
+  }
+  const next = /^\d/.test(marker) ? `${parseInt(marker, 10) + 1}. ` : `${marker} `;
+  return {
+    text: body.slice(0, cursor) + indent + next + body.slice(cursor),
+    cursor: cursor + indent.length + next.length,
+  };
+}
+
 const WRAPPERS: Partial<Record<FormatKind, [string, string]>> = {
   bold: ['**', '**'],
   italic: ['*', '*'],

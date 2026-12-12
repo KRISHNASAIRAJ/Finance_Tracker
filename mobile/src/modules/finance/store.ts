@@ -193,6 +193,8 @@ interface FinanceState {
   addCard: (card: Omit<CreditCard, 'id'>, userId?: string) => void;
   deleteCard: (id: string, userId?: string) => void;
   markCardBillPaid: (id: string, paymentAmount: number, userId?: string) => void;
+  /** Roll a settled card's past due date to the next billing cycle. */
+  rollCardDueDates: (userId?: string) => void;
   markFixedExpensePaid: (id: string, userId?: string) => void;
   payFixedExpenseWithAmount: (id: string, amountPaise: number, userId?: string) => void;
   unmarkFixedExpensePaid: (id: string, userId?: string) => void;
@@ -299,6 +301,25 @@ export function nextCardDueDate(billingDay: number, now: Date = new Date()): Dat
     due = candidate(year, month);
   }
   return due;
+}
+
+/**
+ * A card whose statement is settled (nothing left to pay) must not keep a due
+ * date in the past: it rolls to the next occurrence of the billing day. Returns
+ * the new ISO date, or null when the card is not past due or still owes money.
+ */
+export function rolledCardDueDate(
+  card: Pick<CreditCard, 'dueDate' | 'billingDay' | 'billAmount' | 'balance' | 'currentOutstanding' | 'paidAmount'>,
+  now: Date = new Date(),
+): string | null {
+  const due = new Date(card.dueDate);
+  if (Number.isNaN(due.getTime())) return null;
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const dueDay = new Date(due.getFullYear(), due.getMonth(), due.getDate()).getTime();
+  if (dueDay >= today) return null;
+  const billLeft = Math.max(0, effectiveBillAmount(card) - (card.paidAmount ?? 0));
+  if (billLeft > 0) return null;
+  return nextCardDueDate(card.billingDay, now).toISOString();
 }
 
 /**
@@ -422,7 +443,13 @@ export const useFinanceStore = create<FinanceState>()(
             tx.id === id ? { ...tx, ...updated } : tx
           ),
         }));
-        enqFlush("transactions", "update", { id, ...updated, user_id: userId || null });
+        // Full merged row (type/amount/category/date are NOT NULL): a
+        // partial update whose cloud row is missing would otherwise
+        // insert a skeleton and wedge the queue.
+        const merged = get().transactions.find((t) => t.id === id);
+        if (merged) {
+          enqFlush("transactions", "update", { ...merged, user_id: userId || null });
+        }
         // A fuel transaction and its fuel fill are two views of the same
         // purchase — editing one has to move the other, otherwise the
         // mileage and the spend no longer agree.
@@ -443,7 +470,12 @@ export const useFinanceStore = create<FinanceState>()(
             acc.id === id ? { ...acc, amount } : acc
           ),
         }));
-        enqFlush("bank_accounts", "update", { id, amount, user_id: userId || null });
+        // Full row (title is NOT NULL): a partial update that misses the
+        // cloud row would otherwise try to insert a title-less skeleton.
+        const acc = get().accounts.find((a) => a.id === id);
+        enqFlush("bank_accounts", "update", {
+          id, amount, title: acc?.title ?? '', user_id: userId || null,
+        });
       },
       seedWallets: (userId) => {
         const state = get();
@@ -472,7 +504,8 @@ export const useFinanceStore = create<FinanceState>()(
         set((state) => ({
           wallets: state.wallets.map((w) => (w.id === id ? { ...w, amount: safe } : w)),
         }));
-        enqFlush("wallets", "update", { id, amount: safe, user_id: userId || null });
+        const wallet = get().wallets.find((w) => w.id === id);
+        enqFlush("wallets", "update", { id, amount: safe, name: wallet?.name ?? '', user_id: userId || null });
       },
       deleteWallet: (id, userId) => {
         set((state) => ({ wallets: state.wallets.filter((w) => w.id !== id) }));
@@ -507,15 +540,18 @@ export const useFinanceStore = create<FinanceState>()(
         // Due date / amount / status changed — old alarms no longer apply.
         cancelReceivableAlarms(id);
         try {
-          const payload: Record<string, unknown> = { id, user_id: userId || null };
-          if (updated.personName !== undefined) payload.person_name = updated.personName;
-          if (updated.amount !== undefined) payload.amount = updated.amount;
-          if (updated.paidAmount !== undefined) payload.paid_amount = updated.paidAmount;
-          if (updated.dueDate !== undefined) payload.due_date = updated.dueDate;
-          if (updated.note !== undefined) payload.note = updated.note;
-          if (updated.type !== undefined) payload.type = updated.type;
-          if (updated.status !== undefined) payload.status = updated.status;
-          enqFlush("receivables", "update", payload);
+          // Full merged row: a partial update whose cloud row is missing
+          // would insert a skeleton violating NOT NULL constraints.
+          const rec = get().receivables.find((r) => r.id === id);
+          if (rec) {
+            enqFlush("receivables", "update", {
+              id, user_id: userId || null,
+              person_name: rec.personName, amount: rec.amount,
+              paid_amount: rec.paidAmount, due_date: rec.dueDate,
+              note: rec.note ?? null, type: rec.type,
+              status: rec.status ?? 'pending',
+            });
+          }
         } catch (e) { console.warn('[FinanceStore] sync failed:', e); }
       },
       markReceivablePayment: (id, paymentAmount, userId) => {
@@ -533,7 +569,9 @@ export const useFinanceStore = create<FinanceState>()(
         try {
           enqFlush("receivables", "update", {
             id, user_id: userId || null,
-            paid_amount: newPaid, status: newStatus,
+            person_name: rec.personName, amount: rec.amount,
+            paid_amount: newPaid, due_date: rec.dueDate,
+            note: rec.note ?? null, type: rec.type, status: newStatus,
           });
         } catch (e) { console.warn('[FinanceStore] sync failed:', e); }
       },
@@ -792,6 +830,22 @@ export const useFinanceStore = create<FinanceState>()(
           enqFlush('credit_cards', 'update', cardToRow(partialCard, userId));
         }
       },
+      rollCardDueDates: (userId) => {
+        const now = new Date();
+        const updates: CreditCard[] = [];
+        const cards = get().cards.map((card) => {
+          const dueDate = rolledCardDueDate(card, now);
+          if (!dueDate) return card;
+          const updated = { ...card, dueDate };
+          updates.push(updated);
+          return updated;
+        });
+        if (updates.length === 0) return;
+        set({ cards });
+        try {
+          for (const card of updates) enqFlush('credit_cards', 'update', cardToRow(card, userId));
+        } catch (e) { console.warn('[FinanceStore] sync failed:', e); }
+      },
       getTotalBalance: () => {
         // Wallets are cash too — they count towards the liquid balance and
         // the net worth everywhere the bank balance is used.
@@ -904,12 +958,7 @@ export const useFinanceStore = create<FinanceState>()(
       setMonthlyBudget: (amount, userId) => {
         set({ monthlyBudget: amount });
         try {
-          const resolvedId = userId || null;
-          const { supabase } = require("../../services/supabaseClient");
-          supabase.from("user_settings").upsert(
-            { user_id: resolvedId, monthly_budget: amount },
-            { onConflict: "user_id" }
-          ).then(() => {}).catch((e: Error) => console.warn('[FinanceStore] budget sync:', e?.message));
+          enqFlush("user_settings", "create", { user_id: userId || null, monthly_budget: amount });
         } catch (e) { console.warn('[FinanceStore] sync failed:', e); }
       },
       setLastSyncedAt: (ts) => set({ lastSyncedAt: ts }),
@@ -1096,25 +1145,27 @@ export async function seedFixedExpenseFixesV3(userId?: string): Promise<void> {
     for (const f of fixedExpenses) {
       const name = (f.name || '').toLowerCase();
       const isFirst = FIRST_OF_MONTH_KEYS.some((k) => name.includes(k));
-      const patch: Record<string, unknown> = {};
+      // Local patch uses camelCase fields; the cloud payload is built from
+      // the merged local row via fixedExpenseRow (full row, snake_case).
+      const localPatch: Partial<FixedExpense> = {};
       if (isFirst && f.billingDay !== 1) {
-        patch.billing_day = 1;
+        localPatch.billingDay = 1;
       }
       if (isFirst) {
         const due = nextDayOfMonth(1);
         if (new Date(f.dueDate).getTime() !== due.getTime()) {
-          patch.due_date = due.toISOString();
+          localPatch.dueDate = due.toISOString();
         }
       }
       if (name.includes('rent') && f.amount !== 1040000) {
-        patch.amount = 1040000;
+        localPatch.amount = 1040000;
       }
-      if (Object.keys(patch).length > 0) {
+      if (Object.keys(localPatch).length > 0) {
         const idx = fixedExpenses.findIndex((x) => x.id === f.id);
         if (idx !== -1) {
-          fixedExpenses[idx] = { ...fixedExpenses[idx], ...patch };
+          fixedExpenses[idx] = { ...fixedExpenses[idx], ...localPatch };
+          changes.push({ id: f.id, action: 'update', data: fixedExpenseRow(fixedExpenses[idx], userId) });
         }
-        changes.push({ id: f.id, action: 'update', data: { id: f.id, ...patch } });
       }
     }
 
@@ -1522,6 +1573,39 @@ export async function applyScheduledFixedExpenseChanges(userId?: string): Promis
       });
     }
 
+    // Edelweiss Recent IPO Fund SIP (₹1,000 from 2027-01-01): activate the
+    // parked v5 row by clearing its '2026-12' sentinel, or create it active
+    // if the v5 seed never ran on this device. A row already paid for Jan
+    // (lastPaidMonth >= '2027-01') is never touched — only the exact parked
+    // sentinel is cleared.
+    const edelIdx = fixedExpenses.findIndex((f) => (f.name || '').toLowerCase().includes('edelweiss'));
+    if (edelIdx !== -1) {
+      const edel = fixedExpenses[edelIdx];
+      if (edel.lastPaidMonth === '2026-12') {
+        const inJan2027 = istDateKey().slice(0, 7) === '2027-01';
+        fixedExpenses[edelIdx] = {
+          ...edel,
+          lastPaidMonth: '',
+          dueDate: inJan2027 ? edel.dueDate : nextDayOfMonth(1).toISOString(),
+        };
+        changes.push({ data: fixedExpenseRow(fixedExpenses[edelIdx], userId) });
+      }
+    } else {
+      const edelweiss: FixedExpense = {
+        id: `fx_edelweiss_${Math.random().toString(36).substring(2, 8)}`,
+        name: 'Edelweiss Recent IPO Fund',
+        amount: 100000,
+        billingDay: 1,
+        category: 'Investments',
+        lastPaidMonth: '',
+        dueDate: istDateKey().slice(0, 7) === '2027-01'
+          ? new Date(2027, 0, 1).toISOString()
+          : nextDayOfMonth(1).toISOString(),
+      };
+      fixedExpenses.push(edelweiss);
+      changes.push({ data: fixedExpenseRow(edelweiss, userId) });
+    }
+
     if (changes.length > 0) {
       useFinanceStore.setState({ fixedExpenses });
       for (const c of changes) {
@@ -1530,9 +1614,52 @@ export async function applyScheduledFixedExpenseChanges(userId?: string): Promis
       }
     }
     await AsyncStorage.setItem(FIXED_EXPENSE_SCHEDULE_V4_FLAG, 'done');
-    console.warn('[FinanceStore] Applied scheduled 2027 fixed expense changes (mid/small ₹500, motilal ₹1,000)');
+    console.warn('[FinanceStore] Applied scheduled 2027 fixed expense changes (mid/small ₹500, motilal ₹1,000, Edelweiss SIP live)');
   } catch (e) {
     console.warn('[FinanceStore] applyScheduledFixedExpenseChanges failed:', e);
+  }
+}
+
+const FIXED_EXPENSES_FIX_V5_FLAG = 'meridian-fixed-expense-fixes-v5';
+
+/**
+ * One-time seed (v5): adds the Edelweiss Recent IPO Fund SIP (₹1,000,
+ * category Investments, due on the 1st) as a monthly fixed expense. Before
+ * 2027-01-01 it is seeded parked — lastPaidMonth '2026-12' with a
+ * 2027-01-01 due date — so December forecasts and reminders ignore it; it
+ * goes live on 1 Jan 2027 when applyScheduledFixedExpenseChanges clears the
+ * parked month. If first run on/after 2027-01-01 it is created active.
+ * Runs AFTER the cloud pull and enqueues the full row to Supabase; guarded
+ * by its own AsyncStorage flag and by name, so it never duplicates or
+ * overwrites an existing row.
+ */
+export async function seedFixedExpenseFixesV5(userId?: string): Promise<void> {
+  try {
+    const flag = await AsyncStorage.getItem(FIXED_EXPENSES_FIX_V5_FLAG);
+    if (flag === 'done') return;
+
+    const state = useFinanceStore.getState();
+    const exists = state.fixedExpenses.some((f) =>
+      (f.name || '').toLowerCase().includes('edelweiss')
+    );
+    if (!exists) {
+      const parked = istDateKey() < SCHEDULE_V4_EFFECTIVE;
+      const edelweiss: FixedExpense = {
+        id: `fx_edelweiss_${Math.random().toString(36).substring(2, 8)}`,
+        name: 'Edelweiss Recent IPO Fund',
+        amount: 100000, // ₹1,000
+        billingDay: 1,
+        category: 'Investments',
+        lastPaidMonth: parked ? '2026-12' : '',
+        dueDate: parked ? new Date(2027, 0, 1).toISOString() : nextDayOfMonth(1).toISOString(),
+      };
+      useFinanceStore.setState((s) => ({ fixedExpenses: [...s.fixedExpenses, edelweiss] }));
+      enqFlush('fixed_expenses', 'create', fixedExpenseRow(edelweiss, userId));
+      console.warn('[FinanceStore] Seeded Edelweiss Recent IPO Fund SIP ₹1,000 (due 1st monthly, from 2027-01-01)');
+    }
+    await AsyncStorage.setItem(FIXED_EXPENSES_FIX_V5_FLAG, 'done');
+  } catch (e) {
+    console.warn('[FinanceStore] seedFixedExpenseFixesV5 failed:', e);
   }
 }
 

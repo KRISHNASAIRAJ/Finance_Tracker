@@ -11,6 +11,7 @@ import { Button } from '../../components/ui/Button'
 import { paiseToRupees, paiseToRupeesCompact } from '../../lib/format'
 import { BrandMark } from '../../components/ui/BrandMark'
 import { istMonthKey } from '../../lib/istDate'
+import { toast } from '../../components/ui/Toast'
 
 export function BalanceSummaryPage() {
   const { user } = useAuth()
@@ -72,7 +73,7 @@ export function BalanceSummaryPage() {
         <Card className="p-5 lg:col-span-3 flex items-center justify-between">
           <div>
             <p className="text-xs font-medium text-white/50">Net worth</p>
-            <p className={`mt-1 text-4xl font-bold tracking-tight tnum ${netWorth >= 0 ? 'text-white' : 'text-[#FF4D66]'}`}>
+            <p className={`mt-1 text-4xl font-bold tracking-tight tnum ${netWorth >= 0 ? 'text-white' : 'text-red-soft'}`}>
               {paiseToRupees(netWorth)}
             </p>
           </div>
@@ -95,19 +96,19 @@ export function BalanceSummaryPage() {
           </Card>
           <Card className="p-5">
             <p className="text-xs font-medium text-white/50">Wallets</p>
-            <p className="mt-1 text-2xl font-bold text-[#3EE6B0] tnum">{paiseToRupees(walletTotal)}</p>
+            <p className="mt-1 text-2xl font-bold text-mint tnum">{paiseToRupees(walletTotal)}</p>
           </Card>
           <Card className="p-5">
             <p className="text-xs font-medium text-white/50">Card outstanding</p>
-            <p className="mt-1 text-2xl font-bold text-[#FF4D66] tnum">{paiseToRupees(totalOutstanding)}</p>
+            <p className="mt-1 text-2xl font-bold text-red-soft tnum">{paiseToRupees(totalOutstanding)}</p>
           </Card>
           <Card className="p-5">
             <p className="text-xs font-medium text-white/50">Lent out</p>
-            <p className="mt-1 text-2xl font-bold text-[#3EE6B0] tnum">{paiseToRupees(lentOut)}</p>
+            <p className="mt-1 text-2xl font-bold text-mint tnum">{paiseToRupees(lentOut)}</p>
           </Card>
           <Card className="p-5">
             <p className="text-xs font-medium text-white/50">Borrowed</p>
-            <p className="mt-1 text-2xl font-bold text-[#FFB547] tnum">{paiseToRupees(borrowedOut)}</p>
+            <p className="mt-1 text-2xl font-bold text-amber tnum">{paiseToRupees(borrowedOut)}</p>
           </Card>
         </div>
       )}
@@ -163,14 +164,27 @@ export function BalanceSummaryPage() {
                 <div className="flex items-center gap-2">
                   <p className="text-sm font-semibold text-white tnum">{paiseToRupees(w.amount)}</p>
                   <input
+                    key={`${w.id}-${w.amount}`}
                     type="number"
                     min={0}
                     step="0.01"
                     defaultValue={(w.amount / 100).toString()}
-                    onBlur={(e) => {
-                      const rupees = parseFloat(e.target.value)
-                      const amount = Number.isFinite(rupees) ? Math.round(rupees * 100) : 0
-                      if (amount !== w.amount) upsertWallet.mutate({ id: w.id, name: w.name, amount })
+                    onBlur={async (e) => {
+                      const raw = e.target.value.trim()
+                      const rupees = parseFloat(raw)
+                      if (raw === '' || !Number.isFinite(rupees) || rupees < 0) {
+                        toast.error('Enter a valid amount (0 clears it deliberately)')
+                        e.target.value = (w.amount / 100).toString()
+                        return
+                      }
+                      const amount = Math.round(rupees * 100)
+                      if (amount === w.amount) return
+                      try {
+                        await upsertWallet.mutateAsync({ id: w.id, name: w.name, amount })
+                      } catch {
+                        toast.error('Failed to save wallet balance')
+                        e.target.value = (w.amount / 100).toString()
+                      }
                     }}
                     className="h-9 w-24 rounded-lg border border-white/10 bg-white/5 px-2 text-right text-sm text-white/80"
                   />
@@ -221,7 +235,7 @@ export function BalanceSummaryPage() {
                     <p className="text-sm text-white/80">{c.name}</p>
                     <p className="text-xs text-white/40">•••• {c.ending_with}</p>
                   </div>
-                  <p className="text-sm font-semibold text-[#FF4D66] tnum">{paiseToRupees(outstanding)}</p>
+                  <p className="text-sm font-semibold text-red-soft tnum">{paiseToRupees(outstanding)}</p>
                 </div>
               )
             })}

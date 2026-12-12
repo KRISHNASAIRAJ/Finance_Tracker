@@ -20,7 +20,7 @@ const ITEMS = [
 export function BottomNav() {
   return (
     <nav
-      className="glass-card fixed inset-x-3 bottom-3 z-40 rounded-[30px] border border-line-soft shadow-[0_12px_40px_rgba(0,0,0,0.55)] lg:hidden"
+      className="glass-card bottom-nav-pill fixed inset-x-3 bottom-3 z-40 rounded-[30px] border border-line-soft shadow-[0_12px_40px_rgba(0,0,0,0.55)] lg:hidden"
       aria-label="Primary"
     >
       <div className="relative grid grid-cols-7 items-center px-2 py-2">
@@ -34,11 +34,11 @@ export function BottomNav() {
             className={({ isActive }) =>
               cn(
                 'flex h-12 w-12 -translate-y-3 items-center justify-center rounded-full shadow-[0_8px_24px_rgba(155,140,255,0.35)] transition-transform active:scale-95',
-                isActive ? 'bg-[#F2F2F4]' : 'bg-[#9B8CFF]'
+                isActive ? 'bg-text' : 'bg-violet'
               )
             }
           >
-            <Mic className="h-5 w-5 text-[#0A0A0C]" strokeWidth={2} />
+            <Mic className="h-5 w-5 text-ink" strokeWidth={2} />
           </NavLink>
         </div>
         {ITEMS.slice(3).map((item) => (
@@ -61,18 +61,18 @@ function NavItem({ item }: { item: (typeof ITEMS)[number] }) {
           <span
             className={cn(
               'flex h-[30px] w-11 items-center justify-center rounded-full transition-colors',
-              isActive ? 'bg-[#3A0A14]' : 'bg-transparent'
+              isActive ? 'bg-red-dim nav-active-chip' : 'bg-transparent'
             )}
           >
             <item.icon
-              className={cn('h-5 w-5 transition-colors', isActive ? 'text-[#FF4D66]' : 'text-[#6E6E76]')}
+              className={cn('h-5 w-5 transition-colors', isActive ? 'text-red-soft' : 'text-text-faint')}
               strokeWidth={1.9}
             />
           </span>
           <span
             className={cn(
               'text-[10px] font-medium transition-colors',
-              isActive ? 'text-[#FF4D66]' : 'text-[#6E6E76]'
+              isActive ? 'text-red-soft' : 'text-text-faint'
             )}
           >
             {item.label}

@@ -14,7 +14,9 @@ const ALLOC_COLORS = ['#9B8CFF', '#3EE6B0', '#4DA3FF', '#FFB547', '#FF4D66', '#9
 
 export function AllocationDetailPage() {
   const { cat } = useParams()
-  const category = cat ? decodeURIComponent(cat) : ''
+  // React Router already URL-decodes params; a second decodeURIComponent
+  // can throw URIError on a bare "%" in the URL. Use the param as-is.
+  const category = cat ?? ''
   const { user } = useAuth()
   const userId = user?.id ?? ''
   const { data: holdings, isLoading } = useHoldings(userId)
@@ -99,14 +101,14 @@ export function AllocationDetailPage() {
                     <div key={h.id} className="flex items-center gap-3 border-b border-white/5 px-5 py-3 last:border-0">
                       <HoldingMark symbol={h.symbol} name={h.fund_name} type={h.type} amc={h.amc} size="sm" />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm text-white/80">{h.symbol}</p>
+                        <p className="truncate text-sm text-white/80" title={h.symbol}>{h.symbol}</p>
                         <p className="text-xs text-white/35">
                           Qty {formatNumber(h.quantity)} · Avg {paiseToRupees(h.avg_buy_price)}
                         </p>
                       </div>
                       <div className="shrink-0 text-right">
                         <p className="text-sm font-medium text-white tnum">{paiseToRupees(value)}</p>
-                        <p className={`text-xs font-medium ${pnl >= 0 ? 'text-[#3EE6B0]' : 'text-[#FF4D66]'}`}>
+                        <p className={`text-xs font-medium ${pnl >= 0 ? 'text-mint' : 'text-red-soft'}`}>
                           {pnl >= 0 ? '+' : '−'}
                           {paiseToRupees(Math.abs(pnl))} ({pnl >= 0 ? '+' : ''}
                           {pnlPct.toFixed(1)}%)
@@ -126,7 +128,7 @@ export function AllocationDetailPage() {
                   {donutData.map((d) => (
                     <div key={d.name} className="flex items-center gap-2 text-xs">
                       <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: d.color }} />
-                      <span className="flex-1 truncate text-white/60">{d.name}</span>
+                      <span className="flex-1 truncate text-white/60" title={d.name}>{d.name}</span>
                       <span className="font-medium text-white/80">{paiseToRupeesCompact(d.value)}</span>
                     </div>
                   ))}

@@ -21,6 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { mc, mr } from '../../../shared/theme/meridian';
 import {
+  AuroraBackdrop,
   Card,
   CountUp,
   Label,
@@ -55,6 +56,7 @@ import { processSyncQueue } from '../../../services/syncQueue';
 import { supabase } from '../../../services/supabaseClient';
 import { summarizeRealized } from '../realizedPnl';
 import HoldingLogo from '../../../shared/components/HoldingLogo';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 type NavigationProp = NativeStackNavigationProp<any>;
 
@@ -173,6 +175,11 @@ export default function InvestmentsDashboardScreen() {
   // The value trend lives in the Net Wealth card above; P&L range windows
   // also trapped users (empty window hid the chart and its own chips).
   const realizedSummary = useMemo(() => summarizeRealized(realizedTrades), [realizedTrades]);
+  // Mutual funds are not part of the closed-trade import, so their live
+  // unrealized P&L is shown next to the realized number instead.
+  const mfValue = mfHoldings.reduce((sum, h) => sum + holdingValueOf(h), 0);
+  const mfCost = mfHoldings.reduce((sum, h) => sum + h.quantity * h.avgPrice, 0);
+  const mfPnl = mfValue - mfCost;
   const formatSigned = (paise: number) => {
     const sign = paise < 0 ? '−' : '+';
     return `${sign}₹${(Math.abs(paise) / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
@@ -260,7 +267,21 @@ export default function InvestmentsDashboardScreen() {
   const firstLoan = loans[0];
 
   return (
-    <Screen bottomInset={120}>
+    <Screen
+      bottomInset={120}
+      // Floating layer (not scroll content): inside the ScrollView this
+      // button scrolled with the page and rode across the charts.
+      floating={
+        <DraggableFab
+          icon="sparkles"
+          color={mc.white}
+          storageKey="meridian-fab-wealth"
+          onPress={() => navigation.navigate('AIRecommendations')}
+        />
+      }
+    >
+      {/* Ambient aurora wash behind the header */}
+      <AuroraBackdrop />
       {/* Header */}
       <Rise index={0}>
         <View style={styles.header}>
@@ -274,12 +295,20 @@ export default function InvestmentsDashboardScreen() {
           >
             <Ionicons name="sparkles" size={17} color={mc.redSoft} />
           </PressScale>
+          <PressScale
+            onPress={() => navigation.navigate('PortfolioHistory')}
+            scale={0.9}
+            style={styles.aiButton}
+            accessibilityLabel="Portfolio history"
+          >
+            <Ionicons name="time-outline" size={17} color={mc.textDim} />
+          </PressScale>
         </View>
       </Rise>
 
       {/* Net worth */}
       <Rise index={1}>
-        <Card>
+        <Card style={IS_LIGHT ? styles.heroCardBlack : undefined}>
           <View style={styles.nwTopRow}>
             <Label>NET WEALTH</Label>
             <PressScale
@@ -333,9 +362,11 @@ export default function InvestmentsDashboardScreen() {
                     width={280}
                     height={84}
                     color={
-                      trendSeries[trendSeries.length - 1] >= trendSeries[0]
-                        ? mc.mint
-                        : mc.redSoft
+                      IS_LIGHT
+                        ? mc.signal
+                        : trendSeries[trendSeries.length - 1] >= trendSeries[0]
+                          ? mc.mint
+                          : mc.redSoft
                     }
                     area
                     selectedIndex={trendSel}
@@ -427,7 +458,7 @@ export default function InvestmentsDashboardScreen() {
       </Rise>
 
       {/* Realized P&L — closed trades only (holdings above stay Kite-synced) */}
-      {realizedTrades.length > 0 ? (
+      {realizedTrades.length > 0 || mfHoldings.length > 0 ? (
         <Rise index={2}>
           <Card>
             <View style={styles.nwTopRow}>
@@ -497,6 +528,19 @@ export default function InvestmentsDashboardScreen() {
                 <Label small>WORST TRADE</Label>
               </View>
             </View>
+
+            {mfHoldings.length > 0 ? (
+              <View style={styles.mfRow}>
+                <View style={styles.mfLeft}>
+                  <Label small>MUTUAL FUNDS · {formatCurrency(mfValue)}</Label>
+                  <Text style={styles.mfSub}>invested {formatCurrency(mfCost)}</Text>
+                </View>
+                <Text style={[styles.mfPnl, { color: mfPnl >= 0 ? mc.mint : mc.redSoft }]}>
+                  {mfPnl >= 0 ? '+' : ''}
+                  {formatCurrency(mfPnl)}
+                </Text>
+              </View>
+            ) : null}
           </Card>
         </Rise>
       ) : null}
@@ -851,13 +895,6 @@ export default function InvestmentsDashboardScreen() {
         </Rise>
       ) : null}
 
-      {/* Floating AI Button — draggable */}
-      <DraggableFab
-        icon="sparkles"
-        color={mc.white}
-        storageKey="meridian-fab-wealth"
-        onPress={() => navigation.navigate('AIRecommendations')}
-      />
     </Screen>
   );
 }
@@ -940,10 +977,13 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 4,
   },
+  heroCardBlack: {
+    backgroundColor: mc.cardBlack,
+  },
   nwValue: {
     fontSize: 36,
-    fontWeight: '500',
-    color: mc.text,
+    fontWeight: IS_LIGHT ? '800' : '500',
+    color: IS_LIGHT ? '#FFFFFF' : mc.text,
   },
   trendBadge: {
     flexDirection: 'row',
@@ -976,6 +1016,26 @@ const styles = StyleSheet.create({
     fontSize: 30,
     fontWeight: '500',
     marginTop: 4,
+  },
+  mfRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: mc.line,
+    paddingTop: 10,
+    marginTop: 2,
+  },
+  mfLeft: {
+    gap: 2,
+  },
+  mfSub: {
+    fontSize: 10,
+    color: mc.textGhost,
+  },
+  mfPnl: {
+    fontSize: 16,
+    fontWeight: '600',
   },
   statRow: {
     flexDirection: 'row',

@@ -22,6 +22,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 
 import { alpha } from '../theme/meridian';
+import { IS_LIGHT } from '../theme/themeMode';
 import useReducedMotion from './meridian/useReducedMotion';
 
 interface SlideToUnlockProps {
@@ -44,7 +45,7 @@ export default function SlideToUnlock({
   completeLabel = 'Added',
   height = 60,
   thumbSize = 50,
-  fillColor = '#EB0028',
+  fillColor = IS_LIGHT ? '#FF4B1F' : '#EB0028',
   knobColor,
   knobIconColor = '#FFFFFF',
   disabled = false,
@@ -188,8 +189,8 @@ export default function SlideToUnlock({
 
       {/* Chevrons at the far edge, pulsing */}
       <Animated.View style={[styles.chevrons, { opacity: chevronsOpacity }]} pointerEvents="none">
-        <Ionicons name="chevron-forward" size={17} color="#55555C" style={styles.chevronOverlap} />
-        <Ionicons name="chevron-forward" size={17} color="#55555C" />
+        <Ionicons name="chevron-forward" size={17} color={IS_LIGHT ? '#B5B5AE' : '#55555C'} style={styles.chevronOverlap} />
+        <Ionicons name="chevron-forward" size={17} color={IS_LIGHT ? '#B5B5AE' : '#55555C'} />
       </Animated.View>
 
       {/* Knob */}
@@ -223,7 +224,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#131316',
+    backgroundColor: IS_LIGHT ? '#EBEBE8' : '#131316',
     overflow: 'hidden',
     position: 'relative',
   },
@@ -236,7 +237,7 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 15,
     fontWeight: '500',
-    color: '#C8C8CE',
+    color: IS_LIGHT ? '#8B8B88' : '#C8C8CE',
     letterSpacing: 0.4,
   },
   chevrons: {

@@ -39,13 +39,14 @@ jest.mock('../../../services/syncQueue', () => ({
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { enqueue } from '../../../services/syncQueue';
 import {
-  useFinanceStore, seedFixedExpenseFixesV4, applyScheduledFixedExpenseChanges,
+  useFinanceStore, seedFixedExpenseFixesV4, seedFixedExpenseFixesV5, applyScheduledFixedExpenseChanges,
   activateInvescoFlexiCapSIP, repairInvescoPaidState, dedupeFixedExpenses, type FixedExpense,
 } from '../store';
 
 const FIX_FLAG = 'meridian-fixed-expense-fixes-v4';
 const SCHEDULE_FLAG = 'meridian-fixed-expense-schedule-v4';
 const INVESCO_FLAG = 'meridian-invesco-flexicap-sip-v1';
+const EDELWEISS_FLAG = 'meridian-fixed-expense-fixes-v5';
 
 const freezeAt = (iso: string) => jest.setSystemTime(new Date(iso));
 const applySchedule = () => applyScheduledFixedExpenseChanges('u1');
@@ -400,5 +401,114 @@ describe('Fixed expense de-duplication', () => {
     await dedupeFixedExpenses('u1');
 
     expect(rows()).toHaveLength(before + 1);
+  });
+});
+
+describe('Edelweiss Recent IPO Fund SIP (seed v5)', () => {
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    seedRows();
+    (enqueue as jest.Mock).mockClear();
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('seeds a parked ₹1,000 Investments row due 2027-01-01 in Dec 2026', async () => {
+    freezeAt('2026-12-11T10:00:00+05:30');
+    await seedFixedExpenseFixesV5('u1');
+
+    const edel = findByName('edelweiss');
+    expect(edel?.name).toBe('Edelweiss Recent IPO Fund');
+    expect(edel?.amount).toBe(100000);
+    expect(edel?.billingDay).toBe(1);
+    expect(edel?.category).toBe('Investments');
+    expect(edel?.lastPaidMonth).toBe('2026-12');
+    const due = new Date(edel!.dueDate);
+    expect(due.getFullYear()).toBe(2027);
+    expect(due.getMonth()).toBe(0);
+    expect(due.getDate()).toBe(1);
+    expect(await AsyncStorage.getItem(EDELWEISS_FLAG)).toBe('done');
+
+    const call = (enqueue as jest.Mock).mock.calls.find(([entity]) => entity === 'fixed_expenses');
+    expect(call?.[1]).toBe('create');
+    expect(call?.[2]).toMatchObject({
+      name: 'Edelweiss Recent IPO Fund', amount: 100000,
+      billing_day: 1, category: 'Investments', last_paid_month: '2026-12', user_id: 'u1',
+    });
+
+    await seedFixedExpenseFixesV5('u1');
+    expect(rows().filter((f) => (f.name || '').toLowerCase().includes('edelweiss'))).toHaveLength(1);
+  });
+
+  it('creates the row active when first run on/after 2027-01-01', async () => {
+    freezeAt('2027-01-05T10:00:00+05:30');
+    await seedFixedExpenseFixesV5('u1');
+
+    const edel = findByName('edelweiss');
+    expect(edel?.amount).toBe(100000);
+    expect(edel?.lastPaidMonth).toBe('');
+  });
+
+  it('respects an existing Edelweiss row instead of overwriting it', async () => {
+    freezeAt('2026-12-11T10:00:00+05:30');
+    useFinanceStore.setState({
+      fixedExpenses: [
+        ...rows(),
+        fx({ id: 'fx_edel', name: 'Edelweiss Recent IPO Fund', amount: 250000 }),
+      ],
+    });
+
+    await seedFixedExpenseFixesV5('u1');
+
+    const edels = rows().filter((f) => (f.name || '').toLowerCase().includes('edelweiss'));
+    expect(edels).toHaveLength(1);
+    expect(edels[0].id).toBe('fx_edel');
+    expect(edels[0].amount).toBe(250000);
+  });
+
+  it('activates the parked row on 2027-01-01 via the scheduled changes', async () => {
+    freezeAt('2026-12-11T10:00:00+05:30');
+    await seedFixedExpenseFixesV5('u1');
+    expect(findByName('edelweiss')?.lastPaidMonth).toBe('2026-12');
+
+    await AsyncStorage.setItem(SCHEDULE_FLAG, 'pending');
+    freezeAt('2027-01-05T10:00:00+05:30');
+    await applyScheduledFixedExpenseChanges('u1');
+
+    const edel = findByName('edelweiss');
+    expect(edel?.amount).toBe(100000);
+    expect(edel?.lastPaidMonth).toBe('');
+    expect(await AsyncStorage.getItem(SCHEDULE_FLAG)).toBe('done');
+  });
+
+  it('never un-pays a January Edelweiss payment during activation', async () => {
+    useFinanceStore.setState({
+      fixedExpenses: [
+        ...rows(),
+        fx({ id: 'fx_edel', name: 'Edelweiss Recent IPO Fund', lastPaidMonth: '2027-01' }),
+      ],
+    });
+    await AsyncStorage.setItem(SCHEDULE_FLAG, 'pending');
+    freezeAt('2027-01-05T10:00:00+05:30');
+
+    await applyScheduledFixedExpenseChanges('u1');
+
+    expect(rows().find((f) => f.id === 'fx_edel')?.lastPaidMonth).toBe('2027-01');
+  });
+
+  it('creates the row active on the effective date if the seed never ran', async () => {
+    await AsyncStorage.setItem(SCHEDULE_FLAG, 'pending');
+    freezeAt('2027-01-05T10:00:00+05:30');
+
+    await applyScheduledFixedExpenseChanges('u1');
+
+    const edel = findByName('edelweiss');
+    expect(edel?.amount).toBe(100000);
+    expect(edel?.billingDay).toBe(1);
+    expect(edel?.category).toBe('Investments');
+    expect(edel?.lastPaidMonth).toBe('');
   });
 });

@@ -102,9 +102,10 @@ export const useHabitStore = create<HabitState>()(
 
       setHabitOverrides: (defs, userId) => {
         set({ habitOverrides: defs });
-        if (!userId) return; // user_settings is user-keyed — nothing to sync signed out
+        // Queue even signed out (user_id healed from session at flush);
+        // skipping here lost the edit and the pull overwrote it locally.
         enq('user_settings', 'create', {
-          user_id: userId,
+          user_id: userId || null,
           habit_defs: defs ? JSON.stringify(defs) : null,
           updated_at: new Date().toISOString(),
         });

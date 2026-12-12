@@ -45,6 +45,7 @@ import {
   weekLabel,
   weekStartOf,
 } from '../weeklyReview';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 const DAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
@@ -145,23 +146,23 @@ export default function WeeklyReviewScreen() {
   // ── heat cells ──────────────────────────────────────────────────────────
   const weekMaxSpend = Math.max(1, ...review.days.map((d) => d.spendPaise));
   const spendCell = (v: number): string => {
-    if (v <= 0) return '#3A0A14';
+    if (v <= 0) return (IS_LIGHT ? '#FFE9E0' : '#3A0A14');
     const r = v / weekMaxSpend;
-    if (r <= 0.25) return '#5A0818';
-    if (r <= 0.5) return '#7A0A22';
-    if (r <= 0.75) return '#B80020';
-    return '#EB0028';
+    if (r <= 0.25) return (IS_LIGHT ? '#FFC9B0' : '#5A0818');
+    if (r <= 0.5) return (IS_LIGHT ? '#FF9E78' : '#7A0A22');
+    if (r <= 0.75) return (IS_LIGHT ? '#FF6B45' : '#B80020');
+    return (IS_LIGHT ? '#FF4B1F' : '#EB0028');
   };
   const sleepCell = (min: number | null): string => {
     if (min === null) return mc.track;
     if (min >= DEFAULT_TARGET_MIN - 30) return mc.violet; // within 30 min of target
-    return '#3A3358';
+    return (IS_LIGHT ? '#D9D4C5' : '#3A3358');
   };
   const habitCell = (p: number | null): string => {
     if (p === null) return mc.track;
     if (p >= 0.8) return mc.mint;
-    if (p >= 0.5) return '#1E7A5E';
-    if (p > 0) return '#164A3A';
+    if (p >= 0.5) return (IS_LIGHT ? '#FF7A4D' : '#1E7A5E');
+    if (p > 0) return (IS_LIGHT ? '#FFB59B' : '#164A3A');
     return mc.track;
   };
 
@@ -521,7 +522,7 @@ const styles = StyleSheet.create({
   watchText: {
     fontSize: 13,
     lineHeight: 19,
-    color: '#F0DFB8',
+    color: (IS_LIGHT ? '#8B8B88' : '#F0DFB8'),
     marginTop: 8,
   },
   focusHeader: {

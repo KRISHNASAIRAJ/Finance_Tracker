@@ -23,6 +23,9 @@ import { useMealStore, MealFoodItem, MealLogEntry } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { analyzeMealImage, analyzeMealText, ConversationTurn } from '../../../services/aiServices';
 import { tc, ts, tr,  cardFocus, labelMuted } from '../../../shared/theme/tracend';
+import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
+import { KeyboardRisingComposer } from '../../../shared/components/KeyboardRisingComposer';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 type MealType = 'breakfast' | 'lunch' | 'snack' | 'dinner';
 
@@ -61,6 +64,7 @@ export default function MealAIConfirmScreen() {
   const [conversation, setConversation] = useState<ConversationTurn[]>([]);
   const [estimatingIndex, setEstimatingIndex] = useState<number | null>(null);
   const scrollRef = useRef<ScrollView>(null);
+  const { scrollRef: kbScrollRef, onScroll: kbOnScroll, onFocus: kbOnFocus } = useKeyboardScrollIntoView();
 
   const initialAnalysisDone = useRef(false);
   const submittedTextRef = useRef(textDescription || '');
@@ -253,7 +257,9 @@ Estimate realistic nutrition values for this specific item.`;
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
-          ref={scrollRef}
+          ref={(node) => { kbScrollRef.current = node; (scrollRef as any).current = node; }}
+          onScroll={kbOnScroll}
+          scrollEventThrottle={16}
           contentContainerStyle={styles.scroll}
           showsVerticalScrollIndicator={false}
           onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
@@ -298,6 +304,7 @@ Estimate realistic nutrition values for this specific item.`;
                 style={styles.describeInput}
                 value={inputText}
                 onChangeText={setInputText}
+                onFocus={kbOnFocus}
                 placeholder={'"Rice with dal and 2 chapatis with paneer curry"'}
                 placeholderTextColor={tc.textMuted}
                 multiline
@@ -345,6 +352,7 @@ Estimate realistic nutrition values for this specific item.`;
                       style={styles.itemNameInput}
                       value={item.name}
                       onChangeText={(v) => updateItem(i, 'name', v)}
+                      onFocus={kbOnFocus}
                       placeholder="Food name"
                       placeholderTextColor={tc.textMuted}
                     />
@@ -369,6 +377,7 @@ Estimate realistic nutrition values for this specific item.`;
                       style={styles.qtyInput}
                       value={item.quantity}
                       onChangeText={(v) => updateItem(i, 'quantity', v)}
+                      onFocus={kbOnFocus}
                       placeholder="Qty"
                       placeholderTextColor={tc.textMuted}
                     />
@@ -385,6 +394,7 @@ Estimate realistic nutrition values for this specific item.`;
                             style={styles.nutriInput}
                             value={(item as any)[f.key] ? (item as any)[f.key].toString() : ''}
                             onChangeText={(v) => updateItem(i, f.key as any, parseFloat(v) || 0)}
+                            onFocus={kbOnFocus}
                             keyboardType="decimal-pad"
                             placeholder="0"
                             placeholderTextColor={tc.textMuted}
@@ -430,6 +440,7 @@ Estimate realistic nutrition values for this specific item.`;
               style={styles.notesInput}
               value={notes}
               onChangeText={setNotes}
+              onFocus={kbOnFocus}
               placeholder="Notes (optional)"
               placeholderTextColor={tc.textMuted}
             />
@@ -437,9 +448,11 @@ Estimate realistic nutrition values for this specific item.`;
         </ScrollView>
 
         {/* Reply Input — always available after analysis so the user can ask
-            the AI to add more items at any time (AI estimates nutrition itself) */}
+            the AI to add more items at any time (AI estimates nutrition itself).
+            Rides the keyboard via KeyboardRisingComposer so it stays glued
+            above the keys; the Confirm/Cancel row below it stays put. */}
         {!loading && (
-          <View style={styles.replyRow}>
+          <KeyboardRisingComposer style={styles.replyRow}>
             <TextInput
               style={styles.replyInput}
               value={replyText}
@@ -460,7 +473,7 @@ Estimate realistic nutrition values for this specific item.`;
                 <Ionicons name="arrow-up" size={16} color={tc.canvas} />
               )}
             </TouchableOpacity>
-          </View>
+          </KeyboardRisingComposer>
         )}
 
         {/* Action Buttons */}
@@ -567,7 +580,7 @@ const styles = StyleSheet.create({
     color: tc.textPrimary,
     fontSize: 14,
     fontWeight: '600',
-    backgroundColor: 'rgba(244,247,251,0.04)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(244,247,251,0.04)'),
     borderRadius: 8,
   },
   estimateBtn: { padding: 6, borderRadius: tr.full },
@@ -579,7 +592,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     color: tc.textPrimary,
     fontSize: 12,
-    backgroundColor: 'rgba(244,247,251,0.04)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(244,247,251,0.04)'),
     borderRadius: 8,
     textAlign: 'center',
   },
@@ -595,7 +608,7 @@ const styles = StyleSheet.create({
   nutriInput: {
     width: '100%',
     height: 30,
-    backgroundColor: 'rgba(244,247,251,0.04)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(244,247,251,0.04)'),
     borderRadius: 6,
     textAlign: 'center',
     color: tc.textPrimary,
@@ -708,7 +721,7 @@ const styles = StyleSheet.create({
     color: tc.textPrimary,
   },
   describeInput: {
-    backgroundColor: 'rgba(244,247,251,0.04)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(244,247,251,0.04)'),
     borderRadius: 10,
     padding: 12,
     color: tc.textPrimary,

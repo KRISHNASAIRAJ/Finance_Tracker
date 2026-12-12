@@ -41,9 +41,29 @@ export function CreditCardsPage() {
   }
 
   const save = async () => {
-    if (!form.name || !form.network || !form.ending_with) {
+    if (!form.name?.trim() || !form.network || !form.ending_with) {
       toast.error('Name, network, and last 4 digits required')
       return
+    }
+    if (!/^\d{4}$/.test(form.ending_with.trim())) {
+      toast.error('Last 4 digits must be exactly 4 numbers')
+      return
+    }
+    const billingDay = form.billing_day ?? 1
+    if (!Number.isInteger(billingDay) || billingDay < 1 || billingDay > 31) {
+      toast.error('Billing day must be between 1 and 31')
+      return
+    }
+    const moneyFields: Array<[string, unknown]> = [
+      ['Balance', form.balance],
+      ['Card limit', form.card_limit],
+      ['Annual charge', form.annual_charge],
+    ]
+    for (const [label, v] of moneyFields) {
+      if (v !== undefined && v !== null && (!Number.isFinite(Number(v)) || Number(v) < 0)) {
+        toast.error(`${label} cannot be negative`)
+        return
+      }
     }
     setSaving(true)
     try {
@@ -125,7 +145,7 @@ export function CreditCardsPage() {
                       <BrandMark kind="card" network={c.network} bank={c.bank} name={c.name} size="lg" />
                       <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <p className="truncate text-sm font-semibold text-white">{c.name}</p>
+                        <p className="truncate text-sm font-semibold text-white" title={c.name}>{c.name}</p>
                       </div>
                       <p className="mt-0.5 text-xs text-white/40">•••• {c.ending_with}{c.bank ? ` · ${c.bank}` : ''}</p>
                       <p className="mt-3 text-2xl font-bold text-white tnum">{paiseToRupees(outstanding)}</p>
@@ -138,7 +158,7 @@ export function CreditCardsPage() {
                         </div>
                       )}
                       {reward.points > 0 && (
-                        <p className="mt-2 text-[11px] font-medium text-[#FFB547]">
+                        <p className="mt-2 text-[11px] font-medium text-amber">
                           {reward.points.toLocaleString('en-IN')} pts · {paiseToRupees(reward.rewardPaise)}{' '}
                           {reward.rule.directCashback ? 'cashback' : 'rewards'} ({reward.rule.label})
                         </p>
@@ -166,7 +186,7 @@ export function CreditCardsPage() {
         }
         wide
       >
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field.Input label="Card name" value={form.name ?? ''} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. HDFC Millennia" />
           <Field.Select label="Network" value={form.network} onChange={(e) => setForm({ ...form, network: e.target.value as CreditCard['network'] })} options={NETWORKS.map((n) => ({ value: n, label: n }))} />
           <Field.Input label="Last 4 digits" value={form.ending_with ?? ''} onChange={(e) => setForm({ ...form, ending_with: e.target.value })} placeholder="1234" maxLength={4} />
@@ -209,7 +229,7 @@ export function CreditCardDetailPage() {
 }
 
 function CreditCardDetailInner({ cardId, userId }: { cardId?: string; userId: string }) {
-  const { data: cards } = useCreditCards(userId)
+  const { data: cards, isLoading } = useCreditCards(userId)
   const { data: txns } = useTransactions(userId)
   const payBill = usePayCardBill(userId)
   const updateCard = useUpdateCard(userId)
@@ -219,7 +239,21 @@ function CreditCardDetailInner({ cardId, userId }: { cardId?: string; userId: st
   const [form, setForm] = useState<Partial<CreditCard>>({})
   const [saving, setSaving] = useState(false)
 
-  if (!card) return <Skeleton className="h-64 w-full" />
+  if (!card) {
+    if (isLoading) return <Skeleton className="h-64 w-full" />
+    return (
+      <EmptyState
+        icon={Pencil}
+        title="Card not found"
+        subtitle="It may have been deleted, or the sync has not caught up yet."
+        action={
+          <Link to="/finance/cards">
+            <Button size="sm">View cards</Button>
+          </Link>
+        }
+      />
+    )
+  }
 
   const cardTxns = (txns ?? []).filter((t) => t.linked_card_id === cardId || t.notes?.includes(card.name)).slice(0, 20)
   const outstanding = card.balance ?? card.current_outstanding ?? 0
@@ -252,6 +286,24 @@ function CreditCardDetailInner({ cardId, userId }: { cardId?: string; userId: st
         annual_charge_date: form.annual_charge_date ?? card.annual_charge_date ?? null,
         is_ltf: form.is_ltf ?? card.is_ltf ?? false,
         points: form.points ?? card.points ?? 0,
+      }
+      // Validate the merged row: clearing a field in the edit form must
+      // not persist '' / 0 billing day / negative amounts.
+      if (!row.name?.trim()) { toast.error('Card name required'); return }
+      if (!/^\d{4}$/.test(String(row.ending_with ?? '').trim())) { toast.error('Last 4 digits must be exactly 4 numbers'); return }
+      if (!Number.isInteger(row.billing_day) || (row.billing_day as number) < 1 || (row.billing_day as number) > 31) {
+        toast.error('Billing day must be between 1 and 31'); return
+      }
+      const moneyFields: Array<[string, unknown]> = [
+        ['Balance', row.balance], ['Card limit', row.card_limit], ['Bill amount', row.bill_amount],
+        ['Paid amount', row.paid_amount], ['Outstanding', row.current_outstanding],
+        ['Annual charge', row.annual_charge], ['Points', row.points],
+      ]
+      for (const [label, v] of moneyFields) {
+        if (v !== undefined && v !== null && (!Number.isFinite(Number(v)) || Number(v) < 0)) {
+          toast.error(`${label} cannot be negative`)
+          return
+        }
       }
       await updateCard.mutateAsync({ id: card.id, row })
       toast.success('Card updated')
@@ -311,11 +363,11 @@ function CreditCardDetailInner({ cardId, userId }: { cardId?: string; userId: st
         </Card>
         <Card className="p-5">
           <p className="text-xs font-medium text-white/50">Paid</p>
-          <p className="mt-1 text-2xl font-bold text-[#3EE6B0]">{paiseToRupees(paidAmount)}</p>
+          <p className="mt-1 text-2xl font-bold text-mint">{paiseToRupees(paidAmount)}</p>
         </Card>
         <Card className="p-5">
           <p className="text-xs font-medium text-white/50">Reward points</p>
-          <p className="mt-1 text-2xl font-bold text-[#FFB547]">{reward.points.toLocaleString('en-IN')}</p>
+          <p className="mt-1 text-2xl font-bold text-amber">{reward.points.toLocaleString('en-IN')}</p>
           <p className="mt-0.5 text-[11px] text-white/40">
             {reward.rewardPaise > 0
               ? `${paiseToRupees(reward.rewardPaise)} ${reward.rule.directCashback ? 'cashback' : 'rewards'} · ${reward.rule.label}`
@@ -324,7 +376,7 @@ function CreditCardDetailInner({ cardId, userId }: { cardId?: string; userId: st
         </Card>
         <Card className="p-5">
           <p className="text-xs font-medium text-white/50">Due date</p>
-          <p className={`mt-1 text-lg font-bold ${dueSoon ? 'text-[#FF4D66]' : 'text-white'}`}>{card.due_date ? formatDate(card.due_date) : '—'}</p>
+          <p className={`mt-1 text-lg font-bold ${dueSoon ? 'text-red-soft' : 'text-white'}`}>{card.due_date ? formatDate(card.due_date) : '—'}</p>
         </Card>
       </div>
 
@@ -374,7 +426,7 @@ function CreditCardDetailInner({ cardId, userId }: { cardId?: string; userId: st
         }
         wide
       >
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field.Input label="Card name" value={form.name ?? ''} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <Field.Select
             label="Network"

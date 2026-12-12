@@ -23,7 +23,9 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { mc, mr } from '../../../shared/theme/meridian';
 import {
+  AuroraBackdrop,
   Card,
+  CountUp,
   IconTile,
   Label,
   ProgressBar,
@@ -52,7 +54,8 @@ import {
   type WeatherFailure,
   type WeatherIcon,
 } from '../../../services/weather';
-import { navigateToMoreScreen, navigateToTabScreen } from '../../../navigation/deepNavigate';
+import { navigateToTabScreen } from '../../../navigation/deepNavigate';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 interface FinanceComment {
   comment: string;
@@ -374,6 +377,8 @@ export default function MainHomeScreen() {
 
   return (
     <Screen bottomInset={120}>
+      {/* Ambient aurora wash drifting behind the header (decorative). */}
+      <AuroraBackdrop />
       {/* Header — date, greeting and the account avatar */}
       <Rise index={0}>
         <View style={styles.header}>
@@ -423,23 +428,23 @@ export default function MainHomeScreen() {
       {/* The two-column grid: habits / sleep / due today */}
       <View style={styles.grid}>
         {/* Habits — the ring card, spanning both rows */}
-        <Rise index={1} style={styles.habitsCell}>
+        <Rise index={1} variant="drop" style={styles.habitsCell}>
           <TouchableOpacity
             activeOpacity={0.92}
-            onPress={() => navigateToMoreScreen('HabitTracker')}
+            onPress={() => navigateToTabScreen('HomeTab', 'HabitTracker')}
           >
             <Card style={styles.habitsCard}>
               <Label>HABITS</Label>
               <View style={styles.ringWrap}>
                 <Ring progress={progress} size={112} stroke={9} color={mc.red}>
                   <Text style={styles.ringText}>
-                    {ticked.length}/{HABITS.length}
+                    <CountUp value={ticked.length} />/{HABITS.length}
                   </Text>
                 </Ring>
               </View>
               <Text style={styles.streakLabel}>Best streak</Text>
               <Text style={styles.streakValue}>
-                {bestStreak} {bestStreak === 1 ? 'day' : 'days'}
+                <CountUp value={bestStreak} /> {bestStreak === 1 ? 'day' : 'days'}
               </Text>
               <View style={styles.habitDots}>
                 {HABITS.map((h, i) => {
@@ -475,7 +480,7 @@ export default function MainHomeScreen() {
           <TouchableOpacity
             style={styles.fillTap}
             activeOpacity={0.92}
-            onPress={() => navigateToMoreScreen('SleepTracker')}
+            onPress={() => navigateToTabScreen('HomeTab', 'SleepTracker')}
           >
             <Card style={styles.rightCard}>
               <Label>SLEEP</Label>
@@ -528,7 +533,7 @@ export default function MainHomeScreen() {
       </View>
 
       {/* Today's quote */}
-      <Rise index={4}>
+      <Rise index={4} variant="pop">
         <Card style={styles.quoteCard}>
           <View style={styles.quoteBar} />
           <View style={styles.quoteBody}>
@@ -1001,7 +1006,7 @@ const styles = StyleSheet.create({
   skeletonLine: {
     height: 12,
     borderRadius: 6,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.08)' : 'rgba(255,255,255,0.08)'),
   },
 
   sectionTitle: {

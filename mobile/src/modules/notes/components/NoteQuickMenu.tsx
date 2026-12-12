@@ -71,7 +71,7 @@ export default function NoteQuickMenu({
             <MenuRow
               icon="trash-outline"
               color={mc.redSoft}
-              label="Move to Recently deleted"
+              label="Move to Trash"
               onPress={() => { onDelete(note); onClose(); }}
             />
             {moving ? (

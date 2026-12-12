@@ -34,6 +34,7 @@ import { useAuth } from '../../../services/AuthProvider';
 import { FinanceStackParamList } from '../../../navigation/RootNavigator';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import CardBrandLogo from '../../../shared/components/CardBrandLogo';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 
 type NavigationProp = NativeStackNavigationProp<FinanceStackParamList, 'CreditCards'>;
 
@@ -331,8 +332,9 @@ export default function CreditCardsScreen() {
                 <TextInput
                   style={[styles.textInput, styles.amountInput]}
                   value={amountInput}
-                  onChangeText={setAmountInput}
+                  onChangeText={(t) => setAmountInput(sanitizeMoneyInput(t))}
                   keyboardType="decimal-pad"
+                  maxLength={12}
                   placeholder="0"
                   placeholderTextColor={mc.textGhost}
                 />
@@ -344,8 +346,9 @@ export default function CreditCardsScreen() {
                   <TextInput
                     style={[styles.textInput, { flex: 1 }]}
                     value={quickInput}
-                    onChangeText={setQuickInput}
+                    onChangeText={(t) => setQuickInput(sanitizeMoneyInput(t))}
                     keyboardType="decimal-pad"
+                  maxLength={12}
                     placeholder="Amount"
                     placeholderTextColor={mc.textGhost}
                   />
@@ -511,8 +514,9 @@ export default function CreditCardsScreen() {
                 <TextInput
                   style={styles.textInput}
                   value={addLimit}
-                  onChangeText={setAddLimit}
+                  onChangeText={(t) => setAddLimit(sanitizeMoneyInput(t))}
                   keyboardType="decimal-pad"
+                  maxLength={12}
                   placeholder="0"
                   placeholderTextColor={mc.textFaint}
                 />
@@ -522,8 +526,9 @@ export default function CreditCardsScreen() {
                 <TextInput
                   style={styles.textInput}
                   value={addBalance}
-                  onChangeText={setAddBalance}
+                  onChangeText={(t) => setAddBalance(sanitizeMoneyInput(t))}
                   keyboardType="decimal-pad"
+                  maxLength={12}
                   placeholder="0"
                   placeholderTextColor={mc.textFaint}
                 />

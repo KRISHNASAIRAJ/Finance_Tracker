@@ -28,6 +28,7 @@ import { TasksStackParamList } from '../../../navigation/RootNavigator';
 import { navigationRef } from '../../../navigation/navigationRef';
 import { tasksDashboardNavigationState } from '../../../navigation/notificationNavigation';
 import { scheduleAllReminders } from '../../../services/notificationService';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 type TaskDetailRouteProp = RouteProp<TasksStackParamList, 'TaskDetail'>;
 type NavigationProp = NativeStackNavigationProp<TasksStackParamList, 'TaskDetail'>;
@@ -45,7 +46,7 @@ const isSameDay = (a: Date, b: Date) =>
 export default function TaskDetailScreen() {
   const navigation = useNavigation<NavigationProp>();
   const route = useRoute<TaskDetailRouteProp>();
-  const { taskId } = route.params;
+  const { taskId } = route.params ?? {};
   const { user } = useAuth();
 
   const { tasks, toggleSubtaskCompleted, toggleTaskCompleted, deleteTask, editTask } = useTasksStore();
@@ -359,7 +360,7 @@ const styles = StyleSheet.create({
   },
   taskDivider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: alpha('#FF4D66', 0.16),
+    backgroundColor: (IS_LIGHT ? alpha('#FF4B1F', 0.16) : alpha('#FF4D66', 0.16)),
     marginVertical: 14,
   },
   infoRow: {

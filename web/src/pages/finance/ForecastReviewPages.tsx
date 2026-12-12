@@ -118,7 +118,7 @@ export function CashFlowForecastPage() {
         title="Cash-flow forecast"
         subtitle="Next 90 days: expected income vs fixed bills and card dues, projected on your bank balance"
         action={
-          <Link to="/finance/fixed" className="text-xs font-medium text-[#8E8E96] transition-colors hover:text-[#F2F2F4]">
+          <Link to="/finance/fixed" className="text-xs font-medium text-text-dim transition-colors hover:text-text">
             Manage fixed expenses →
           </Link>
         }
@@ -151,22 +151,22 @@ export function CashFlowForecastPage() {
             <CardHeader title="Upcoming events" subtitle="What moves the balance, in date order" />
             <CardBody className="space-y-0 px-0 py-0">
               {events.length === 0 && (
-                <p className="px-5 py-8 text-center text-sm text-[#6E6E76]">
+                <p className="px-5 py-8 text-center text-sm text-text-faint">
                   Nothing scheduled in the next 90 days — add expected income or fixed expenses to see a forecast.
                 </p>
               )}
               {events.map((e, i) => (
                 <div key={`${e.date}-${e.label}-${i}`} className="flex items-center gap-3 border-b border-line px-5 py-3 last:border-0">
                   {e.kind === 'in' ? (
-                    <ArrowDownLeft className="h-4 w-4 shrink-0 text-[#3EE6B0]" />
+                    <ArrowDownLeft className="h-4 w-4 shrink-0 text-mint" />
                   ) : (
-                    <ArrowUpRight className="h-4 w-4 shrink-0 text-[#FF4D66]" />
+                    <ArrowUpRight className="h-4 w-4 shrink-0 text-red-soft" />
                   )}
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm text-[#F2F2F4]">{e.label}</p>
-                    <p className="text-xs text-[#6E6E76]">{formatDate(e.date)}</p>
+                    <p className="truncate text-sm text-text">{e.label}</p>
+                    <p className="text-xs text-text-faint">{formatDate(e.date)}</p>
                   </div>
-                  <span className={`text-sm font-semibold tnum ${e.kind === 'in' ? 'text-[#3EE6B0]' : 'text-[#FF4D66]'}`}>
+                  <span className={`text-sm font-semibold tnum ${e.kind === 'in' ? 'text-mint' : 'text-red-soft'}`}>
                     {e.kind === 'in' ? '+' : '−'}
                     {paiseToRupees(Math.abs(e.amount))}
                   </span>
@@ -278,11 +278,11 @@ export function WeeklyReviewPage() {
               subtitle="Last 7 days"
               action={
                 review.deltaPct !== null && review.deltaPct > 0 ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#EB0028]/15 px-2.5 py-1 text-[11px] font-semibold text-[#FF4D66]">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-red/15 px-2.5 py-1 text-[11px] font-semibold text-red-soft">
                     <TrendingUp className="h-3 w-3" /> Up {review.deltaPct}%
                   </span>
                 ) : review.deltaPct !== null && review.deltaPct < 0 ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#0E2A22] px-2.5 py-1 text-[11px] font-semibold text-[#3EE6B0]">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#0E2A22] px-2.5 py-1 text-[11px] font-semibold text-mint">
                     <TrendingDown className="h-3 w-3" /> Down {Math.abs(review.deltaPct)}%
                   </span>
                 ) : undefined
@@ -298,7 +298,7 @@ export function WeeklyReviewPage() {
               <CardHeader title="Top categories" />
               <CardBody className="space-y-3">
                 {review.topCats.length === 0 && (
-                  <p className="py-4 text-center text-sm text-[#6E6E76]">No spending this week</p>
+                  <p className="py-4 text-center text-sm text-text-faint">No spending this week</p>
                 )}
                 {review.topCats.map(([cat, amount]) => {
                   const meta = getCategory(cat)
@@ -307,9 +307,9 @@ export function WeeklyReviewPage() {
                     <div key={cat}>
                       <div className="flex items-center gap-2 text-sm">
                         <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: meta.color }} />
-                        <span className="flex-1 truncate text-[#F2F2F4]">{cat}</span>
-                        <span className="font-semibold text-[#F2F2F4] tnum">{paiseToRupees(amount)}</span>
-                        <span className="w-10 text-right text-xs text-[#6E6E76] tnum">{pct}%</span>
+                        <span className="flex-1 truncate text-text">{cat}</span>
+                        <span className="font-semibold text-text tnum">{paiseToRupees(amount)}</span>
+                        <span className="w-10 text-right text-xs text-text-faint tnum">{pct}%</span>
                       </div>
                       <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-track">
                         <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: meta.color }} />
@@ -324,18 +324,18 @@ export function WeeklyReviewPage() {
               <CardHeader title="Biggest transactions" />
               <CardBody className="space-y-0 px-0 py-0">
                 {review.biggest.length === 0 && (
-                  <p className="px-5 py-8 text-center text-sm text-[#6E6E76]">Nothing logged this week yet</p>
+                  <p className="px-5 py-8 text-center text-sm text-text-faint">Nothing logged this week yet</p>
                 )}
                 {review.biggest.map((t) => (
                   <div key={t.id} className="flex items-center gap-3 border-b border-line px-5 py-3 last:border-0">
-                    <CalendarDays className="h-4 w-4 shrink-0 text-[#6E6E76]" />
+                    <CalendarDays className="h-4 w-4 shrink-0 text-text-faint" />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm text-[#F2F2F4]">{t.notes || t.category}</p>
-                      <p className="text-xs text-[#6E6E76]">
+                      <p className="truncate text-sm text-text">{t.notes || t.category}</p>
+                      <p className="text-xs text-text-faint">
                         {t.category} · {formatDate(t.date)}
                       </p>
                     </div>
-                    <span className="text-sm font-semibold text-[#F2F2F4] tnum">−{paiseToRupees(t.amount)}</span>
+                    <span className="text-sm font-semibold text-text tnum">−{paiseToRupees(t.amount)}</span>
                   </div>
                 ))}
               </CardBody>

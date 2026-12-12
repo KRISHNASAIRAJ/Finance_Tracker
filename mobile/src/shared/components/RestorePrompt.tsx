@@ -9,6 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { rounded } from '../theme/spacing';
+import { IS_LIGHT } from '../theme/themeMode';
 import { getLatestBackup, importData } from '../../services/backupService';
 
 const RESTORE_PROMPT_FLAG = 'meridian-restore-prompt-shown-v1';
@@ -111,19 +112,19 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 340,
-    backgroundColor: '#1e1a2e',
+    backgroundColor: IS_LIGHT ? '#FFFFFF' : '#1e1a2e',
     borderRadius: rounded.lg,
     padding: 28,
     alignItems: 'center',
     gap: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: IS_LIGHT ? 'rgba(20,19,16,0.08)' : 'rgba(255,255,255,0.08)',
   },
   iconWrap: {
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: 'rgba(124, 58, 237, 0.15)',
+    backgroundColor: IS_LIGHT ? 'rgba(255,75,31,0.12)' : 'rgba(124, 58, 237, 0.15)',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 4,
@@ -131,16 +132,16 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#ffffff',
+    color: IS_LIGHT ? '#141310' : '#ffffff',
   },
   subtitle: {
     fontSize: 13,
-    color: '#ccc3d8',
+    color: IS_LIGHT ? '#3C3C38' : '#ccc3d8',
     textAlign: 'center',
   },
   desc: {
     fontSize: 13,
-    color: '#9a8fb5',
+    color: IS_LIGHT ? '#8B8B88' : '#9a8fb5',
     textAlign: 'center',
     marginBottom: 8,
   },
@@ -153,11 +154,11 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 14,
     borderRadius: rounded.DEFAULT,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: IS_LIGHT ? '#F2F2EE' : 'rgba(255,255,255,0.06)',
     alignItems: 'center',
   },
   btnSkipText: {
-    color: '#ccc3d8',
+    color: IS_LIGHT ? '#141310' : '#ccc3d8',
     fontWeight: '700',
     fontSize: 14,
   },

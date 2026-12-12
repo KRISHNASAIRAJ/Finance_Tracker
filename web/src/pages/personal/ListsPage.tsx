@@ -31,12 +31,12 @@ function dateChip(itemDate?: string | null, completed?: boolean) {
   if (!itemDate || completed) return null
   const today = todayIst()
   if (itemDate < today) {
-    return <span className="rounded-full bg-[#EB0028]/15 px-2 py-0.5 text-[11px] font-semibold text-[#FF4D66]">Due {formatDate(itemDate)}</span>
+    return <span className="rounded-full bg-red/15 px-2 py-0.5 text-[11px] font-semibold text-red-soft">Due {formatDate(itemDate)}</span>
   }
   if (itemDate === today) {
-    return <span className="rounded-full bg-[#FFB547]/15 px-2 py-0.5 text-[11px] font-semibold text-[#FFB547]">Today</span>
+    return <span className="rounded-full bg-amber/15 px-2 py-0.5 text-[11px] font-semibold text-amber">Today</span>
   }
-  return <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-[#8E8E96]">{formatDate(itemDate)}</span>
+  return <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-text-dim">{formatDate(itemDate)}</span>
 }
 
 export function BuyListPage() {
@@ -117,13 +117,20 @@ function ListPage({ kind }: { kind: ListKind }) {
       toast.error('Item name required')
       return
     }
+    const pricePaise = price.trim() ? Math.round(parseFloat(price) * 100) : 0
+    if (!Number.isFinite(pricePaise) || pricePaise < 0) {
+      toast.error('Enter a valid price (0 or more)')
+      return
+    }
+    const cleanLink = link.trim()
+    const normalizedLink = cleanLink && !/^https?:\/\//i.test(cleanLink) ? `https://${cleanLink}` : cleanLink
     setSaving(true)
     try {
       const row: Record<string, unknown> = {
         name: name.trim(),
-        price: price.trim() ? Math.round(parseFloat(price) * 100) || 0 : 0,
+        price: pricePaise,
         item_date: itemDate || null,
-        link: link.trim() || null,
+        link: normalizedLink || null,
         notes: notes.trim() || null,
       }
       if (!isBuy) row.quantity = quantity.trim()
@@ -165,46 +172,46 @@ function ListPage({ kind }: { kind: ListKind }) {
           className={cn(
             'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors',
             item.completed
-              ? 'border-transparent bg-[#3EE6B0] text-[#0A0A0C]'
-              : 'border-checkbox text-transparent hover:border-[#3EE6B0] hover:text-[#3EE6B0]/50',
+              ? 'border-transparent bg-mint text-[#0A0A0C]'
+              : 'border-checkbox text-transparent hover:border-mint hover:text-mint/50',
           )}
         >
           <Check className="h-4 w-4" strokeWidth={3} />
         </button>
         <div className="min-w-0 flex-1">
-          <p className={cn('truncate text-sm font-medium text-[#F2F2F4]', item.completed && 'line-through')}>
+          <p className={cn('truncate text-sm font-medium text-text', item.completed && 'line-through')}>
             {item.name}
             {!isBuy && (item as GroceryItem).quantity ? (
-              <span className="text-[#8E8E96]"> · {(item as GroceryItem).quantity}</span>
+              <span className="text-text-dim"> · {(item as GroceryItem).quantity}</span>
             ) : null}
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             {dateChip(item.item_date, item.completed)}
             {item.price > 0 && (
-              <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-[#8E8E96] tnum">
+              <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-text-dim tnum">
                 {paiseToRupees(item.price)}
               </span>
             )}
-            {item.notes && <span className="truncate text-[11px] text-[#6E6E76]">{item.notes}</span>}
+            {item.notes && <span className="truncate text-[11px] text-text-faint">{item.notes}</span>}
           </div>
         </div>
         {item.link && (
           <a
-            href={item.link}
+            href={/^https?:\/\//i.test(item.link) ? item.link : `https://${item.link}`}
             target="_blank"
             rel="noreferrer"
-            className="rounded-lg p-2 text-[#8E8E96] transition-colors hover:bg-raised hover:text-[#4DA3FF]"
+            className="rounded-lg p-2 text-text-dim transition-colors hover:bg-raised hover:text-sky"
             title="Open product link"
             aria-label="Open product link"
           >
             <ExternalLink className="h-4 w-4" />
           </a>
         )}
-        <div className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-          <button onClick={() => openEdit(item)} className="rounded-lg p-1.5 text-[#6E6E76] hover:bg-raised hover:text-[#F2F2F4]" aria-label="Edit item">
+        <div className="flex shrink-0 gap-1 opacity-100 lg:opacity-0 transition-opacity lg:group-hover:opacity-100 focus-within:opacity-100">
+          <button onClick={() => openEdit(item)} className="rounded-lg p-1.5 text-text-faint hover:bg-raised hover:text-text" aria-label="Edit item">
             <Pencil className="h-3.5 w-3.5" />
           </button>
-          <button onClick={() => setDeleting(item.id)} className="rounded-lg p-1.5 text-[#6E6E76] hover:bg-raised hover:text-[#FF4D66]" aria-label="Delete item">
+          <button onClick={() => setDeleting(item.id)} className="rounded-lg p-1.5 text-text-faint hover:bg-raised hover:text-red-soft" aria-label="Delete item">
             <Trash2 className="h-3.5 w-3.5" />
           </button>
         </div>

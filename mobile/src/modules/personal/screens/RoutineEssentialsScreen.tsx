@@ -45,6 +45,7 @@ import {
   scheduleAllReminders,
 } from '../../../services/notificationService';
 import { usePersonalStore, type RoutineEssentialItem } from '../store';
+import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 import {
   REPEAT_PRESETS,
   ROUTINE_CATEGORIES,
@@ -147,6 +148,7 @@ export default function RoutineEssentialsScreen() {
     deleteRoutineEssential,
     markRoutinePurchased,
   } = usePersonalStore();
+  const { scrollRef: kbScrollRef, onScroll: kbOnScroll, onFocus: kbOnFocus } = useKeyboardScrollIntoView();
 
   const [view, setView] = useState<'list' | 'form'>('list');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -562,7 +564,7 @@ export default function RoutineEssentialsScreen() {
         </View>
 
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ScrollView contentContainerStyle={styles.formScroll} keyboardShouldPersistTaps="handled">
+          <ScrollView ref={kbScrollRef} onScroll={kbOnScroll} scrollEventThrottle={16} contentContainerStyle={styles.formScroll} keyboardShouldPersistTaps="handled">
             {/* Basics */}
             <View style={styles.sectionCard}>
               {fieldLabel(
@@ -576,7 +578,7 @@ export default function RoutineEssentialsScreen() {
                 style={[styles.input, styles.inputOnCard, nameError && styles.inputError, focusedField === 'name' && styles.inputFocused]}
                 value={draft.name}
                 onChangeText={(v) => setDraft((d) => ({ ...d, name: v }))}
-                onFocus={() => setFocusedField('name')}
+                onFocus={() => { setFocusedField('name'); kbOnFocus(); }}
                 onBlur={() => setFocusedField(null)}
                 placeholder="e.g. Shampoo"
                 placeholderTextColor={mc.textGhost}
@@ -599,7 +601,7 @@ export default function RoutineEssentialsScreen() {
                 style={[styles.input, styles.inputOnCard, focusedField === 'brand' && styles.inputFocused]}
                 value={draft.brand}
                 onChangeText={(v) => setDraft((d) => ({ ...d, brand: v }))}
-                onFocus={() => setFocusedField('brand')}
+                onFocus={() => { setFocusedField('brand'); kbOnFocus(); }}
                 onBlur={() => setFocusedField(null)}
                 placeholder="e.g. Clinic Plus (250 ml)"
                 placeholderTextColor={mc.textGhost}
@@ -612,7 +614,7 @@ export default function RoutineEssentialsScreen() {
                   style={[styles.input, styles.inputOnCard, { flex: 1, paddingLeft: 30 }, focusedField === 'price' && styles.inputFocused]}
                   value={draft.price}
                   onChangeText={(v) => setDraft((d) => ({ ...d, price: v }))}
-                  onFocus={() => setFocusedField('price')}
+                  onFocus={() => { setFocusedField('price'); kbOnFocus(); }}
                   onBlur={() => setFocusedField(null)}
                   placeholder="0"
                   placeholderTextColor={mc.textGhost}
@@ -629,7 +631,7 @@ export default function RoutineEssentialsScreen() {
                   style={[styles.input, styles.inputOnCard, { flex: 1 }, linkError && styles.inputError, focusedField === 'link' && styles.inputFocused]}
                   value={draft.link}
                   onChangeText={(v) => setDraft((d) => ({ ...d, link: v }))}
-                  onFocus={() => setFocusedField('link')}
+                  onFocus={() => { setFocusedField('link'); kbOnFocus(); }}
                   onBlur={() => setFocusedField(null)}
                   placeholder="https://"
                   placeholderTextColor={mc.textGhost}
@@ -695,6 +697,7 @@ export default function RoutineEssentialsScreen() {
                     style={[styles.input, styles.inputOnCard, styles.customInput]}
                     value={draft.customDays}
                     onChangeText={(v) => setDraft((d) => ({ ...d, customDays: v.replace(/[^0-9]/g, '') }))}
+                    onFocus={kbOnFocus}
                     keyboardType="number-pad"
                     placeholder="30"
                     placeholderTextColor={mc.textGhost}
@@ -756,7 +759,7 @@ export default function RoutineEssentialsScreen() {
                 style={[styles.input, styles.inputOnCard, styles.notesInput, focusedField === 'notes' && styles.inputFocused]}
                 value={draft.notes}
                 onChangeText={(v) => setDraft((d) => ({ ...d, notes: v }))}
-                onFocus={() => setFocusedField('notes')}
+                onFocus={() => { setFocusedField('notes'); kbOnFocus(); }}
                 onBlur={() => setFocusedField(null)}
                 placeholder="Preferred seller, variant, where to buy"
                 placeholderTextColor={mc.textGhost}

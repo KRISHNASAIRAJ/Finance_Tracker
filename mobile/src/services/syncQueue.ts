@@ -16,6 +16,15 @@
  *    have unsynced local changes (prevents old data resurrecting over edits).
  */
 
+import {
+  clearPendingRegistry,
+  hasPendingForEntity,
+  peekPending,
+  pendingKey,
+  registerPending,
+  unregisterPending,
+} from "./pendingRegistry";
+
 const SYNC_QUEUE_KEY = "meridian_sync_queue";
 
 /** Soft cap for retry bookkeeping (never drops items, only paces retries). */
@@ -86,6 +95,11 @@ export function enqueue(entity: string, action: SyncQueueItem["action"], data: R
     queuedAt: new Date().toISOString(),
     retryCount: 0,
   };
+  // Synchronous pending registration — same tick as the caller's
+  // optimistic local write, BEFORE the async AsyncStorage persist. This
+  // closes the window where a pull snapshot (taken before the persist
+  // landed) concluded "nothing pending" and later overwrote the edit.
+  registerPending(pendingKey(entity, item.data?.id as string | undefined));
   const task = _enqueueChain.then(() => writeToQueue(item));
   // Keep the chain alive even if a write rejects (the caller still sees it).
   _enqueueChain = task.catch(() => { /* noop */ });
@@ -98,6 +112,7 @@ export async function dequeueAll(): Promise<SyncQueueItem[]> {
   const raw = await readQueueRaw(storage);
   if (!raw) return [];
   await storage.removeItem(SYNC_QUEUE_KEY);
+  clearPendingRegistry();
   return JSON.parse(raw);
 }
 
@@ -113,6 +128,7 @@ export async function clearQueue(): Promise<void> {
   if (storage) {
     await storage.removeItem(SYNC_QUEUE_KEY);
   }
+  clearPendingRegistry();
 }
 
 type SyncRunResult = { succeeded: number; failed: number; dropped: number; error?: string };
@@ -306,6 +322,19 @@ const FIELD_ALIASES: Record<string, Record<string, string>> = {
     appliedAt: 'applied_at',
     updatedAt: 'updated_at',
   },
+  // Entities whose payloads are already snake_case row builders. Empty
+  // alias maps still matter: they enable the camelCase drop-guard so a
+  // future camelCase key can never leak through to PostgREST raw.
+  wallets: {},
+  buy_list_items: {},
+  grocery_items: {},
+  routine_essentials: {},
+  medications: {},
+  note: {},
+  folder: {},
+  tag: {},
+  note_tag: {},
+  note_link: {},
 };
 
 function normalizePayload(entity: string, raw: Record<string, unknown>): Record<string, unknown> {
@@ -323,6 +352,12 @@ function normalizePayload(entity: string, raw: Record<string, unknown>): Record<
     }
     out[mapped] = value;
   }
+  // Old queued personal notes carried no title; the cloud column is NOT NULL,
+  // so heal the payload instead of retrying it forever.
+  if (entity === 'notes' && (out.title === null || out.title === undefined)) {
+    const content = typeof out.content === 'string' ? out.content.trim() : '';
+    out.title = content.split('\n')[0].trim().slice(0, 80) || 'Untitled';
+  }
   return out;
 }
 
@@ -337,7 +372,38 @@ const ON_CONFLICT_TARGET: Record<string, string> = {
   habit_logs: 'user_id,log_date',
   meal_plans: 'user_id,plan_date,slot',
   ipo_decisions: 'user_id,ipo_id',
+  weekly_diary: 'user_id,week_year,week_number',
+  category_budgets: 'user_id,category',
+  holdings: 'user_id,symbol',
+  note_tag: 'note_id,tag_id',
+  note_link: 'note_id,entity_type,entity_id',
+  portfolio_action_plans: 'user_id',
 };
+
+/**
+ * Tables that have no `updated_at` column (verified against migrations).
+ * Injecting one makes PostgREST reject the whole row, so the item would
+ * retry forever. Junction tables additionally have no `user_id`.
+ */
+const NO_UPDATED_AT_ENTITIES = new Set(['tag', 'note_tag', 'note_link', 'payzapp_loads']);
+const NO_USER_ID_ENTITIES = new Set(['note_tag', 'note_link']);
+
+/** Build the wire payload: normalized fields + session user/timestamp,
+ *  but only for tables that actually have those columns. */
+function withMetaColumns(
+  entity: string,
+  normalized: Record<string, unknown>,
+  sessionUserId: string,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...normalized };
+  if (!NO_USER_ID_ENTITIES.has(entity)) {
+    out.user_id = normalized.user_id || sessionUserId;
+  }
+  if (!NO_UPDATED_AT_ENTITIES.has(entity)) {
+    out.updated_at = new Date().toISOString();
+  }
+  return out;
+}
 
 /**
  * Collapse the queue to ONE operation per (entity, id) before processing.
@@ -420,10 +486,26 @@ export async function getPendingEntityIds(): Promise<Set<string>> {
   const items = await getQueue();
   const out = new Set<string>();
   for (const item of items) {
-    const id = item.data?.id as string | undefined;
-    if (id) out.add(`${item.entity}|${id}`);
+    // Id-less ops (user_settings & friends) register as entity-wide `*`
+    // so row-based filters can at least see the entity is dirty.
+    out.add(pendingKey(item.entity, item.data?.id as string | undefined));
   }
+  // Union the synchronous registry: covers edits whose persist is still
+  // in flight (snapshot taken in the same tick as the local write).
+  peekPending().forEach((k) => out.add(k));
   return out;
+}
+
+/**
+ * True when ANY queued op targets this entity (for row-less settings
+ * entities like habit_logs/user_settings whose payloads key on user_id,
+ * not data.id — getPendingEntityIds can never match those).
+ */
+export async function hasPendingEntity(entity: string): Promise<boolean> {
+  if (hasPendingForEntity(entity)) return true;
+  try { await _enqueueChain; } catch (e) { /* chain never rejects; be safe */  __DEV__ && console.warn('[syncQueue] suppressed error', e); }
+  const items = await getQueue();
+  return items.some((i) => i.entity === entity);
 }
 
 /**
@@ -432,11 +514,26 @@ export async function getPendingEntityIds(): Promise<Set<string>> {
  * immediately while an edit is still being written (which caused stale cloud
  * data to overwrite fresh local edits).
  */
+let _rerunRequested = false;
+
 export function processSyncQueue(force = false): Promise<SyncRunResult> {
-  if (_processingPromise) return _processingPromise;
+  if (_processingPromise) {
+    // A run is already flying. Items enqueued during it are preserved in
+    // storage but NOT processed by that run — without a re-run, this
+    // caller's flush trigger is silently consumed and its edits sit
+    // unpushed (cloud stays stale, widening the flip-flop window).
+    _rerunRequested = true;
+    return _processingPromise;
+  }
   const run = runSyncQueue(force);
-  _processingPromise = run.finally(() => {
+  _processingPromise = run.finally(async () => {
     _processingPromise = null;
+    if (_rerunRequested) {
+      _rerunRequested = false;
+      // Respect backoff on the drain pass (force=false): only the newly
+      // enqueued items (no nextAttemptAt) actually run.
+      await processSyncQueue(false);
+    }
   });
   return _processingPromise;
 }
@@ -522,45 +619,50 @@ async function runSyncQueue(force = false): Promise<SyncRunResult> {
       }
 
       const normalized = normalizePayload(item.entity, item.data);
-      const resolvedData = {
-        ...normalized,
-        user_id: normalized.user_id || sessionUser.id,
-        updated_at: new Date().toISOString(),
-      };
+      const resolvedData = withMetaColumns(item.entity, normalized, sessionUser.id);
 
       try {
         if (item.action === "delete") {
+          let deleteQuery: any = null;
           // vehicles is name-keyed (no stable local id) — delete by name.
+          // Fall back to the session user: prod callers historically passed
+          // user_id: null, which matched 0 rows and silently "succeeded".
           if (item.entity === 'vehicles') {
-            const { error } = await supabase
+            deleteQuery = supabase
               .from(item.entity)
               .delete()
               .eq("name", item.data.name as string)
-              .eq("user_id", item.data.user_id as string);
-            if (error) {
-              errorMessages.push(`delete ${item.entity}/${item.data.name}: ${error.message}`);
-              throw error;
-            }
+              .eq("user_id", (item.data.user_id as string) || sessionUser.id);
+          } else if (item.entity === 'note_tag') {
+            deleteQuery = supabase
+              .from(item.entity)
+              .delete()
+              .eq("note_id", item.data.note_id as string)
+              .eq("tag_id", item.data.tag_id as string);
+          } else if (item.entity === 'note_link') {
+            deleteQuery = supabase
+              .from(item.entity)
+              .delete()
+              .eq("note_id", item.data.note_id as string)
+              .eq("entity_type", item.data.entity_type as string)
+              .eq("entity_id", item.data.entity_id as string);
           } else {
-            const { error } = await supabase
+            deleteQuery = supabase
               .from(item.entity)
               .delete()
               .eq("id", item.data.id as string);
-            if (error) {
-              errorMessages.push(`delete ${item.entity}/${item.data.id}: ${error.message}`);
-              throw error;
-            }
           }
-        } else if (item.action === "update") {
+          const { error } = await deleteQuery;
+          if (error) {
+            errorMessages.push(`delete ${item.entity}/${item.data.id ?? item.data.name ?? ''}: ${error.message}`);
+            throw error;
+          }
+        } else if (item.action === "update" && item.data.id) {
           // UPDATE by id — partial rows (e.g. card balance, paid amount)
           // must NOT go through upsert, whose INSERT branch fails on
           // NOT NULL columns not present in the payload.
           const normalizedUpdate = normalizePayload(item.entity, item.data);
-          const fields: Record<string, unknown> = {
-            ...normalizedUpdate,
-            user_id: normalizedUpdate.user_id || sessionUser.id,
-            updated_at: new Date().toISOString(),
-          };
+          const fields = withMetaColumns(item.entity, normalizedUpdate, sessionUser.id);
           delete fields.id;
           const { data: updatedRows, error } = await supabase
             .from(item.entity)
@@ -573,11 +675,21 @@ async function runSyncQueue(force = false): Promise<SyncRunResult> {
           }
           // The row was not in the cloud (a brand-new offline row, or an id
           // the cloud never saw). Updating 0 rows reports no error, so the
-          // write would be silently lost — create the row instead.
+          // write would be silently lost — insert the row instead. Merge
+          // over the existing cloud row when one exists so a partial
+          // payload can never insert a skeleton missing NOT NULL columns.
           if (!updatedRows || updatedRows.length === 0) {
+            const existing = await supabase
+              .from(item.entity)
+              .select("*")
+              .eq("id", item.data.id as string)
+              .maybeSingle();
+            const merged = existing?.data
+              ? { ...(existing.data as Record<string, unknown>), ...resolvedData }
+              : resolvedData;
             const { error: upsertError } = await supabase
               .from(item.entity)
-              .upsert(resolvedData, { onConflict: ON_CONFLICT_TARGET[item.entity] ?? "id" });
+              .upsert(merged, { onConflict: ON_CONFLICT_TARGET[item.entity] ?? "id" });
             if (upsertError) {
               errorMessages.push(
                 `upsert ${item.entity}/${item.data.id} (update matched no row): ${upsertError.message}`
@@ -586,6 +698,8 @@ async function runSyncQueue(force = false): Promise<SyncRunResult> {
             }
           }
         } else {
+          // create — or an update with no id (composite-key junctions),
+          // which can only be an upsert on the natural key.
           const conflictTarget = ON_CONFLICT_TARGET[item.entity] ?? "id";
           const { error } = await supabase
             .from(item.entity)
@@ -596,6 +710,10 @@ async function runSyncQueue(force = false): Promise<SyncRunResult> {
           }
         }
         succeeded++;
+        // Network ack — the local intent is durable in the cloud, so the
+        // row is no longer pending. (Failures stay registered: the op is
+        // still queued for retry and pulls must keep protecting it.)
+        unregisterPending(pendingKey(item.entity, item.data?.id as string | undefined));
       } catch (e: any) {
         console.warn(`[SyncQueue] ${item.action} failed for ${item.entity}/${item.data.id}:`, e?.message ?? e);
         const backoffMs = Math.min(Math.pow(2, item.retryCount) * 1000, MAX_BACKOFF_MS);
