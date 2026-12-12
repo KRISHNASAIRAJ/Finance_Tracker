@@ -12,7 +12,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Platform,
   ScrollView,
   StatusBar,
@@ -27,6 +26,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { alpha, mc, mr } from '../../../shared/theme/meridian';
 import { PressScale } from '../../../shared/components/meridian';
+import { KeyboardRisingComposer } from '../../../shared/components/KeyboardRisingComposer';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import TimePicker from '../../../shared/components/TimePicker';
 import { useAuth } from '../../../services/AuthProvider';
@@ -734,11 +734,12 @@ export default function AssistantScreen() {
         </View>
       </View>
 
-      {/* behavior="padding" on BOTH platforms: this screen is a modal
-          (dialog) window, which does not resize with the keyboard like
-          normal stack screens — without padding the input bar hides
-          behind the keyboard on Android. */}
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      {/* This screen is a modal (dialog) window, which does not resize
+          with the keyboard like normal stack screens. The composer rides
+          the keyboard via KeyboardRisingComposer (UI-thread translateY),
+          so the input glides with the keys instead of hiding behind them
+          or snapping after a layout pass. */}
+      <View style={{ flex: 1 }}>
         <ScrollView
           ref={scrollRef}
           contentContainerStyle={styles.chatScroll}
@@ -837,7 +838,7 @@ export default function AssistantScreen() {
           {voiceHint && phase === 'idle' ? <Text style={styles.voiceHint}>{voiceHint}</Text> : null}
         </ScrollView>
 
-        <View style={styles.inputBar}>
+        <KeyboardRisingComposer style={styles.inputBar}>
           <TextInput
             style={styles.input}
             value={input}
@@ -866,11 +867,11 @@ export default function AssistantScreen() {
           >
             <Ionicons name="arrow-up" size={20} color={mc.ink} />
           </PressScale>
-        </View>
+        </KeyboardRisingComposer>
         {voice.listening ? (
           <Text style={styles.listeningHint}>Listening… tap the mic again to stop.</Text>
         ) : null}
-      </KeyboardAvoidingView>
+      </View>
 
       <CalendarPicker
         visible={picker?.kind === 'date' || picker?.kind === 'datetime-date'}

@@ -96,7 +96,6 @@ const MORE_STACK_SCREENS = new Set([
   'BuyList',
   'GroceryList',
   'Offers',
-  'SleepTracker',
   'PillReminder',
   'CombinedReport',
   'People',
@@ -114,6 +113,13 @@ const TAB_DESTINATIONS: Record<string, { tab: string; routes: StackRoute[] }> = 
   CreditCards: { tab: 'FinanceTab', routes: [{ name: 'FinanceHome' }, { name: 'CreditCards' }] },
   PayzappWallet: { tab: 'FinanceTab', routes: [{ name: 'FinanceHome' }, { name: 'PayzappWallet' }] },
   HabitTracker: { tab: 'HomeTab', routes: [{ name: 'MainHome' }, { name: 'HabitTracker' }] },
+  // Sleep lives in HomeStack too, so Back from a sleep notification pops
+  // to MainHome — not to MoreMenu (same fix as HabitTracker).
+  SleepTracker: { tab: 'HomeTab', routes: [{ name: 'MainHome' }, { name: 'SleepTracker' }] },
+  SleepHistory: {
+    tab: 'HomeTab',
+    routes: [{ name: 'MainHome' }, { name: 'SleepTracker' }, { name: 'SleepHistory' }],
+  },
   BankAccounts: { tab: 'FinanceTab', routes: [{ name: 'FinanceHome' }, { name: 'BankAccounts' }] },
   AllMaintenance: { tab: 'GarageTab', routes: [{ name: 'GarageDashboard' }, { name: 'AllMaintenance' }] },
   AddFuelFill: { tab: 'GarageTab', routes: [{ name: 'GarageDashboard' }, { name: 'AddFuelFill' }] },

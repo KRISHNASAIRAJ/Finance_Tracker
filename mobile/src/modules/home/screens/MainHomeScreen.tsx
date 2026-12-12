@@ -54,7 +54,7 @@ import {
   type WeatherFailure,
   type WeatherIcon,
 } from '../../../services/weather';
-import { navigateToMoreScreen, navigateToTabScreen } from '../../../navigation/deepNavigate';
+import { navigateToTabScreen } from '../../../navigation/deepNavigate';
 
 interface FinanceComment {
   comment: string;
@@ -479,7 +479,7 @@ export default function MainHomeScreen() {
           <TouchableOpacity
             style={styles.fillTap}
             activeOpacity={0.92}
-            onPress={() => navigateToMoreScreen('SleepTracker')}
+            onPress={() => navigateToTabScreen('HomeTab', 'SleepTracker')}
           >
             <Card style={styles.rightCard}>
               <Label>SLEEP</Label>

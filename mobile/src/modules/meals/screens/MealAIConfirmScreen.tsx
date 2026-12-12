@@ -24,6 +24,7 @@ import { useAuth } from '../../../services/AuthProvider';
 import { analyzeMealImage, analyzeMealText, ConversationTurn } from '../../../services/aiServices';
 import { tc, ts, tr,  cardFocus, labelMuted } from '../../../shared/theme/tracend';
 import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
+import { KeyboardRisingComposer } from '../../../shared/components/KeyboardRisingComposer';
 
 type MealType = 'breakfast' | 'lunch' | 'snack' | 'dinner';
 
@@ -446,9 +447,11 @@ Estimate realistic nutrition values for this specific item.`;
         </ScrollView>
 
         {/* Reply Input — always available after analysis so the user can ask
-            the AI to add more items at any time (AI estimates nutrition itself) */}
+            the AI to add more items at any time (AI estimates nutrition itself).
+            Rides the keyboard via KeyboardRisingComposer so it stays glued
+            above the keys; the Confirm/Cancel row below it stays put. */}
         {!loading && (
-          <View style={styles.replyRow}>
+          <KeyboardRisingComposer style={styles.replyRow}>
             <TextInput
               style={styles.replyInput}
               value={replyText}
@@ -469,7 +472,7 @@ Estimate realistic nutrition values for this specific item.`;
                 <Ionicons name="arrow-up" size={16} color={tc.canvas} />
               )}
             </TouchableOpacity>
-          </View>
+          </KeyboardRisingComposer>
         )}
 
         {/* Action Buttons */}

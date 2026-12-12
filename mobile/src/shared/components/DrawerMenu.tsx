@@ -306,7 +306,7 @@ export default function DrawerMenu() {
         icon: 'moon-outline',
         color: mc.violet,
         bg: mc.violetDim,
-        onPress: () => go(() => navigateToMoreScreen('SleepTracker')),
+        onPress: () => go(() => navigateToTabScreen('HomeTab', 'SleepTracker')),
       },
       {
         id: 'occipital',

@@ -64,7 +64,7 @@ import {
 } from '../dismissedDetections';
 import { scheduleAllReminders } from '../../../services/notificationService';
 import { supabase } from '../../../services/supabaseClient';
-import { MoreStackParamList } from '../../../navigation/RootNavigator';
+import { HomeStackParamList, MoreStackParamList } from '../../../navigation/RootNavigator';
 import { toLocalInput, parseLocalInput } from './sleepTime';
 import { mc } from '../../../shared/theme/meridian';
 import {
@@ -80,7 +80,11 @@ import {
   Toggle,
 } from '../../../shared/components/meridian';
 
-type Nav = NativeStackNavigationProp<MoreStackParamList>;
+// This screen is registered in BOTH the MoreStack (from the More menu) and
+// the HomeStack (from the Home sleep card, drawer, notifications and the
+// assistant). The navigation prop is untyped for the union; the only
+// onward navigation is to SleepHistory, which exists in both stacks.
+type Nav = NativeStackNavigationProp<HomeStackParamList & MoreStackParamList>;
 
 const STORAGE_KEY = 'meridian_sleep_pending_bedtime';
 

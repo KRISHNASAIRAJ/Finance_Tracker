@@ -192,6 +192,19 @@ describe('buildStateForTabScreen', () => {
     expect(state.routes[0].state.history).toEqual([{ type: 'route', key: 'HomeTab-live' }]);
   });
 
+  it('SleepTracker sits on MainHome in the Home tab (Back must not land on MoreMenu)', () => {
+    // Regression: the Home sleep card deep-linked into the MoreStack, so
+    // Back from Sleep traversed to MoreMenu. Sleep now also lives in the
+    // HomeStack and Home entry points route there (same fix as habits).
+    const state = buildStateForTabScreen(undefined, 'HomeTab', 'SleepTracker');
+    expect(state.routes.map((r: any) => r.name)).toEqual(['MainTabs']);
+    const home = tabRoute(state, 'HomeTab');
+    expect(stackNames(home)).toEqual(['MainHome', 'SleepTracker']);
+    expect(home.state.index).toBe(1);
+    const history = buildStateForTabScreen(undefined, 'HomeTab', 'SleepHistory');
+    expect(stackNames(tabRoute(history, 'HomeTab'))).toEqual(['MainHome', 'SleepHistory']);
+  });
+
   it('route keys are unique within the built state', () => {
     const state = buildStateForTabScreen(undefined, 'FinanceTab', 'MonthlySpend');
     const keys: string[] = [];

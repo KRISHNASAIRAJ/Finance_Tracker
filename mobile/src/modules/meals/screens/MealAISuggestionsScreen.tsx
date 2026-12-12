@@ -12,7 +12,6 @@ import {
   TouchableOpacity,
   FlatList,
   ActivityIndicator,
-  KeyboardAvoidingView,
   Platform,
   StatusBar,
 } from 'react-native';
@@ -22,6 +21,7 @@ import { useMealStore, MealAIMessage } from '../store';
 import { supabase } from '../../../services/supabaseClient';
 import { saveAIChatToFile } from '../../../services/chatExportService';
 import { tc, ts, tr, } from '../../../shared/theme/tracend';
+import { KeyboardRisingComposer } from '../../../shared/components/KeyboardRisingComposer';
 
 const HEALTH_PROFILE = `Project 65 — Body Recomposition Protocol
 * Current: 54kg, 170.6cm, BMI 18.5 (underweight). Target: 65kg at ~0.4 kg/week. Age 23 Male.
@@ -130,11 +130,7 @@ export default function MealAISuggestionsScreen() {
         </View>
       </View>
 
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
-      >
+      <View style={styles.flex}>
         {aiMessages.length === 0 ? (
           <View style={styles.emptyState}>
             <View style={styles.emptyIcon}>
@@ -195,7 +191,7 @@ export default function MealAISuggestionsScreen() {
           </View>
         )}
 
-        <View style={styles.inputRow}>
+        <KeyboardRisingComposer style={styles.inputRow}>
           <TextInput
             style={styles.chatInput}
             value={input}
@@ -213,8 +209,8 @@ export default function MealAISuggestionsScreen() {
           >
             <Ionicons name="arrow-up" size={18} color={tc.canvas} />
           </TouchableOpacity>
-        </View>
-      </KeyboardAvoidingView>
+        </KeyboardRisingComposer>
+      </View>
     </SafeAreaView>
   );
 }

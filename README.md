@@ -49,13 +49,16 @@ Four 2×2 home screen widgets for one-tap access:
 ```
 meridian/
 ├── AGENTS.md              ← AI agent governance (read first)
-├── PRD.md                 ← Product requirements
-├── ARCHITECTURE.md        ← System design & data models
-├── DESIGN.md              ← UI design system & screen specs
-├── SAFETY.md              ← AI safety & data privacy
-├── BOUNDARIES.md          ← Hard constraints
+├── CLAUDE.md              ← Claude Code session instructions
+├── COMMIT_RULES.md        ← Commit/branch conventions
 ├── ADR/                   ← Architecture Decision Records
-├── docs/                  ← API contracts, DB schema, notification flows
+├── docs/                  ← Product & architecture reference docs
+│   ├── PRD.md             ← Product requirements
+│   ├── ARCHITECTURE.md    ← System design & data models
+│   ├── DESIGN.md          ← UI design system & screen specs
+│   ├── SAFETY.md          ← AI safety & data privacy
+│   ├── BOUNDARIES.md      ← Hard constraints
+│   └── PLAN.md            ← Feature implementation plan (v4 log)
 ├── mobile/                ← React Native app
 │   ├── src/
 │   │   ├── modules/       ← Feature modules (finance, garage, equity, tasks, personal, career, meals, diary)
@@ -161,13 +164,13 @@ Wealth holdings get live prices automatically:
 
 | Area | Document |
 |---|---|
-| Full product spec | `PRD.md` |
-| System design | `ARCHITECTURE.md` |
+| Full product spec | `docs/PRD.md` |
+| System design | `docs/ARCHITECTURE.md` |
 | DB schema | `docs/db-schema.md` |
-| UI design system | `DESIGN.md` |
+| UI design system | `docs/DESIGN.md` |
 | API contracts | `docs/api-contracts.md` |
 | Notification flows | `docs/notification-flows.md` |
-| AI safety rules | `SAFETY.md` |
+| AI safety rules | `docs/SAFETY.md` |
 
 ## Roadmap
 

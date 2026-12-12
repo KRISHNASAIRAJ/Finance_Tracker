@@ -1069,7 +1069,6 @@ const MORE_STACK_TARGETS = new Set([
   'People',
   'CareerTracker',
   'MealLogger',
-  'SleepTracker',
   'WeeklyDiary',
   'WeightTracker',
 ]);

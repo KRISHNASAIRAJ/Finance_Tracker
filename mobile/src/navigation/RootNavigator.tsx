@@ -199,6 +199,13 @@ export type RootTabParamList = {
 export type HomeStackParamList = {
   MainHome: undefined;
   HabitTracker: undefined;
+  // Opened from the Home sleep card / drawer / sleep notifications /
+  // assistant so Back returns to Home instead of the More menu. The same
+  // screens are ALSO registered in the MoreStack (entered from the More
+  // menu) — a screen name may exist in two stacks; navigation picks the
+  // stack it is dispatched from.
+  SleepTracker: undefined;
+  SleepHistory: undefined;
 };
 
 export type RootStackParamList = {
@@ -247,6 +254,8 @@ function HomeStackNavigator() {
       {/* Opened from the Home cards: pushed on the Home stack so Back
           returns to Home instead of the More menu. */}
       <HomeStack.Screen name="HabitTracker" component={HabitTrackerScreen} />
+      <HomeStack.Screen name="SleepTracker" component={SleepDashboardScreen} />
+      <HomeStack.Screen name="SleepHistory" component={SleepHistoryScreen} />
     </HomeStack.Navigator>
   );
 }
