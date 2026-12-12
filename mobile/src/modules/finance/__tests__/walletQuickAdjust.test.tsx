@@ -62,7 +62,7 @@ describe('WalletBalanceEditor quick +/-', () => {
 
     // "+" bumps 500 → 750 and clears the quick field.
     pressByLabel(root, 'Add quick amount');
-    let after = root.root.findAllByType(TextInput);
+    const after = root.root.findAllByType(TextInput);
     expect(after[0].props.value).toBe('750');
     expect(after[1].props.value).toBe('');
 
