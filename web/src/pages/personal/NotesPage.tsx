@@ -254,13 +254,13 @@ export function NotesPage() {
               onClick={() => { setOpenFolder(f.name); setSelected(null) }}
               className={cn(
                 'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition-colors',
-                openFolder === f.name ? 'bg-[#9B8CFF]/15 text-white' : 'text-white/60 hover:bg-white/5 hover:text-white'
+                openFolder === f.name ? 'bg-violet/15 text-white' : 'text-white/60 hover:bg-white/5 hover:text-white'
               )}
             >
               {openFolder === f.name ? (
-                <FolderOpen className="h-4 w-4 text-[#9B8CFF]" />
+                <FolderOpen className="h-4 w-4 text-violet" />
               ) : (
-                <Folder className={cn('h-4 w-4', f.name === DELETED ? 'text-white/30' : 'text-[#3EE6B0]')} />
+                <Folder className={cn('h-4 w-4', f.name === DELETED ? 'text-white/30' : 'text-mint')} />
               )}
               <span className="flex-1 truncate">{f.name}</span>
               <span className="text-xs text-white/30 tnum">{f.count}</span>
@@ -281,7 +281,7 @@ export function NotesPage() {
                     placeholder="Folder name"
                     className="h-8 min-w-0 flex-1 rounded-lg border border-white/10 bg-white/5 px-2 text-sm text-white outline-none"
                   />
-                  <button onClick={submitFolder} className="rounded-lg bg-[#9B8CFF]/20 px-2 py-1.5 text-xs font-semibold text-white">
+                  <button onClick={submitFolder} className="rounded-lg bg-violet/20 px-2 py-1.5 text-xs font-semibold text-white">
                     Add
                   </button>
                 </div>
@@ -325,12 +325,12 @@ export function NotesPage() {
                 onClick={() => select(n)}
                 className={cn(
                   'w-full rounded-lg px-3 py-2.5 text-left transition-colors',
-                  selected === n.id ? 'bg-[#9B8CFF]/15' : 'hover:bg-white/5'
+                  selected === n.id ? 'bg-violet/15' : 'hover:bg-white/5'
                 )}
               >
                 <div className="flex items-center gap-1.5">
-                  {lockedIds.has(n.id) && <Lock className="h-3 w-3 shrink-0 text-[#FFB547]" />}
-                  {n.pinned && <Pin className="h-3 w-3 shrink-0 text-[#FFB547]" />}
+                  {lockedIds.has(n.id) && <Lock className="h-3 w-3 shrink-0 text-amber" />}
+                  {n.pinned && <Pin className="h-3 w-3 shrink-0 text-amber" />}
                   <span className="flex-1 truncate text-sm font-semibold text-white/85">{n.title || 'New Note'}</span>
                   <span className="text-[10px] text-white/30">{timeLabel(n.updated_at ?? n.created_at)}</span>
                 </div>
@@ -341,13 +341,13 @@ export function NotesPage() {
                   <div className="mt-1.5 flex gap-2">
                     <span
                       onClick={(e) => { e.stopPropagation(); restore(n) }}
-                      className="flex items-center gap-1 rounded-md bg-[#3EE6B0]/12 px-1.5 py-0.5 text-[10px] font-semibold text-[#3EE6B0] hover:bg-[#3EE6B0]/20"
+                      className="flex items-center gap-1 rounded-md bg-mint/12 px-1.5 py-0.5 text-[10px] font-semibold text-mint hover:bg-mint/20"
                     >
                       <Undo2 className="h-3 w-3" /> Recover
                     </span>
                     <span
                       onClick={(e) => { e.stopPropagation(); setPurgingNote(n) }}
-                      className="flex items-center gap-1 rounded-md bg-[#FF4D66]/12 px-1.5 py-0.5 text-[10px] font-semibold text-[#FF4D66] hover:bg-[#FF4D66]/20"
+                      className="flex items-center gap-1 rounded-md bg-red-soft/12 px-1.5 py-0.5 text-[10px] font-semibold text-red-soft hover:bg-red-soft/20"
                     >
                       <Trash2 className="h-3 w-3" /> Delete forever
                     </span>
@@ -362,7 +362,7 @@ export function NotesPage() {
                     </span>
                     <span
                       onClick={(e) => { e.stopPropagation(); trash(n) }}
-                      className="flex items-center gap-1 rounded-md bg-[#FF4D66]/12 px-1.5 py-0.5 text-[10px] font-semibold text-[#FF4D66] hover:bg-[#FF4D66]/20"
+                      className="flex items-center gap-1 rounded-md bg-red-soft/12 px-1.5 py-0.5 text-[10px] font-semibold text-red-soft hover:bg-red-soft/20"
                     >
                       <Trash2 className="h-3 w-3" /> Delete
                     </span>
@@ -381,16 +381,16 @@ export function NotesPage() {
                 <span className="text-xs text-white/35">{current.folder || 'Notes'}</span>
                 <div className="flex items-center gap-3">
                   {!current.deleted_at && (
-                    <button onClick={() => togglePin(current)} className="text-white/40 hover:text-[#FFB547]">
-                      <Pin className={cn('h-4 w-4', current.pinned && 'text-[#FFB547]')} />
+                    <button onClick={() => togglePin(current)} className="text-white/40 hover:text-amber">
+                      <Pin className={cn('h-4 w-4', current.pinned && 'text-amber')} />
                     </button>
                   )}
                   {current.deleted_at ? (
-                    <button onClick={() => restore(current)} className="flex items-center gap-1 text-xs text-[#3EE6B0] hover:underline">
+                    <button onClick={() => restore(current)} className="flex items-center gap-1 text-xs text-mint hover:underline">
                       <Undo2 className="h-3.5 w-3.5" /> Recover
                     </button>
                   ) : (
-                    <button onClick={() => trash(current)} className="text-white/40 hover:text-[#FF4D66]">
+                    <button onClick={() => trash(current)} className="text-white/40 hover:text-red-soft">
                       <Trash2 className="h-4 w-4" />
                     </button>
                   )}
@@ -398,7 +398,7 @@ export function NotesPage() {
               </div>
               <div className="flex-1 space-y-3 p-5">
                 {lockedIds.has(current.id) && (
-                  <div className="flex items-center gap-2 rounded-xl bg-[#FFB547]/10 px-3 py-2 text-xs font-medium text-[#FFB547]">
+                  <div className="flex items-center gap-2 rounded-xl bg-amber/10 px-3 py-2 text-xs font-medium text-amber">
                     <Lock className="h-3.5 w-3.5 shrink-0" />
                     Locked on your phone — unlock it there to read or edit. The web never sees the cipher text.
                   </div>

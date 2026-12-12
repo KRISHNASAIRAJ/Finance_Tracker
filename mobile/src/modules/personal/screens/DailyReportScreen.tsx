@@ -21,7 +21,8 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 
-import { colors } from '../../../shared/theme/colors';
+import { colors } from '../../../shared/theme/colors'
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 import { spacing } from '../../../shared/theme/spacing';
 import { useAuth } from '../../../services/AuthProvider';
 import {
@@ -121,7 +122,7 @@ export default function DailyReportScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.background} />
+      <StatusBar barStyle={IS_LIGHT ? "dark-content" : "light-content"} backgroundColor={colors.background} />
       {/* AppBar */}
       <View style={styles.appBar}>
         <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>

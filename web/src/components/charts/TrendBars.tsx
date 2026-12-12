@@ -34,7 +34,7 @@ export function TrendBars({
             left: `${Math.min(94, Math.max(6, ((active + 0.5) / data.length) * 100))}%`,
           }}
         >
-          <p className="whitespace-nowrap text-[#8E8E96]">{data[active].label}</p>
+          <p className="whitespace-nowrap text-text-dim">{data[active].label}</p>
           <p className="tnum whitespace-nowrap font-semibold" style={{ color }}>
             {formatter ? formatter(data[active].value) : data[active].value.toLocaleString('en-IN')}
           </p>
@@ -56,7 +56,7 @@ export function TrendBars({
               aria-label={`${d.label}: ${formatter ? formatter(d.value) : d.value}`}
             >
               <motion.div
-                className="w-full rounded-t-md outline-none transition-[filter] group-focus-visible:ring-2 group-focus-visible:ring-[#9B8CFF]/50"
+                className="w-full rounded-t-md outline-none transition-[filter] group-focus-visible:ring-2 group-focus-visible:ring-violet/50"
                 style={{
                   backgroundColor: active === i ? color : `${color}B3`,
                   transformOrigin: 'bottom',
@@ -72,7 +72,7 @@ export function TrendBars({
       </div>
       <div className="mt-1.5 flex gap-1 border-t border-[#1E1E22] pt-1.5">
         {data.map((d, i) => (
-          <div key={`l-${i}`} className="flex-1 text-center text-[10px] text-[#8E8E96]">
+          <div key={`l-${i}`} className="flex-1 text-center text-[10px] text-text-dim">
             {i % labelStep === 0 ? d.label : ''}
           </div>
         ))}

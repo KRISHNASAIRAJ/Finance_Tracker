@@ -95,17 +95,17 @@ export function WeightTrackerPage() {
         </Card>
         <Card className="p-4">
           <p className="text-xs font-medium text-white/50">Change</p>
-          <p className={`mt-1 text-xl font-bold tnum ${changeSinceFirst > 0 ? 'text-[#FF4D66]' : changeSinceFirst < 0 ? 'text-[#3EE6B0]' : 'text-white'}`}>
+          <p className={`mt-1 text-xl font-bold tnum ${changeSinceFirst > 0 ? 'text-red-soft' : changeSinceFirst < 0 ? 'text-mint' : 'text-white'}`}>
             {latest ? `${changeSinceFirst > 0 ? '+' : ''}${formatNumber(changeSinceFirst)}` : '—'}
           </p>
         </Card>
         <Card className="p-4">
           <p className="text-xs font-medium text-white/50">Min</p>
-          <p className="mt-1 text-xl font-bold text-[#3EE6B0] tnum">{minEntry ? formatNumber(minEntry.weight_kg) : '—'}</p>
+          <p className="mt-1 text-xl font-bold text-mint tnum">{minEntry ? formatNumber(minEntry.weight_kg) : '—'}</p>
         </Card>
         <Card className="p-4">
           <p className="text-xs font-medium text-white/50">Max</p>
-          <p className="mt-1 text-xl font-bold text-[#FF4D66] tnum">{maxEntry ? formatNumber(maxEntry.weight_kg) : '—'}</p>
+          <p className="mt-1 text-xl font-bold text-red-soft tnum">{maxEntry ? formatNumber(maxEntry.weight_kg) : '—'}</p>
         </Card>
       </div>
 
@@ -147,7 +147,7 @@ export function WeightTrackerPage() {
                         <button onClick={() => openEdit(e.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-white">
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
-                        <button onClick={() => setDeleting(e.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-[#FF4D66]">
+                        <button onClick={() => setDeleting(e.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-red-soft">
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>

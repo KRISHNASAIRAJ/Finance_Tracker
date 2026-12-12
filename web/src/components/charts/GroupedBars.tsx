@@ -51,9 +51,9 @@ export function GroupedBars({
               left: `${Math.min(92, Math.max(8, ((active + 0.5) / data.length) * 100))}%`,
             }}
           >
-            <p className="whitespace-nowrap text-[#8E8E96]">{data[active].label}</p>
-            <p className="tnum whitespace-nowrap text-[#3EE6B0]">Inflow: {fmt(data[active].inflow)}</p>
-            <p className="tnum whitespace-nowrap text-[#FF4D66]">Outflow: {fmt(data[active].outflow)}</p>
+            <p className="whitespace-nowrap text-text-dim">{data[active].label}</p>
+            <p className="tnum whitespace-nowrap text-mint">Inflow: {fmt(data[active].inflow)}</p>
+            <p className="tnum whitespace-nowrap text-red-soft">Outflow: {fmt(data[active].outflow)}</p>
           </div>
         )}
         {data.map((d, i) => (
@@ -69,17 +69,17 @@ export function GroupedBars({
       </div>
       <div className="mt-1.5 flex gap-2 border-t border-[#1E1E22] pt-1.5">
         {data.map((d, i) => (
-          <div key={`l-${i}`} className="flex-1 text-center text-[10px] text-[#8E8E96]">
+          <div key={`l-${i}`} className="flex-1 text-center text-[10px] text-text-dim">
             {d.label}
           </div>
         ))}
       </div>
-      <div className="mt-2 flex items-center justify-center gap-5 text-[11px] text-[#8E8E96]">
+      <div className="mt-2 flex items-center justify-center gap-5 text-[11px] text-text-dim">
         <span className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[#3EE6B0]" /> Inflow
+          <span className="h-2 w-2 rounded-full bg-mint" /> Inflow
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[#FF4D66]" /> Outflow
+          <span className="h-2 w-2 rounded-full bg-red-soft" /> Outflow
         </span>
       </div>
     </div>

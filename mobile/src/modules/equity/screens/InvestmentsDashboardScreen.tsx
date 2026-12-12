@@ -56,6 +56,7 @@ import { processSyncQueue } from '../../../services/syncQueue';
 import { supabase } from '../../../services/supabaseClient';
 import { summarizeRealized } from '../realizedPnl';
 import HoldingLogo from '../../../shared/components/HoldingLogo';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 type NavigationProp = NativeStackNavigationProp<any>;
 
@@ -307,7 +308,7 @@ export default function InvestmentsDashboardScreen() {
 
       {/* Net worth */}
       <Rise index={1}>
-        <Card>
+        <Card style={IS_LIGHT ? styles.heroCardBlack : undefined}>
           <View style={styles.nwTopRow}>
             <Label>NET WEALTH</Label>
             <PressScale
@@ -361,9 +362,11 @@ export default function InvestmentsDashboardScreen() {
                     width={280}
                     height={84}
                     color={
-                      trendSeries[trendSeries.length - 1] >= trendSeries[0]
-                        ? mc.mint
-                        : mc.redSoft
+                      IS_LIGHT
+                        ? mc.signal
+                        : trendSeries[trendSeries.length - 1] >= trendSeries[0]
+                          ? mc.mint
+                          : mc.redSoft
                     }
                     area
                     selectedIndex={trendSel}
@@ -974,10 +977,13 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 4,
   },
+  heroCardBlack: {
+    backgroundColor: mc.cardBlack,
+  },
   nwValue: {
     fontSize: 36,
-    fontWeight: '500',
-    color: mc.text,
+    fontWeight: IS_LIGHT ? '800' : '500',
+    color: IS_LIGHT ? '#FFFFFF' : mc.text,
   },
   trendBadge: {
     flexDirection: 'row',

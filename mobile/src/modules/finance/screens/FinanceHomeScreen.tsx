@@ -47,6 +47,7 @@ import { useInvestmentsStore } from '../../equity/store';
 import { useAuth } from '../../../services/AuthProvider';
 import { processSyncQueue } from '../../../services/syncQueue';
 import { navigateToTabScreen } from '../../../navigation/deepNavigate';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 type Nav = NativeStackNavigationProp<any>;
 
@@ -290,7 +291,7 @@ export default function FinanceHomeScreen() {
       {/* Total net worth */}
       <Rise index={1}>
         <PressScale onPress={() => navigation.navigate('BalanceSummary')} scale={0.99}>
-          <Card>
+          <Card style={IS_LIGHT ? styles.heroCardBlack : undefined}>
             <Label>TOTAL NET WORTH</Label>
             <View style={styles.heroRow}>
               <CountUp
@@ -315,7 +316,7 @@ export default function FinanceHomeScreen() {
                   data={trendSeries}
                   width={280}
                   height={80}
-                  color={mc.red}
+                  color={IS_LIGHT ? mc.signal : mc.red}
                   area
                   style={styles.heroChart}
                 />
@@ -727,7 +728,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 6,
-    shadowColor: '#EB0028',
+    shadowColor: (IS_LIGHT ? '#FF4B1F' : '#EB0028'),
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.4,
     shadowRadius: 12,
@@ -761,10 +762,13 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 4,
   },
+  heroCardBlack: {
+    backgroundColor: mc.cardBlack,
+  },
   heroValue: {
     fontSize: 36,
-    fontWeight: '500',
-    color: mc.text,
+    fontWeight: IS_LIGHT ? '800' : '500',
+    color: IS_LIGHT ? '#FFFFFF' : mc.text,
   },
   heroChip: {
     flexDirection: 'row',

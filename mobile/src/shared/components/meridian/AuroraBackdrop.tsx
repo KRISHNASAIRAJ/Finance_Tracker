@@ -15,6 +15,8 @@ import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
+import { IS_LIGHT } from '../../theme/themeMode';
+
 interface AuroraBackdropProps {
   /** Overall wash strength (default 0.38 — subtle on the dark canvas). */
   opacity?: number;
@@ -38,10 +40,13 @@ function Orb({ color, size, anchor }: { color: string; size: number; anchor: Vie
 }
 
 export default function AuroraBackdrop({ opacity = 0.38, style }: AuroraBackdropProps) {
+  // Light (guanmo) design has a flat pale page — the wash collapses to a
+  // whisper of signal orange so the page stays clean. Dark is unchanged.
+  const effOpacity = IS_LIGHT ? opacity * 0.22 : opacity;
   return (
-    <View style={[styles.root, { opacity }, style]} pointerEvents="none" accessibilityElementsHidden>
-      <Orb color="#7C6CFF" size={260} anchor={styles.orbTopLeft} />
-      <Orb color="#2DD4BF" size={220} anchor={styles.orbTopRight} />
+    <View style={[styles.root, { opacity: effOpacity }, style]} pointerEvents="none" accessibilityElementsHidden>
+      <Orb color={IS_LIGHT ? '#FF4B1F' : '#7C6CFF'} size={260} anchor={styles.orbTopLeft} />
+      <Orb color={IS_LIGHT ? '#FFB59B' : '#2DD4BF'} size={220} anchor={styles.orbTopRight} />
     </View>
   );
 }

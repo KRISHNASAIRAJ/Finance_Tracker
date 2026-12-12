@@ -20,7 +20,8 @@ import { Modal } from '../../../shared/components/KeyboardModal';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 
-import { colors } from '../../../shared/theme/colors';
+import { colors } from '../../../shared/theme/colors'
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 import { spacing } from '../../../shared/theme/spacing';
 import { useOffersStore, Offer, isExpired, daysUntilExpiry } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
@@ -205,7 +206,7 @@ export default function OffersScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.background} />
+      <StatusBar barStyle={IS_LIGHT ? "dark-content" : "light-content"} backgroundColor={colors.background} />
       <View style={styles.appBar}>
         <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={colors.primary} />

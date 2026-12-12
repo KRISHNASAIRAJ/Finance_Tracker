@@ -22,6 +22,7 @@ import {
 import Svg, { Circle, ClipPath, Defs, Line, Rect } from 'react-native-svg';
 
 import { mc } from '../theme/meridian';
+import { IS_LIGHT } from '../theme/themeMode';
 import useReducedMotion from './meridian/useReducedMotion';
 
 const AnimatedLine = Animated.createAnimatedComponent(Line);
@@ -194,7 +195,7 @@ export default function LoadingScreen() {
           cx={100}
           cy={sunCy as any}
           r={32}
-          fill={mc.red}
+          fill={IS_LIGHT ? mc.signal : mc.red}
           clipPath="url(#aboveHorizon)"
         />
 
@@ -204,7 +205,7 @@ export default function LoadingScreen() {
           y1={MERIDIAN_TOP}
           x2={100}
           y2={meridianY2 as any}
-          stroke={mc.white}
+          stroke={IS_LIGHT ? '#141310' : mc.white}
           strokeWidth={2.4}
         />
 
@@ -215,7 +216,7 @@ export default function LoadingScreen() {
           width={horizonWidth as any}
           height={2.5}
           rx={1.25}
-          fill={mc.white}
+          fill={IS_LIGHT ? '#141310' : mc.white}
         />
 
         {/* Reflection lines fade in */}
@@ -225,7 +226,7 @@ export default function LoadingScreen() {
           width={70}
           height={3}
           rx={1.5}
-          fill="#55555C"
+          fill={IS_LIGHT ? '#C9C9C2' : '#55555C'}
           opacity={reflectionOpacity as any}
         />
         <AnimatedRect
@@ -234,7 +235,7 @@ export default function LoadingScreen() {
           width={44}
           height={3}
           rx={1.5}
-          fill="#55555C"
+          fill={IS_LIGHT ? '#C9C9C2' : '#55555C'}
           opacity={reflectionOpacity as any}
         />
       </Svg>
@@ -265,7 +266,7 @@ export default function LoadingScreen() {
 const styles = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#0A0A0C',
+    backgroundColor: IS_LIGHT ? '#EDEDE8' : '#0A0A0C',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 9999,
@@ -277,7 +278,7 @@ const styles = StyleSheet.create({
   wordmark: {
     fontSize: 20,
     fontWeight: '500',
-    color: '#F2F2F4',
+    color: IS_LIGHT ? '#141310' : '#F2F2F4',
   },
   loaderWrap: {
     marginTop: 40,
@@ -289,7 +290,7 @@ const styles = StyleSheet.create({
     height: 3,
     borderRadius: 2,
     overflow: 'hidden',
-    backgroundColor: '#26262C',
+    backgroundColor: IS_LIGHT ? '#EBEBE8' : '#26262C',
   },
   loaderBar: {
     position: 'absolute',
@@ -298,10 +299,10 @@ const styles = StyleSheet.create({
     width: 40,
     height: 3,
     borderRadius: 2,
-    backgroundColor: '#EB0028',
+    backgroundColor: IS_LIGHT ? '#FF4B1F' : '#EB0028',
   },
   loaderCaption: {
     fontSize: 12,
-    color: '#8E8E96',
+    color: IS_LIGHT ? '#8B8B88' : '#8E8E96',
   },
 });

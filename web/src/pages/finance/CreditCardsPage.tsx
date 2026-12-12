@@ -158,7 +158,7 @@ export function CreditCardsPage() {
                         </div>
                       )}
                       {reward.points > 0 && (
-                        <p className="mt-2 text-[11px] font-medium text-[#FFB547]">
+                        <p className="mt-2 text-[11px] font-medium text-amber">
                           {reward.points.toLocaleString('en-IN')} pts · {paiseToRupees(reward.rewardPaise)}{' '}
                           {reward.rule.directCashback ? 'cashback' : 'rewards'} ({reward.rule.label})
                         </p>
@@ -363,11 +363,11 @@ function CreditCardDetailInner({ cardId, userId }: { cardId?: string; userId: st
         </Card>
         <Card className="p-5">
           <p className="text-xs font-medium text-white/50">Paid</p>
-          <p className="mt-1 text-2xl font-bold text-[#3EE6B0]">{paiseToRupees(paidAmount)}</p>
+          <p className="mt-1 text-2xl font-bold text-mint">{paiseToRupees(paidAmount)}</p>
         </Card>
         <Card className="p-5">
           <p className="text-xs font-medium text-white/50">Reward points</p>
-          <p className="mt-1 text-2xl font-bold text-[#FFB547]">{reward.points.toLocaleString('en-IN')}</p>
+          <p className="mt-1 text-2xl font-bold text-amber">{reward.points.toLocaleString('en-IN')}</p>
           <p className="mt-0.5 text-[11px] text-white/40">
             {reward.rewardPaise > 0
               ? `${paiseToRupees(reward.rewardPaise)} ${reward.rule.directCashback ? 'cashback' : 'rewards'} · ${reward.rule.label}`
@@ -376,7 +376,7 @@ function CreditCardDetailInner({ cardId, userId }: { cardId?: string; userId: st
         </Card>
         <Card className="p-5">
           <p className="text-xs font-medium text-white/50">Due date</p>
-          <p className={`mt-1 text-lg font-bold ${dueSoon ? 'text-[#FF4D66]' : 'text-white'}`}>{card.due_date ? formatDate(card.due_date) : '—'}</p>
+          <p className={`mt-1 text-lg font-bold ${dueSoon ? 'text-red-soft' : 'text-white'}`}>{card.due_date ? formatDate(card.due_date) : '—'}</p>
         </Card>
       </div>
 

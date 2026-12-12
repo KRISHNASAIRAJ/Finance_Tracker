@@ -22,6 +22,7 @@ import { spacing, rounded } from '../../../shared/theme/spacing';
 import { useInvestmentsStore, holdingDisplayName } from '../store';
 import HoldingLogo from '../../../shared/components/HoldingLogo';
 import { InvestmentsStackParamList } from '../../../navigation/RootNavigator';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 type NavigationProp = NativeStackNavigationProp<InvestmentsStackParamList, 'HoldingsList'>;
 type RouteProps = RouteProp<InvestmentsStackParamList, 'HoldingsList'>;
@@ -137,7 +138,7 @@ const styles = StyleSheet.create({
     height: 64,
     paddingHorizontal: spacing.containerPadding,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.04)',
+    borderBottomColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(255,255,255,0.04)'),
   },
   iconButton: {
     padding: 8,
@@ -155,7 +156,7 @@ const styles = StyleSheet.create({
   },
   heroCard: {
     backgroundColor: colors.surface,
-    borderColor: 'rgba(155,165,255,0.08)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.09)' : 'rgba(155,165,255,0.08)'),
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: rounded.xl,
     padding: 20,
@@ -188,7 +189,7 @@ const styles = StyleSheet.create({
   },
   listCard: {
     backgroundColor: colors.surface,
-    borderColor: 'rgba(155,165,255,0.08)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.09)' : 'rgba(155,165,255,0.08)'),
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: rounded.xl,
     overflow: 'hidden',
@@ -200,7 +201,7 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: spacing.cardPadding,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.04)',
+    borderBottomColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(255,255,255,0.04)'),
   },
   holdingLeft: {
     flex: 1,

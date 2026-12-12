@@ -190,16 +190,16 @@ export function MealPlannerPage() {
                 key={dk}
                 className={
                   isToday
-                    ? 'border-[#9B8CFF]/45 bg-[#9B8CFF]/6'
+                    ? 'border-violet/45 bg-violet/6'
                     : isTomorrow
-                      ? 'border-[#3EE6B0]/35'
+                      ? 'border-mint/35'
                       : ''
                 }
               >
                 <CardBody className="space-y-3">
                   <div className="flex items-start justify-between">
                     <div>
-                      <p className={`text-sm font-bold ${isToday ? 'text-[#9B8CFF]' : 'text-white'}`}>
+                      <p className={`text-sm font-bold ${isToday ? 'text-violet' : 'text-white'}`}>
                         {weekday}
                         {isToday && ' · TODAY'}
                         {isTomorrow && ' · TOMORROW'}
@@ -248,8 +248,8 @@ export function MealPlannerPage() {
                                 title={item.done ? 'Unmark' : 'Mark cooked + log'}
                                 className={`flex h-6 w-6 items-center justify-center rounded-full border transition-all ${
                                   item.done
-                                    ? 'border-[#3EE6B0] bg-[#3EE6B0] text-[#0A0A0C]'
-                                    : 'border-[#3EE6B0]/60 text-[#3EE6B0] hover:bg-[#3EE6B0]/10'
+                                    ? 'border-mint bg-mint text-[#0A0A0C]'
+                                    : 'border-mint/60 text-mint hover:bg-mint/10'
                                 }`}
                               >
                                 <CheckCircle2 className="h-3.5 w-3.5" />
@@ -257,7 +257,7 @@ export function MealPlannerPage() {
                               <button
                                 onClick={() => clearSlot(item)}
                                 title="Clear slot"
-                                className="flex h-6 w-6 items-center justify-center rounded-full border border-white/15 text-white/40 opacity-0 transition-all hover:text-[#FF4D66] group-hover:opacity-100"
+                                className="flex h-6 w-6 items-center justify-center rounded-full border border-white/15 text-white/40 opacity-0 transition-all hover:text-red-soft group-hover:opacity-100"
                               >
                                 <X className="h-3 w-3" />
                               </button>
@@ -293,7 +293,7 @@ export function MealPlannerPage() {
               <button
                 key={r.id}
                 onClick={() => pickRecipe(r.id, r.title)}
-                className="flex w-full items-center justify-between gap-3 rounded-lg border border-white/8 bg-white/3 px-3 py-2 text-left transition-colors hover:border-[#3EE6B0]/40 hover:bg-[#3EE6B0]/8"
+                className="flex w-full items-center justify-between gap-3 rounded-lg border border-white/8 bg-white/3 px-3 py-2 text-left transition-colors hover:border-mint/40 hover:bg-mint/8"
               >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-white/90">{r.title}</p>
@@ -301,7 +301,7 @@ export function MealPlannerPage() {
                     {r.prep_time} · {r.calories}
                   </p>
                 </div>
-                <Plus className="h-4 w-4 shrink-0 text-[#3EE6B0]" />
+                <Plus className="h-4 w-4 shrink-0 text-mint" />
               </button>
             ))}
             {filteredRecipes.length === 0 && (

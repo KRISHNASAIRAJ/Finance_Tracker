@@ -27,6 +27,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { useBankAccounts } from '../../hooks/data/useBankAccounts'
 import { paiseToRupeesCompact } from '../../lib/format'
 import { BrandMark } from '../ui/BrandMark'
+import { ThemeToggle } from '../ui/ThemeToggle'
 
 const NAV_ITEMS = [
   { to: '/', icon: Home, label: 'Home' },
@@ -54,13 +55,13 @@ export function Sidebar() {
     <aside className="fixed left-0 top-0 z-40 flex h-screen w-60 flex-col border-r border-line-soft bg-canvas/75 backdrop-blur-xl max-lg:hidden">
       {/* Brand */}
       <div className="flex h-16 items-center gap-2.5 px-5">
-        <div className="relative flex h-9 w-9 items-center justify-center rounded-tile bg-[#F2F2F4]">
-          <span className="text-xs font-bold text-[#0A0A0C]">M</span>
-          <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-canvas bg-[#3EE6B0]" />
+        <div className="relative flex h-9 w-9 items-center justify-center rounded-tile bg-text">
+          <span className="text-xs font-bold text-ink">M</span>
+          <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-canvas bg-mint" />
         </div>
         <div className="leading-tight">
-          <span className="block text-[15px] font-medium tracking-tight text-[#F2F2F4]">Meridian</span>
-          <span className="block text-[10px] uppercase tracking-[1.6px] text-[#6E6E76]">Life tracker</span>
+          <span className="block text-[15px] font-medium tracking-tight text-text">Meridian</span>
+          <span className="block text-[10px] uppercase tracking-[1.6px] text-text-faint">Life tracker</span>
         </div>
       </div>
 
@@ -72,7 +73,7 @@ export function Sidebar() {
               <motion.span
                 className={cn(
                   'relative flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium transition-colors',
-                  isActive ? 'text-[#F2F2F4]' : 'text-[#8E8E96] hover:bg-raised hover:text-[#F2F2F4]'
+                  isActive ? 'text-text' : 'text-text-dim hover:bg-raised hover:text-text'
                 )}
                 whileTap={{ scale: 0.97 }}
                 transition={{ duration: 0.14 }}
@@ -87,7 +88,7 @@ export function Sidebar() {
                 <item.icon className="relative h-[18px] w-[18px]" strokeWidth={1.75} />
                 <span className="relative">{item.label}</span>
                 {item.to === '/assistant' && (
-                  <span className="relative ml-auto rounded-full bg-[#9B8CFF]/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#9B8CFF]">
+                  <span className="relative ml-auto rounded-full bg-violet/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-violet">
                     AI
                   </span>
                 )}
@@ -100,7 +101,7 @@ export function Sidebar() {
         <div className="mt-5 border-t border-line-soft px-3 pb-1 pt-4">
           <div className="flex items-center justify-between">
             <p className="app-label-sm">Accounts</p>
-            <span className="text-xs font-semibold text-[#F2F2F4] tnum">{paiseToRupeesCompact(total)}</span>
+            <span className="text-xs font-semibold text-text tnum">{paiseToRupeesCompact(total)}</span>
           </div>
           <div className="mt-2 space-y-1">
             {(accounts ?? []).slice(0, 5).map((a) => (
@@ -110,16 +111,16 @@ export function Sidebar() {
                 className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-[13px] transition-colors hover:bg-raised"
               >
                 <BrandMark name={a.title} kind="bank" size="sm" />
-                <span className="min-w-0 flex-1 truncate text-[#8E8E96]">{a.title}</span>
-                <span className="font-medium text-[#F2F2F4] tnum">{paiseToRupeesCompact(a.amount ?? 0)}</span>
+                <span className="min-w-0 flex-1 truncate text-text-dim">{a.title}</span>
+                <span className="font-medium text-text tnum">{paiseToRupeesCompact(a.amount ?? 0)}</span>
               </Link>
             ))}
             {(accounts ?? []).length === 0 && (
-              <p className="px-2 py-1 text-xs text-[#55555C]">No accounts yet</p>
+              <p className="px-2 py-1 text-xs text-text-ghost">No accounts yet</p>
             )}
             <Link
               to="/finance/accounts"
-              className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-[13px] text-[#8E8E96] transition-colors hover:bg-raised hover:text-[#F2F2F4]"
+              className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-[13px] text-text-dim transition-colors hover:bg-raised hover:text-text"
             >
               <Plus className="h-3.5 w-3.5" /> Add account
             </Link>
@@ -129,14 +130,17 @@ export function Sidebar() {
 
       {/* Footer — signed-in user */}
       <div className="border-t border-line-soft px-4 py-3">
+        <div className="mb-3 px-1">
+          <ThemeToggle compact />
+        </div>
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#9B8CFF]/15 text-xs font-semibold text-[#9B8CFF]">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet/15 text-xs font-semibold text-violet">
             {(user?.email ?? 'M').charAt(0).toUpperCase()}
           </span>
-          <span className="min-w-0 flex-1 truncate text-[13px] text-[#8E8E96]">{user?.email}</span>
+          <span className="min-w-0 flex-1 truncate text-[13px] text-text-dim">{user?.email}</span>
           <button
             onClick={() => void signOut()}
-            className="rounded-lg p-1.5 text-[#6E6E76] transition-colors hover:bg-raised hover:text-[#F2F2F4]"
+            className="rounded-lg p-1.5 text-text-faint transition-colors hover:bg-raised hover:text-text"
             title="Sign out"
             aria-label="Sign out"
           >

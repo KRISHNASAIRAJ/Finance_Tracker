@@ -10,6 +10,7 @@ import Svg, { Path } from 'react-native-svg';
 import { mm } from '../../theme/meridian';
 import useReducedMotion from './useReducedMotion';
 import { estimateLength, smoothPath, toPoints } from './chartMath';
+import { IS_LIGHT } from '../../theme/themeMode';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
@@ -25,7 +26,7 @@ export default function Sparkline({
   data,
   width = 56,
   height = 24,
-  color = '#3EE6B0',
+  color = IS_LIGHT ? '#FF4B1F' : '#3EE6B0',
   strokeWidth = 2,
 }: SparklineProps) {
   const reduced = useReducedMotion();

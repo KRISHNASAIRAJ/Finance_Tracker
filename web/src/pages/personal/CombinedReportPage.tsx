@@ -121,13 +121,13 @@ export function CombinedReportPage() {
             </Card>
             <Card className="p-5">
               <p className="text-xs font-medium text-white/50">Month Income</p>
-              <p className="mt-1 text-2xl font-bold text-[#3EE6B0] tnum">
+              <p className="mt-1 text-2xl font-bold text-mint tnum">
                 {paiseToRupeesCompact(monthIncome)}
               </p>
             </Card>
             <Card className="p-5">
               <p className="text-xs font-medium text-white/50">Garage Spend</p>
-              <p className="mt-1 text-2xl font-bold text-[#FFB547] tnum">
+              <p className="mt-1 text-2xl font-bold text-amber tnum">
                 {paiseToRupeesCompact(monthGarage)}
               </p>
             </Card>
@@ -185,7 +185,7 @@ export function CombinedReportPage() {
                         <p className="truncate text-sm text-white/80">{t.category}</p>
                         <p className="text-xs text-white/35">{formatDate(t.date)}</p>
                       </div>
-                      <span className={`text-sm font-medium tnum ${t.type === 'income' ? 'text-[#3EE6B0]' : 'text-white'}`}>
+                      <span className={`text-sm font-medium tnum ${t.type === 'income' ? 'text-mint' : 'text-white'}`}>
                         {t.type === 'income' ? '+' : '−'}{paiseToRupees(t.amount)}
                       </span>
                     </div>

@@ -137,7 +137,7 @@ export function TasksDashboardPage() {
           <button
             onClick={clearCompleted}
             disabled={purgeOld.isPending}
-            className="text-xs text-white/40 transition-colors hover:text-[#FF4D66] disabled:opacity-50"
+            className="text-xs text-white/40 transition-colors hover:text-red-soft disabled:opacity-50"
           >
             Clear completed
           </button>
@@ -171,7 +171,7 @@ export function TasksDashboardPage() {
                 aria-label={t.is_completed ? 'Mark incomplete' : 'Mark complete'}
                 className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors disabled:opacity-50 ${
                   t.is_completed
-                    ? 'border-[#3EE6B0] bg-[#3EE6B0]/20 text-[#3EE6B0]'
+                    ? 'border-mint bg-mint/20 text-mint'
                     : 'border-white/25 text-transparent hover:border-white/50'
                 }`}
               >
@@ -203,7 +203,7 @@ export function TasksDashboardPage() {
                 </button>
                 <button
                   onClick={() => setDeleting(t.id)}
-                  className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-[#FF4D66]"
+                  className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-red-soft"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>

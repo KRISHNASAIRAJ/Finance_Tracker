@@ -79,6 +79,7 @@ import {
   Sparkline,
   Toggle,
 } from '../../../shared/components/meridian';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 // This screen is registered in BOTH the MoreStack (from the More menu) and
 // the HomeStack (from the Home sleep card, drawer, notifications and the
@@ -1219,7 +1220,7 @@ const styles = StyleSheet.create({
     gap: 28,
     marginTop: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(155,140,255,0.25)',
+    borderTopColor: (IS_LIGHT ? 'rgba(20,19,16,0.12)' : 'rgba(155,140,255,0.25)'),
     paddingTop: 10,
   },
   heroMetaItem: {

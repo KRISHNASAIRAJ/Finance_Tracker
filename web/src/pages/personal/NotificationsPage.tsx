@@ -79,15 +79,15 @@ export function NotificationsPage() {
           {n.kind.slice(0, 2).toUpperCase()}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-[#F2F2F4]" title={n.title}>{n.title}</p>
-          <p className="truncate text-xs text-[#8E8E96]" title={n.detail}>
+          <p className="truncate text-sm font-medium text-text" title={n.title}>{n.title}</p>
+          <p className="truncate text-xs text-text-dim" title={n.detail}>
             {n.detail} · {formatDate(n.when)}
           </p>
         </div>
         {isRead ? (
-          <CheckCheck className="h-4 w-4 shrink-0 text-[#3EE6B0]" />
+          <CheckCheck className="h-4 w-4 shrink-0 text-mint" />
         ) : (
-          <ChevronRight className="h-4 w-4 shrink-0 text-[#55555C] transition-transform group-hover:translate-x-0.5" />
+          <ChevronRight className="h-4 w-4 shrink-0 text-text-ghost transition-transform group-hover:translate-x-0.5" />
         )}
       </Link>
     )
@@ -124,7 +124,7 @@ export function NotificationsPage() {
       ) : (
         <div className="space-y-6">
           {unread.length === 0 && (
-            <p className="flex items-center gap-2 rounded-2xl border border-[#3EE6B0]/25 bg-[#3EE6B0]/8 px-4 py-3 text-sm text-[#3EE6B0]">
+            <p className="flex items-center gap-2 rounded-2xl border border-mint/25 bg-mint/8 px-4 py-3 text-sm text-mint">
               <CheckCheck className="h-4 w-4 shrink-0" /> All caught up — everything below is read.
             </p>
           )}

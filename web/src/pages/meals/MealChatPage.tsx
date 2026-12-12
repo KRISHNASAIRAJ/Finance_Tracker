@@ -269,8 +269,8 @@ export function MealChatPage() {
                     className={cn(
                       'rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors',
                       selectedRecipe?.id === r.id
-                        ? 'border-transparent bg-[#F2F2F4] text-[#0A0A0C]'
-                        : 'border-line-soft bg-card text-[#8E8E96] hover:text-[#F2F2F4]',
+                        ? 'border-transparent bg-text text-[#0A0A0C]'
+                        : 'border-line-soft bg-card text-text-dim hover:text-text',
                     )}
                   >
                     {r.title}
@@ -282,8 +282,8 @@ export function MealChatPage() {
                 <div className="rounded-2xl bg-raised p-4">
                   <div className="flex flex-wrap items-center gap-3">
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-[#F2F2F4]">{selectedRecipe.title}</p>
-                      <p className="text-xs text-[#8E8E96]">
+                      <p className="truncate text-sm font-semibold text-text">{selectedRecipe.title}</p>
+                      <p className="text-xs text-text-dim">
                         {estimating
                           ? 'Estimating macros…'
                           : baseMacros
@@ -298,7 +298,7 @@ export function MealChatPage() {
                           onClick={() => setPortion(p)}
                           className={cn(
                             'rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors',
-                            portion === p ? 'bg-[#F2F2F4] text-[#0A0A0C]' : 'text-[#8E8E96]',
+                            portion === p ? 'bg-text text-[#0A0A0C]' : 'text-text-dim',
                           )}
                         >
                           {p === 1 ? '1 serving' : '½ serving'}
@@ -338,7 +338,7 @@ export function MealChatPage() {
               <button
                 key={q}
                 onClick={() => void sendChat(q)}
-                className="rounded-full border border-line-soft bg-raised px-3 py-1.5 text-xs text-[#8E8E96] transition-colors hover:text-[#F2F2F4]"
+                className="rounded-full border border-line-soft bg-raised px-3 py-1.5 text-xs text-text-dim transition-colors hover:text-text"
               >
                 {q}
               </button>
@@ -349,7 +349,7 @@ export function MealChatPage() {
             {messages.length === 0 && (
               <div className="flex flex-col items-center gap-2 py-8 text-center">
                 <MessagesSquare className="h-8 w-8 text-white/15" />
-                <p className="text-sm text-[#8E8E96]">Tell me what to change in today’s food log.</p>
+                <p className="text-sm text-text-dim">Tell me what to change in today’s food log.</p>
               </div>
             )}
             {messages.map((m) => (
@@ -358,8 +358,8 @@ export function MealChatPage() {
                   className={cn(
                     'max-w-[85%] rounded-row px-4 py-2.5 text-sm leading-relaxed',
                     m.role === 'user'
-                      ? 'rounded-br-md bg-[#9B8CFF]/25 text-[#F2F2F4]'
-                      : 'rounded-bl-md border border-line-soft bg-raised text-[#F2F2F4]',
+                      ? 'rounded-br-md bg-violet/25 text-text'
+                      : 'rounded-bl-md border border-line-soft bg-raised text-text',
                   )}
                 >
                   {m.text}
@@ -367,30 +367,30 @@ export function MealChatPage() {
               </div>
             ))}
             {manage.isPending && (
-              <div className="flex items-center gap-2 text-sm text-[#8E8E96]">
-                <Sparkles className="h-4 w-4 animate-pulse text-[#9B8CFF]" /> Thinking about today’s log…
+              <div className="flex items-center gap-2 text-sm text-text-dim">
+                <Sparkles className="h-4 w-4 animate-pulse text-violet" /> Thinking about today’s log…
               </div>
             )}
           </div>
 
           {proposed.length > 0 && (
-            <div className="rounded-2xl border border-[#9B8CFF]/30 bg-[#9B8CFF]/8 p-4">
-              <p className="eyebrow text-[#9B8CFF]">Proposed changes</p>
+            <div className="rounded-2xl border border-violet/30 bg-violet/8 p-4">
+              <p className="eyebrow text-violet">Proposed changes</p>
               <div className="mt-2.5 space-y-2">
                 {proposed.map((c, i) => (
                   <div key={i} className="flex items-start gap-2.5 text-sm">
                     {c.type === 'delete' ? (
-                      <Trash2 className="mt-0.5 h-4 w-4 shrink-0 text-[#FF4D66]" />
+                      <Trash2 className="mt-0.5 h-4 w-4 shrink-0 text-red-soft" />
                     ) : (
-                      <Plus className="mt-0.5 h-4 w-4 shrink-0 text-[#3EE6B0]" />
+                      <Plus className="mt-0.5 h-4 w-4 shrink-0 text-mint" />
                     )}
                     <div className="min-w-0 flex-1">
-                      <p className="text-[#F2F2F4]">
+                      <p className="text-text">
                         <span className="font-semibold capitalize">{c.type}</span>
                         {c.mealType ? ` · ${c.mealType}` : ''}
                         {c.items?.length ? ` — ${c.items.map((it) => `${it.name} (${it.quantity})`).join(', ')}` : ''}
                       </p>
-                      {c.reason && <p className="text-xs text-[#8E8E96]">{c.reason}</p>}
+                      {c.reason && <p className="text-xs text-text-dim">{c.reason}</p>}
                     </div>
                   </div>
                 ))}
@@ -414,13 +414,13 @@ export function MealChatPage() {
                 if (e.key === 'Enter') void sendChat()
               }}
               placeholder="Add a banana to lunch…"
-              className="min-w-0 flex-1 bg-transparent px-2 text-sm text-[#F2F2F4] outline-none placeholder:text-[#55555C]"
+              className="min-w-0 flex-1 bg-transparent px-2 text-sm text-text outline-none placeholder:text-text-ghost"
             />
             <button
               onClick={() => void sendChat()}
               disabled={!input.trim() || manage.isPending}
               aria-label="Send"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#9B8CFF] text-[#0A0A0C] transition-all hover:brightness-110 disabled:opacity-40"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet text-[#0A0A0C] transition-all hover:brightness-110 disabled:opacity-40"
             >
               <ArrowUp className="h-5 w-5" strokeWidth={2.5} />
             </button>

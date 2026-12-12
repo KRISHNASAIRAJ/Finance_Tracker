@@ -108,7 +108,7 @@ export function AllocationDetailPage() {
                       </div>
                       <div className="shrink-0 text-right">
                         <p className="text-sm font-medium text-white tnum">{paiseToRupees(value)}</p>
-                        <p className={`text-xs font-medium ${pnl >= 0 ? 'text-[#3EE6B0]' : 'text-[#FF4D66]'}`}>
+                        <p className={`text-xs font-medium ${pnl >= 0 ? 'text-mint' : 'text-red-soft'}`}>
                           {pnl >= 0 ? '+' : '−'}
                           {paiseToRupees(Math.abs(pnl))} ({pnl >= 0 ? '+' : ''}
                           {pnlPct.toFixed(1)}%)

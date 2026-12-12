@@ -25,6 +25,7 @@ import { analyzeMealImage, analyzeMealText, ConversationTurn } from '../../../se
 import { tc, ts, tr,  cardFocus, labelMuted } from '../../../shared/theme/tracend';
 import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 import { KeyboardRisingComposer } from '../../../shared/components/KeyboardRisingComposer';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 type MealType = 'breakfast' | 'lunch' | 'snack' | 'dinner';
 
@@ -579,7 +580,7 @@ const styles = StyleSheet.create({
     color: tc.textPrimary,
     fontSize: 14,
     fontWeight: '600',
-    backgroundColor: 'rgba(244,247,251,0.04)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(244,247,251,0.04)'),
     borderRadius: 8,
   },
   estimateBtn: { padding: 6, borderRadius: tr.full },
@@ -591,7 +592,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     color: tc.textPrimary,
     fontSize: 12,
-    backgroundColor: 'rgba(244,247,251,0.04)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(244,247,251,0.04)'),
     borderRadius: 8,
     textAlign: 'center',
   },
@@ -607,7 +608,7 @@ const styles = StyleSheet.create({
   nutriInput: {
     width: '100%',
     height: 30,
-    backgroundColor: 'rgba(244,247,251,0.04)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(244,247,251,0.04)'),
     borderRadius: 6,
     textAlign: 'center',
     color: tc.textPrimary,
@@ -720,7 +721,7 @@ const styles = StyleSheet.create({
     color: tc.textPrimary,
   },
   describeInput: {
-    backgroundColor: 'rgba(244,247,251,0.04)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(244,247,251,0.04)'),
     borderRadius: 10,
     padding: 12,
     color: tc.textPrimary,

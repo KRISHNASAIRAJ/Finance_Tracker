@@ -34,13 +34,18 @@ import { AuroraBackdrop } from '../../../shared/components/meridian';
 type RoutePropType = RouteProp<FinanceStackParamList, 'ExpenseConfirmation'>;
 type NavigationProp = NativeStackNavigationProp<FinanceStackParamList, 'ExpenseConfirmation'>;
 
-const BG = '#14121C';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
+
+// Dark keeps the original near-black page + green seal. Light: the pale
+// page, and the seal/back-button go signal orange (single-accent rule).
+// The paper receipt palette itself is identical in both modes.
+const BG = IS_LIGHT ? '#EDEDE8' : '#14121C';
 const PAPER = '#FBFAF6';
 const PAPER_INK = '#1B1B1F';
 const PAPER_LABEL = '#8A8578';
 const PAPER_DASH = '#DCD6C8';
-const SEAL = '#1DB87A';
-const RED = '#EB0028';
+const SEAL = IS_LIGHT ? '#FF4B1F' : '#1DB87A';
+const RED = IS_LIGHT ? '#FF4B1F' : '#EB0028';
 
 /** Scalloped seal outline (24-point starburst) for the success badge. */
 function sealPoints(cx = 30, cy = 30, outer = 29, inner = 25, points = 24) {
@@ -395,7 +400,7 @@ const styles = StyleSheet.create({
     lineHeight: 28,
     fontWeight: '600',
     letterSpacing: 0.2,
-    color: '#F2F2F4',
+    color: IS_LIGHT ? '#141310' : '#F2F2F4',
     textAlign: 'center',
   },
   cardPress: {
@@ -542,7 +547,7 @@ const styles = StyleSheet.create({
   },
   addAnother: {
     textAlign: 'center',
-    color: '#8E8E96',
+    color: IS_LIGHT ? '#8B8B88' : '#8E8E96',
     fontSize: 14,
     fontWeight: '500',
     paddingTop: 12,

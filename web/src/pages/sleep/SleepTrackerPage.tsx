@@ -179,17 +179,17 @@ export function SleepTrackerPage() {
         </Card>
         <Card className="p-4">
           <p className="text-xs font-medium text-white/50">7-night avg</p>
-          <p className={`mt-1 text-xl font-bold tnum ${(avg ?? 0) >= 7 ? 'text-[#3EE6B0]' : 'text-[#FF4D66]'}`}>
+          <p className={`mt-1 text-xl font-bold tnum ${(avg ?? 0) >= 7 ? 'text-mint' : 'text-red-soft'}`}>
             {avg !== null ? formatDuration(avg) : '—'}
           </p>
         </Card>
         <Card className="p-4">
           <p className="text-xs font-medium text-white/50">Best (7n)</p>
-          <p className="mt-1 text-xl font-bold text-[#3EE6B0] tnum">{best !== null ? formatDuration(best) : '—'}</p>
+          <p className="mt-1 text-xl font-bold text-mint tnum">{best !== null ? formatDuration(best) : '—'}</p>
         </Card>
         <Card className="p-4">
           <p className="text-xs font-medium text-white/50">Shortest (7n)</p>
-          <p className="mt-1 text-xl font-bold text-[#FF4D66] tnum">{worst !== null ? formatDuration(worst) : '—'}</p>
+          <p className="mt-1 text-xl font-bold text-red-soft tnum">{worst !== null ? formatDuration(worst) : '—'}</p>
         </Card>
       </div>
 
@@ -210,7 +210,7 @@ export function SleepTrackerPage() {
               <button
                 onClick={getInsight}
                 disabled={insight.isPending}
-                className="flex items-center gap-2 rounded-lg text-sm font-medium text-[#9B8CFF] hover:text-white transition-colors disabled:opacity-50"
+                className="flex items-center gap-2 rounded-lg text-sm font-medium text-violet hover:text-white transition-colors disabled:opacity-50"
               >
                 <Sparkles className="h-4 w-4" />
                 {insight.isPending ? 'Thinking…' : 'Get AI sleep insight'}
@@ -248,12 +248,12 @@ export function SleepTrackerPage() {
                     <tr key={e.id} className="border-b border-white/5 last:border-0 group">
                       <td className="px-5 py-3 text-white/80">
                         {new Date(e.start_time).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}
-                        {e.source?.startsWith('auto') && <span className="ml-2 rounded bg-[#9B8CFF]/20 px-1.5 py-0.5 text-[10px] font-semibold text-[#9B8CFF]">{e.source === 'auto-motion' ? 'motion' : 'auto'}</span>}
+                        {e.source?.startsWith('auto') && <span className="ml-2 rounded bg-violet/20 px-1.5 py-0.5 text-[10px] font-semibold text-violet">{e.source === 'auto-motion' ? 'motion' : 'auto'}</span>}
                       </td>
                       <td className="px-5 py-3 text-white/50">
                         {new Date(e.start_time).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} → {new Date(e.end_time).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
                       </td>
-                      <td className={`px-5 py-3 font-bold tnum ${dur < 6 ? 'text-[#FF4D66]' : dur >= 7 ? 'text-[#3EE6B0]' : 'text-white'}`}>
+                      <td className={`px-5 py-3 font-bold tnum ${dur < 6 ? 'text-red-soft' : dur >= 7 ? 'text-mint' : 'text-white'}`}>
                         {formatDuration(dur)}
                       </td>
                       <td className="px-5 py-3 text-white/50">{e.quality ? `${e.quality}/5` : '—'}</td>
@@ -263,7 +263,7 @@ export function SleepTrackerPage() {
                           <button onClick={() => openEdit(e.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-white">
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
-                          <button onClick={() => setDeleting(e.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-[#FF4D66]">
+                          <button onClick={() => setDeleting(e.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-red-soft">
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
@@ -279,7 +279,7 @@ export function SleepTrackerPage() {
                 <span className="text-xs text-white/40">{sorted.length} nights logged</span>
                 <Link
                   to="/sleep/history"
-                  className="flex items-center gap-1 text-xs font-semibold text-[#9B8CFF] transition-colors hover:text-white"
+                  className="flex items-center gap-1 text-xs font-semibold text-violet transition-colors hover:text-white"
                 >
                   View more <ChevronRight className="h-3.5 w-3.5" />
                 </Link>
@@ -313,7 +313,7 @@ export function SleepTrackerPage() {
                   onClick={() => setQuality(quality === String(q) ? '' : String(q))}
                   className={`h-9 w-9 rounded-lg border text-sm font-bold transition-colors ${
                     quality === String(q)
-                      ? 'border-[#9B8CFF] bg-[#9B8CFF]/20 text-white'
+                      ? 'border-violet bg-violet/20 text-white'
                       : 'border-white/10 text-white/40 hover:text-white'
                   }`}
                 >

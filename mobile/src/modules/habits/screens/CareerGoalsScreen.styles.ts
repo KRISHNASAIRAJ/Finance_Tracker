@@ -2,6 +2,7 @@ import { Platform, StatusBar, StyleSheet } from 'react-native';
 import { colors } from '../../../shared/theme/colors';
 import { rounded, spacing } from '../../../shared/theme/spacing';
 import { tc } from '../../../shared/theme/tracend';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 export const styles = StyleSheet.create({
   container: {
@@ -32,7 +33,7 @@ export const styles = StyleSheet.create({
   },
   hintText: {
     fontSize: 11,
-    color: 'rgba(255,255,255,0.35)',
+    color: (IS_LIGHT ? 'rgba(20,19,16,0.35)' : 'rgba(255,255,255,0.35)'),
     textAlign: 'center',
     letterSpacing: 0.5,
   },
@@ -40,7 +41,7 @@ export const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.06)' : 'rgba(255,255,255,0.06)'),
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -52,7 +53,7 @@ export const styles = StyleSheet.create({
   activeBanner: {
     borderRadius: rounded.xl,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(139,149,255,0.3)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.3)' : 'rgba(139,149,255,0.3)'),
     padding: 18,
     overflow: 'hidden',
     gap: 6,
@@ -60,13 +61,13 @@ export const styles = StyleSheet.create({
   activeLabel: {
     fontSize: 10,
     fontWeight: '800',
-    color: 'rgba(139,149,255,0.9)',
+    color: (IS_LIGHT ? 'rgba(20,19,16,0.9)' : 'rgba(139,149,255,0.9)'),
     letterSpacing: 2,
   },
   activeTitle: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: (IS_LIGHT ? '#141310' : '#FFFFFF'),
     letterSpacing: -0.3,
   },
   activeCount: {
@@ -74,16 +75,16 @@ export const styles = StyleSheet.create({
     color: tc.textMuted,
   },
   yearCard: {
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.05)' : 'rgba(255,255,255,0.05)'),
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.12)' : 'rgba(255,255,255,0.12)'),
     borderRadius: rounded.xl,
     padding: 16,
     gap: 12,
   },
   yearCardActive: {
-    borderColor: 'rgba(139,149,255,0.45)',
-    backgroundColor: 'rgba(139,149,255,0.07)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.45)' : 'rgba(139,149,255,0.45)'),
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.07)' : 'rgba(139,149,255,0.07)'),
   },
   yearHeadRow: {
     flexDirection: 'row',
@@ -94,18 +95,18 @@ export const styles = StyleSheet.create({
     width: 56,
     height: 34,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.07)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.07)' : 'rgba(255,255,255,0.07)'),
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.15)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.15)' : 'rgba(255,255,255,0.15)'),
     alignItems: 'center',
     justifyContent: 'center',
   },
   yearBadgeText: {
     fontSize: 13,
     fontWeight: '800',
-    color: 'rgba(255,255,255,0.8)',
+    color: (IS_LIGHT ? 'rgba(20,19,16,0.8)' : 'rgba(255,255,255,0.8)'),
   },
-  yearBadgeTextActive: { color: '#8b95ff' },
+  yearBadgeTextActive: { color: (IS_LIGHT ? '#D9380D' : '#8b95ff') },
   yearTitle: {
     fontSize: 16,
     fontWeight: '700',
@@ -114,13 +115,13 @@ export const styles = StyleSheet.create({
   yearNow: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#8b95ff',
+    color: (IS_LIGHT ? '#D9380D' : '#8b95ff'),
     letterSpacing: 1.5,
     marginTop: 2,
   },
   yearDone: {
     fontSize: 10,
-    color: 'rgba(79,219,204,0.75)',
+    color: (IS_LIGHT ? 'rgba(255,75,31,0.75)' : 'rgba(79,219,204,0.75)'),
     marginTop: 2,
     letterSpacing: 0.5,
   },
@@ -134,10 +135,10 @@ export const styles = StyleSheet.create({
     width: 7,
     height: 7,
     borderRadius: 4,
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.2)' : 'rgba(255,255,255,0.2)'),
     marginTop: 5,
   },
-  itemDotDone: { backgroundColor: 'rgba(79,219,204,0.8)' },
+  itemDotDone: { backgroundColor: (IS_LIGHT ? 'rgba(255,75,31,0.8)' : 'rgba(79,219,204,0.8)') },
   itemText: {
     flex: 1,
     fontSize: 13,
@@ -156,7 +157,7 @@ export const styles = StyleSheet.create({
   },
   addItemText: {
     fontSize: 12,
-    color: 'rgba(139,149,255,0.8)',
+    color: (IS_LIGHT ? 'rgba(20,19,16,0.8)' : 'rgba(139,149,255,0.8)'),
     fontWeight: '600',
   },
   modalOverlay: {
@@ -168,22 +169,22 @@ export const styles = StyleSheet.create({
   },
   modalCard: {
     width: '100%',
-    backgroundColor: '#14141F',
+    backgroundColor: (IS_LIGHT ? '#FFFFFF' : '#14141F'),
     borderRadius: rounded.xl,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.12)' : 'rgba(255,255,255,0.12)'),
     padding: 20,
     gap: 12,
   },
   modalTitle: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: (IS_LIGHT ? '#141310' : '#FFFFFF'),
   },
   modalInput: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.06)' : 'rgba(255,255,255,0.06)'),
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.14)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.14)' : 'rgba(255,255,255,0.14)'),
     borderRadius: rounded.md,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -196,7 +197,7 @@ export const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalBtn: {
-    backgroundColor: '#8b95ff',
+    backgroundColor: (IS_LIGHT ? '#FF4B1F' : '#8b95ff'),
     borderRadius: rounded.md,
     paddingHorizontal: 20,
     paddingVertical: 10,
@@ -204,10 +205,10 @@ export const styles = StyleSheet.create({
   modalBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0A0A10',
+    color: (IS_LIGHT ? '#FFFFFF' : '#0A0A10'),
   },
   modalBtnGhost: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.06)' : 'rgba(255,255,255,0.06)'),
   },
   modalBtnGhostText: {
     fontSize: 13,

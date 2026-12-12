@@ -39,6 +39,7 @@ import { useAuth } from '../../../services/AuthProvider';
 import { supabase } from '../../../services/supabaseClient';
 import { MoreStackParamList } from '../../../navigation/RootNavigator';
 import { styles } from './MealPlannerScreen.styles';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 type Nav = { navigate: (screen: keyof MoreStackParamList) => void };
 
@@ -169,9 +170,9 @@ export default function MealPlannerScreen() {
         <Entrance index={0}>
           <TouchableOpacity style={styles.aiCard} onPress={askAiTomorrow} disabled={aiLoading} activeOpacity={0.8}>
             {aiLoading ? (
-              <ActivityIndicator color="#4fdbcc" size="small" />
+              <ActivityIndicator color={(IS_LIGHT ? '#FF4B1F' : (IS_LIGHT ? '#FF4B1F' : '#4fdbcc'))} size="small" />
             ) : (
-              <Ionicons name="sparkles" size={18} color="#0A0A10" />
+              <Ionicons name="sparkles" size={18} color={(IS_LIGHT ? '#FFFFFF' : '#0A0A10')} />
             )}
             <View style={{ flex: 1 }}>
               <Text style={styles.aiTitle}>Plan tomorrow with AI</Text>
@@ -235,7 +236,7 @@ export default function MealPlannerScreen() {
                             <Ionicons
                               name={item.done ? 'checkmark' : 'restaurant-outline'}
                               size={13}
-                              color={item.done ? '#0A0A10' : '#4fdbcc'}
+                              color={item.done ? '#0A0A10' : (IS_LIGHT ? '#FF4B1F' : '#4fdbcc')}
                             />
                           </TouchableOpacity>
                         )}
@@ -273,7 +274,7 @@ export default function MealPlannerScreen() {
                       {r.prepTime} · {r.calories}
                     </Text>
                   </View>
-                  <Ionicons name="add-circle-outline" size={18} color="#4fdbcc" />
+                  <Ionicons name="add-circle-outline" size={18} color={(IS_LIGHT ? '#FF4B1F' : (IS_LIGHT ? '#FF4B1F' : '#4fdbcc'))} />
                 </TouchableOpacity>
               ))}
               {filteredRecipes.length === 0 && (

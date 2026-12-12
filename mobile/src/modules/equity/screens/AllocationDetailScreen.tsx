@@ -21,12 +21,19 @@ import { mc, mr } from '../../../shared/theme/meridian';
 import { Card, EmptyState, Label, Screen, TopBar } from '../../../shared/components/meridian';
 import HoldingLogo from '../../../shared/components/HoldingLogo';
 import { useInvestmentsStore, Holding, holdingValueOf, holdingDisplayName } from '../store';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
-const HOLDING_COLORS = [
+const HOLDING_COLORS_DARK = [
   '#9BA5FF', '#59D6C7', '#FF887D', '#E2A45C', '#BCE85D',
   '#B3BBFF', '#74E0D4', '#FFA297', '#EDBB76', '#CCF070',
   '#7A84E0', '#3FBBAE', '#E06A60', '#D49A4E', '#A3CC40',
 ];
+const HOLDING_COLORS_LIGHT = [
+  '#FF4B1F', '#0E9384', '#E14B3C', '#B97A26', '#6E9A12',
+  '#5B6BE0', '#14A08E', '#EA6A5C', '#C98F3D', '#7FA81C',
+  '#5568D8', '#0B7A6E', '#C22F24', '#A96F24', '#648A0E',
+];
+const HOLDING_COLORS = IS_LIGHT ? HOLDING_COLORS_LIGHT : HOLDING_COLORS_DARK;
 
 const formatCurrency = (paise: number) =>
   `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;

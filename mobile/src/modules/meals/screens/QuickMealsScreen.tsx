@@ -25,6 +25,7 @@ import { useAuth } from '../../../services/AuthProvider';
 import { analyzeMealText } from '../../../services/aiServices';
 import { tc, ts, tr, card, labelMuted } from '../../../shared/theme/tracend';
 import { getTodayDateString } from '../../../shared/istDate';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 type MealType = 'breakfast' | 'lunch' | 'snack' | 'dinner';
 
@@ -463,7 +464,7 @@ const styles = StyleSheet.create({
   nutriInput: {
     width: '100%',
     height: 34,
-    backgroundColor: 'rgba(244,247,251,0.04)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(244,247,251,0.04)'),
     borderRadius: 8,
     textAlign: 'center',
     color: tc.textPrimary,

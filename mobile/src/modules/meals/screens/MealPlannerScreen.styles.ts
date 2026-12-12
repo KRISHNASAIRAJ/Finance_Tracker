@@ -2,6 +2,7 @@ import { Platform, StatusBar, StyleSheet } from 'react-native';
 import { colors } from '../../../shared/theme/colors';
 import { rounded, spacing } from '../../../shared/theme/spacing';
 import { tc } from '../../../shared/theme/tracend';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 export const styles = StyleSheet.create({
   container: {
@@ -28,7 +29,7 @@ export const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.06)' : 'rgba(255,255,255,0.06)'),
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -41,9 +42,9 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: 'rgba(79,219,204,0.12)',
+    backgroundColor: (IS_LIGHT ? 'rgba(255,75,31,0.12)' : 'rgba(79,219,204,0.12)'),
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(79,219,204,0.35)',
+    borderColor: (IS_LIGHT ? 'rgba(255,75,31,0.35)' : 'rgba(79,219,204,0.35)'),
     borderRadius: rounded.xl,
     padding: 16,
   },
@@ -58,16 +59,16 @@ export const styles = StyleSheet.create({
     marginTop: 2,
   },
   dayCard: {
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.05)' : 'rgba(255,255,255,0.05)'),
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.12)' : 'rgba(255,255,255,0.12)'),
     borderRadius: rounded.xl,
     padding: 16,
     gap: 12,
   },
   dayCardToday: {
-    borderColor: 'rgba(139,149,255,0.45)',
-    backgroundColor: 'rgba(139,149,255,0.07)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.45)' : 'rgba(139,149,255,0.45)'),
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.07)' : 'rgba(139,149,255,0.07)'),
   },
   dayHeadRow: { flexDirection: 'row', alignItems: 'center' },
   dayTitle: {
@@ -75,7 +76,7 @@ export const styles = StyleSheet.create({
     fontWeight: '800',
     color: tc.textPrimary,
   },
-  dayTitleToday: { color: '#8b95ff' },
+  dayTitleToday: { color: (IS_LIGHT ? '#D9380D' : '#8b95ff') },
   daySub: {
     fontSize: 11,
     color: tc.textMuted,
@@ -94,7 +95,7 @@ export const styles = StyleSheet.create({
   slotLabel: {
     fontSize: 9,
     fontWeight: '800',
-    color: 'rgba(255,255,255,0.35)',
+    color: (IS_LIGHT ? 'rgba(20,19,16,0.35)' : 'rgba(255,255,255,0.35)'),
     letterSpacing: 1.5,
   },
   slotValue: {
@@ -106,11 +107,11 @@ export const styles = StyleSheet.create({
   slotValueDone: {
     color: tc.textMuted,
     textDecorationLine: 'line-through',
-    textDecorationColor: 'rgba(79,219,204,0.6)',
+    textDecorationColor: (IS_LIGHT ? 'rgba(255,75,31,0.6)' : 'rgba(79,219,204,0.6)'),
   },
   slotEmpty: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.25)',
+    color: (IS_LIGHT ? 'rgba(20,19,16,0.25)' : 'rgba(255,255,255,0.25)'),
     marginTop: 1,
   },
   eatBtn: {
@@ -118,13 +119,13 @@ export const styles = StyleSheet.create({
     height: 26,
     borderRadius: 13,
     borderWidth: 1.5,
-    borderColor: 'rgba(79,219,204,0.6)',
+    borderColor: (IS_LIGHT ? 'rgba(255,75,31,0.6)' : 'rgba(79,219,204,0.6)'),
     alignItems: 'center',
     justifyContent: 'center',
   },
   eatBtnDone: {
-    backgroundColor: '#4fdbcc',
-    borderColor: '#4fdbcc',
+    backgroundColor: (IS_LIGHT ? '#FF4B1F' : '#4fdbcc'),
+    borderColor: (IS_LIGHT ? '#FF4B1F' : '#4fdbcc'),
   },
   modalOverlay: {
     flex: 1,
@@ -136,22 +137,22 @@ export const styles = StyleSheet.create({
   modalCard: {
     width: '100%',
     maxHeight: '80%',
-    backgroundColor: '#14141F',
+    backgroundColor: (IS_LIGHT ? '#FFFFFF' : '#14141F'),
     borderRadius: rounded.xl,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.12)' : 'rgba(255,255,255,0.12)'),
     padding: 20,
     gap: 12,
   },
   modalTitle: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: (IS_LIGHT ? '#141310' : '#FFFFFF'),
   },
   modalSearch: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.06)' : 'rgba(255,255,255,0.06)'),
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.14)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.14)' : 'rgba(255,255,255,0.14)'),
     borderRadius: rounded.md,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -166,7 +167,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 4,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(255,255,255,0.06)',
+    borderBottomColor: (IS_LIGHT ? 'rgba(20,19,16,0.06)' : 'rgba(255,255,255,0.06)'),
   },
   recipeTitle: {
     fontSize: 13.5,
@@ -191,9 +192,9 @@ export const styles = StyleSheet.create({
   },
   customInput: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.06)' : 'rgba(255,255,255,0.06)'),
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.14)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.14)' : 'rgba(255,255,255,0.14)'),
     borderRadius: rounded.md,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -201,7 +202,7 @@ export const styles = StyleSheet.create({
     color: tc.textPrimary,
   },
   customBtn: {
-    backgroundColor: '#4fdbcc',
+    backgroundColor: (IS_LIGHT ? '#FF4B1F' : '#4fdbcc'),
     borderRadius: rounded.md,
     paddingHorizontal: 18,
     paddingVertical: 10,
@@ -209,6 +210,6 @@ export const styles = StyleSheet.create({
   customBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0A0A10',
+    color: (IS_LIGHT ? '#FFFFFF' : '#0A0A10'),
   },
 });

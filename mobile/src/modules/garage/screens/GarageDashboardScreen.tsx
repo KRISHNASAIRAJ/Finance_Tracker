@@ -38,6 +38,7 @@ import { GarageStackParamList } from '../../../navigation/RootNavigator';
 import { useGarageSync } from '../hooks/useGarageSync';
 import { processSyncQueue } from '../../../services/syncQueue';
 import { useAuth } from '../../../services/AuthProvider';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 type NavigationProp = NativeStackNavigationProp<GarageStackParamList, 'GarageDashboard'>;
 
@@ -652,7 +653,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 6,
-    shadowColor: '#EB0028',
+    shadowColor: (IS_LIGHT ? '#FF4B1F' : '#EB0028'),
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.4,
     shadowRadius: 12,

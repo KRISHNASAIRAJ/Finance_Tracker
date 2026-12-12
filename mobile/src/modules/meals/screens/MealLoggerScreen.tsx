@@ -30,6 +30,7 @@ import { useFinanceStore } from '../../finance/store';
 import { tc, ts, tr, card,  dataLarge,  labelMuted, progressTrack, macroDot } from '../../../shared/theme/tracend';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import DraggableFab from '../../../shared/components/DraggableFab';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 type MealType = 'breakfast' | 'lunch' | 'snack' | 'dinner';
 
@@ -360,9 +361,9 @@ export default function MealLoggerScreen() {
         <Switch
           value={mealRemindersEnabled}
           onValueChange={handleToggleMealReminders}
-          trackColor={{ false: 'rgba(255,255,255,0.15)', true: tc.actionDim }}
-          thumbColor={mealRemindersEnabled ? tc.action : 'rgba(255,255,255,0.5)'}
-          ios_backgroundColor="rgba(255,255,255,0.15)"
+          trackColor={{ false: (IS_LIGHT ? 'rgba(20,19,16,0.15)' : 'rgba(255,255,255,0.15)'), true: tc.actionDim }}
+          thumbColor={mealRemindersEnabled ? tc.action : (IS_LIGHT ? 'rgba(20,19,16,0.5)' : 'rgba(255,255,255,0.5)')}
+          ios_backgroundColor={(IS_LIGHT ? 'rgba(20,19,16,0.15)' : 'rgba(255,255,255,0.15)')}
         />
       </View>
 
@@ -400,7 +401,7 @@ export default function MealLoggerScreen() {
             </View>
             <View style={styles.targetBlockValues}>
               <Text style={[dataLarge, { fontSize: 26, color: tc.action }]}>{formatNum(selectedDateTotals.protein)}</Text>
-              <Text style={[styles.targetBlockUnit, { color: 'rgba(155,165,255,0.5)' }]}>/ {dailyProteinTarget}g</Text>
+              <Text style={[styles.targetBlockUnit, { color: (IS_LIGHT ? '#D9380D' : 'rgba(155,165,255,0.5)') }]}>/ {dailyProteinTarget}g</Text>
               <Text style={styles.proteinRemaining}>· {remainingProt}g left</Text>
             </View>
             <View style={progressTrack}>
@@ -496,7 +497,7 @@ export default function MealLoggerScreen() {
                 <Ionicons
                   name="chevron-forward"
                   size={18}
-                  color={graphMonthKey >= currentMonthKey ? 'rgba(255,255,255,0.15)' : tc.textSecondary}
+                  color={graphMonthKey >= currentMonthKey ? (IS_LIGHT ? 'rgba(20,19,16,0.15)' : 'rgba(255,255,255,0.15)') : tc.textSecondary}
                 />
               </TouchableOpacity>
             </View>
@@ -780,7 +781,7 @@ export default function MealLoggerScreen() {
               </TouchableOpacity>
 
               <TouchableOpacity style={styles.sheetTile} onPress={handleManualEntry} activeOpacity={0.7}>
-                <View style={[styles.sheetTileIcon, { backgroundColor: 'rgba(244,247,251,0.06)' }]}>
+                <View style={[styles.sheetTileIcon, { backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.06)' : 'rgba(244,247,251,0.06)') }]}>
                   <Ionicons name="create-outline" size={22} color={tc.textSecondary} />
                 </View>
                 <Text style={styles.sheetTileTitle}>Enter Manually</Text>
@@ -1131,7 +1132,7 @@ const styles = StyleSheet.create({
   },
   graphToggle: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(244,247,251,0.06)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.06)' : 'rgba(244,247,251,0.06)'),
     borderRadius: tr.full,
     padding: 2,
     gap: 2,
@@ -1168,7 +1169,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: tr.full,
-    backgroundColor: 'rgba(244,247,251,0.06)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.06)' : 'rgba(244,247,251,0.06)'),
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: tc.border,
   },
@@ -1263,7 +1264,7 @@ const styles = StyleSheet.create({
   mealItemPill: {
     fontSize: 10,
     color: tc.textMuted,
-    backgroundColor: 'rgba(244,247,251,0.04)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(244,247,251,0.04)'),
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
@@ -1423,7 +1424,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   targetFieldInput: {
-    backgroundColor: 'rgba(244,247,251,0.04)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(244,247,251,0.04)'),
     borderRadius: tr.DEFAULT,
     height: 44,
     paddingHorizontal: 14,

@@ -36,6 +36,7 @@ import { executeIntent, getActionDef } from '../../../services/assistant/intentR
 import type { FieldDef, ViewTarget } from '../../../services/assistant/assistantTypes';
 import { navigateToMoreScreen, navigateToTabScreen } from '../../../navigation/deepNavigate';
 import { toLocalISODate } from '../../personal/routineUtils';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 interface ChatMsg {
   id: number;
@@ -766,17 +767,24 @@ export default function AssistantScreen() {
                       styles.orbCore,
                       {
                         backgroundColor: alpha(
-                          voice.listening ? mc.redSoft : mc.violet,
+                          voice.listening
+                            ? IS_LIGHT
+                              ? mc.signal
+                              : mc.redSoft
+                            : mc.violet,
                           voice.listening ? 0.28 : 0.2
                         ),
-                        borderColor: alpha(voice.listening ? mc.redSoft : mc.violet, 0.55),
+                        borderColor: alpha(
+                          voice.listening ? (IS_LIGHT ? mc.signal : mc.redSoft) : mc.violet,
+                          0.55
+                        ),
                       },
                     ]}
                   >
                     <Ionicons
                       name={voice.listening ? 'stop' : 'mic-outline'}
                       size={30}
-                      color={voice.listening ? mc.redSoft : mc.violet}
+                      color={voice.listening ? (IS_LIGHT ? mc.signal : mc.redSoft) : mc.violet}
                     />
                   </View>
                 </View>

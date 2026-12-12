@@ -126,7 +126,7 @@ export function HoldingsListPage() {
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="text-sm font-semibold text-white tnum">{paiseToRupees(value)}</p>
-                  <p className={`text-xs font-medium ${pnlPct >= 0 ? 'text-[#3EE6B0]' : 'text-[#FF4D66]'}`}>
+                  <p className={`text-xs font-medium ${pnlPct >= 0 ? 'text-mint' : 'text-red-soft'}`}>
                     {pnlPct >= 0 ? '+' : '−'}
                     {paiseToRupees(Math.abs(value - h.quantity * h.avg_buy_price))} ({pnlPct >= 0 ? '+' : ''}
                     {pnlPct.toFixed(1)}%)
@@ -141,7 +141,7 @@ export function HoldingsListPage() {
                   </Link>
                   <button
                     onClick={() => setDeleting(h.id)}
-                    className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-[#FF4D66]"
+                    className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-red-soft"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

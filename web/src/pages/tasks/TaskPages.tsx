@@ -168,7 +168,7 @@ export function TaskDetailPage() {
                     aria-label={s.completed ? 'Mark incomplete' : 'Mark complete'}
                     className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-md border transition-colors ${
                       s.completed
-                        ? 'border-[#3EE6B0] bg-[#3EE6B0]/20 text-[#3EE6B0]'
+                        ? 'border-mint bg-mint/20 text-mint'
                         : 'border-white/25 text-transparent hover:border-white/50'
                     }`}
                   >
@@ -390,7 +390,7 @@ function TaskForm({ id }: { id?: string }) {
               <button
                 type="button"
                 onClick={() => removeSubtask(i)}
-                className="rounded-lg p-2 text-white/30 transition-colors hover:bg-white/10 hover:text-[#FF4D66]"
+                className="rounded-lg p-2 text-white/30 transition-colors hover:bg-white/10 hover:text-red-soft"
                 aria-label="Remove subtask"
               >
                 <Trash2 className="h-4 w-4" />

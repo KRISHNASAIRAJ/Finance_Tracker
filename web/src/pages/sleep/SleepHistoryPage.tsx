@@ -103,7 +103,7 @@ export function SleepHistoryPage() {
                         <td className="px-5 py-3 text-white/80">
                           {new Date(e.start_time).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}
                           {e.source?.startsWith('auto') && (
-                            <span className="ml-2 rounded bg-[#9B8CFF]/20 px-1.5 py-0.5 text-[10px] font-semibold text-[#9B8CFF]">
+                            <span className="ml-2 rounded bg-violet/20 px-1.5 py-0.5 text-[10px] font-semibold text-violet">
                               {e.source === 'auto-motion' ? 'motion' : 'auto'}
                             </span>
                           )}
@@ -111,7 +111,7 @@ export function SleepHistoryPage() {
                         <td className="px-5 py-3 text-white/50">
                           {new Date(e.start_time).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} → {new Date(e.end_time).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
                         </td>
-                        <td className={`px-5 py-3 font-bold tnum ${dur < 6 ? 'text-[#FF4D66]' : dur >= 7 ? 'text-[#3EE6B0]' : 'text-white'}`}>
+                        <td className={`px-5 py-3 font-bold tnum ${dur < 6 ? 'text-red-soft' : dur >= 7 ? 'text-mint' : 'text-white'}`}>
                           {formatDuration(dur)}
                         </td>
                         <td className="px-5 py-3 text-white/50">{e.quality ? `${e.quality}/5` : '—'}</td>
@@ -126,7 +126,7 @@ export function SleepHistoryPage() {
                             </Link>
                             <button
                               onClick={() => setDeleting(e.id)}
-                              className="rounded-lg p-1.5 text-white/30 transition-colors hover:bg-white/10 hover:text-[#FF4D66]"
+                              className="rounded-lg p-1.5 text-white/30 transition-colors hover:bg-white/10 hover:text-red-soft"
                               aria-label="Delete night"
                             >
                               <Trash2 className="h-3.5 w-3.5" />

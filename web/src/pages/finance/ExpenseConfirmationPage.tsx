@@ -114,7 +114,7 @@ export function ExpenseConfirmationPage() {
         initial="hidden"
         animate="show"
         transition={{ delay: 0.3 }}
-        className="text-center text-2xl font-semibold tracking-tight text-[#F2F2F4]"
+        className="text-center text-2xl font-semibold tracking-tight text-text"
       >
         {isIncome ? 'Income logged' : 'Expense logged'}
       </motion.p>

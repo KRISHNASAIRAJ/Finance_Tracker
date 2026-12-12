@@ -196,12 +196,12 @@ export function FinanceHomePage() {
         </Card>
         <Card className="p-5">
           <p className="text-xs font-medium text-white/50">This month income</p>
-          <p className="mt-1 text-2xl font-bold text-[#3EE6B0]">{paiseToRupeesCompact(monthIncome)}</p>
+          <p className="mt-1 text-2xl font-bold text-mint">{paiseToRupeesCompact(monthIncome)}</p>
         </Card>
         <Card className="p-5">
           <p className="text-xs font-medium text-white/50">Budget</p>
           <p className="mt-1 text-2xl font-bold text-white">{paiseToRupeesCompact(budget)}</p>
-          <p className={`mt-0.5 text-xs ${budgetRemaining >= 0 ? 'text-[#3EE6B0]' : 'text-[#FF4D66]'}`}>
+          <p className={`mt-0.5 text-xs ${budgetRemaining >= 0 ? 'text-mint' : 'text-red-soft'}`}>
             {budgetRemaining >= 0 ? `${paiseToRupeesCompact(budgetRemaining)} left` : `${paiseToRupeesCompact(-budgetRemaining)} over`}
           </p>
         </Card>
@@ -260,7 +260,7 @@ export function FinanceHomePage() {
                   <p className="truncate text-sm font-medium text-white/85">{t.notes || t.category}</p>
                   <p className="truncate text-xs text-white/35">{t.category} · {formatDate(t.date)}</p>
                 </div>
-                <span className={`text-sm font-semibold tnum ${t.type === 'income' ? 'text-[#3EE6B0]' : 'text-white'}`}>
+                <span className={`text-sm font-semibold tnum ${t.type === 'income' ? 'text-mint' : 'text-white'}`}>
                   {t.type === 'income' ? '+' : '−'}{paiseToRupees(t.amount)}
                 </span>
               </div>
@@ -294,7 +294,7 @@ export function FinanceHomePage() {
                 <div className="flex items-center gap-2">
                   <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: cat.color }} />
                   <span className="min-w-0 flex-1 truncate text-sm font-medium text-white/85">{row.category}</span>
-                  <span className={`shrink-0 text-xs font-semibold tnum ${row.over ? 'text-[#FF4D66]' : 'text-white/60'}`}>
+                  <span className={`shrink-0 text-xs font-semibold tnum ${row.over ? 'text-red-soft' : 'text-white/60'}`}>
                     {row.over ? 'Over' : `${Math.round(row.pct)}%`}
                   </span>
                   <button
@@ -306,7 +306,7 @@ export function FinanceHomePage() {
                   </button>
                   <button
                     onClick={() => setDeletingBudget(row.category)}
-                    className="shrink-0 rounded-md p-2.5 text-white/40 transition-colors hover:bg-white/10 hover:text-[#FF4D66]"
+                    className="shrink-0 rounded-md p-2.5 text-white/40 transition-colors hover:bg-white/10 hover:text-red-soft"
                     aria-label={`Delete ${row.category} limit`}
                   >
                     <Trash2 className="h-3.5 w-3.5" />

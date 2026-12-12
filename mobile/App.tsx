@@ -17,6 +17,7 @@ import RootNavigator from './src/navigation/RootNavigator';
 import DrawerMenu from './src/shared/components/DrawerMenu';
 import LoadingScreen from './src/shared/components/LoadingScreen';
 import { navigationTheme } from './src/shared/theme/colors';
+import { IS_LIGHT } from './src/shared/theme/themeMode';
 import RestorePrompt from './src/shared/components/RestorePrompt';
 import AuthGate from './src/shared/components/AuthGate';
 import { exportAllData, TASK_NAME, cleanOldBackups } from './src/services/backupService';
@@ -534,7 +535,7 @@ export default function App() {
         <AuthGate>
           <SafeAreaProvider>
             <NavigationContainer ref={navigationRef} theme={navigationTheme}>
-              <StatusBar style="light" />
+              <StatusBar style={IS_LIGHT ? 'dark' : 'light'} />
               <RestorePrompt />
               <RootNavigator />
               <DrawerMenu />

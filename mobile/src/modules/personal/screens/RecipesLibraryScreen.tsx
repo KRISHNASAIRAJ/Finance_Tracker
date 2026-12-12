@@ -24,6 +24,7 @@ import { spacing, rounded } from '../../../shared/theme/spacing';
 import { usePersonalStore, Recipe } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { queueRecipeSync } from '../hooks/usePersonalSync';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 export default function RecipesLibraryScreen() {
   const navigation = useNavigation();
@@ -374,7 +375,7 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.05)' : 'rgba(255,255,255,0.05)'),
   },
   sectionLabel: {
     fontSize: 11,

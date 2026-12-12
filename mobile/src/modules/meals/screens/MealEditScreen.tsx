@@ -23,6 +23,7 @@ import { getTodayDateString, formatDateFull } from '../../../shared/istDate';
 import { tc, ts, tr, card, labelMuted } from '../../../shared/theme/tracend';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 type MealType = 'breakfast' | 'lunch' | 'snack' | 'dinner';
 
@@ -336,7 +337,7 @@ const styles = StyleSheet.create({
     color: tc.textPrimary,
     fontSize: 15,
     fontWeight: '600',
-    backgroundColor: 'rgba(244,247,251,0.03)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.03)' : 'rgba(244,247,251,0.03)'),
     borderRadius: 8,
   },
   foodQtyRow: { flexDirection: 'row', gap: 10 },
@@ -352,7 +353,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     color: tc.textPrimary,
     fontSize: 13,
-    backgroundColor: 'rgba(244,247,251,0.03)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.03)' : 'rgba(244,247,251,0.03)'),
     borderRadius: 8,
   },
   nutriGrid: { flexDirection: 'row', gap: 6 },
@@ -369,7 +370,7 @@ const styles = StyleSheet.create({
     color: tc.textPrimary,
     fontSize: 13,
     fontWeight: '600',
-    backgroundColor: 'rgba(244,247,251,0.03)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.03)' : 'rgba(244,247,251,0.03)'),
     borderRadius: 8,
     textAlign: 'center',
   },

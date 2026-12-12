@@ -55,6 +55,7 @@ import {
   type WeatherIcon,
 } from '../../../services/weather';
 import { navigateToTabScreen } from '../../../navigation/deepNavigate';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 interface FinanceComment {
   comment: string;
@@ -1005,7 +1006,7 @@ const styles = StyleSheet.create({
   skeletonLine: {
     height: 12,
     borderRadius: 6,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.08)' : 'rgba(255,255,255,0.08)'),
   },
 
   sectionTitle: {

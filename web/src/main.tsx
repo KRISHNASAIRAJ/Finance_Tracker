@@ -3,8 +3,12 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider, keepPreviousData } from '@tanstack/react-query'
 import { AuthProvider } from './hooks/useAuth'
+import { applyThemeMode, getStoredThemeMode } from './lib/theme'
 import App from './App'
 import './index.css'
+
+// Apply the persisted appearance before first render (dark = default).
+applyThemeMode(getStoredThemeMode())
 
 const queryClient = new QueryClient({
   defaultOptions: {

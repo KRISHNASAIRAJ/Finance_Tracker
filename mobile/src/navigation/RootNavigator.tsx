@@ -2,7 +2,7 @@
  * RootNavigator — Root React Navigation setup: bottom tab navigator and all stack screens.
  */
 import React, { useEffect, useRef } from 'react';
-import { Animated, StyleSheet } from 'react-native';
+import { Animated, StyleSheet, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { getFocusedRouteNameFromRoute, NavigatorScreenParams } from '@react-navigation/native';
@@ -11,6 +11,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import { colors } from '../shared/theme/colors';
 import { mc } from '../shared/theme/meridian';
+import { IS_LIGHT } from '../shared/theme/themeMode';
 import { GarageSyncInitializer } from '../modules/garage/hooks/useGarageSync';
 import AppSyncInitializer from '../services/AppSyncInitializer';
 
@@ -396,8 +397,11 @@ function TabNavigator() {
             <TabIcon focused={focused} iconName={iconName} color={color} />
           );
           },
-          tabBarActiveTintColor: mc.redSoft,
-          tabBarInactiveTintColor: mc.textFaint,
+          // Dark: the shipped pill (card fill, red-soft active). Light: the
+          // reference's floating BLACK pill — white active icon/label,
+          // orange dot (see TabIcon), warm grey inactive tint.
+          tabBarActiveTintColor: IS_LIGHT ? '#FFFFFF' : mc.redSoft,
+          tabBarInactiveTintColor: IS_LIGHT ? '#7A7A76' : mc.textFaint,
           tabBarStyle: showTabBar
             ? {
                 position: 'absolute',
@@ -408,12 +412,12 @@ function TabNavigator() {
                 paddingBottom: 6,
                 paddingTop: 6,
                 borderRadius: 30,
-                backgroundColor: mc.card,
+                backgroundColor: IS_LIGHT ? mc.cardBlack : mc.card,
                 borderTopWidth: 0,
                 borderWidth: 0,
                 shadowColor: '#000000',
                 shadowOffset: { width: 0, height: 6 },
-                shadowOpacity: 0.35,
+                shadowOpacity: IS_LIGHT ? 0.28 : 0.35,
                 shadowRadius: 16,
                 elevation: 10,
               }
@@ -494,11 +498,17 @@ function TabIcon({
     <Animated.View
       style={[
         styles.tabIcon,
-        focused && { backgroundColor: mc.redDim },
+        // Light: no chip — white icon + orange dot under it (reference pill).
+        focused && !IS_LIGHT && { backgroundColor: mc.redDim },
         { transform: [{ scale }] },
       ]}
     >
-      <Ionicons name={iconName} size={21} color={focused ? mc.redSoft : color} />
+      <Ionicons
+        name={iconName}
+        size={21}
+        color={focused ? (IS_LIGHT ? '#FFFFFF' : mc.redSoft) : color}
+      />
+      {focused && IS_LIGHT ? <View style={styles.tabDot} /> : null}
     </Animated.View>
   );
 }
@@ -510,6 +520,13 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  tabDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: mc.signal,
+    marginTop: 2,
   },
 });
 

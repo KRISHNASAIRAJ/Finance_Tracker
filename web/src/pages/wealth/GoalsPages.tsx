@@ -95,7 +95,7 @@ export function GoalsPage() {
                     </div>
                     <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-white/10">
                       <div
-                        className={`h-full rounded-full transition-all ${achieved ? 'bg-[#3EE6B0]' : 'bg-[#9B8CFF]'}`}
+                        className={`h-full rounded-full transition-all ${achieved ? 'bg-mint' : 'bg-violet'}`}
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -115,7 +115,7 @@ export function GoalsPage() {
                       </Link>
                       <button
                         onClick={() => setDeleting(g.id)}
-                        className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-[#FF4D66]"
+                        className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-red-soft"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>

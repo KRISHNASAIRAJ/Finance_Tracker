@@ -114,8 +114,8 @@ export function ConfirmDialog({
             disabled={loading}
             className={
               danger
-                ? 'h-10 rounded-chip bg-[#EB0028]/15 px-4 text-sm font-medium text-[#FF4D66] transition-colors hover:bg-[#EB0028]/25 disabled:opacity-50'
-                : 'h-10 rounded-chip bg-[#F2F2F4] px-4 text-sm font-medium text-[#0A0A0C] transition-colors hover:bg-[#F2F2F4]/85 disabled:opacity-50'
+                ? 'h-10 rounded-chip bg-red/15 px-4 text-sm font-medium text-red-soft transition-colors hover:bg-red/25 disabled:opacity-50'
+                : 'h-10 rounded-chip bg-text px-4 text-sm font-medium text-[#0A0A0C] transition-colors hover:bg-text/85 disabled:opacity-50'
             }
           >
             {confirmLabel}

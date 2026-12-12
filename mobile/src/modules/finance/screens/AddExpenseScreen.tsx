@@ -53,6 +53,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { scanReceiptImage, mapScanToFormPatch, type ReceiptFormPatch } from '../receiptScan';
 import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 import { sanitizeMoneyInput } from '../../../shared/moneyInput';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 type NavigationProp = NativeStackNavigationProp<FinanceStackParamList, 'AddExpense'>;
 
@@ -980,7 +981,7 @@ const styles = StyleSheet.create({
   },
   categoryText: {
     fontSize: 13,
-    color: '#C8C8CE',
+    color: (IS_LIGHT ? '#8B8B88' : '#C8C8CE'),
   },
   categoryExpandChip: {
     flexDirection: 'row',

@@ -235,7 +235,7 @@ export function WealthDashboardPage() {
           <Button size="sm" variant="secondary" className="gap-1.5">
             <Wallet className="h-4 w-4" /> Loans & FDs
             {(loans ?? []).length + (fds ?? []).length > 0 && (
-              <span className="rounded-full bg-[#FF4D66]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#FF4D66]">
+              <span className="rounded-full bg-red-soft/15 px-1.5 py-0.5 text-[10px] font-semibold text-red-soft">
                 {(loans ?? []).length + (fds ?? []).length}
               </span>
             )}
@@ -254,10 +254,10 @@ export function WealthDashboardPage() {
       </div>
 
       <Link to="/wealth/ipos" className="block">
-        <Card className="p-4 transition-colors hover:border-[#EB0028]/40">
+        <Card className="p-4 transition-colors hover:border-red/40">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EB0028]/15">
-              <TrendingUp className="h-4 w-4 text-[#EB0028]" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red/15">
+              <TrendingUp className="h-4 w-4 text-red" />
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-2">
@@ -283,7 +283,7 @@ export function WealthDashboardPage() {
       {isLoading ? (
         <Skeleton className="h-36 w-full" />
       ) : (
-        <Card className="relative overflow-hidden border-white/15 bg-[#16161A] p-6">
+        <Card className="relative overflow-hidden border-white/15 bg-card-alt p-6">
           <div
             className="pointer-events-none absolute -top-24 -left-16 h-64 w-[420px] rounded-full opacity-70"
             style={{
@@ -312,7 +312,7 @@ export function WealthDashboardPage() {
                       key={r}
                       onClick={() => setPortfolioRange(r)}
                       className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                        portfolioRange === r ? 'bg-[#F2F2F4] text-[#0A0A0C]' : 'text-[#8E8E96] hover:text-[#F2F2F4]'
+                        portfolioRange === r ? 'bg-text text-[#0A0A0C]' : 'text-text-dim hover:text-text'
                       }`}
                     >
                       {r}
@@ -338,13 +338,13 @@ export function WealthDashboardPage() {
           </div>
           <div className="relative mt-5 flex flex-wrap items-center gap-6 border-t border-white/10 pt-5">
             <div className="flex items-center gap-2">
-              <span className="text-[#3EE6B0]">▲</span>
-              <p className="text-sm font-semibold text-[#3EE6B0] tnum">+{paiseToRupees(portfolioValue)}</p>
+              <span className="text-mint">▲</span>
+              <p className="text-sm font-semibold text-mint tnum">+{paiseToRupees(portfolioValue)}</p>
               <p className="text-[11px] text-white/40">Investments</p>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[#9B8CFF]">▲</span>
-              <p className="text-sm font-semibold text-[#9B8CFF] tnum">+{paiseToRupees(totalFDs)}</p>
+              <span className="text-violet">▲</span>
+              <p className="text-sm font-semibold text-violet tnum">+{paiseToRupees(totalFDs)}</p>
               <p className="text-[11px] text-white/40">
                 {(fds ?? []).length > 0
                   ? `${fds?.length} FD${(fds ?? []).length > 1 ? 's' : ''}`
@@ -352,8 +352,8 @@ export function WealthDashboardPage() {
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[#FF4D66]">▼</span>
-              <p className="text-sm font-semibold text-[#FF4D66] tnum">
+              <span className="text-red-soft">▼</span>
+              <p className="text-sm font-semibold text-red-soft tnum">
                 {totalLoans > 0 ? `−${paiseToRupees(totalLoans)}` : '₹0.00'}
               </p>
               <p className="text-[11px] text-white/40">
@@ -450,7 +450,7 @@ export function WealthDashboardPage() {
                       </div>
                       <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
                         <div
-                          className="h-full rounded-full bg-[#9B8CFF] transition-all"
+                          className="h-full rounded-full bg-violet transition-all"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
@@ -478,7 +478,7 @@ export function WealthDashboardPage() {
           ) : (
             <>
               <div className="mb-4 flex flex-wrap items-baseline gap-x-6 gap-y-2">
-                <p className={`text-2xl font-medium tracking-tight tnum ${realized.total >= 0 ? 'text-[#3EE6B0]' : 'text-[#FF4D66]'}`}>
+                <p className={`text-2xl font-medium tracking-tight tnum ${realized.total >= 0 ? 'text-mint' : 'text-red-soft'}`}>
                   {realized.total >= 0 ? '+' : '−'}
                   {paiseToRupees(Math.abs(realized.total))}
                 </p>
@@ -487,12 +487,12 @@ export function WealthDashboardPage() {
                 </span>
                 {realized.best && (
                   <span className="text-xs text-white/45">
-                    Best <span className="font-semibold text-[#3EE6B0] tnum">+{paiseToRupees(realized.best.profit_paise)}</span> · {realized.best.stock}
+                    Best <span className="font-semibold text-mint tnum">+{paiseToRupees(realized.best.profit_paise)}</span> · {realized.best.stock}
                   </span>
                 )}
                 {realized.worst && (
                   <span className="text-xs text-white/45">
-                    Worst <span className="font-semibold text-[#FF4D66] tnum">−{paiseToRupees(Math.abs(realized.worst.profit_paise))}</span> · {realized.worst.stock}
+                    Worst <span className="font-semibold text-red-soft tnum">−{paiseToRupees(Math.abs(realized.worst.profit_paise))}</span> · {realized.worst.stock}
                   </span>
                 )}
               </div>
@@ -527,7 +527,7 @@ export function WealthDashboardPage() {
                 </p>
                 <p className="text-[10px] text-white/25">invested {paiseToRupees(mfSummary.cost)}</p>
               </div>
-              <p className={`text-sm font-semibold tnum ${mfSummary.pnl >= 0 ? 'text-[#3EE6B0]' : 'text-[#FF4D66]'}`}>
+              <p className={`text-sm font-semibold tnum ${mfSummary.pnl >= 0 ? 'text-mint' : 'text-red-soft'}`}>
                 {mfSummary.pnl >= 0 ? '+' : '−'}
                 {paiseToRupees(Math.abs(mfSummary.pnl))}
               </p>
@@ -553,10 +553,10 @@ export function WealthDashboardPage() {
                 {(loans ?? []).map((l) => (
                   <div key={l.id} className="flex items-center justify-between gap-2 text-sm">
                     <span className="flex min-w-0 items-center gap-2">
-                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#FF4D66]" />
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-soft" />
                       <span className="truncate text-white/70">{l.name}</span>
                     </span>
-                    <span className="font-semibold text-[#FF4D66] tnum">−{paiseToRupees(l.amount)}</span>
+                    <span className="font-semibold text-red-soft tnum">−{paiseToRupees(l.amount)}</span>
                   </div>
                 ))}
               </div>
@@ -581,10 +581,10 @@ export function WealthDashboardPage() {
                 {(fds ?? []).map((f) => (
                   <div key={f.id} className="flex items-center justify-between gap-2 text-sm">
                     <span className="flex min-w-0 items-center gap-2">
-                      <Lock className="h-3 w-3 shrink-0 text-[#3EE6B0]" />
+                      <Lock className="h-3 w-3 shrink-0 text-mint" />
                       <span className="truncate text-white/70">{f.name}</span>
                     </span>
-                    <span className="font-semibold text-[#3EE6B0] tnum">+{paiseToRupees(f.amount)}</span>
+                    <span className="font-semibold text-mint tnum">+{paiseToRupees(f.amount)}</span>
                   </div>
                 ))}
               </div>
