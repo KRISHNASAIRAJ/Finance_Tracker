@@ -5,6 +5,7 @@
  * can trigger an on-demand generation for today.
  */
 
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useState, useCallback } from 'react';
 import {
   StyleSheet,
@@ -15,7 +16,6 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
-  Platform,
   StatusBar,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
@@ -239,7 +239,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   appBar: {
     flexDirection: 'row',

@@ -3,6 +3,7 @@
  * and expiry reminders (3 & 2 days before expiry at 6 PM IST).
  */
 
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useState } from 'react';
 import {
   StyleSheet,
@@ -12,7 +13,6 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  Platform,
   StatusBar,
   Alert,
 } from 'react-native';
@@ -381,7 +381,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   appBar: {
     flexDirection: 'row',

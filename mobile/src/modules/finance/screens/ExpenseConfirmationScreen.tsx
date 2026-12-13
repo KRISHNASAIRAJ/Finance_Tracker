@@ -1,4 +1,4 @@
-﻿/**
+/**
  * ExpenseConfirmationScreen — post-add payment receipt.
  *
  * Clean receipt-card design (Kombai Selects reference): a green success
@@ -7,6 +7,7 @@
  * barcode — springs in beneath. All values come from the saved
  * transaction, never hardcoded. Tapping the receipt replays the entrance.
  */
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useEffect, useRef } from 'react';
 import {
   Animated,
@@ -18,7 +19,6 @@ import {
   SafeAreaView,
   TouchableOpacity,
   Platform,
-  StatusBar,
   Vibration,
 } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
@@ -374,7 +374,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: BG,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   stage: {
     flex: 1,

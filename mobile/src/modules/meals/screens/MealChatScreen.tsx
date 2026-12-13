@@ -3,6 +3,7 @@
  * Type a request like "add a banana to lunch" or "remove the chapati" and the
  * AI proposes structured changes that you review and confirm before applying.
  */
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useState, useRef, useMemo } from 'react';
 import {
   StyleSheet,
@@ -14,8 +15,6 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
-  StatusBar,
   Alert,
 } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
@@ -264,7 +263,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: tc.canvas,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   flex: { flex: 1 },
   appBar: {

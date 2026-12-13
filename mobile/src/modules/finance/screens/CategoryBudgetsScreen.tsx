@@ -2,6 +2,7 @@
  * CategoryBudgetsScreen — manage monthly spend limits per expense category.
  * Shows spent-vs-limit progress for the current month; supports add/edit/delete.
  */
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useMemo, useState } from 'react';
 import {
   StyleSheet,
@@ -11,8 +12,6 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  Platform,
-  StatusBar,
 } from 'react-native';
 import { Modal } from '../../../shared/components/KeyboardModal';
 import { useNavigation } from '@react-navigation/native';
@@ -228,7 +227,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   appBar: {
     flexDirection: 'row',

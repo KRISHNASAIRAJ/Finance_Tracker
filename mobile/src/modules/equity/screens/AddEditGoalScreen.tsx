@@ -2,6 +2,7 @@
  * AddEditGoalScreen — form to create or edit an investment goal with target amount,
  * due date, and priority level.
  */
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useState } from 'react';
 import {
   StyleSheet,
@@ -11,8 +12,6 @@ import {
   ScrollView,
   TextInput,
   TouchableOpacity,
-  Platform,
-  StatusBar,
   Alert,
 } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
@@ -215,7 +214,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   scrollContent: {
     padding: spacing.containerPadding,

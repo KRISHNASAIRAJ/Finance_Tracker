@@ -93,8 +93,15 @@ export interface CreditCard {
 export interface Receivable {
   id: string;
   personName: string;
-  amount: number;   // in paise
+  amount: number;   // in paise — the payable total (cashback NOT included)
   paidAmount: number; // in paise (0 = unpaid)
+  /**
+   * Cashback deducted from the original bill via a −% action, in paise.
+   * Informational only: it is NOT part of `amount`, is never written to the
+   * receive log, and never counts towards totals. It is shown on the entry
+   * and in the share message next to the total ("not included in total").
+   */
+  cashback?: number;
   dueDate: string;  // ISO date string
   note?: string;
   type: 'lent' | 'borrowed';
@@ -249,6 +256,85 @@ export function planGroupReceive(
     pool -= applied;
   }
   return { applied: total - pool, creditPaise: pool, updates, deletes, breakdown };
+}
+
+/**
+ * Cashback helpers for lent/borrowed percentage deductions.
+ *
+ * Tapping −5% (or a custom %) on an entry reduces the payable amount; the
+ * deducted paise are recorded separately as `cashback` on that entry — NOT
+ * included in the amount/total and never written to the receive log. The
+ * share message surfaces it next to the total so the person sees both.
+ */
+
+/** Cashback carried by one row, in paise (0 when absent/invalid). */
+export function receivableCashbackPaise(rec: Pick<Receivable, 'cashback'>): number {
+  return Math.max(0, Math.round(rec.cashback || 0));
+}
+
+/** Total cashback across a person's entries, in paise. */
+export function groupCashbackPaise(items: readonly Receivable[]): number {
+  return items.reduce((sum, r) => sum + receivableCashbackPaise(r), 0);
+}
+
+/**
+ * Deduct `pct`% from `basePaise`: returns the reduced amount and the exact
+ * deducted paise (which becomes cashback). Pure; pct clamped to 0–100.
+ */
+export function applyPercentDiscountPaise(
+  basePaise: number,
+  pct: number,
+): { amountPaise: number; deductedPaise: number } {
+  const base = Math.max(0, Math.round(basePaise || 0));
+  const p = Math.min(100, Math.max(0, Number(pct) || 0));
+  const deductedPaise = Math.round((base * p) / 100);
+  return { amountPaise: base - deductedPaise, deductedPaise };
+}
+
+/** Whole-rupee IN formatting used by the share message (matches legacy output). */
+function shareRupees(paise: number): string {
+  return Math.round(paise / 100).toLocaleString('en-IN');
+}
+
+/**
+ * Build the per-person share text: one `NOTE -> amount DUE DATE` line per
+ * entry (oldest first), then TOTAL, then — only when cashback was deducted —
+ * a CASHBACK line stating it is not included in the total. Pure.
+ */
+export function buildLentGroupShareMessage(items: readonly Receivable[]): string {
+  const sorted = [...items].sort(
+    (a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime(),
+  );
+  const lines = sorted.map((item) => {
+    const d = new Date(item.dueDate);
+    const month = d.toLocaleDateString('en-US', { month: 'long' }).toUpperCase();
+    const day = d.getDate();
+    const suffix =
+      day % 10 === 1 && day !== 11
+        ? 'ST'
+        : day % 10 === 2 && day !== 12
+          ? 'ND'
+          : day % 10 === 3 && day !== 13
+            ? 'RD'
+            : 'TH';
+    const outstanding = (item.amount || 0) - (item.paidAmount || 0);
+    const amountLabel =
+      outstanding < 0
+        ? `ADVANCE CREDIT -${shareRupees(-outstanding)}`
+        : shareRupees(outstanding);
+    const noteLabel = item.note && item.note.trim() ? item.note.trim() : 'CARD';
+    return `${noteLabel} -> ${amountLabel} ${month} ${day}${suffix}`;
+  });
+  const total = sorted.reduce(
+    (sum, item) => sum + ((item.amount || 0) - (item.paidAmount || 0)),
+    0,
+  );
+  let text = `${lines.join('\n')}\n\nTOTAL ${shareRupees(total)}`;
+  const cashback = groupCashbackPaise(sorted);
+  if (cashback > 0) {
+    text += `\nCASHBACK ${shareRupees(cashback)} (NOT INCLUDED IN TOTAL)`;
+  }
+  return text;
 }
 
 export interface BankAccount {
@@ -504,6 +590,7 @@ function enqueueReceivableRow(action: 'create' | 'update', rec: Receivable, user
       paid_amount: rec.paidAmount, due_date: rec.dueDate,
       note: rec.note ?? null, type: rec.type,
       status: rec.status ?? 'pending',
+      cashback: receivableCashbackPaise(rec),
     });
   } catch (e) { console.warn('[FinanceStore] receivable sync failed:', e); }
 }
@@ -965,6 +1052,7 @@ export const useFinanceStore = create<FinanceState>()(
               paid_amount: rec.paidAmount, due_date: rec.dueDate,
               note: rec.note ?? null, type: rec.type,
               status: rec.status ?? 'pending',
+              cashback: receivableCashbackPaise(rec),
             });
           }
         } catch (e) { console.warn('[FinanceStore] sync failed:', e); }
@@ -1012,6 +1100,7 @@ export const useFinanceStore = create<FinanceState>()(
             person_name: rec.personName, amount: rec.amount,
             paid_amount: newPaid, due_date: rec.dueDate,
             note: rec.note ?? null, type: rec.type, status: newStatus,
+            cashback: receivableCashbackPaise(rec),
           });
         } catch (e) { console.warn('[FinanceStore] sync failed:', e); }
       },

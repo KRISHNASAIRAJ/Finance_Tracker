@@ -9,6 +9,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
+import { resolveVoiceLocales } from '../shared/voiceText';
+
 export type VoiceError =
   | 'permission-denied'
   | 'not-supported'
@@ -25,6 +27,9 @@ interface VoiceModule {
   stop: () => Promise<void>;
   abort?: () => Promise<void>;
   getSpeechRecognitionServices?: () => string[];
+  getSupportedLocales?: (options: {
+    androidRecognitionServicePackage?: string;
+  }) => Promise<{ locales: string[]; installedLocales: string[] }>;
   addListener: (
     event: 'result' | 'error' | 'end',
     cb: (e: any) => void,
@@ -85,6 +90,9 @@ export function useVoiceInput(opts: {
   const [supported] = useState(() => loadModule() !== null);
   const [listening, setListening] = useState(false);
   const subscriptions = useRef<Array<{ remove: () => void }>>([]);
+  // Incremented per recognition attempt so stale listeners from a previous
+  // attempt (e.g. before an automatic fallback retry) can ignore events.
+  const sessionRef = useRef(0);
   const callbacks = useRef(opts);
   callbacks.current = opts;
 
@@ -131,73 +139,134 @@ export function useVoiceInput(opts: {
       return;
     }
 
-    cleanupListeners();
-    subscriptions.current.push(
-      mod.addListener('result', (e: any) => {
-        const transcript: string | undefined = e?.results?.[0]?.[0]?.transcript;
-        if (!transcript) return;
-        if (e?.isFinal) callbacks.current.onFinal(transcript);
-        else callbacks.current.onInterim?.(transcript);
-      }),
-      mod.addListener('error', (e: any) => {
-        const code = String(e?.error || e?.message || '');
-        const mapped: VoiceError = /permission|not-allowed|denied/i.test(code)
-          ? 'permission-denied'
-          : /audio|recording/i.test(code)
-            ? 'audio'
-            : /network/i.test(code)
-              ? 'network'
-              : /no-speech|speech-timeout/i.test(code)
-                ? 'no-speech'
-                : /language|locale/i.test(code)
-                  ? 'language'
-                  : /busy|service|unavailable/i.test(code)
-                    ? 'unavailable'
-                    : 'unknown';
-        callbacks.current.onError?.(mapped);
-        setListening(false);
-      }),
-      mod.addListener('end', () => {
-        setListening(false);
-      }),
-    );
+    // Options are read once at start via the callbacks ref; event callbacks
+    // also go through refs, so callers can pass fresh closures freely.
+    const o = callbacks.current;
+    const startSession = ++sessionRef.current;
 
-    try {
-      const o = callbacks.current;
+    // Prefer the Google on-device engine when the device offers it, then
+    // ask that engine which locales are actually installed. Language
+    // switching (Hinglish) is only enabled when ≥2 requested languages
+    // have offline packs — otherwise Android fails the session with a
+    // "language pack not available" error before it starts.
+    let googlePkg: string | undefined;
+    if (o.preferGoogleService && mod.getSpeechRecognitionServices) {
+      try {
+        const services = mod.getSpeechRecognitionServices();
+        if (Array.isArray(services) && services.includes(GOOGLE_ASR_PACKAGE)) {
+          googlePkg = GOOGLE_ASR_PACKAGE;
+        }
+      } catch (e) {
+        __DEV__ && console.warn('[useVoiceInput] suppressed error', e);
+      }
+    }
+
+    let installedLocales: string[] = [];
+    if (mod.getSupportedLocales) {
+      try {
+        const res = await mod.getSupportedLocales(
+          googlePkg ? { androidRecognitionServicePackage: googlePkg } : {},
+        );
+        installedLocales = res?.installedLocales ?? [];
+      } catch (e) {
+        __DEV__ && console.warn('[useVoiceInput] suppressed error', e);
+      }
+    }
+    if (startSession !== sessionRef.current) return;
+
+    const resolution = resolveVoiceLocales({
+      requestedLang: o.lang,
+      languageSwitch: o.languageSwitch,
+      installedLocales,
+    });
+
+    // Fallback ladder for a refused session: level 0 = resolved locales on
+    // the preferred service; level 1 = first installed locale, no switch;
+    // level 2 = omit lang entirely on the system-default service. A
+    // language/unavailable error retries the next level silently instead
+    // of surfacing an error for a pack the device simply does not have.
+    const buildOptions = (level: number): Record<string, unknown> => {
       const startOptions: Record<string, unknown> = {
-        lang: o.lang || 'en-IN',
         interimResults: true,
         continuous: effectiveContinuous(o.continuous),
         maxAlternatives: 1,
       };
+      if (level === 0) startOptions.lang = resolution.lang;
+      else if (level === 1) startOptions.lang = installedLocales[0] || 'en-US';
       if (o.addsPunctuation) startOptions.addsPunctuation = true;
       if (o.contextualStrings?.length) startOptions.contextualStrings = o.contextualStrings;
-      if (o.preferGoogleService && mod.getSpeechRecognitionServices) {
-        try {
-          const services = mod.getSpeechRecognitionServices();
-          if (Array.isArray(services) && services.includes(GOOGLE_ASR_PACKAGE)) {
-            startOptions.androidRecognitionServicePackage = GOOGLE_ASR_PACKAGE;
-          }
-        } catch (e) {
-          __DEV__ && console.warn('[useVoiceInput] suppressed error', e);
-        }
+      if (level < 2 && googlePkg) {
+        startOptions.androidRecognitionServicePackage = googlePkg;
       }
-      if (o.languageSwitch?.length) {
+      if (level === 0 && resolution.languageSwitch?.length) {
         startOptions.androidIntentOptions = {
           EXTRA_LANGUAGE_MODEL: 'free_form',
           EXTRA_ENABLE_LANGUAGE_DETECTION: true,
           EXTRA_ENABLE_LANGUAGE_SWITCH: 'balanced',
-          EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES: o.languageSwitch,
+          EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES: resolution.languageSwitch,
         };
       }
-      mod.start(startOptions);
-      setListening(true);
-    } catch {
-      callbacks.current.onError?.('unknown');
-      setListening(false);
-    }
-    // Options are read once at start via the callbacks ref; event callbacks
-    // also go through refs, so callers can pass fresh closures freely.
+      return startOptions;
+    };
+
+    const begin = (level: number) => {
+      const sid = ++sessionRef.current;
+      cleanupListeners();
+      subscriptions.current.push(
+        mod.addListener('result', (e: any) => {
+          if (sid !== sessionRef.current) return;
+          const transcript: string | undefined = e?.results?.[0]?.[0]?.transcript;
+          if (!transcript) return;
+          if (e?.isFinal) callbacks.current.onFinal(transcript);
+          else callbacks.current.onInterim?.(transcript);
+        }),
+        mod.addListener('error', (e: any) => {
+          if (sid !== sessionRef.current) return;
+          const code = String(e?.error || e?.message || '');
+          const mapped: VoiceError = /permission|not-allowed|denied/i.test(code)
+            ? 'permission-denied'
+            : /audio|recording/i.test(code)
+              ? 'audio'
+              : /network/i.test(code)
+                ? 'network'
+                : /no-speech|speech-timeout/i.test(code)
+                  ? 'no-speech'
+                  : /language|locale/i.test(code)
+                    ? 'language'
+                    : /busy|service|unavailable/i.test(code)
+                      ? 'unavailable'
+                      : 'unknown';
+          if ((mapped === 'language' || mapped === 'unavailable') && level < 2) {
+            void (async () => {
+              try {
+                await mod.stop();
+              } catch (err) {
+                __DEV__ && console.warn('[useVoiceInput] suppressed error', err);
+              }
+              if (sid !== sessionRef.current) return;
+              begin(level + 1);
+            })();
+            return;
+          }
+          callbacks.current.onError?.(mapped);
+          setListening(false);
+        }),
+        mod.addListener('end', () => {
+          if (sid !== sessionRef.current) return;
+          setListening(false);
+        }),
+      );
+
+      try {
+        mod.start(buildOptions(level));
+        setListening(true);
+      } catch {
+        callbacks.current.onError?.('unknown');
+        setListening(false);
+      }
+    };
+
+    begin(0);
   }, [cleanupListeners]);
 
   // Unmount: stop the recognizer too — leaving listeners removed but the mic

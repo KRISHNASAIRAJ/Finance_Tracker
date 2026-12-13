@@ -7,6 +7,8 @@ import {
   isTrackingTime,
   minutesOfDay,
   nextWindowStart,
+  wakeWindowLengthMin,
+  wakeWindowStartForLength,
 } from '../sleepMotion';
 
 const NIGHT = { sleepStartMin: 21 * 60 + 30, sleepEndMin: 9 * 60 + 30 };
@@ -72,5 +74,34 @@ describe('nextWindowStart', () => {
     const next = nextWindowStart(NIGHT, now);
     expect(next.getDate()).toBe(13);
     expect(next.getHours()).toBe(21);
+  });
+});
+
+describe('wake window length (smart alarm custom timing)', () => {
+  it('measures the default 06:30 → 07:00 window as 30 minutes', () => {
+    expect(wakeWindowLengthMin(6 * 60 + 30, 7 * 60)).toBe(30);
+  });
+
+  it('wraps across midnight', () => {
+    expect(wakeWindowLengthMin(23 * 60 + 30, 0 * 60 + 30)).toBe(60);
+  });
+
+  it('startForLength ends the window at the target wake time', () => {
+    expect(wakeWindowStartForLength(7 * 60, 45)).toBe(6 * 60 + 15);
+    expect(wakeWindowStartForLength(7 * 60, 30)).toBe(6 * 60 + 30);
+  });
+
+  it('wraps the start to the previous evening for early targets', () => {
+    expect(wakeWindowStartForLength(0 * 60 + 20, 30)).toBe(23 * 60 + 50);
+  });
+
+  it('clamps length to 1–240 minutes', () => {
+    expect(wakeWindowStartForLength(7 * 60, 0)).toBe(7 * 60 - 1);
+    expect(wakeWindowStartForLength(7 * 60, 999)).toBe(7 * 60 - 240);
+  });
+
+  it('round-trips length → start → length', () => {
+    const start = wakeWindowStartForLength(7 * 60, 90);
+    expect(wakeWindowLengthMin(start, 7 * 60)).toBe(90);
   });
 });

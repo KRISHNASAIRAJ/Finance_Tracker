@@ -39,7 +39,7 @@ export function voiceErrorMessage(err: VoiceError): string {
     case 'audio':
       return 'The microphone is busy right now. Close other recording apps and try again.';
     case 'language':
-      return 'The speech language pack is not available on this device yet. Type instead.';
+      return "This device couldn't load the speech language for voice typing. Type instead, or tap the mic again.";
     case 'unavailable':
       return 'Speech recognition is busy right now. Try again in a moment.';
     default:

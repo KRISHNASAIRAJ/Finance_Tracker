@@ -2,6 +2,7 @@
  * MealLoggerScreen — Daily meal logging with macro tracking, calendar picker, and AI suggestions.
  */
 
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useState, useMemo, useCallback } from 'react';
 import {
   StyleSheet,
@@ -11,7 +12,6 @@ import {
   ScrollView,
   TouchableOpacity,
   Platform,
-  StatusBar,
   TextInput,
   Alert,
   ActivityIndicator,
@@ -834,7 +834,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: tc.canvas,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   appBar: {
     flexDirection: 'row',

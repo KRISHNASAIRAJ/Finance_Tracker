@@ -402,16 +402,18 @@ function TabNavigator() {
           // orange dot (see TabIcon), warm grey inactive tint.
           tabBarActiveTintColor: IS_LIGHT ? '#FFFFFF' : mc.redSoft,
           tabBarInactiveTintColor: IS_LIGHT ? '#7A7A76' : mc.textFaint,
+          // Plain icon-only bar: no text labels under the icons.
+          tabBarLabel: () => null,
           tabBarStyle: showTabBar
             ? {
                 position: 'absolute',
                 left: 14,
                 right: 14,
                 bottom: 12,
-                height: 66,
+                height: 58,
                 paddingBottom: 6,
                 paddingTop: 6,
-                borderRadius: 30,
+                borderRadius: 29,
                 backgroundColor: IS_LIGHT ? mc.cardBlack : mc.card,
                 borderTopWidth: 0,
                 borderWidth: 0,
@@ -422,10 +424,6 @@ function TabNavigator() {
                 elevation: 10,
               }
             : { display: 'none' },
-          tabBarLabelStyle: {
-            fontSize: 11,
-            fontWeight: '600',
-          },
           headerShown: false,
           // Instant tab switches: 'shift' cross-faded/slid the incoming
           // screen while it mounted, stacking under the cards' Rise
@@ -438,27 +436,27 @@ function TabNavigator() {
       <Tab.Screen
         name="HomeTab"
         component={HomeStackNavigator}
-        options={{ tabBarLabel: 'Home' }}
+        options={{ tabBarAccessibilityLabel: 'Home' }}
       />
       <Tab.Screen
         name="FinanceTab"
         component={FinanceStackNavigator}
-        options={{ tabBarLabel: 'Finance' }}
+        options={{ tabBarAccessibilityLabel: 'Finance' }}
       />
       <Tab.Screen
         name="GarageTab"
         component={GarageStackNavigator}
-        options={{ tabBarLabel: 'Garage' }}
+        options={{ tabBarAccessibilityLabel: 'Garage' }}
       />
       <Tab.Screen
         name="TasksTab"
         component={TasksStackNavigator}
-        options={{ tabBarLabel: 'Tasks' }}
+        options={{ tabBarAccessibilityLabel: 'Tasks' }}
       />
       <Tab.Screen
         name="InvestmentsTab"
         component={InvestmentsStackNavigator}
-        options={{ tabBarLabel: 'Wealth' }}
+        options={{ tabBarAccessibilityLabel: 'Wealth' }}
       />
     </Tab.Navigator>
   );

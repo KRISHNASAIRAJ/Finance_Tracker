@@ -1,7 +1,8 @@
-﻿/**
+/**
  * CardChatScreen — AI chat over card terms & conditions via the Groq-backed
  * ai-tnc-query edge function, with chat export support.
  */
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   StyleSheet,
@@ -11,9 +12,6 @@ import {
   ScrollView,
   TextInput,
   TouchableOpacity,
-  Platform,
-  StatusBar,
-  
 } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -325,7 +323,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   appBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',

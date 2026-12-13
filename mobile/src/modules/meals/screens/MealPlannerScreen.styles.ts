@@ -1,4 +1,5 @@
-import { Platform, StatusBar, StyleSheet } from 'react-native';
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
+import { StyleSheet } from 'react-native';
 import { tc, ts, tr, card } from '../../../shared/theme/tracend';
 import { wellBg } from '../mealTheme';
 
@@ -8,7 +9,7 @@ export const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: tc.canvas,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   scrollContent: {
     padding: ts.gutter,

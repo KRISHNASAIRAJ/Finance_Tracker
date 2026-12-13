@@ -4,13 +4,12 @@
  * nutrient input used by every item editor. Token-driven, so dark keeps
  * the original design and light gets the guanmo widget look for free.
  */
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React from 'react';
 import {
   StyleSheet,
   Text,
   View,
-  StatusBar,
-  Platform,
   TouchableOpacity,
   TextInput,
   type KeyboardTypeOptions,
@@ -218,7 +217,7 @@ export const mealChromeStyles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: tc.canvas,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   scroll: { padding: ts.gutter, gap: 14, paddingBottom: 48 },
 });

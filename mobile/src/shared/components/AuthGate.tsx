@@ -1,6 +1,7 @@
 /**
  * AuthGate — Login/skip gate wrapping the app; shows auth screen if unauthenticated.
  */
+import { STATUS_BAR_TOP_INSET } from '../theme/statusBarInset';
 import React, { useEffect, useState } from 'react';
 import {
   StyleSheet,
@@ -10,7 +11,6 @@ import {
   TouchableOpacity,
   SafeAreaView,
   Platform,
-  StatusBar,
   KeyboardAvoidingView,
   AppState,
 } from 'react-native';
@@ -232,7 +232,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   center: {
     flex: 1,

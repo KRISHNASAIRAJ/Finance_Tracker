@@ -23,7 +23,6 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { mc, mr } from '../../../shared/theme/meridian';
 import {
-  AuroraBackdrop,
   Card,
   IconTile,
   Label,
@@ -376,8 +375,6 @@ export default function MainHomeScreen() {
 
   return (
     <Screen bottomInset={120}>
-      {/* Ambient aurora wash drifting behind the header (decorative). */}
-      <AuroraBackdrop />
       {/* Header — date, greeting and the account avatar */}
       <Rise index={0}>
         <View style={styles.header}>

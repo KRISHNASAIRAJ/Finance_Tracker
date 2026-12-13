@@ -91,6 +91,8 @@ export function LentBorrowedPage() {
         note: note.trim() || null,
       }
       if (editing) {
+        // Preserve the mobile-set cashback (informational; not in total).
+        row.cashback = (items ?? []).find((x) => x.id === editing)?.cashback ?? 0
         await updateRecv.mutateAsync({ id: editing, row })
         toast.success('Record updated')
       } else {
@@ -232,6 +234,7 @@ export function LentBorrowedPage() {
                     <p className="text-xs text-white/40 mt-0.5">
                       {isPureCredit ? 'Received' : 'Due'} {formatDate(r.due_date)}{r.note ? ` · ${r.note}` : ''}
                       {isCredit ? ' · adjusts the next expense for this person' : ''}
+                      {(r.cashback ?? 0) > 0 ? ` · Cashback ${paiseToRupees(r.cashback ?? 0)} (not included in total)` : ''}
                     </p>
                   </div>
                   <span className="text-sm font-semibold tnum text-white">

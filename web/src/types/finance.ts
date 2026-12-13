@@ -107,6 +107,8 @@ export interface Receivable {
   type: 'lent' | 'borrowed'
   status?: 'pending' | 'partial' | 'paid' | null
   paid_amount?: number | null
+  /** Paise deducted via -% actions; informational, NOT included in amount. */
+  cashback?: number | null
   created_at?: string
   updated_at?: string
 }

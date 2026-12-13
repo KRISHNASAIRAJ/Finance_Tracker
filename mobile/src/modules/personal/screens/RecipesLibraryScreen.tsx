@@ -2,6 +2,7 @@
  * RecipesLibraryScreen — Recipe list with add, edit, and delete via modal form.
  */
 
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useState } from 'react';
 import {
   StyleSheet,
@@ -11,8 +12,6 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  Platform,
-  StatusBar,
   Share,
 } from 'react-native';
 import { Modal } from '../../../shared/components/KeyboardModal';
@@ -282,7 +281,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   appBar: {
     flexDirection: 'row',

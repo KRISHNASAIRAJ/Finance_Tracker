@@ -2,6 +2,7 @@
  * PortfolioHistoryScreen — daily portfolio snapshot timeline with line chart
  * and delete-snapshot capability.
  */
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useState } from 'react';
 import {
   StyleSheet,
@@ -10,8 +11,6 @@ import {
   SafeAreaView,
   ScrollView,
   TouchableOpacity,
-  Platform,
-  StatusBar,
   Alert,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
@@ -241,7 +240,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   appBar: {
     flexDirection: 'row',

@@ -174,6 +174,23 @@ export function withDefaults(config?: Partial<SleepMotionConfig> | null): SleepM
   return { ...DEFAULT_SLEEP_MOTION_CONFIG, ...(config || {}) };
 }
 
+/**
+ * Wake-window length in minutes (wakeEnd − wakeStart, wrapping midnight).
+ * Pure — drives the smart-alarm preset/custom length chips.
+ */
+export function wakeWindowLengthMin(wakeStartMin: number, wakeEndMin: number): number {
+  return (((wakeEndMin - wakeStartMin) % 1440) + 1440) % 1440;
+}
+
+/**
+ * Wake-window start for a chosen length ending at `wakeEndMin` (the target
+ * wake time). Length clamped to 1–240 minutes. Pure.
+ */
+export function wakeWindowStartForLength(wakeEndMin: number, lengthMin: number): number {
+  const len = Math.min(240, Math.max(1, Math.round(lengthMin || 0)));
+  return (((wakeEndMin - len) % 1440) + 1440) % 1440;
+}
+
 /** Start (or re-arm) the tracker. */
 export async function startMotionTracking(
   config?: Partial<SleepMotionConfig> | null

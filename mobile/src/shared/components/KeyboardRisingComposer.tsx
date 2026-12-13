@@ -33,12 +33,12 @@
  * - Reduce-motion: snaps instantly instead of gliding, on both platforms
  *   the JS listener respects it (Android resize is system-controlled).
  */
+import { STATUS_BAR_TOP_INSET } from '../theme/statusBarInset';
 import React, { useEffect } from 'react';
 import {
   Easing,
   Keyboard,
   Platform,
-  StatusBar,
   StyleSheet,
   type KeyboardEventEasing,
   type StyleProp,
@@ -54,7 +54,7 @@ import useReducedMotion from './meridian/useReducedMotion';
 
 /** Bottom inset the chrome already pads for on Android (status bar). */
 export function keyboardLiftInset(): number {
-  return Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0;
+  return STATUS_BAR_TOP_INSET;
 }
 
 const EASINGS: Record<KeyboardEventEasing, ReturnType<typeof Easing.inOut>> = {

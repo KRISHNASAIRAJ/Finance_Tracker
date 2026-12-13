@@ -427,9 +427,7 @@ export default function CreditCardDetailScreen() {
           </TouchableOpacity>
         </View>
         {cardEmis.length === 0 ? (
-          <Text style={styles.cardFootnote}>
-            No EMIs on this card yet. Add one and each charge posts automatically on your billing day.
-          </Text>
+          <Text style={styles.cardFootnote}>No EMIs yet.</Text>
         ) : (
           cardEmis.map((emi, ei) => (
             <TouchableOpacity
@@ -781,9 +779,6 @@ export default function CreditCardDetailScreen() {
           <View style={styles.sheetOverlay}>
             <View style={styles.sheet}>
               <Text style={styles.sheetTitle}>{editingEmiId ? 'Edit EMI' : 'Add EMI'}</Text>
-              <Text style={styles.sheetSub}>
-                Charges auto-post on your billing day ({formatOrdinal(card.billingDay ?? 1)}) each due period.
-              </Text>
 
               <View style={styles.inputGroup}>
                 <Text style={styles.settingsInputLabel}>LABEL</Text>
@@ -800,7 +795,7 @@ export default function CreditCardDetailScreen() {
               <View style={styles.inputGroup}>
                 <Text style={styles.settingsInputLabel}>AMOUNT PER CHARGE (₹)</Text>
                 <TextInput
-                  style={[styles.settingsTextInput, styles.sheetAmount]}
+                  style={styles.settingsTextInput}
                   value={emiAmount}
                   onChangeText={(t) => setEmiAmount(sanitizeMoneyInput(t))}
                   keyboardType="decimal-pad"
@@ -812,34 +807,42 @@ export default function CreditCardDetailScreen() {
 
               <View style={styles.inputGroup}>
                 <Text style={styles.settingsInputLabel}>FREQUENCY</Text>
-                <View style={styles.freqRow}>
-                  {[
+                {[
+                  [
                     { key: '1', label: 'Monthly' },
                     { key: '2', label: 'Every 2 mo' },
                     { key: '3', label: 'Quarterly' },
+                  ],
+                  [
                     { key: '6', label: 'Every 6 mo' },
                     { key: 'custom', label: 'Custom' },
-                  ].map((f) => {
-                    const active = emiFreqPreset === f.key;
-                    return (
-                      <TouchableOpacity
-                        key={f.key}
-                        style={[styles.freqChip, active && styles.freqChipActive]}
-                        onPress={() => setEmiFreqPreset(f.key)}
-                        activeOpacity={0.75}
-                      >
-                        <Text style={[styles.freqChipText, active && styles.freqChipTextActive]}>{f.label}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
+                  ],
+                ].map((row, ri) => (
+                  <View key={ri} style={[styles.freqRow, ri > 0 && styles.freqRowGap]}>
+                    {row.map((f) => {
+                      const active = emiFreqPreset === f.key;
+                      return (
+                        <TouchableOpacity
+                          key={f.key}
+                          style={[styles.freqChip, active && styles.freqChipActive]}
+                          onPress={() => setEmiFreqPreset(f.key)}
+                          activeOpacity={0.75}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                        >
+                          <Text style={[styles.freqChipText, active && styles.freqChipTextActive]}>{f.label}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                ))}
                 {emiFreqPreset === 'custom' ? (
                   <TextInput
-                    style={[styles.settingsTextInput, { marginTop: 8 }]}
+                    style={[styles.settingsTextInput, styles.emiCustomInput]}
                     value={emiCustomFreq}
                     onChangeText={(t) => setEmiCustomFreq(t.replace(/[^0-9]/g, '').slice(0, 2))}
                     keyboardType="number-pad"
-                    placeholder="Every N months (1-24)"
+                    placeholder="Months"
                     placeholderTextColor={mc.textGhost}
                   />
                 ) : null}
@@ -861,7 +864,7 @@ export default function CreditCardDetailScreen() {
                   </View>
                 </View>
                 <View style={[styles.inputGroup, { flex: 1 }]}>
-                  <Text style={styles.settingsInputLabel}>INSTALLMENTS (BLANK = ONGOING)</Text>
+                  <Text style={styles.settingsInputLabel}>INSTALLMENTS</Text>
                   <TextInput
                     style={styles.settingsTextInput}
                     value={emiInstallments}
@@ -919,16 +922,23 @@ const styles = StyleSheet.create({
   },
   freqRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
+    gap: 8,
+  },
+  freqRowGap: {
+    marginTop: 8,
   },
   freqChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: mr.full ?? 999,
+    flex: 1,
+    height: 44,
+    borderRadius: 14,
     backgroundColor: mc.raised,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: mc.lineSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emiCustomInput: {
+    marginTop: 8,
   },
   freqChipActive: {
     backgroundColor: mc.redSoft,
@@ -947,11 +957,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: mc.raised,
-    borderRadius: 10,
+    borderRadius: 18,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: mc.lineSoft,
     height: 48,
-    paddingHorizontal: 8,
+    paddingHorizontal: 4,
   },
   monthStepperText: {
     fontSize: 14,
@@ -1184,7 +1194,8 @@ const styles = StyleSheet.create({
     backgroundColor: mc.raised,
     borderRadius: 18,
     paddingHorizontal: 14,
-    paddingVertical: 13,
+    height: 48,
+    paddingVertical: 12,
     fontSize: 15,
     color: mc.text,
   },
@@ -1195,7 +1206,7 @@ const styles = StyleSheet.create({
     backgroundColor: mc.raised,
     borderRadius: 18,
     paddingHorizontal: 12,
-    paddingVertical: 13,
+    height: 48,
   },
   settingsDateText: {
     fontSize: 13,

@@ -35,7 +35,7 @@ import {
   SegmentedControl,
   StackedShareBar,
 } from '../../../shared/components/meridian';
-import { useFinanceStore, Receivable, ExpectedIncome, personAdvanceCreditPaise, receivablePersonKey } from '../store';
+import { useFinanceStore, Receivable, ExpectedIncome, personAdvanceCreditPaise, receivablePersonKey, applyPercentDiscountPaise, buildLentGroupShareMessage } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import { sanitizeMoneyInput } from '../../../shared/moneyInput';
@@ -55,6 +55,11 @@ export default function LentBorrowedScreen() {
   const [personName, setPersonName] = useState('');
   const [amount, setAmount] = useState('');
   const [quickAmount, setQuickAmount] = useState('');
+  // Cashback deducted via −% actions (paise on save). Informational only:
+  // not part of the amount/total and never written to the receive log.
+  const [cashbackAmount, setCashbackAmount] = useState('');
+  const [customPercent, setCustomPercent] = useState('');
+  const [customPercentVisible, setCustomPercentVisible] = useState(false);
   const [notes, setNotes] = useState('');
   const [entryType, setEntryType] = useState<'lent' | 'borrowed'>('lent');
   
@@ -171,85 +176,115 @@ export default function LentBorrowedScreen() {
       ? receiveTypedPaise - receivePositiveOutstanding
       : 0;
 
-  const remainingFor = (items: Receivable[]) =>
-    items.reduce((sum, item) => sum + ((item.amount || 0) - (item.paidAmount || 0)), 0);
-
   const outstandingOf = (item: Receivable) => item.amount - (item.paidAmount || 0);
 
-  const applyQuickMath = (mode: 'plus' | 'minus' | 'minus5', target: 'amount' | 'quick' = 'quick') => {
-    if (selectedItem) {
-      const typed = parseFloat(quickAmount);
-      if (isNaN(typed) || typed <= 0) {
-        Alert.alert('Enter the new amount first');
-        return;
-      }
-      const typedPaise = Math.round(typed * 100);
-      const current = parseFloat(amount || '0');
-      const base = isNaN(current) ? 0 : Math.round(current * 100);
-      let result: number;
-      if (mode === 'plus') result = base + typedPaise;
-      else if (mode === 'minus') result = Math.max(0, base - typedPaise);
-      else result = base + Math.round(typedPaise * 0.95);
-      setAmount((result / 100).toString());
-      setQuickAmount('');
-      return;
-    }
-
+  const amountPaiseNow = () => {
     const current = parseFloat(amount || '0');
-    const base = isNaN(current) ? 0 : Math.round(current * 100);
+    return isNaN(current) ? 0 : Math.round(current * 100);
+  };
 
-    if (target === 'amount') {
-      if (mode === 'minus5') {
-        if (base <= 0) {
-          Alert.alert('Enter the initial amount first');
-          return;
-        }
-        setAmount((Math.round(base * 0.95) / 100).toString());
-        return;
-      }
-      const typed = parseFloat(quickAmount);
-      if (isNaN(typed) || typed <= 0) {
-        Alert.alert('Enter the quick amount first');
-        return;
-      }
-      const typedPaise = Math.round(typed * 100);
-      const result = mode === 'plus' ? base + typedPaise : Math.max(0, base - typedPaise);
-      setAmount((result / 100).toString());
-      setQuickAmount('');
-      return;
-    }
-
+  const quickPaiseNow = () => {
     const typed = parseFloat(quickAmount);
-    if (isNaN(typed) || typed <= 0) {
+    return isNaN(typed) || typed <= 0 ? 0 : Math.round(typed * 100);
+  };
+
+  const addCashbackPaise = (deductedPaise: number) => {
+    if (deductedPaise <= 0) return;
+    const current = parseFloat(cashbackAmount || '0');
+    const currentPaise = isNaN(current) ? 0 : Math.round(current * 100);
+    setCashbackAmount(((currentPaise + deductedPaise) / 100).toString());
+  };
+
+  // + / − : apply the quick amount to the entry amount.
+  const applyPlusMinus = (sign: 1 | -1) => {
+    const quickPaise = quickPaiseNow();
+    if (quickPaise <= 0) {
       Alert.alert('Enter the quick amount first');
       return;
     }
-    const typedPaise = Math.round(typed * 100);
-    let result: number;
-    if (mode === 'plus') result = base + typedPaise;
-    else if (mode === 'minus') result = Math.max(0, base - typedPaise);
-    else result = base + Math.round(typedPaise * 0.95);
+    const base = amountPaiseNow();
+    const result = sign > 0 ? base + quickPaise : Math.max(0, base - quickPaise);
     setAmount((result / 100).toString());
     setQuickAmount('');
   };
 
+  // −% : deduct a percentage and record the exact deducted paise as
+  // cashback. Acts on the quick amount when one is typed (add it back
+  // discounted), otherwise on the amount itself.
+  const applyPercent = (pct: number) => {
+    const base = amountPaiseNow();
+    const quickPaise = quickPaiseNow();
+    if (quickPaise > 0) {
+      const discounted = applyPercentDiscountPaise(quickPaise, pct);
+      setAmount(((base + discounted.amountPaise) / 100).toString());
+      addCashbackPaise(discounted.deductedPaise);
+      setQuickAmount('');
+      return;
+    }
+    if (base <= 0) {
+      Alert.alert('Enter the amount first');
+      return;
+    }
+    const discounted = applyPercentDiscountPaise(base, pct);
+    setAmount((discounted.amountPaise / 100).toString());
+    addCashbackPaise(discounted.deductedPaise);
+  };
+
+  const applyCustomPercent = () => {
+    const pct = parseFloat(customPercent);
+    if (isNaN(pct) || pct <= 0 || pct > 100) {
+      Alert.alert('Enter a percentage between 1 and 100');
+      return;
+    }
+    applyPercent(pct);
+    setCustomPercent('');
+    setCustomPercentVisible(false);
+  };
+
+  // One calculator strip for both add and edit: + / − apply the quick
+  // amount, −5% deducts 5% as cashback, % opens the custom-percentage row.
+  const calcRow = (
+    <View style={styles.calcRow}>
+      <TouchableOpacity
+        style={styles.calcBtn}
+        onPress={() => applyPlusMinus(1)}
+        accessibilityLabel="Add quick amount"
+        accessibilityRole="button"
+      >
+        <Ionicons name="add" size={20} color={mc.mint} />
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={styles.calcBtn}
+        onPress={() => applyPlusMinus(-1)}
+        accessibilityLabel="Subtract quick amount"
+        accessibilityRole="button"
+      >
+        <Ionicons name="remove" size={20} color={mc.redSoft} />
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={styles.calcBtn}
+        onPress={() => applyPercent(5)}
+        accessibilityLabel="Deduct 5 percent as cashback"
+        accessibilityRole="button"
+      >
+        <Text style={[styles.calcBtnText, { color: mc.amber }]}>−5%</Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={[styles.calcBtn, customPercentVisible && styles.calcBtnActive]}
+        onPress={() => setCustomPercentVisible((v) => !v)}
+        accessibilityLabel="Custom percentage"
+        accessibilityRole="button"
+        accessibilityState={{ selected: customPercentVisible }}
+      >
+        <Text style={[styles.calcBtnText, { color: mc.amber }]}>%</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
   const copyGroupDetails = async (group: { personName: string; items: Receivable[] }) => {
-    const sorted = [...group.items].sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
-    const lines = sorted.map((item) => {
-      const d = new Date(item.dueDate);
-      const month = d.toLocaleDateString('en-US', { month: 'long' }).toUpperCase();
-      const day = d.getDate();
-      const suffix = day % 10 === 1 && day !== 11 ? 'ST' : day % 10 === 2 && day !== 12 ? 'ND' : day % 10 === 3 && day !== 13 ? 'RD' : 'TH';
-      const outstanding = (item.amount || 0) - (item.paidAmount || 0);
-      const amountLabel =
-        outstanding < 0
-          ? `ADVANCE CREDIT -${Math.round(-outstanding / 100).toLocaleString('en-IN')}`
-          : Math.round(outstanding / 100).toLocaleString('en-IN');
-      const noteLabel = item.note && item.note.trim() ? item.note.trim() : 'CARD';
-      return `${noteLabel} -> ${amountLabel} ${month} ${day}${suffix}`;
-    });
-    const total = remainingFor(sorted);
-    const text = `${lines.join('\n')}\n\nTOTAL ${Math.round(total / 100).toLocaleString('en-IN')}`;
+    // Shared builder: lines + TOTAL + (when deducted) a CASHBACK line marked
+    // "NOT INCLUDED IN TOTAL" right under the total.
+    const text = buildLentGroupShareMessage(group.items);
     // Native share sheet (WhatsApp, Instagram, Telegram, ...) with a
     // clipboard fallback only when sharing genuinely fails — dismissing
     // the sheet must NOT copy.
@@ -267,6 +302,9 @@ export default function LentBorrowedScreen() {
     setPersonName('');
     setAmount('');
     setQuickAmount('');
+    setCashbackAmount('');
+    setCustomPercent('');
+    setCustomPercentVisible(false);
     setNotes('');
     setSelectedDate(new Date());
     setEntryType(activeTab);
@@ -278,6 +316,9 @@ export default function LentBorrowedScreen() {
     setPersonName(item.personName);
     setAmount((item.amount / 100).toString());
     setQuickAmount('');
+    setCashbackAmount(item.cashback ? (item.cashback / 100).toString() : '');
+    setCustomPercent('');
+    setCustomPercentVisible(false);
     setNotes(item.note || '');
     setEntryType(item.type);
     
@@ -303,11 +344,16 @@ export default function LentBorrowedScreen() {
     }
 
     const paiseAmount = toPaise(rawAmount);
+    const cashbackPaise = Math.max(
+      0,
+      Math.round((parseFloat(cashbackAmount) || 0) * 100),
+    );
 
     if (selectedItem) {
       editReceivable(selectedItem.id, {
         personName: personName.trim(),
         amount: paiseAmount,
+        cashback: cashbackPaise,
         note: notes.trim(),
         dueDate: selectedDate.toISOString(),
         type: entryType,
@@ -316,6 +362,7 @@ export default function LentBorrowedScreen() {
       const result = addReceivable({
         personName: personName.trim(),
         amount: paiseAmount,
+        cashback: cashbackPaise,
         paidAmount: 0,
         note: notes.trim(),
         dueDate: selectedDate.toISOString(),
@@ -895,27 +942,6 @@ export default function LentBorrowedScreen() {
 
             {!selectedItem && (
               <>
-                <View style={styles.quickMathRow}>
-                  <TouchableOpacity
-                    style={[styles.quickMathBtn, { borderColor: mc.mint }]}
-                    onPress={() => applyQuickMath('plus', 'amount')}
-                  >
-                    <Text style={[styles.quickMathBtnText, { color: mc.mint }]}>+</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.quickMathBtn, { borderColor: mc.redSoft }]}
-                    onPress={() => applyQuickMath('minus', 'amount')}
-                  >
-                    <Text style={[styles.quickMathBtnText, { color: mc.redSoft }]}>−</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.quickMathBtn, { borderColor: mc.amber }]}
-                    onPress={() => applyQuickMath('minus5', 'amount')}
-                  >
-                    <Text style={[styles.quickMathBtnText, { color: mc.amber }]}>−5%</Text>
-                  </TouchableOpacity>
-                </View>
-
                 <View style={styles.inputGroup}>
                   <Text style={styles.inputLabel}>QUICK AMOUNT (₹)</Text>
                   <TextInput
@@ -923,32 +949,13 @@ export default function LentBorrowedScreen() {
                     placeholder="0.00"
                     placeholderTextColor={mc.textFaint}
                     keyboardType="decimal-pad"
-                  maxLength={12}
+                    maxLength={12}
                     value={quickAmount}
                     onChangeText={(t) => setQuickAmount(sanitizeMoneyInput(t))}
                   />
                 </View>
 
-                <View style={styles.quickMathRow}>
-                  <TouchableOpacity
-                    style={[styles.quickMathBtn, { borderColor: mc.mint }]}
-                    onPress={() => applyQuickMath('plus', 'quick')}
-                  >
-                    <Text style={[styles.quickMathBtnText, { color: mc.mint }]}>+</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.quickMathBtn, { borderColor: mc.redSoft }]}
-                    onPress={() => applyQuickMath('minus', 'quick')}
-                  >
-                    <Text style={[styles.quickMathBtnText, { color: mc.redSoft }]}>−</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.quickMathBtn, { borderColor: mc.amber }]}
-                    onPress={() => applyQuickMath('minus5', 'quick')}
-                  >
-                    <Text style={[styles.quickMathBtnText, { color: mc.amber }]}>−5%</Text>
-                  </TouchableOpacity>
-                </View>
+                {calcRow}
               </>
             )}
 
@@ -967,39 +974,63 @@ export default function LentBorrowedScreen() {
                   </Text>
                 ) : null}
                 <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>QUICK AMOUNT (₹)</Text>
-                <TextInput
-                  style={styles.textInput}
-                  placeholder="0.00"
-                  placeholderTextColor={mc.textFaint}
-                  keyboardType="decimal-pad"
-                  maxLength={12}
-                  value={quickAmount}
-                  onChangeText={(t) => setQuickAmount(sanitizeMoneyInput(t))}
-                />
-              </View>
-              <View style={styles.quickMathRow}>
-                <TouchableOpacity
-                  style={[styles.quickMathBtn, { borderColor: mc.mint }]}
-                  onPress={() => applyQuickMath('plus')}
-                >
-                  <Text style={[styles.quickMathBtnText, { color: mc.mint }]}>+</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.quickMathBtn, { borderColor: mc.redSoft }]}
-                  onPress={() => applyQuickMath('minus')}
-                >
-                  <Text style={[styles.quickMathBtnText, { color: mc.redSoft }]}>−</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.quickMathBtn, { borderColor: mc.amber }]}
-                  onPress={() => applyQuickMath('minus5')}
-                >
-<Text style={[styles.quickMathBtnText, { color: mc.amber }]}>−5%</Text>
-                  </TouchableOpacity>
+                  <Text style={styles.inputLabel}>QUICK AMOUNT (₹)</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="0.00"
+                    placeholderTextColor={mc.textFaint}
+                    keyboardType="decimal-pad"
+                    maxLength={12}
+                    value={quickAmount}
+                    onChangeText={(t) => setQuickAmount(sanitizeMoneyInput(t))}
+                  />
                 </View>
+                {calcRow}
               </View>
             )}
+
+            {customPercentVisible ? (
+              <View style={styles.customPctRow}>
+                <View style={styles.customPctInputWrap}>
+                  <TextInput
+                    style={styles.customPctInput}
+                    placeholder="Percentage"
+                    placeholderTextColor={mc.textFaint}
+                    keyboardType="decimal-pad"
+                    maxLength={6}
+                    value={customPercent}
+                    onChangeText={(t) =>
+                      setCustomPercent(t.replace(/[^0-9.]/g, '').slice(0, 6))
+                    }
+                  />
+                  <Text style={styles.customPctSuffix}>%</Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.customPctApply}
+                  onPress={applyCustomPercent}
+                  accessibilityLabel="Apply custom percentage"
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.customPctApplyText}>Apply</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+
+            <View style={styles.inputGroup}>
+              <View style={styles.labelRow}>
+                <Text style={styles.inputLabel}>CASHBACK (₹)</Text>
+                <Text style={styles.labelHint}>NOT INCLUDED IN TOTAL</Text>
+              </View>
+              <TextInput
+                style={styles.textInput}
+                placeholder="0.00"
+                placeholderTextColor={mc.textFaint}
+                keyboardType="decimal-pad"
+                maxLength={12}
+                value={cashbackAmount}
+                onChangeText={(t) => setCashbackAmount(sanitizeMoneyInput(t))}
+              />
+            </View>
 
             {/* Date Picker trigger */}
             <View style={styles.inputGroup}>
@@ -1596,16 +1627,17 @@ const styles = StyleSheet.create({
     backgroundColor: mc.raised,
     borderRadius: 18,
     paddingHorizontal: 14,
+    height: 48,
   },
   textInputInner: {
     flex: 1,
-    paddingVertical: 14,
+    paddingVertical: 0,
     color: mc.text,
     fontSize: 15,
   },
   amountInput: {
     fontSize: 20,
-    paddingVertical: 15,
+    paddingVertical: 10,
   },
   inputGroup: {
     gap: 6,
@@ -1620,29 +1652,89 @@ const styles = StyleSheet.create({
     backgroundColor: mc.raised,
     borderRadius: 18,
     paddingHorizontal: 14,
-    paddingVertical: 14,
+    height: 48,
+    paddingVertical: 12,
     color: mc.text,
     fontSize: 15,
   },
   quickMathGroup: {
-    gap: 8,
-  },
-  quickMathRow: {
-    flexDirection: 'row',
     gap: 10,
   },
-  quickMathBtn: {
-    width: 44,
-    height: 40,
-    borderRadius: 12,
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
+  },
+  labelHint: {
+    fontSize: 9,
+    letterSpacing: 1,
+    fontWeight: '600',
+    color: mc.amber,
+  },
+  calcRow: {
+    flexDirection: 'row',
+    gap: 8,
     backgroundColor: mc.raised,
+    borderRadius: 18,
+    padding: 8,
+  },
+  calcBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: mc.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: mc.lineSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  quickMathBtnText: {
-    fontSize: 20,
-    fontWeight: '600',
+  calcBtnActive: {
+    borderColor: mc.amber,
+    backgroundColor: mc.amberDim,
+  },
+  calcBtnText: {
+    fontSize: 16,
+    fontWeight: '700',
     color: mc.text,
+  },
+  customPctRow: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'stretch',
+  },
+  customPctInputWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: mc.raised,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    height: 48,
+  },
+  customPctInput: {
+    flex: 1,
+    color: mc.text,
+    fontSize: 15,
+    paddingVertical: 0,
+  },
+  customPctSuffix: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: mc.amber,
+    marginLeft: 6,
+  },
+  customPctApply: {
+    paddingHorizontal: 18,
+    borderRadius: 18,
+    backgroundColor: mc.amberDim,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  customPctApplyText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: mc.amber,
   },
   datePickerTrigger: {
     flexDirection: 'row',
@@ -1651,7 +1743,7 @@ const styles = StyleSheet.create({
     backgroundColor: mc.raised,
     borderRadius: 18,
     paddingHorizontal: 14,
-    paddingVertical: 13,
+    height: 48,
   },
   datePickerText: {
     fontSize: 15,

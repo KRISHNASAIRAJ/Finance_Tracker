@@ -4,6 +4,7 @@
  * The dashboard keeps its history compact; this page shows the full list with
  * the details of each night and lets you edit or delete a log.
  */
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useMemo, useState } from 'react';
 import {
   StyleSheet,
@@ -14,7 +15,6 @@ import {
   TouchableOpacity,
   TextInput,
   Platform,
-  StatusBar,
   Alert,
 } from 'react-native';
 import { Modal } from '../../../shared/components/KeyboardModal';
@@ -274,7 +274,7 @@ export default function SleepHistoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0 },
+  container: { flex: 1, backgroundColor: colors.background, paddingTop: STATUS_BAR_TOP_INSET },
   appBar: { flexDirection: 'row', alignItems: 'center', height: 64, paddingHorizontal: spacing.containerPadding, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   iconBtn: { padding: 8, borderRadius: rounded.full },
   appBarTitle: { fontSize: 18, fontWeight: '700', color: colors.onSurface },

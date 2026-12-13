@@ -2,6 +2,7 @@
  * WeightTrackerScreen — Weight logging with SVG trend chart and CRUD entries.
  */
 
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useState, useMemo } from 'react';
 import {
   StyleSheet,
@@ -12,7 +13,6 @@ import {
   TouchableOpacity,
   TextInput,
   Platform,
-  StatusBar,
   Alert,
 } from 'react-native';
 import { Modal } from '../../../shared/components/KeyboardModal';
@@ -314,7 +314,7 @@ export default function WeightTrackerScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: tc.canvas, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0 },
+  container: { flex: 1, backgroundColor: tc.canvas, paddingTop: STATUS_BAR_TOP_INSET },
   scroll: { padding: ts.gutter, gap: 14, paddingBottom: 40 },
 
   heroCard: {

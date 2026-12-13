@@ -9,12 +9,11 @@
  * Voice uses on-device speech recognition (expo-speech-recognition);
  * audio never leaves the phone. Text input always works as fallback.
  */
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Platform,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -934,7 +933,7 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: mc.canvas,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 6 },
   circleBtn: {

@@ -2,6 +2,7 @@
  * DietViewerScreen — Static weekly diet plan viewer with per-day meal timings.
  */
 
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React from 'react';
 import {
   StyleSheet,
@@ -10,8 +11,6 @@ import {
   SafeAreaView,
   ScrollView,
   TouchableOpacity,
-  Platform,
-  StatusBar,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { tc, ts, tr, card } from '../../../shared/theme/tracend';
@@ -279,7 +278,7 @@ export default function DietViewerScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: tc.canvas, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0 },
+  container: { flex: 1, backgroundColor: tc.canvas, paddingTop: STATUS_BAR_TOP_INSET },
   appBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', height: 64, paddingHorizontal: ts.gutter, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: tc.border },
   appBarCenter: { alignItems: 'center' },
   appBarTitle: { fontSize: 17, fontWeight: '700', color: tc.textPrimary, letterSpacing: -0.3 },

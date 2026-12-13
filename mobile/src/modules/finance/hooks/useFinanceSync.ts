@@ -417,6 +417,7 @@ const TABLE_MAP: SyncTable[] = [
         personName: r.person_name as string ?? "",
         amount: r.amount as number ?? 0,
         paidAmount: (r.paid_amount as number) ?? 0,
+        cashback: (r.cashback as number) ?? 0,
         dueDate: r.due_date as string ?? "",
         note: r.note as string ?? undefined,
         type: (r.type as "lent" | "borrowed") ?? "lent",
@@ -429,7 +430,7 @@ const TABLE_MAP: SyncTable[] = [
       return (items as Receivable[]).map((r) => ({
         id: r.id, user_id: userId, person_name: r.personName, amount: r.amount,
         due_date: r.dueDate, note: r.note ?? null, type: r.type, status: r.status ?? 'pending',
-        paid_amount: r.paidAmount ?? 0,
+        paid_amount: r.paidAmount ?? 0, cashback: r.cashback ?? 0,
       }));
     },
   },

@@ -7,7 +7,7 @@ import {
   ToastAndroid, TouchableOpacity,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { CommonActions, NavigationContainer } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import * as TaskManager from 'expo-task-manager';
@@ -540,7 +540,9 @@ export default function App() {
           <LoadingScreen />
         </LoadingBoundary>
         <AuthGate>
-          <SafeAreaProvider>
+          {/* initialWindowMetrics gives correct insets on the first frame
+              (no content-under-status-bar flash before the provider measures). */}
+          <SafeAreaProvider initialMetrics={initialWindowMetrics}>
             <NavigationContainer ref={navigationRef} theme={navigationTheme}>
               <StatusBar style={IS_LIGHT ? 'dark' : 'light'} />
               <RestorePrompt />

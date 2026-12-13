@@ -13,6 +13,7 @@
  * alarm per item/date, deduped); saving, deleting or marking purchased
  * triggers a full reminder rebuild.
  */
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -23,7 +24,6 @@ import {
   Pressable,
   ScrollView,
   Share,
-  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -1063,7 +1063,7 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: mc.canvas,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   // Header / list chrome
   listHeader: {
