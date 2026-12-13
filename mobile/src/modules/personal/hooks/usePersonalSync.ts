@@ -669,7 +669,18 @@ async function doPull(userId: string) {
       const currentEntries = sleepStore.getState().entries as any[];
       let mergedAll = currentEntries.map((e: any) => {
         const upd = cloudUpdates.get(e.id);
-        if (upd) return stableEqual(e, upd) ? e : upd;
+        if (upd) {
+          if (stableEqual(e, upd)) return e;
+          // Device-local fields have no DB column — a cloud win must not
+          // wipe the widget's stored lane segments or the answered state of
+          // the one-time morning question.
+          return {
+            ...upd,
+            stageSegments: upd.stageSegments ?? e.stageSegments,
+            ambiguousWake: upd.ambiguousWake ?? e.ambiguousWake,
+            wakePromptAnswered: e.wakePromptAnswered ?? upd.wakePromptAnswered,
+          };
+        }
         const r = liveRefresh.get(e.id);
         return r && !stableEqual(e, { ...e, ...r }) ? { ...e, ...r } : e;
       });

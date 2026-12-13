@@ -17,6 +17,7 @@ import { peekPending } from './pendingRegistry';
 import { useSleepStore } from '../modules/sleep/store';
 import {
   DEFAULT_SLEEP_MOTION_CONFIG,
+  ensureAutoTrackingArmed,
   getMotionBuckets,
   isSleepMotionAvailable,
 } from '../modules/sleep/sleepMotion';
@@ -230,6 +231,17 @@ export async function registerSleepLiveSync(): Promise<boolean> {
 
 /** Fire-and-forget push — called on every app open/foreground. */
 export function triggerSleepLiveSync(): void {
+  // Arm automatic tracking (one-time on-by-default migration + heal a dead
+  // service / lost window alarm) — tracking must start at the night window
+  // even if the user never opens Sleep settings that day.
+  try {
+    const sleepState = useSleepStore.getState();
+    ensureAutoTrackingArmed(sleepState.autoConfig, (patch) =>
+      useSleepStore.getState().setAutoConfig(patch)
+    ).catch(() => {});
+  } catch (e) {
+    warnSuppressed(e);
+  }
   pushLiveNight().catch(() => {});
   // Foreground catch-up in case the hourly task was throttled / missed.
   maybePostSleepSummary().catch(() => {});

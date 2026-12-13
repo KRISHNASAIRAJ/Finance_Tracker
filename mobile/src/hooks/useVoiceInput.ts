@@ -7,6 +7,7 @@
  * is unavailable (Expo Go, denied permission, emulator without engine).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform } from 'react-native';
 
 export type VoiceError =
   | 'permission-denied'
@@ -14,6 +15,8 @@ export type VoiceError =
   | 'audio'
   | 'network'
   | 'no-speech'
+  | 'language'
+  | 'unavailable'
   | 'unknown';
 
 interface VoiceModule {
@@ -21,10 +24,26 @@ interface VoiceModule {
   start: (options: Record<string, unknown>) => void;
   stop: () => Promise<void>;
   abort?: () => Promise<void>;
+  getSpeechRecognitionServices?: () => string[];
   addListener: (
     event: 'result' | 'error' | 'end',
     cb: (e: any) => void,
   ) => { remove: () => void };
+}
+
+/** Google on-device ASR service — the same engine Gboard voice typing uses. */
+const GOOGLE_ASR_PACKAGE = 'com.google.android.as';
+
+/**
+ * Continuous recognition is unsupported on Android 12 and below (the library
+ * only wires it through on newer releases) — requesting it there would just
+ * error, so fall back to one-shot segments the caller can re-tap.
+ */
+function effectiveContinuous(requested?: boolean): boolean {
+  if (!requested) return false;
+  if (Platform.OS !== 'android') return true;
+  const v = Platform.Version;
+  return typeof v === 'number' && v >= 33;
 }
 
 function loadModule(): VoiceModule | null {
@@ -42,6 +61,26 @@ export function useVoiceInput(opts: {
   onInterim?: (text: string) => void;
   onError?: (error: VoiceError) => void;
   lang?: string;
+  /**
+   * Keep listening across multiple final segments until stopped (dictation).
+   * Several finals arrive; interim results restart after each. Android 13+.
+   */
+  continuous?: boolean;
+  /**
+   * Formatted output — capitalization and punctuation (Android
+   * EXTRA_ENABLE_FORMATTING "quality", iOS addsPunctuation). This is what
+   * makes transcripts read like Gboard voice typing instead of raw words.
+   */
+  addsPunctuation?: boolean;
+  /** Vocabulary biasing (Android EXTRA_BIASING_STRINGS, iOS contextualStrings). */
+  contextualStrings?: string[];
+  /** Prefer the Google on-device engine when the device offers it. */
+  preferGoogleService?: boolean;
+  /**
+   * Allow the recognizer to switch between these languages mid-utterance
+   * (e.g. ['en-IN', 'hi-IN'] for Hinglish). Android only.
+   */
+  languageSwitch?: string[];
 }) {
   const [supported] = useState(() => loadModule() !== null);
   const [listening, setListening] = useState(false);
@@ -110,7 +149,11 @@ export function useVoiceInput(opts: {
               ? 'network'
               : /no-speech|speech-timeout/i.test(code)
                 ? 'no-speech'
-                : 'unknown';
+                : /language|locale/i.test(code)
+                  ? 'language'
+                  : /busy|service|unavailable/i.test(code)
+                    ? 'unavailable'
+                    : 'unknown';
         callbacks.current.onError?.(mapped);
         setListening(false);
       }),
@@ -120,21 +163,59 @@ export function useVoiceInput(opts: {
     );
 
     try {
-      mod.start({
-        lang: opts.lang || 'en-IN',
+      const o = callbacks.current;
+      const startOptions: Record<string, unknown> = {
+        lang: o.lang || 'en-IN',
         interimResults: true,
-        continuous: false,
+        continuous: effectiveContinuous(o.continuous),
         maxAlternatives: 1,
-      });
+      };
+      if (o.addsPunctuation) startOptions.addsPunctuation = true;
+      if (o.contextualStrings?.length) startOptions.contextualStrings = o.contextualStrings;
+      if (o.preferGoogleService && mod.getSpeechRecognitionServices) {
+        try {
+          const services = mod.getSpeechRecognitionServices();
+          if (Array.isArray(services) && services.includes(GOOGLE_ASR_PACKAGE)) {
+            startOptions.androidRecognitionServicePackage = GOOGLE_ASR_PACKAGE;
+          }
+        } catch (e) {
+          __DEV__ && console.warn('[useVoiceInput] suppressed error', e);
+        }
+      }
+      if (o.languageSwitch?.length) {
+        startOptions.androidIntentOptions = {
+          EXTRA_LANGUAGE_MODEL: 'free_form',
+          EXTRA_ENABLE_LANGUAGE_DETECTION: true,
+          EXTRA_ENABLE_LANGUAGE_SWITCH: 'balanced',
+          EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES: o.languageSwitch,
+        };
+      }
+      mod.start(startOptions);
       setListening(true);
     } catch {
       callbacks.current.onError?.('unknown');
       setListening(false);
     }
-    // lang is read once at start; callbacks go through refs.
+    // Options are read once at start via the callbacks ref; event callbacks
+    // also go through refs, so callers can pass fresh closures freely.
   }, [cleanupListeners]);
 
-  useEffect(() => cleanupListeners, [cleanupListeners]);
+  // Unmount: stop the recognizer too — leaving listeners removed but the mic
+  // live would keep recording (and block the next session with "busy").
+  useEffect(
+    () => () => {
+      cleanupListeners();
+      const mod = loadModule();
+      if (mod) {
+        try {
+          void Promise.resolve(mod.stop()).catch(() => {});
+        } catch (e) {
+          __DEV__ && console.warn('[useVoiceInput] suppressed error', e);
+        }
+      }
+    },
+    [cleanupListeners]
+  );
 
   return { supported, listening, start, stop };
 }

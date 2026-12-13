@@ -10,6 +10,7 @@
  * and `isSleepMotionAvailable()` returns false.
  */
 import { NativeModules, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 /**
  * How readily movement counts as "awake".
@@ -87,7 +88,11 @@ export interface MotionBucket {
 }
 
 export const DEFAULT_SLEEP_MOTION_CONFIG: SleepMotionConfig = {
-  enabled: false,
+  // On by default: the tracker starts itself when the night window opens
+  // (native exact alarm) — no nightly tap needed. The dashboard toggle can
+  // still turn it off; that choice is then respected (see the one-time
+  // autostart migration in ensureAutoTrackingArmed).
+  enabled: true,
   sensitivity: 'medium',
   sleepStartMin: 21 * 60 + 30, // 21:30
   sleepEndMin: 9 * 60 + 30, // 09:30 (next day)
@@ -179,6 +184,47 @@ export async function startMotionTracking(
     return true;
   } catch {
     return false;
+  }
+}
+
+const AUTOSTART_FLAG_KEY = 'meridian-sleep-autostart-v1';
+
+/**
+ * Arm automatic tracking on app open/foreground — no nightly tap required.
+ *
+ * One-time migration: installs that predate the on-by-default tracker have
+ * `enabled: false` persisted. On the first run after this ships, switch it
+ * on (once) so tracking starts by itself at the night window even if the
+ * user never opens Sleep settings. After that one-time flip the dashboard
+ * toggle is respected exactly: off means the native alarm stays cancelled.
+ *
+ * Every call also re-arms/starts when enabled and not running (native
+ * `start` arms the window-open alarm during the day and starts the service
+ * inside the window), healing a dead service or a lost alarm.
+ */
+export async function ensureAutoTrackingArmed(
+  config: SleepMotionConfig,
+  applyPatch: (patch: Partial<SleepMotionConfig>) => void
+): Promise<void> {
+  if (!isSleepMotionAvailable()) return;
+  try {
+    const flagged = await AsyncStorage.getItem(AUTOSTART_FLAG_KEY).catch(() => '1');
+    let effective = config;
+    if (!flagged) {
+      await AsyncStorage.setItem(AUTOSTART_FLAG_KEY, '1').catch(() => {});
+      if (!config.enabled) {
+        const patched = { ...config, enabled: true };
+        applyPatch({ enabled: true });
+        effective = patched;
+      }
+    }
+    if (!effective.enabled) return;
+    const status = await getMotionStatus().catch(() => null);
+    if (!status?.running) {
+      await startMotionTracking(effective);
+    }
+  } catch (e) {
+    __DEV__ && console.warn('[sleepMotion] ensureAutoTrackingArmed suppressed', e);
   }
 }
 

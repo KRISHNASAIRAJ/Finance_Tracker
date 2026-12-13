@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lane track behind the stage bars (sleep-only widget) — visible even
+     when a lane has no segment in the rendered part of the night. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#23232B" />
+    <corners android:radius="2.5dp" />
+</shape>

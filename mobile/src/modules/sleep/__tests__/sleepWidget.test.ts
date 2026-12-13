@@ -185,6 +185,24 @@ describe('stage lanes (DEEP/LIGHT/AWAKE) — flat-line regressions', () => {
     expect(total(segs.deep) + total(segs.light) + total(segs.awake)).toBeCloseTo(1, 1);
   });
 
+  it('falls back to the segments stored on the entry when buckets are gone', () => {
+    // The motion timeline expires after 36 h; a night saved with its stage
+    // segments must keep drawing lanes forever from the entry alone.
+    const saved = {
+      ...entry(
+        new Date(bed * 60000).toISOString(),
+        new Date(wake * 60000).toISOString(),
+      ),
+      stageSegments: {
+        deep: [[0, 0.4]],
+        light: [[0.4, 0.5]],
+        awake: [[0.9, 0.1]],
+      },
+    };
+    const segs = computeStageSegments([], 'medium', START, END, saved);
+    expect(segs).toEqual(saved.stageSegments);
+  });
+
   it('never ships a lone post-wake group as the night', () => {
     // Buckets only AFTER the night (morning phone use): the gap-split tail
     // is 2 buckets 5 minutes apart — a stray, not a night. Without an

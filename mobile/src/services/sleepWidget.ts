@@ -170,12 +170,6 @@ function gapSplitNight(sorted: MotionBucket[]): MotionBucket[] {
   return sorted.slice(start);
 }
 
-/** True when a bucket group spans a plausible night (≥3 h of timeline). */
-function nightCoversSession(group: MotionBucket[]): boolean {
-  if (group.length < 2) return false;
-  return group[group.length - 1].m - group[0].m >= 180;
-}
-
 export function lastNightBuckets(
   buckets: MotionBucket[],
   sleepStartMin?: number,
@@ -201,18 +195,23 @@ export function lastNightBuckets(
     const keys = Array.from(byNight.keys()).sort((a, b) => b - a);
     for (const key of keys) {
       const group = byNight.get(key)!;
-      if (group.length >= 2 && nightCoversSession(group)) return group; // skip strays
+      // Dec 7 behaviour — the rendering that showed the lanes accurately:
+      // the newest night group is the chart. One guard kept from the Dec 12
+      // fix: the span must be at least 60 minutes, so a lone post-wake stray
+      // (a couple of morning buckets) can never pose as the whole night and
+      // ship a flat line. Real recorded nights span hours and are unaffected.
+      if (group.length >= 2 && group[group.length - 1].m - group[0].m >= 60) return group;
     }
     // The configured window can miss the real sleep (wrong window, travel,
-    // or a night recorded under an older default window — e.g. buckets
-    // recorded 21:00→12:00 keyed under a window that is now 21:30→09:30).
-    // A misconfigured window must never blank the widget lanes, so fall
-    // back to the plain gap split — but ONLY when that tail actually looks
-    // like a night. A lone post-wake morning group would otherwise become
-    // the "night" and ship a flat line; in that case return no buckets and
-    // let computeStageSegments anchor on the saved entry instead.
+    // or a night recorded under an older default window) — a misconfigured
+    // window must never blank the widget lanes, so fall back to the plain
+    // gap split (Dec 7), with the same stray span guard. When even that is
+    // a stray, return no buckets and let computeStageSegments fall back to
+    // the saved entry (its buckets, then its stored segments).
     const gapNight = gapSplitNight(sorted);
-    return nightCoversSession(gapNight) ? gapNight : [];
+    return gapNight.length >= 2 && gapNight[gapNight.length - 1].m - gapNight[0].m >= 60
+      ? gapNight
+      : [];
   }
 
   return gapSplitNight(sorted);
@@ -235,6 +234,31 @@ function bucketsWithinEntry(
   return buckets.filter((b) => b.m >= bedMin && b.m <= wakeMin);
 }
 
+/** The segments stored on a saved entry, shape-checked (persisted data). */
+function storedEntrySegments(entry?: SleepEntry | null): SleepStageSegments | null {
+  const raw: unknown = entry?.stageSegments;
+  if (!raw || typeof raw !== 'object') return null;
+  const lane = (l: unknown): number[][] | null => {
+    if (!Array.isArray(l)) return null;
+    const out: number[][] = [];
+    for (const p of l) {
+      if (!Array.isArray(p) || p.length < 2) return null;
+      const a = Number(p[0]);
+      const b = Number(p[1]);
+      if (!Number.isFinite(a) || !Number.isFinite(b) || b <= 0) return null;
+      out.push([a, b]);
+    }
+    return out;
+  };
+  const s = raw as { deep?: unknown; light?: unknown; awake?: unknown };
+  const deep = lane(s.deep);
+  const light = lane(s.light);
+  const awake = lane(s.awake);
+  if (!deep || !light || !awake) return null;
+  if (deep.length === 0 && light.length === 0 && awake.length === 0) return null;
+  return { deep, light, awake };
+}
+
 /** The stage bars of the last night, split by lane. */
 export function computeStageSegments(
   buckets: MotionBucket[],
@@ -246,42 +270,48 @@ export function computeStageSegments(
   const empty: SleepStageSegments = { deep: [], light: [], awake: [] };
   const sorted = [...(buckets ?? [])].sort((a, b) => a.m - b.m);
 
-  let night = lastNightBuckets(sorted, sleepStartMin, sleepEndMin);
-  let anchored = false;
-  if (!nightCoversSession(night)) {
-    // The timeline tail is missing or is just post-wake morning motion —
-    // anchor on the saved entry (the widget's times/score already use it).
-    const within = bucketsWithinEntry(sorted, entry ?? null);
-    if (within.length >= 2) {
-      night = within;
-      anchored = true;
+  // Primary path — the Dec 7 selection that rendered accurately: windowed
+  // night group (or gap-split tail), charted over the buckets' own span.
+  // The Dec 12 rewrite replaced this with entry clipping/anchoring whenever
+  // the span was under 3 hours, which flattened real nights whose recorded
+  // span was shorter than the saved entry. Entry-based fallbacks below run
+  // ONLY when this path yields nothing, so they can never alter a night
+  // this path already draws.
+  const night = lastNightBuckets(sorted, sleepStartMin, sleepEndMin);
+  let chartBuckets: MotionBucket[] | null = null;
+  let bed = 0;
+  let wake = 0;
+  if (night.length >= 2) {
+    const spanBed = night[0].m;
+    const spanWake = night[night.length - 1].m + 1;
+    if (spanWake - spanBed >= 30) {
+      chartBuckets = night;
+      bed = spanBed;
+      wake = spanWake;
     }
   }
-  if (night.length < 2) return empty;
-
-  let bed = night[0].m;
-  let wake = night[night.length - 1].m + 1;
-  if (entry) {
-    const bedMin = Math.floor(new Date(entry.startTime).getTime() / 60000);
-    const wakeMin = Math.floor(new Date(entry.endTime).getTime() / 60000);
-    if (Number.isFinite(bedMin) && Number.isFinite(wakeMin) && wakeMin > bedMin) {
-      if (anchored) {
-        // The whole entry span is the chart — minutes absent from the
-        // timeline still render (as still) instead of compressing the night.
+  if (!chartBuckets) {
+    // Fallback 1: the segments persisted on the saved entry at detection
+    // time — immune to the motion timeline's 36-hour expiry.
+    const stored = storedEntrySegments(entry ?? null);
+    if (stored) return stored;
+    // Fallback 2: buckets inside the saved entry's span, charted over the
+    // whole entry (missing minutes render as still, not compressed away).
+    const within = bucketsWithinEntry(sorted, entry ?? null);
+    if (within.length >= 2 && entry) {
+      const bedMin = Math.floor(new Date(entry.startTime).getTime() / 60000);
+      const wakeMin = Math.floor(new Date(entry.endTime).getTime() / 60000);
+      if (Number.isFinite(bedMin) && Number.isFinite(wakeMin) && wakeMin - bedMin >= 30) {
+        chartBuckets = within;
         bed = bedMin;
         wake = wakeMin;
-      } else if (night[0].m <= wakeMin && night[night.length - 1].m >= bedMin) {
-        // Window night overlapping the entry: clip to the entry span so the
-        // lanes line up with the displayed bed/wake times.
-        bed = Math.max(bed, bedMin);
-        wake = Math.min(wake, wakeMin);
       }
     }
   }
-  if (wake <= bed) return empty;
+  if (!chartBuckets || wake <= bed) return empty;
 
   const segments: StageSegment[] = stageSegments(
-    night,
+    chartBuckets,
     bed,
     wake,
     stageOptionsFor(sensitivity)
@@ -311,7 +341,7 @@ export function deepMinutes(
   entry?: SleepEntry | null
 ): number {
   const night = lastNightBuckets(buckets, sleepStartMin, sleepEndMin);
-  if (nightCoversSession(night)) {
+  if (night.length >= 2 && night[night.length - 1].m + 1 - night[0].m >= 30) {
     const bed = night[0].m;
     const wake = night[night.length - 1].m + 1;
     const segments = stageSegments(night, bed, wake, stageOptionsFor(sensitivity));
@@ -319,7 +349,15 @@ export function deepMinutes(
       .filter((s) => s.stage === 'deep')
       .reduce((sum, s) => sum + s.len * (wake - bed), 0);
   }
-  // Window missed the night — measure deep sleep inside the saved entry.
+  // Primary path yielded nothing — the stored segments, then the entry span.
+  const stored = storedEntrySegments(entry ?? null);
+  if (stored && entry) {
+    const span =
+      (new Date(entry.endTime).getTime() - new Date(entry.startTime).getTime()) / 60000;
+    if (Number.isFinite(span) && span > 0) {
+      return stored.deep.reduce((sum, [, len]) => sum + len * span, 0);
+    }
+  }
   const within = bucketsWithinEntry(buckets ?? [], entry ?? null);
   if (within.length < 2 || !entry) return 0;
   const bedMin = Math.floor(new Date(entry.startTime).getTime() / 60000);
@@ -522,6 +560,31 @@ export async function pushSleepWidget(payload?: SleepWidgetPayload): Promise<voi
       weatherFetchedAt: weather.fetchedAt,
       alarmMin: sleep.autoConfig.alarmEnabled ? sleep.autoConfig.wakeStartMin : null,
     });
+    // Backfill: persist this night's segments on its entry (direct setState —
+    // no sync-queue write; the field is device-local by design). Nights saved
+    // before segments were stored heal themselves here while their buckets
+    // still exist, and can never blank again when the timeline expires.
+    try {
+      const latest = latestSleepEntry(entries, new Date());
+      const segTotal =
+        data.stages.deep.length + data.stages.light.length + data.stages.awake.length;
+      if (
+        data.hasSleep &&
+        segTotal > 0 &&
+        latest &&
+        latest.id !== 'live-session' &&
+        !latest.stageSegments
+      ) {
+        const id = latest.id;
+        useSleepStore.setState((s) => ({
+          entries: s.entries.map((e) =>
+            e.id === id ? { ...e, stageSegments: data!.stages } : e
+          ),
+        }));
+      }
+    } catch (e) {
+      warnSuppressed(e);
+    }
   }
   const json = JSON.stringify(data);
   if (SleepWidgetModule) {

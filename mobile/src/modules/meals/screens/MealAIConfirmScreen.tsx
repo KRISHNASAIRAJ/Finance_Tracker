@@ -7,7 +7,7 @@
  * calls are wrapped so a failure lands in the message bubble, never as an
  * unhandled rejection; items are normalized at the service boundary.
  */
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   StyleSheet,
   Text,
@@ -34,12 +34,17 @@ import {
 import { tc, ts, tr, card } from '../../../shared/theme/tracend';
 import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 import { KeyboardRisingComposer } from '../../../shared/components/KeyboardRisingComposer';
+import VoiceMicButton from '../../../shared/components/VoiceMicButton';
+import { getTodayDateString } from '../../../shared/istDate';
+import { MEAL_CONTEXTUAL_STRINGS } from '../voiceVocab';
+import { findPreviousMealSuggestion } from '../prevMealSuggestion';
 import {
   MealHeader,
   MealTypeSelector,
   MacroBar,
   NutrientField,
   DESCRIBE_EXAMPLES,
+  MEAL_META,
   mealChromeStyles,
   type MealType,
 } from '../components/MealUI';
@@ -66,6 +71,7 @@ export default function MealAIConfirmScreen() {
   const route = useRoute<RouteProp<RouteParams, 'MealAIConfirm'>>();
   const { imageBase64, textDescription, mealType: initialMealType, date: paramDate } = route.params || {};
   const { user } = useAuth();
+  const entries = useMealStore((s) => s.entries);
   const addEntry = useMealStore((s) => s.addEntry);
   const dailyCalorieTarget = useMealStore((s) => s.dailyCalorieTarget) || 0;
   const dailyProteinTarget = useMealStore((s) => s.dailyProteinTarget) || 0;
@@ -87,8 +93,19 @@ export default function MealAIConfirmScreen() {
   const initialAnalysisDone = useRef(false);
   const submittedTextRef = useRef(textDescription || '');
   const [inputText, setInputText] = useState('');
+  const [describeDictating, setDescribeDictating] = useState(false);
+  const [replyDictating, setReplyDictating] = useState(false);
+  const [voiceHint, setVoiceHint] = useState('');
 
   const hasAnalysis = conversation.length > 0 || items.length > 0;
+
+  // "From yesterday" suggestion while entering: the most recent previous
+  // day's same-meal items, ready to submit with one tap (still editable).
+  const entryDateStr = paramDate ? paramDate.slice(0, 10) : getTodayDateString();
+  const prevSuggestion = useMemo(
+    () => findPreviousMealSuggestion(entries ?? [], entryDateStr, mealType),
+    [entries, entryDateStr, mealType]
+  );
   const isDescribeEmpty = !imageBase64 && !textDescription && !hasAnalysis;
 
   useEffect(() => {
@@ -120,7 +137,7 @@ export default function MealAIConfirmScreen() {
 
   const handleSendReply = async () => {
     const text = replyText.trim();
-    if (!text || sending) return;
+    if (!text || sending || replyDictating) return;
     setReplyText('');
     setSending(true);
     try {
@@ -170,7 +187,7 @@ export default function MealAIConfirmScreen() {
 
   const handleSubmitText = async () => {
     const text = inputText.trim();
-    if (!text || sending) return;
+    if (!text || sending || describeDictating) return;
     submittedTextRef.current = text;
     setSending(true);
     setInputText('');
@@ -317,21 +334,67 @@ Estimate realistic nutrition values for this specific item.`;
                 <View style={{ flex: 1 }}>
                   <Text style={styles.describeTitle}>What did you eat?</Text>
                   <Text style={styles.describeSub}>
-                    Describe the meal in your own words — portions included helps.
+                    Tap the mic and speak, or type — portions included helps.
                   </Text>
                 </View>
               </View>
-              <TextInput
-                style={styles.describeInput}
-                value={inputText}
-                onChangeText={setInputText}
-                onFocus={kbOnFocus}
-                placeholder={'"Rice with dal, 2 chapatis and paneer curry"'}
-                placeholderTextColor={tc.textMuted}
-                multiline
-                maxLength={500}
-                textAlignVertical="top"
-              />
+              <View style={styles.describeInputWrap}>
+                <TextInput
+                  style={[styles.describeInput, styles.describeInputPad]}
+                  value={inputText}
+                  onChangeText={(v) => {
+                    setInputText(v);
+                    if (voiceHint) setVoiceHint('');
+                  }}
+                  onFocus={kbOnFocus}
+                  placeholder={
+                    describeDictating
+                      ? 'Listening… speak your meal'
+                      : '"Rice with dal, 2 chapatis and paneer curry"'
+                  }
+                  placeholderTextColor={tc.textMuted}
+                  multiline
+                  maxLength={500}
+                  textAlignVertical="top"
+                />
+                <VoiceMicButton
+                  style={styles.describeMic}
+                  value={inputText}
+                  onChangeText={setInputText}
+                  maxLength={500}
+                  contextualStrings={MEAL_CONTEXTUAL_STRINGS}
+                  disabled={sending}
+                  onError={setVoiceHint}
+                  onListeningChange={setDescribeDictating}
+                  accessibilityLabel="Dictate meal description"
+                />
+              </View>
+              {voiceHint ? <Text style={styles.voiceHint}>{voiceHint}</Text> : null}
+              {prevSuggestion ? (
+                <TouchableOpacity
+                  style={styles.prevMealCard}
+                  onPress={() => setInputText(prevSuggestion.description)}
+                  activeOpacity={0.8}
+                  accessibilityLabel="Use previous day's meal suggestion"
+                >
+                  <View style={styles.prevMealHead}>
+                    <Ionicons name="time-outline" size={14} color={tc.amber} />
+                    <Text style={styles.prevMealLabel}>
+                      FROM {prevSuggestion.label.toUpperCase()} ·{' '}
+                      {MEAL_META[mealType].label.toUpperCase()}
+                    </Text>
+                    <Text style={styles.prevMealUse}>Tap to use</Text>
+                  </View>
+                  <Text style={styles.prevMealText} numberOfLines={2}>
+                    {prevSuggestion.description}
+                  </Text>
+                  {prevSuggestion.calories > 0 || prevSuggestion.protein > 0 ? (
+                    <Text style={styles.prevMealMeta}>
+                      {prevSuggestion.calories} kcal · {prevSuggestion.protein}g protein
+                    </Text>
+                  ) : null}
+                </TouchableOpacity>
+              ) : null}
               <View style={styles.exampleRow}>
                 {DESCRIBE_EXAMPLES.map((ex) => (
                   <TouchableOpacity
@@ -345,13 +408,21 @@ Estimate realistic nutrition values for this specific item.`;
                 ))}
               </View>
               <TouchableOpacity
-                style={[styles.describeSubmitBtn, (!inputText.trim() || sending) && styles.btnDisabled]}
+                style={[
+                  styles.describeSubmitBtn,
+                  (!inputText.trim() || sending || describeDictating) && styles.btnDisabled,
+                ]}
                 onPress={handleSubmitText}
-                disabled={!inputText.trim() || sending}
+                disabled={!inputText.trim() || sending || describeDictating}
                 activeOpacity={0.85}
               >
                 {sending ? (
                   <ActivityIndicator size="small" color={tc.onAction} />
+                ) : describeDictating ? (
+                  <>
+                    <Ionicons name="mic" size={16} color={tc.onAction} />
+                    <Text style={styles.describeSubmitText}>Listening… tap mic to stop</Text>
+                  </>
                 ) : (
                   <>
                     <Ionicons name="sparkles" size={16} color={tc.onAction} />
@@ -477,10 +548,20 @@ Estimate realistic nutrition values for this specific item.`;
               multiline
               maxLength={300}
             />
+            <VoiceMicButton
+              value={replyText}
+              onChangeText={setReplyText}
+              maxLength={300}
+              contextualStrings={MEAL_CONTEXTUAL_STRINGS}
+              disabled={sending}
+              onError={(m) => Alert.alert('Voice input', m)}
+              onListeningChange={setReplyDictating}
+              accessibilityLabel="Dictate reply"
+            />
             <TouchableOpacity
-              style={[styles.sendBtn, (!replyText.trim() || sending) && styles.btnDisabled]}
+              style={[styles.sendBtn, (!replyText.trim() || sending || replyDictating) && styles.btnDisabled]}
               onPress={handleSendReply}
-              disabled={!replyText.trim() || sending}
+              disabled={!replyText.trim() || sending || replyDictating}
             >
               {sending ? (
                 <ActivityIndicator size="small" color={tc.onAction} />
@@ -565,6 +646,29 @@ const styles = StyleSheet.create({
     borderRadius: tr.lg,
   },
   describeSubmitText: { fontSize: 14, fontWeight: '700', color: tc.onAction },
+  describeInputWrap: { position: 'relative' },
+  describeInputPad: { paddingRight: 56 },
+  describeMic: { position: 'absolute', right: 8, bottom: 8 },
+  voiceHint: { fontSize: 12, color: tc.attention, lineHeight: 16 },
+  prevMealCard: {
+    backgroundColor: tc.amberDim,
+    borderRadius: tr.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: tc.border,
+    padding: 12,
+    gap: 4,
+  },
+  prevMealHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  prevMealLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    color: tc.amber,
+    flex: 1,
+  },
+  prevMealUse: { fontSize: 11, fontWeight: '600', color: tc.amber },
+  prevMealText: { fontSize: 13, fontWeight: '600', color: tc.textPrimary, lineHeight: 18 },
+  prevMealMeta: { fontSize: 11, color: tc.textMuted },
   btnDisabled: { opacity: 0.35 },
 
   loadingRow: {

@@ -55,6 +55,7 @@ import {
   LONG_WAKEUP_MIN,
   type InferredSleep,
 } from '../sleepInference';
+import { segmentsByLane } from '../sleepStages';
 import { isSameNight } from '../sleepNights';
 import { isSleepNightRangeDeleted } from '../deletedNights';
 import {
@@ -92,6 +93,23 @@ const STORAGE_KEY = 'meridian_sleep_pending_bedtime';
 
 /** A sleep session shorter than this is never accepted as sleep. */
 const MIN_SESSION_MIN = 120;
+
+/** Inferred ambiguous wake → the persisted entry shape (ISO strings). */
+function toEntryAmbiguousWake(inferred: InferredSleep) {
+  if (!inferred.ambiguousWake) return undefined;
+  return {
+    gapStartIso: new Date(inferred.ambiguousWake.gapStartMs).toISOString(),
+    gapMinutes: inferred.ambiguousWake.gapMinutes,
+    stillEndIso: new Date(inferred.ambiguousWake.stillEndMs).toISOString(),
+  };
+}
+
+/** "2:14 AM" from an ISO timestamp, for the morning question card. */
+function fmtIsoClock(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+}
 
 /** "22:30" → "10:30 PM" */
 function fmtClock(minutesFromMidnight: number): string {
@@ -309,6 +327,13 @@ export default function SleepDashboardScreen() {
           sleepMinutes: inferred.sleepMinutes,
           unknownMinutes: inferred.unknownMinutes,
           cutoffUsed: inferred.cutoffUsed,
+          stageSegments: segmentsByLane(
+            buckets,
+            Math.floor(inferred.bedTime / 60000),
+            Math.floor(inferred.wakeTime / 60000),
+            autoConfig.sensitivity
+          ),
+          ambiguousWake: toEntryAmbiguousWake(inferred),
           notes: 'Detected automatically (motion sensor)',
           source: 'auto-motion',
         },
@@ -422,6 +447,13 @@ export default function SleepDashboardScreen() {
         sleepMinutes: detected.sleepMinutes,
         unknownMinutes: detected.unknownMinutes,
         cutoffUsed: detected.cutoffUsed,
+        stageSegments: segmentsByLane(
+          autoBuckets,
+          Math.floor(detected.bedTime / 60000),
+          Math.floor(detected.wakeTime / 60000),
+          autoConfig.sensitivity
+        ),
+        ambiguousWake: toEntryAmbiguousWake(detected),
         notes: 'Detected automatically (motion sensor)',
         source: 'auto-motion',
       },
@@ -456,6 +488,40 @@ export default function SleepDashboardScreen() {
     : null;
   const latest = sorted[0] ?? null;
   const lastAvg = avgHours ? formatSleepDuration(avgHours) : null;
+
+  // --- one-time morning question for an ambiguous phone-use wake -----------
+  // Shown once per night, only on the latest night, only within 36 h — and
+  // only until answered. Answering persists on the entry, so it can never
+  // nag twice for the same night.
+  const ambiguousPrompt =
+    latest &&
+    latest.ambiguousWake &&
+    !latest.wakePromptAnswered &&
+    Date.now() - new Date(latest.endTime).getTime() < 36 * 3600 * 1000
+      ? latest
+      : null;
+
+  const answerAmbiguousWake = (sleptAfter: boolean) => {
+    if (!ambiguousPrompt?.ambiguousWake) return;
+    const amb = ambiguousPrompt.ambiguousWake;
+    if (!sleptAfter) {
+      editEntry(ambiguousPrompt.id, { wakePromptAnswered: true }, user?.id);
+      return;
+    }
+    // Merge: sleep continued until the stillness ended. Recompute the lane
+    // segments over the extended span while the buckets still exist.
+    const bedMin = Math.floor(new Date(ambiguousPrompt.startTime).getTime() / 60000);
+    const stillEndMin = Math.floor(new Date(amb.stillEndIso).getTime() / 60000);
+    editEntry(
+      ambiguousPrompt.id,
+      {
+        endTime: amb.stillEndIso,
+        wakePromptAnswered: true,
+        stageSegments: segmentsByLane(autoBuckets, bedMin, stillEndMin, autoConfig.sensitivity),
+      },
+      user?.id
+    );
+  };
 
   // --- automatic tracking status -------------------------------------------
   const autoStatusText = useMemo(() => {
@@ -741,6 +807,32 @@ export default function SleepDashboardScreen() {
               </PressScale>
               <PressScale onPress={dismissDetectedSession} scale={0.95} style={styles.detectDismiss}>
                 <Text style={styles.detectDismissText}>Dismiss</Text>
+              </PressScale>
+            </View>
+          </Card>
+        </Rise>
+      )}
+
+      {/* One-time morning question: phone-use wake with stillness after it */}
+      {ambiguousPrompt?.ambiguousWake && (
+        <Rise index={3}>
+          <Card>
+            <View style={styles.detectHead}>
+              <Ionicons name="help-circle-outline" size={17} color={mc.amber} />
+              <Text style={styles.detectTitle}>Quick check — last night</Text>
+            </View>
+            <Text style={styles.gapText}>
+              Phone was used {fmtIsoClock(ambiguousPrompt.ambiguousWake.gapStartIso)} for{' '}
+              {ambiguousPrompt.ambiguousWake.gapMinutes} min, then still again until{' '}
+              {fmtIsoClock(ambiguousPrompt.ambiguousWake.stillEndIso)}. Did you wake up for good
+              then, or sleep after?
+            </Text>
+            <View style={styles.detectActions}>
+              <PressScale onPress={() => answerAmbiguousWake(false)} scale={0.95} style={styles.detectDismiss}>
+                <Text style={styles.detectDismissText}>I woke up</Text>
+              </PressScale>
+              <PressScale onPress={() => answerAmbiguousWake(true)} scale={0.95} style={styles.detectAccept}>
+                <Text style={styles.detectAcceptText}>I slept after</Text>
               </PressScale>
             </View>
           </Card>

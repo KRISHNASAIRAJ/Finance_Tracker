@@ -58,6 +58,19 @@ export const MIN_SLEEP_RUN_MIN = 20;
 export const MAX_MIDNIGHT_INTERRUPTION_MIN = 120;
 
 /**
+ * How long the phone must be in use (movement / screen on) inside the wake
+ * window before that gap counts as the final wake-up. A shorter phone check
+ * followed by a real still run is an interruption — the night continues.
+ * (Was: any gap in the wake window ended the night at its first minute, so
+ * a 10-minute phone check at dawn truncated sleep the user then resumed.)
+ */
+export const WAKE_GAP_END_MIN = 20;
+
+/** An ended-by-phone-use wake is "ambiguous" (worth one morning question)
+ * when stillness of at least this many minutes follows the gap. */
+export const AMBIGUOUS_STILL_AFTER_MIN = 30;
+
+/**
  * A minute only counts as awake when the movement was sustained for at least
  * this many seconds (pillow friendly).
  */
@@ -130,6 +143,21 @@ export interface InferredSleep {
   durationMin: number;
   /** 0..1 — how sure we are about this session. */
   confidence: number;
+  /**
+   * Set when the wake was decided by a phone-use gap but the phone went
+   * still again afterwards (≥20 min still run after a <20 min gap, or ≥30 min
+   * stillness after a longer ending gap): the algorithm had to guess whether
+   * the user woke up for good or went back to sleep. The morning prompt asks
+   * exactly once per night; answering dismisses it permanently.
+   */
+  ambiguousWake?: {
+    /** Epoch ms the phone-use gap started. */
+    gapStartMs: number;
+    /** Length of the phone-use gap in minutes. */
+    gapMinutes: number;
+    /** Epoch ms when the following stillness ended (the merge target). */
+    stillEndMs: number;
+  };
 }
 
 /** Movement threshold per sensitivity (mirrors SleepMotionConfig.threshold). */
@@ -531,6 +559,7 @@ function inferSingleNight(
   // --- wake time: the last movement at or after the wake window start -----
   const lastGap = gaps.length > 0 ? gaps[gaps.length - 1] : null;
   let wakeEvent: number;
+  let ambiguousWake: InferredSleep['ambiguousWake'];
   if (
     lastGap &&
     inOrAfterWakeStart(
@@ -541,8 +570,34 @@ function inferSingleNight(
       options.sleepEndMin
     )
   ) {
-    // The last movement is in the wake window — that is the wake-up.
-    wakeEvent = lastGap.start;
+    // Stillness after this (last) gap within the block — the user put the
+    // phone down again. A short phone check (< WAKE_GAP_END_MIN) followed by
+    // a real still run is an interruption, not the wake-up: the night goes
+    // on. A longer gap ends the night, but if substantial stillness follows
+    // it anyway, flag it ambiguous for one morning question.
+    const stillAfter = best.end - lastGap.end;
+    const windowEnd = absoluteMinuteFor(best.start, best.end, wakeEndMin);
+    if (lastGap.minutes < WAKE_GAP_END_MIN && stillAfter >= minRunMin) {
+      wakeEvent = Math.min(best.end + 1, windowEnd);
+      if (lastGap.minutes >= 5) {
+        ambiguousWake = {
+          gapStartMs: lastGap.start * 60000,
+          gapMinutes: lastGap.minutes,
+          stillEndMs: (best.end + 1) * 60000,
+        };
+      }
+    } else {
+      // The last movement is in the wake window and long enough (or not
+      // followed by real sleep) — that is the wake-up.
+      wakeEvent = lastGap.start;
+      if (lastGap.minutes >= 5 && stillAfter >= AMBIGUOUS_STILL_AFTER_MIN) {
+        ambiguousWake = {
+          gapStartMs: lastGap.start * 60000,
+          gapMinutes: lastGap.minutes,
+          stillEndMs: (best.end + 1) * 60000,
+        };
+      }
+    }
   } else {
     // The night went on after the last movement (the phone was checked in the
     // middle of the night and stayed under the pillow). The sleep lasts at
@@ -609,6 +664,7 @@ function inferSingleNight(
     cutoffUsed: res.cutoffUsed,
     durationMin,
     confidence,
+    ...(ambiguousWake ? { ambiguousWake } : {}),
   };
 }
 

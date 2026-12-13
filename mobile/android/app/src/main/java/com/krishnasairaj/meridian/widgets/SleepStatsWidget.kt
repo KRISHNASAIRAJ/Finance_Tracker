@@ -41,23 +41,26 @@ class SleepStatsWidget : AppWidgetProvider() {
 
         private const val NO_VALUE = "—"
 
+        // 12 bars per lane (was 4 — every segment after the fourth was
+        // silently dropped, blanking most of a normal night's LIGHT/AWAKE
+        // lanes). bindSegments hides the bars a lane doesn't use.
         private val DEEP_IDS = intArrayOf(
-            R.id.sleep_stats_deep_1,
-            R.id.sleep_stats_deep_2,
-            R.id.sleep_stats_deep_3,
-            R.id.sleep_stats_deep_4
+            R.id.sleep_stats_deep_1, R.id.sleep_stats_deep_2, R.id.sleep_stats_deep_3,
+            R.id.sleep_stats_deep_4, R.id.sleep_stats_deep_5, R.id.sleep_stats_deep_6,
+            R.id.sleep_stats_deep_7, R.id.sleep_stats_deep_8, R.id.sleep_stats_deep_9,
+            R.id.sleep_stats_deep_10, R.id.sleep_stats_deep_11, R.id.sleep_stats_deep_12
         )
         private val LIGHT_IDS = intArrayOf(
-            R.id.sleep_stats_light_1,
-            R.id.sleep_stats_light_2,
-            R.id.sleep_stats_light_3,
-            R.id.sleep_stats_light_4
+            R.id.sleep_stats_light_1, R.id.sleep_stats_light_2, R.id.sleep_stats_light_3,
+            R.id.sleep_stats_light_4, R.id.sleep_stats_light_5, R.id.sleep_stats_light_6,
+            R.id.sleep_stats_light_7, R.id.sleep_stats_light_8, R.id.sleep_stats_light_9,
+            R.id.sleep_stats_light_10, R.id.sleep_stats_light_11, R.id.sleep_stats_light_12
         )
         private val AWAKE_IDS = intArrayOf(
-            R.id.sleep_stats_awake_1,
-            R.id.sleep_stats_awake_2,
-            R.id.sleep_stats_awake_3,
-            R.id.sleep_stats_awake_4
+            R.id.sleep_stats_awake_1, R.id.sleep_stats_awake_2, R.id.sleep_stats_awake_3,
+            R.id.sleep_stats_awake_4, R.id.sleep_stats_awake_5, R.id.sleep_stats_awake_6,
+            R.id.sleep_stats_awake_7, R.id.sleep_stats_awake_8, R.id.sleep_stats_awake_9,
+            R.id.sleep_stats_awake_10, R.id.sleep_stats_awake_11, R.id.sleep_stats_awake_12
         )
 
         /** Persist the latest sleep payload (from the JS bridge) and redraw. */

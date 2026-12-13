@@ -16,6 +16,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   StatusBar,
+  Alert,
 } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -25,6 +26,8 @@ import { analyzeMealManage, ProposedChange } from '../../../services/aiServices'
 import { tc, ts, tr } from '../../../shared/theme/tracend';
 import { getTodayDateString, formatDateFull } from '../../../shared/istDate';
 import { KeyboardRisingComposer } from '../../../shared/components/KeyboardRisingComposer';
+import VoiceMicButton from '../../../shared/components/VoiceMicButton';
+import { MEAL_CONTEXTUAL_STRINGS } from '../voiceVocab';
 import { MealHeader, mealChromeStyles } from '../components/MealUI';
 
 type RouteParams = {
@@ -48,6 +51,7 @@ export default function MealChatScreen() {
 
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [input, setInput] = useState('');
+  const [dictating, setDictating] = useState(false);
   const [loading, setLoading] = useState(false);
   const [proposed, setProposed] = useState<ProposedChange[]>([]);
   const [applying, setApplying] = useState(false);
@@ -72,7 +76,7 @@ export default function MealChatScreen() {
 
   const send = async (rawText: string) => {
     const text = rawText.trim();
-    if (!text || loading) return;
+    if (!text || loading || dictating) return;
     setInput('');
     setProposed([]);
     setMessages((m) => [...m, { id: `${Date.now()}-u`, role: 'user', text }]);
@@ -233,10 +237,20 @@ export default function MealChatScreen() {
             multiline
             maxLength={300}
           />
+          <VoiceMicButton
+            value={input}
+            onChangeText={setInput}
+            maxLength={300}
+            contextualStrings={MEAL_CONTEXTUAL_STRINGS}
+            disabled={loading}
+            onError={(m) => Alert.alert('Voice input', m)}
+            onListeningChange={setDictating}
+            accessibilityLabel="Dictate message"
+          />
           <TouchableOpacity
-            style={[styles.sendBtn, (!input.trim() || loading) && { opacity: 0.35 }]}
+            style={[styles.sendBtn, (!input.trim() || loading || dictating) && { opacity: 0.35 }]}
             onPress={() => send(input)}
-            disabled={!input.trim() || loading}
+            disabled={!input.trim() || loading || dictating}
           >
             {loading ? <ActivityIndicator size="small" color={tc.onAction} /> : <Ionicons name="arrow-up" size={16} color={tc.onAction} />}
           </TouchableOpacity>

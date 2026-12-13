@@ -12,8 +12,8 @@ import org.json.JSONObject
  * change the other.
  */
 data class SleepMotionConfig(
-    /** Tracking on/off. */
-    val enabled: Boolean = false,
+    /** Tracking on/off. On by default — starts itself at the night window. */
+    val enabled: Boolean = true,
     /** low | medium | high | travel — how small a movement counts as "awake". */
     val sensitivity: String = SENS_MEDIUM,
     /** Start of the night window, minutes from local midnight. */
@@ -99,7 +99,7 @@ data class SleepMotionConfig(
             return try {
                 val o = JSONObject(raw)
                 SleepMotionConfig(
-                    enabled = o.optBoolean("enabled", false),
+                    enabled = o.optBoolean("enabled", true),
                     sensitivity = o.optString("sensitivity", SENS_MEDIUM),
                     sleepStartMin = o.optInt("sleepStartMin", 21 * 60 + 30),
                     sleepEndMin = o.optInt("sleepEndMin", 9 * 60 + 30),

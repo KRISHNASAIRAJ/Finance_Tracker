@@ -162,11 +162,6 @@ export default function MealLoggerScreen() {
     (navigation as any).navigate('MealAIConfirm', { mealType: logMealType, date: selectedDate });
   };
 
-  const handleManualEntry = () => {
-    setShowLogOptions(false);
-    (navigation as any).navigate('MealEdit', { date: selectedDate, mealType: logMealType });
-  };
-
   const handleQuickMeal = () => {
     setShowLogOptions(false);
     (navigation as any).navigate('QuickMeals', { date: selectedDate });
@@ -753,15 +748,7 @@ export default function MealLoggerScreen() {
                   <Ionicons name="text-outline" size={22} color={tc.amber} />
                 </View>
                 <Text style={styles.sheetTileTitle}>Describe Meal</Text>
-                <Text style={styles.sheetTileSub}>AI estimates macros</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity style={styles.sheetTile} onPress={handleManualEntry} activeOpacity={0.7}>
-                <View style={[styles.sheetTileIcon, { backgroundColor: wellBg(0.06) }]}>
-                  <Ionicons name="create-outline" size={22} color={tc.textSecondary} />
-                </View>
-                <Text style={styles.sheetTileTitle}>Enter Manually</Text>
-                <Text style={styles.sheetTileSub}>Add items by hand</Text>
+                <Text style={styles.sheetTileSub}>Speak or type · AI estimates</Text>
               </TouchableOpacity>
 
               <TouchableOpacity style={styles.sheetTile} onPress={handleQuickMeal} activeOpacity={0.7}>

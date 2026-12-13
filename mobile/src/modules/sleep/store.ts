@@ -32,6 +32,21 @@ export interface SleepEntry {
   unknownMinutes?: number;
   /** Scoring cutoff used — logged so it can be tuned against real nights. */
   cutoffUsed?: number;
+  /**
+   * DEEP/LIGHT/AWAKE lane segments ([start, length] fractions, per lane) as
+   * computed when this night was detected. Persisted on the entry so the
+   * home-screen widgets keep showing the lanes after the motion timeline's
+   * 36-hour retention expires. Local-only (no DB column) — the cloud merge
+   * preserves it.
+   */
+  stageSegments?: { deep: number[][]; light: number[][]; awake: number[][] };
+  /**
+   * Set when the wake was decided by a phone-use gap but stillness followed
+   * (see InferredSleep.ambiguousWake). Drives the one-time morning question.
+   */
+  ambiguousWake?: { gapStartIso: string; gapMinutes: number; stillEndIso: string };
+  /** The morning question for this night was answered — never ask again. */
+  wakePromptAnswered?: boolean;
   notes: string;
   /** 'manual' | 'auto' | 'auto-motion' */
   source: string;
@@ -154,6 +169,9 @@ export const useSleepStore = create<SleepState>()(
           sleepMinutes: entry.sleepMinutes,
           unknownMinutes: entry.unknownMinutes,
           cutoffUsed: entry.cutoffUsed,
+          stageSegments: entry.stageSegments,
+          ambiguousWake: entry.ambiguousWake,
+          wakePromptAnswered: entry.wakePromptAnswered,
           notes: entry.notes || '',
           source: entry.source || 'manual',
         };
