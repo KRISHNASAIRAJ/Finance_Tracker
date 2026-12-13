@@ -30,7 +30,15 @@ import {
   Screen,
   TopBar,
 } from '../../../shared/components/meridian';
-import { effectiveBillAmount, useFinanceStore } from '../store';
+import {
+  effectiveBillAmount,
+  useFinanceStore,
+  applyDueCardEmis,
+  cardEmiMonthlyTotal,
+  emiDuePeriods,
+  nextEmiPeriod,
+  type CardEmi,
+} from '../store';
 import { cardRewardValue } from '../cardRewards';
 import { FinanceStackParamList } from '../../../navigation/RootNavigator';
 import { getCategoryColor } from '../../../shared/categoryMap';
@@ -56,6 +64,17 @@ export default function CreditCardDetailScreen() {
   const [editAmountInput, setEditAmountInput] = useState('');
   const [showPointsModal, setShowPointsModal] = useState(false);
   const [pointsInput, setPointsInput] = useState('');
+  const [showEmiModal, setShowEmiModal] = useState(false);
+  const [editingEmiId, setEditingEmiId] = useState<string | null>(null);
+  const [emiLabel, setEmiLabel] = useState('');
+  const [emiAmount, setEmiAmount] = useState('');
+  const [emiFreqPreset, setEmiFreqPreset] = useState('1');
+  const [emiCustomFreq, setEmiCustomFreq] = useState('');
+  const [emiStartMonth, setEmiStartMonth] = useState(() => {
+    const n = new Date();
+    return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const [emiInstallments, setEmiInstallments] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [settingsBillingDay, setSettingsBillingDay] = useState('');
   const [settingsAmc, setSettingsAmc] = useState('');
@@ -157,6 +176,102 @@ export default function CreditCardDetailScreen() {
       isLtf: finalAmc <= 0,
     }, user?.id);
     setShowSettings(false);
+  };
+
+  // ---- Card EMIs ----
+  const cardEmis: CardEmi[] = (card.emis ?? []) as CardEmi[];
+  const currentMonthKey = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+  const emiMonthlyTotal = cardEmiMonthlyTotal(card, currentMonthKey);
+
+  const emiFreqLabel = (emi: CardEmi) => {
+    if (emi.frequencyMonths === 1) return 'Monthly';
+    if (emi.frequencyMonths === 3) return 'Quarterly';
+    return `Every ${emi.frequencyMonths} months`;
+  };
+
+  const emiStatusText = (emi: CardEmi) => {
+    if (emi.installmentsTotal > 0 && emiDuePeriods(emi, currentMonthKey).length >= emi.installmentsTotal) {
+      return 'Finished';
+    }
+    const next = nextEmiPeriod(emi, currentMonthKey);
+    if (!next) return 'Finished';
+    const d = new Date(`${next}-01T12:00:00`);
+    const monthYear = d.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+    return `Next charge ${monthYear} (${formatOrdinal(card.billingDay ?? 1)})`;
+  };
+
+  const openAddEmi = () => {
+    setEditingEmiId(null);
+    setEmiLabel('');
+    setEmiAmount('');
+    setEmiFreqPreset('1');
+    setEmiCustomFreq('');
+    const n = new Date();
+    setEmiStartMonth(`${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`);
+    setEmiInstallments('');
+    setShowEmiModal(true);
+  };
+
+  const openEditEmi = (emi: CardEmi) => {
+    setEditingEmiId(emi.id);
+    setEmiLabel(emi.label);
+    setEmiAmount(String(emi.amountPaise / 100));
+    if ([1, 2, 3, 6].includes(emi.frequencyMonths)) {
+      setEmiFreqPreset(String(emi.frequencyMonths));
+      setEmiCustomFreq('');
+    } else {
+      setEmiFreqPreset('custom');
+      setEmiCustomFreq(String(emi.frequencyMonths));
+    }
+    setEmiStartMonth(emi.startMonth);
+    setEmiInstallments(emi.installmentsTotal > 0 ? String(emi.installmentsTotal) : '');
+    setShowEmiModal(true);
+  };
+
+  const shiftEmiStartMonth = (dir: number) => {
+    setEmiStartMonth((prev) => {
+      const [y, m] = prev.split('-').map(Number);
+      const idx = y * 12 + (m - 1) + dir;
+      const ny = Math.floor(idx / 12);
+      const nm = (idx % 12) + 1;
+      return `${ny}-${String(nm).padStart(2, '0')}`;
+    });
+  };
+
+  const saveEmi = () => {
+    const label = emiLabel.trim();
+    const amountPaise = Math.round(parseFloat(emiAmount) * 100);
+    if (!label) { alert('Give the EMI a label (e.g. phone name)'); return; }
+    if (isNaN(amountPaise) || amountPaise <= 0) { alert('Enter a valid EMI amount'); return; }
+    let frequencyMonths = emiFreqPreset === 'custom' ? parseInt(emiCustomFreq, 10) : parseInt(emiFreqPreset, 10);
+    if (isNaN(frequencyMonths)) frequencyMonths = 1;
+    frequencyMonths = Math.max(1, Math.min(24, frequencyMonths));
+    let installmentsTotal = 0;
+    if (emiInstallments.trim()) {
+      installmentsTotal = parseInt(emiInstallments, 10);
+      if (isNaN(installmentsTotal) || installmentsTotal < 1) { alert('Installments should be a number, or blank for no end date'); return; }
+    }
+    const saved: CardEmi = {
+      id: editingEmiId ?? `emi_${Math.random().toString(36).substring(2, 9)}`,
+      label,
+      amountPaise,
+      frequencyMonths,
+      startMonth: emiStartMonth,
+      installmentsTotal,
+    };
+    const nextEmis = editingEmiId
+      ? cardEmis.map((e) => (e.id === editingEmiId ? saved : e))
+      : [...cardEmis, saved];
+    editCard(cardId, { emis: nextEmis }, user?.id);
+    setShowEmiModal(false);
+    // Post any charges already due under the new/edited plan right away.
+    applyDueCardEmis(user?.id).catch(() => {});
+  };
+
+  const deleteEmi = () => {
+    if (!editingEmiId) return;
+    editCard(cardId, { emis: cardEmis.filter((e) => e.id !== editingEmiId) }, user?.id);
+    setShowEmiModal(false);
   };
 
   const renderTxRow = (tx: any, isLast: boolean) => (
@@ -297,6 +412,48 @@ export default function CreditCardDetailScreen() {
             </View>
           )}
         </View>
+      </Card>
+
+      {/* Card EMIs — charges auto-post on the billing day of each due period */}
+      <Card>
+        <View style={styles.cardHeaderRow}>
+          <Label>EMIs · {formatCurrency(emiMonthlyTotal)}/mo</Label>
+          <TouchableOpacity
+            onPress={openAddEmi}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityLabel="Add EMI"
+          >
+            <Ionicons name="add-circle-outline" size={20} color={mc.redSoft} />
+          </TouchableOpacity>
+        </View>
+        {cardEmis.length === 0 ? (
+          <Text style={styles.cardFootnote}>
+            No EMIs on this card yet. Add one and each charge posts automatically on your billing day.
+          </Text>
+        ) : (
+          cardEmis.map((emi, ei) => (
+            <TouchableOpacity
+              key={emi.id}
+              style={[styles.emiRow, ei > 0 && styles.txDivider]}
+              onPress={() => openEditEmi(emi)}
+              activeOpacity={0.7}
+              accessibilityLabel={`Edit EMI ${emi.label}`}
+            >
+              <View style={[styles.txCategoryIcon, { backgroundColor: alpha(mc.amber, 0.13) }]}>
+                <Ionicons name="calendar-outline" size={17} color={mc.amber} />
+              </View>
+              <View style={styles.txMain}>
+                <Text style={styles.txName} numberOfLines={1}>{emi.label}</Text>
+                <Text style={styles.txDate}>
+                  {emiFreqLabel(emi)}
+                  {emi.installmentsTotal > 0 ? ` · ${emiDuePeriods(emi, currentMonthKey).length}/${emi.installmentsTotal} paid` : ''} · {emiStatusText(emi)}
+                </Text>
+              </View>
+              <Text style={styles.emiAmount}>{formatCurrency(emi.amountPaise)}</Text>
+              <Ionicons name="chevron-forward" size={15} color={mc.textDim} />
+            </TouchableOpacity>
+          ))
+        )}
       </Card>
 
       {/* Reward points */}
@@ -618,6 +775,124 @@ export default function CreditCardDetailScreen() {
         </KeyboardAvoidingView>
       </Modal>
 
+      {/* EMI editor modal */}
+      <Modal visible={showEmiModal} transparent animationType="fade" onRequestClose={() => setShowEmiModal(false)}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+          <View style={styles.sheetOverlay}>
+            <View style={styles.sheet}>
+              <Text style={styles.sheetTitle}>{editingEmiId ? 'Edit EMI' : 'Add EMI'}</Text>
+              <Text style={styles.sheetSub}>
+                Charges auto-post on your billing day ({formatOrdinal(card.billingDay ?? 1)}) each due period.
+              </Text>
+
+              <View style={styles.inputGroup}>
+                <Text style={styles.settingsInputLabel}>LABEL</Text>
+                <TextInput
+                  style={styles.settingsTextInput}
+                  value={emiLabel}
+                  onChangeText={setEmiLabel}
+                  placeholder="e.g. iPhone 15"
+                  placeholderTextColor={mc.textGhost}
+                  maxLength={40}
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <Text style={styles.settingsInputLabel}>AMOUNT PER CHARGE (₹)</Text>
+                <TextInput
+                  style={[styles.settingsTextInput, styles.sheetAmount]}
+                  value={emiAmount}
+                  onChangeText={(t) => setEmiAmount(sanitizeMoneyInput(t))}
+                  keyboardType="decimal-pad"
+                  maxLength={12}
+                  placeholder="0.00"
+                  placeholderTextColor={mc.textGhost}
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <Text style={styles.settingsInputLabel}>FREQUENCY</Text>
+                <View style={styles.freqRow}>
+                  {[
+                    { key: '1', label: 'Monthly' },
+                    { key: '2', label: 'Every 2 mo' },
+                    { key: '3', label: 'Quarterly' },
+                    { key: '6', label: 'Every 6 mo' },
+                    { key: 'custom', label: 'Custom' },
+                  ].map((f) => {
+                    const active = emiFreqPreset === f.key;
+                    return (
+                      <TouchableOpacity
+                        key={f.key}
+                        style={[styles.freqChip, active && styles.freqChipActive]}
+                        onPress={() => setEmiFreqPreset(f.key)}
+                        activeOpacity={0.75}
+                      >
+                        <Text style={[styles.freqChipText, active && styles.freqChipTextActive]}>{f.label}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+                {emiFreqPreset === 'custom' ? (
+                  <TextInput
+                    style={[styles.settingsTextInput, { marginTop: 8 }]}
+                    value={emiCustomFreq}
+                    onChangeText={(t) => setEmiCustomFreq(t.replace(/[^0-9]/g, '').slice(0, 2))}
+                    keyboardType="number-pad"
+                    placeholder="Every N months (1-24)"
+                    placeholderTextColor={mc.textGhost}
+                  />
+                ) : null}
+              </View>
+
+              <View style={styles.inputRow}>
+                <View style={[styles.inputGroup, { flex: 1 }]}>
+                  <Text style={styles.settingsInputLabel}>FIRST CHARGE</Text>
+                  <View style={styles.monthStepper}>
+                    <TouchableOpacity style={styles.stepBtn} onPress={() => shiftEmiStartMonth(-1)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                      <Ionicons name="chevron-back" size={16} color={mc.text} />
+                    </TouchableOpacity>
+                    <Text style={styles.monthStepperText}>
+                      {new Date(`${emiStartMonth}-01T12:00:00`).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}
+                    </Text>
+                    <TouchableOpacity style={styles.stepBtn} onPress={() => shiftEmiStartMonth(1)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                      <Ionicons name="chevron-forward" size={16} color={mc.text} />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+                <View style={[styles.inputGroup, { flex: 1 }]}>
+                  <Text style={styles.settingsInputLabel}>INSTALLMENTS (BLANK = ONGOING)</Text>
+                  <TextInput
+                    style={styles.settingsTextInput}
+                    value={emiInstallments}
+                    onChangeText={(t) => setEmiInstallments(t.replace(/[^0-9]/g, '').slice(0, 3))}
+                    keyboardType="number-pad"
+                    placeholder="e.g. 12"
+                    placeholderTextColor={mc.textGhost}
+                  />
+                </View>
+              </View>
+
+              {editingEmiId ? (
+                <TouchableOpacity onPress={deleteEmi} style={styles.emiDeleteBtn} activeOpacity={0.8}>
+                  <Ionicons name="trash-outline" size={15} color={mc.redSoft} />
+                  <Text style={styles.emiDeleteText}>Remove this EMI</Text>
+                </TouchableOpacity>
+              ) : null}
+
+              <View style={styles.sheetButtons}>
+                <TouchableOpacity style={[styles.sheetBtn, styles.sheetBtnCancel]} onPress={() => setShowEmiModal(false)}>
+                  <Text style={styles.sheetBtnCancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={[styles.sheetBtn, styles.sheetBtnSave]} onPress={saveEmi}>
+                  <Text style={styles.sheetBtnSaveText}>{editingEmiId ? 'Save EMI' : 'Add EMI'}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
       <CalendarPicker visible={settingsDueCalendarVisible} selected={settingsDueDate} onSelect={setSettingsDueDate} onClose={() => setSettingsDueCalendarVisible(false)} />
       <CalendarPicker visible={settingsAcCalendarVisible} selected={settingsAcDate} onSelect={setSettingsAcDate} onClose={() => setSettingsAcCalendarVisible(false)} />
     </Screen>
@@ -630,6 +905,77 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: 'center',
     padding: 24,
+  },
+  emiRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 10,
+  },
+  emiAmount: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: mc.text,
+  },
+  freqRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  freqChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: mr.full ?? 999,
+    backgroundColor: mc.raised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: mc.lineSoft,
+  },
+  freqChipActive: {
+    backgroundColor: mc.redSoft,
+    borderColor: mc.redSoft,
+  },
+  freqChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: mc.textDim,
+  },
+  freqChipTextActive: {
+    color: mc.white,
+  },
+  monthStepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: mc.raised,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: mc.lineSoft,
+    height: 48,
+    paddingHorizontal: 8,
+  },
+  monthStepperText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: mc.text,
+  },
+  stepBtn: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emiDeleteBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    marginTop: 4,
+  },
+  emiDeleteText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: mc.redSoft,
   },
   gearBtn: {
     width: 38,

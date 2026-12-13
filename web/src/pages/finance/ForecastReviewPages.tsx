@@ -65,6 +65,7 @@ export function CashFlowForecastPage() {
         if (offset < 0) continue
         if (offset > horizon) break
         const monthKey = `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, '0')}`
+        if (f.starts_on && due.getTime() < new Date(f.starts_on).getTime()) continue // not started yet
         if (m === 0 && f.last_paid_month === monthKey) continue
         evs.push({
           date: due.toISOString().slice(0, 10),

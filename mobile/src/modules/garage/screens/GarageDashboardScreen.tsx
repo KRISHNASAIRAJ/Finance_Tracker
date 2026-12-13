@@ -366,6 +366,8 @@ export default function GarageDashboardScreen() {
             onPress={() => navigation.navigate('AllFuelFills')}
             scale={0.95}
             accessibilityLabel="Open fuel fills"
+            wrapStyle={styles.tilePressable}
+            style={styles.tilePressable}
           >
             <Card style={styles.tileCard}>
               <IconTile icon="water-outline" color={mc.sky} size={32} radius={11} />
@@ -388,6 +390,8 @@ export default function GarageDashboardScreen() {
             onPress={() => navigation.navigate('AllMaintenance')}
             scale={0.95}
             accessibilityLabel="Open service logs"
+            wrapStyle={styles.tilePressable}
+            style={styles.tilePressable}
           >
             <Card style={styles.tileCard}>
               <IconTile icon="construct-outline" color={mc.violet} size={32} radius={11} />
@@ -412,6 +416,8 @@ export default function GarageDashboardScreen() {
             onPress={() => navigation.navigate('VehicleSpend')}
             scale={0.95}
             accessibilityLabel="Open cost breakdown"
+            wrapStyle={styles.tilePressable}
+            style={styles.tilePressable}
           >
             <Card style={styles.tileCard}>
               <IconTile icon="cash-outline" color={mc.amber} size={32} radius={11} />
@@ -420,6 +426,9 @@ export default function GarageDashboardScreen() {
               </Text>
               <Label small>PER KM</Label>
               <Text style={[styles.tileActionText, { color: mc.amber }]}>Breakdown</Text>
+              {/* Spacer matching the "+ Add" row on the fuel/service tiles so
+                  all three cards are the same height with aligned footers. */}
+              <View style={styles.tileActionSpacer} />
             </Card>
           </PressScale>
         </Rise>
@@ -758,10 +767,17 @@ const styles = StyleSheet.create({
   tileCell: {
     flex: 1,
   },
+  tilePressable: {
+    flex: 1,
+  },
   tileCard: {
     flex: 1,
     gap: 6,
     paddingVertical: 12,
+    justifyContent: 'flex-start',
+  },
+  tileActionSpacer: {
+    height: 16,
   },
   tileValue: {
     fontSize: 17,

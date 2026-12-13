@@ -473,6 +473,11 @@ async function doPull(userId: string) {
       }));
       // Reconcile by day: cloud replaces local per day (web edits win),
       // days missing from cloud drop unless a habit_logs op is pending.
+      // Merge-time union first: a tick made during the fetch above was not
+      // in the pre-fetch pendingIds snapshot — without the union the stale
+      // cloud row overwrote it (tick → untick) until the queued push landed
+      // and realtime pulled again (tick): the visible flip-flop.
+      unionPeekPendingInto(pendingIds);
       const cloudByDay = new Map(cloudDays.map((d: any) => [d.day, d]));
       const localDays = habitStore.getState().days as any[];
       const localDaySet = new Set(localDays.map((d: any) => d.day));

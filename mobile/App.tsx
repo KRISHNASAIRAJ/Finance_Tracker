@@ -23,6 +23,7 @@ import AuthGate from './src/shared/components/AuthGate';
 import { exportAllData, TASK_NAME, cleanOldBackups } from './src/services/backupService';
 import { scheduleNextBackup, registerBackupTask } from './src/services/backupScheduler';
 import { scheduleAllReminders, requestNotificationPermission, TASK_ACTION_COMPLETE, TASK_ACTION_SNOOZE } from './src/services/notificationService';
+import { requestLocationOnFirstLaunch } from './src/services/weather';
 import { loadIpos } from './src/modules/ipos/hooks/useIpoFeed';
 import { setupNotificationHandler } from './src/services/pushNotifications';
 import { applyMealReminderUpdatePolicy } from './src/services/mealReminderPolicy';
@@ -294,6 +295,12 @@ export default function App() {
         // Pill reminders are scheduled a moment later so the persisted
         // medication list has finished hydrating.
         setTimeout(() => scheduleMedicationReminders().catch(() => {}), 1500);
+        // First-launch location ask — after the notifications prompt above
+        // has settled (two OS permission dialogs at once get suppressed),
+        // and only once per install (flag inside weather.ts).
+        setTimeout(() => {
+          requestLocationOnFirstLaunch().catch(() => {});
+        }, 1200);
         setTimeout(() => promptBatteryOptimization(), 3000);
       });
 

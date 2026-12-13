@@ -66,6 +66,7 @@ import { scheduleAllReminders } from '../../../services/notificationService';
 import { supabase } from '../../../services/supabaseClient';
 import { HomeStackParamList, MoreStackParamList } from '../../../navigation/RootNavigator';
 import { toLocalInput, parseLocalInput } from './sleepTime';
+import DateTimePicker from '../../../shared/components/DateTimePicker';
 import { mc } from '../../../shared/theme/meridian';
 import {
   BarChart,
@@ -125,6 +126,13 @@ export default function SleepDashboardScreen() {
   const [showLog, setShowLog] = useState(false);
   const [editing, setEditing] = useState<SleepEntry | null>(null);
   const [form, setForm] = useState({ bed: '', wake: '', quality: '', interruptions: '', notes: '' });
+  const [pickerTarget, setPickerTarget] = useState<'bed' | 'wake' | null>(null);
+
+  const formatPicked = (v: string) => {
+    const d = parseLocalInput(v);
+    if (!d) return v || 'Tap to pick';
+    return `${d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })} · ${d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })}`;
+  };
   const reminderTime = useSleepStore((s) => s.reminderTime);
   const setReminderTime = useSleepStore((s) => s.setReminderTime);
   const [insight, setInsight] = useState<string | null>(null);
@@ -1053,23 +1061,17 @@ export default function SleepDashboardScreen() {
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalScrollContent}>
             <Text style={styles.modalTitle}>{editing ? 'Edit Sleep' : 'Log Sleep Manually'}</Text>
 
-            <Text style={styles.fieldLabel}>Bed time (YYYY-MM-DD HH:MM)</Text>
-            <TextInput
-              style={styles.fieldInput}
-              value={form.bed}
-              onChangeText={(t) => setForm((f) => ({ ...f, bed: t }))}
-              placeholder="e.g. 2026-09-12 23:30"
-              placeholderTextColor={mc.textDim}
-            />
+            <Text style={styles.fieldLabel}>Bed time</Text>
+            <TouchableOpacity style={[styles.fieldInput, styles.pickerField]} onPress={() => setPickerTarget('bed')} activeOpacity={0.7}>
+              <Text style={styles.pickerFieldText}>{formatPicked(form.bed)}</Text>
+              <Ionicons name="calendar-outline" size={17} color={mc.textDim} />
+            </TouchableOpacity>
 
-            <Text style={styles.fieldLabel}>Wake time (YYYY-MM-DD HH:MM)</Text>
-            <TextInput
-              style={styles.fieldInput}
-              value={form.wake}
-              onChangeText={(t) => setForm((f) => ({ ...f, wake: t }))}
-              placeholder="e.g. 2026-09-13 07:15"
-              placeholderTextColor={mc.textDim}
-            />
+            <Text style={styles.fieldLabel}>Wake time</Text>
+            <TouchableOpacity style={[styles.fieldInput, styles.pickerField]} onPress={() => setPickerTarget('wake')} activeOpacity={0.7}>
+              <Text style={styles.pickerFieldText}>{formatPicked(form.wake)}</Text>
+              <Ionicons name="calendar-outline" size={17} color={mc.textDim} />
+            </TouchableOpacity>
 
             <Text style={styles.fieldLabel}>Quality (1–5, optional)</Text>
             <View style={styles.qualityRow}>
@@ -1145,6 +1147,16 @@ export default function SleepDashboardScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Manual log date+time picker */}
+      <DateTimePicker
+        visible={pickerTarget !== null}
+        selected={(pickerTarget ? parseLocalInput(form[pickerTarget]) : null) ?? new Date()}
+        onSelect={(d) => {
+          if (pickerTarget) setForm((f) => ({ ...f, [pickerTarget]: toLocalInput(d) }));
+        }}
+        onClose={() => setPickerTarget(null)}
+      />
 
       {/* Night window / wake window picker */}
       <TimePicker
@@ -1571,6 +1583,16 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     color: mc.text,
     fontSize: 14,
+  },
+  pickerField: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  pickerFieldText: {
+    color: mc.text,
+    fontSize: 14,
+    fontWeight: '500',
   },
   qualityRow: {
     flexDirection: 'row',

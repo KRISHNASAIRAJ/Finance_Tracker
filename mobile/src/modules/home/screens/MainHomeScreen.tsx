@@ -438,13 +438,13 @@ export default function MainHomeScreen() {
               <View style={styles.ringWrap}>
                 <Ring progress={progress} size={112} stroke={9} color={mc.red}>
                   <Text style={styles.ringText}>
-                    <CountUp value={ticked.length} />/{HABITS.length}
+                    <CountUp value={ticked.length} decimals={0} />/{HABITS.length}
                   </Text>
                 </Ring>
               </View>
               <Text style={styles.streakLabel}>Best streak</Text>
               <Text style={styles.streakValue}>
-                <CountUp value={bestStreak} /> {bestStreak === 1 ? 'day' : 'days'}
+                <CountUp value={bestStreak} decimals={0} /> {bestStreak === 1 ? 'day' : 'days'}
               </Text>
               <View style={styles.habitDots}>
                 {HABITS.map((h, i) => {

@@ -17,6 +17,7 @@ import type {
   ExpectedIncome,
   CategoryBudget,
 } from "../store";
+import { parseCardEmis } from "../store";
 
 interface SyncState {
   loading: boolean;
@@ -130,7 +131,7 @@ async function doFullSync(userId: string) {
   // Fund SIP) AFTER the cloud pull so they edit real data, then flush the
   // enqueued updates back to the cloud.
   try {
-    const { seedFixedExpenseFixesV3, seedFixedExpenseFixesV4, seedFixedExpenseFixesV5, applyScheduledFixedExpenseChanges, activateInvescoFlexiCapSIP, repairInvescoPaidState, dedupeFixedExpenses } = require("../store");
+    const { seedFixedExpenseFixesV3, seedFixedExpenseFixesV4, seedFixedExpenseFixesV5, applyScheduledFixedExpenseChanges, applyDueCardEmis, activateInvescoFlexiCapSIP, repairInvescoPaidState, dedupeFixedExpenses } = require("../store");
     await seedFixedExpenseFixesV3(userId);
     await seedFixedExpenseFixesV4(userId);
     // Edelweiss Recent IPO Fund SIP ₹1,000 — seeded parked until 2027-01-01.
@@ -149,6 +150,8 @@ async function doFullSync(userId: string) {
     // A settled card keeps its old due date forever otherwise: once the
     // billing date has crossed with nothing left to pay, roll it forward.
     require("../store").useFinanceStore.getState().rollCardDueDates(userId);
+    // Post any due card-EMI charges (idempotent by deterministic tx id).
+    await applyDueCardEmis(userId);
     await processSyncQueueNow();
   } catch (_e) { /* seed is guarded by its own flag */  __DEV__ && console.warn('[useFinanceSync] suppressed error', _e); }
 }
@@ -343,6 +346,7 @@ const TABLE_MAP: SyncTable[] = [
         annualChargeDate: r.annual_charge_date as string ?? undefined,
         isLtf: r.is_ltf as boolean ?? false,
         points: r.points as number ?? 0,
+        emis: parseCardEmis(r.emis_json),
       }),
       "credit_cards"
     ),
@@ -359,6 +363,7 @@ const TABLE_MAP: SyncTable[] = [
         annual_charge_date: c.annualChargeDate ?? null,
         is_ltf: c.isLtf ?? false,
         points: c.points ?? 0,
+        emis_json: JSON.stringify(c.emis ?? []),
       }));
     },
   },
@@ -435,6 +440,7 @@ const TABLE_MAP: SyncTable[] = [
         category: r.category as string ?? "",
         lastPaidMonth: r.last_paid_month as string ?? "",
         dueDate: r.due_date as string ?? "",
+        startsOn: (r.starts_on as string | null) ?? undefined,
       }),
       "fixed_expenses"
     ),
@@ -444,6 +450,7 @@ const TABLE_MAP: SyncTable[] = [
         id: f.id, user_id: userId, name: f.name, amount: f.amount,
         billing_day: f.billingDay, category: f.category,
         last_paid_month: f.lastPaidMonth, due_date: f.dueDate,
+        starts_on: f.startsOn ?? null,
       }));
     },
   },

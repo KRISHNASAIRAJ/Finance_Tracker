@@ -242,6 +242,8 @@ export function buildForecastEvents(args: {
     billingDay: number;
     category: string;
     lastPaidMonth: string;
+    /** ISO start date for not-yet-started expenses (e.g. a new SIP). */
+    startsOn?: string;
   }>;
   cards: ReadonlyArray<{
     id: string;
@@ -277,6 +279,9 @@ export function buildForecastEvents(args: {
   for (const f of fixedExpenses) {
     // The next occurrence, strictly honouring "this month already paid".
     let dateKey = nextMonthlyDue(f.billingDay, startKey);
+    // Not-yet-started expenses (startsOn) first fall due on their start date.
+    const startFloor = f.startsOn ? asDayKey(f.startsOn) : null;
+    if (startFloor && dateKey < startFloor) dateKey = startFloor;
     if (f.lastPaidMonth && f.lastPaidMonth >= dateKey.slice(0, 7)) {
       dateKey = rollToNextMonth(dateKey, f.billingDay);
     }

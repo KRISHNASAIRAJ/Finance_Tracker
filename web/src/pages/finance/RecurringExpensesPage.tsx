@@ -20,6 +20,7 @@ export function RecurringExpensesPage() {
   const paidThisMonth = useMemo(() => {
     const paid = new Set<string>()
     for (const f of fixed ?? []) {
+      if (f.starts_on && f.starts_on.slice(0, 7) > currentMonth) continue // not started yet
       if (f.last_paid_month === currentMonth) {
         paid.add(f.id)
       } else {
@@ -35,6 +36,7 @@ export function RecurringExpensesPage() {
   const billsByDay = useMemo(() => {
     const map = new Map<number, typeof fixed>()
     for (const f of fixed ?? []) {
+      if (f.starts_on && f.starts_on.slice(0, 7) > currentMonth) continue // not started yet
       const day = f.billing_day
       if (!map.has(day)) map.set(day, [])
       map.get(day)!.push(f)

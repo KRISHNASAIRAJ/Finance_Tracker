@@ -212,6 +212,32 @@ export async function ensureLocationPermission(): Promise<boolean> {
   }
 }
 
+const FIRST_LAUNCH_ASK_KEY = 'meridian-location-first-ask-v1';
+
+/**
+ * Ask for location permission exactly once, on the first launch after
+ * install/update — called from the app boot path AFTER the splash and the
+ * notifications prompt have settled. (The lazy hook-only ask raced those
+ * and often never visibly prompted: "Meridian never asks for location".)
+ * The flag is set before asking so a denial is not re-asked every launch;
+ * the weather UI still offers Enable-location / Settings afterwards.
+ */
+export async function requestLocationOnFirstLaunch(): Promise<boolean> {
+  try {
+    const asked = await AsyncStorage.getItem(FIRST_LAUNCH_ASK_KEY);
+    if (asked) return false;
+    await AsyncStorage.setItem(FIRST_LAUNCH_ASK_KEY, '1');
+    const granted = await ensureLocationPermission();
+    if (granted) {
+      // Warm the cache now so Home and the widget paint with real weather.
+      await getWeather(true);
+    }
+    return granted;
+  } catch {
+    return false;
+  }
+}
+
 /** True when the OS-level location services are switched on (unknown → true). */
 export async function locationServicesEnabled(): Promise<boolean> {
   try {

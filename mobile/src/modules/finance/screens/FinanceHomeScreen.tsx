@@ -117,8 +117,10 @@ export default function FinanceHomeScreen() {
     .filter((r: any) => r.type === 'borrowed')
     .reduce((acc: number, r: any) => acc + (r.amount - (r.paidAmount || 0)), 0);
   const cardOutstandingTotal = cards.reduce((acc: number, c: any) => acc + c.balance, 0);
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const unpaidFixedExpensesTotal = fixedExpenses
-    .filter((f: any) => f.lastPaidMonth !== currentMonthStr)
+    // Not-yet-started expenses (startsOn in the future) are not owed yet.
+    .filter((f: any) => f.lastPaidMonth !== currentMonthStr && !(f.startsOn && todayKey < String(f.startsOn).slice(0, 10)))
     .reduce((sum: number, f: any) => sum + f.amount, 0);
 
   // User Formula: bank balance - min. balances + lent - borrow - fixed expenses - credit card bills
@@ -127,6 +129,8 @@ export default function FinanceHomeScreen() {
 
   // ---- Portfolio trend (real snapshots) ----
   const [range, setRange] = useState('1M');
+  // Tapped day in the weekly spend chart (defaults to today).
+  const [selectedWeekIdx, setSelectedWeekIdx] = useState(6);
   const trendSeries = useMemo(() => {
     if (snapshots.length === 0) return [] as number[];
     const sorted = [...snapshots].sort(
@@ -164,7 +168,12 @@ export default function FinanceHomeScreen() {
     }
     return buckets.map((value, i) => {
       const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6 + i);
-      return { label: labels[d.getDay()], value, isToday: i === 6 };
+      return {
+        label: labels[d.getDay()],
+        value,
+        isToday: i === 6,
+        fullLabel: d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }),
+      };
     });
   }, [transactions, now.getTime(), fixedExpenses]);
   const weekTotal = weekData.reduce((s, d) => s + d.value, 0);
@@ -427,20 +436,37 @@ export default function FinanceHomeScreen() {
             <Text style={styles.rowValue}>{formatCurrency(Math.round(weekTotal * 100))}</Text>
           </View>
           <BarChart
-            data={weekData.map((d) => ({
+            data={weekData.map((d, i) => ({
               label: d.label,
               value: d.value,
-              color: d.isToday ? mc.red : mc.barDim,
+              color: i === selectedWeekIdx ? mc.mint : d.isToday ? mc.red : mc.barDim,
             }))}
             width={300}
             height={96}
             style={styles.weekChart}
+            onSelect={setSelectedWeekIdx}
+            selectedIndex={selectedWeekIdx}
           />
+          {weekData[selectedWeekIdx] ? (
+            <Text style={styles.weekReadout}>
+              {weekData[selectedWeekIdx].fullLabel} ·{' '}
+              <Text style={styles.weekReadoutValue}>
+                {formatCurrency(Math.round(weekData[selectedWeekIdx].value * 100))}
+              </Text>
+            </Text>
+          ) : null}
           <View style={styles.weekLabels}>
             {weekData.map((d, i) => (
-              <Text key={`${d.label}-${i}`} style={[styles.weekLabel, d.isToday && styles.weekLabelToday]}>
-                {d.label}
-              </Text>
+              <TouchableOpacity
+                key={`${d.label}-${i}`}
+                onPress={() => setSelectedWeekIdx(i)}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                accessibilityLabel={`${d.fullLabel}: ${formatCurrency(Math.round(d.value * 100))}`}
+              >
+                <Text style={[styles.weekLabel, d.isToday && styles.weekLabelToday, i === selectedWeekIdx && styles.weekLabelSelected]}>
+                  {d.label}
+                </Text>
+              </TouchableOpacity>
             ))}
           </View>
         </Card>
@@ -887,6 +913,20 @@ const styles = StyleSheet.create({
   weekLabelToday: {
     color: mc.redSoft,
     fontWeight: '600',
+  },
+  weekLabelSelected: {
+    color: mc.mint,
+    fontWeight: '700',
+  },
+  weekReadout: {
+    marginTop: 8,
+    fontSize: 12,
+    color: mc.textDim,
+    textAlign: 'center',
+  },
+  weekReadoutValue: {
+    color: mc.text,
+    fontWeight: '700',
   },
 
   donutRow: {

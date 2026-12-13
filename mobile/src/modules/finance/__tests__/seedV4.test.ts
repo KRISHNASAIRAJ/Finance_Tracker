@@ -425,7 +425,10 @@ describe('Edelweiss Recent IPO Fund SIP (seed v5)', () => {
     expect(edel?.amount).toBe(100000);
     expect(edel?.billingDay).toBe(1);
     expect(edel?.category).toBe('Investments');
-    expect(edel?.lastPaidMonth).toBe('2026-12');
+    // Parked via startsOn — NOT paid in December (the old sentinel month
+    // rendered as paid all month, which was the reported bug).
+    expect(edel?.lastPaidMonth).toBe('');
+    expect(edel?.startsOn?.slice(0, 10)).toBe('2027-01-01');
     const due = new Date(edel!.dueDate);
     expect(due.getFullYear()).toBe(2027);
     expect(due.getMonth()).toBe(0);
@@ -436,8 +439,9 @@ describe('Edelweiss Recent IPO Fund SIP (seed v5)', () => {
     expect(call?.[1]).toBe('create');
     expect(call?.[2]).toMatchObject({
       name: 'Edelweiss Recent IPO Fund', amount: 100000,
-      billing_day: 1, category: 'Investments', last_paid_month: '2026-12', user_id: 'u1',
+      billing_day: 1, category: 'Investments', last_paid_month: '', user_id: 'u1',
     });
+    expect(String((call?.[2] as any)?.starts_on).slice(0, 10)).toBe('2027-01-01');
 
     await seedFixedExpenseFixesV5('u1');
     expect(rows().filter((f) => (f.name || '').toLowerCase().includes('edelweiss'))).toHaveLength(1);
@@ -472,7 +476,9 @@ describe('Edelweiss Recent IPO Fund SIP (seed v5)', () => {
   it('activates the parked row on 2027-01-01 via the scheduled changes', async () => {
     freezeAt('2026-12-11T10:00:00+05:30');
     await seedFixedExpenseFixesV5('u1');
-    expect(findByName('edelweiss')?.lastPaidMonth).toBe('2026-12');
+    // Parked via startsOn — December must NOT read as paid.
+    expect(findByName('edelweiss')?.lastPaidMonth).toBe('');
+    expect(findByName('edelweiss')?.startsOn?.slice(0, 10)).toBe('2027-01-01');
 
     await AsyncStorage.setItem(SCHEDULE_FLAG, 'pending');
     freezeAt('2027-01-05T10:00:00+05:30');
@@ -481,7 +487,44 @@ describe('Edelweiss Recent IPO Fund SIP (seed v5)', () => {
     const edel = findByName('edelweiss');
     expect(edel?.amount).toBe(100000);
     expect(edel?.lastPaidMonth).toBe('');
+    expect(edel?.startsOn?.slice(0, 10)).toBe('2027-01-01');
     expect(await AsyncStorage.getItem(SCHEDULE_FLAG)).toBe('done');
+  });
+
+  it('repairs a legacy sentinel row immediately (not paid in December)', async () => {
+    useFinanceStore.setState({
+      fixedExpenses: [
+        ...rows(),
+        fx({ id: 'fx_edel', name: 'Edelweiss Recent IPO Fund', lastPaidMonth: '2026-12' }),
+      ],
+    });
+    await AsyncStorage.setItem(SCHEDULE_FLAG, 'pending');
+    freezeAt('2026-12-13T10:00:00+05:30');
+
+    await applyScheduledFixedExpenseChanges('u1');
+
+    const edel = rows().find((f) => f.id === 'fx_edel');
+    expect(edel?.lastPaidMonth).toBe('');
+    expect(edel?.startsOn?.slice(0, 10)).toBe('2027-01-01');
+    // Schedule stays armed for January.
+    expect(await AsyncStorage.getItem(SCHEDULE_FLAG)).toBe('pending');
+  });
+
+  it('sets the electricity default to ₹264 from 2027-01-01', async () => {
+    useFinanceStore.setState({
+      fixedExpenses: [
+        ...rows(),
+        fx({ id: 'fx_elec', name: 'Electricity Bill', amount: 50000, category: 'Utilities' }),
+      ],
+    });
+    await AsyncStorage.setItem(SCHEDULE_FLAG, 'pending');
+    freezeAt('2026-12-20T10:00:00+05:30');
+    await applyScheduledFixedExpenseChanges('u1');
+    expect(rows().find((f) => f.id === 'fx_elec')?.amount).toBe(50000); // untouched in December
+
+    freezeAt('2027-01-02T10:00:00+05:30');
+    await applyScheduledFixedExpenseChanges('u1');
+    expect(rows().find((f) => f.id === 'fx_elec')?.amount).toBe(26400);
   });
 
   it('never un-pays a January Edelweiss payment during activation', async () => {

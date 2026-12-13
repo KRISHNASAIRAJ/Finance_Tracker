@@ -84,6 +84,50 @@ const DAYS = [
   ]},
 ];
 
+// ── Lunchbox repetition (EDIT ME) ──────────────────────────────────────
+// Each weekday's packed lunch + office lunch is a reusable "lunchbox"
+// variant. To repeat a lunchbox on other days, point those weekdays at the
+// same variant key below (e.g. Tuesday: 'Monday' cooks Monday's lunchbox).
+// Variant texts are seeded from the days above — edit them here directly,
+// or add a brand-new variant { packed, office } and assign it.
+export const LUNCHBOX_VARIANTS: Record<string, { packed: string; office: string }> = Object.fromEntries(
+  DAYS.map((d) => [
+    d.day,
+    {
+      packed: d.meals.find((m) => m.label === 'Lunch, packed')?.detail ?? '',
+      office: d.meals.find((m) => m.label.startsWith('Lunch (at office)'))?.detail ?? '',
+    },
+  ])
+);
+
+export const LUNCHBOX_ASSIGNMENTS: Record<string, string> = {
+  Monday: 'Monday',
+  Tuesday: 'Tuesday',
+  Wednesday: 'Wednesday',
+  Thursday: 'Thursday',
+  Friday: 'Friday',
+  Saturday: 'Saturday',
+  Sunday: 'Sunday',
+};
+
+/** DAYS with each day's lunchbox slots replaced by its assigned variant. */
+const DIET_DAYS = DAYS.map((day) => {
+  const sourceDay = LUNCHBOX_ASSIGNMENTS[day.day] ?? day.day;
+  const box = LUNCHBOX_VARIANTS[sourceDay];
+  if (!box) return day;
+  return {
+    ...day,
+    lunchboxFrom: sourceDay,
+    meals: day.meals.map((m) =>
+      m.label === 'Lunch, packed'
+        ? { ...m, detail: box.packed }
+        : m.label.startsWith('Lunch (at office)')
+          ? { ...m, detail: box.office }
+          : m
+    ),
+  };
+});
+
 const GROCERY = [
   { title: 'Grains & batters', items: ['Rice (sona masuri/basmati)', 'Ragi flour (have it)', 'Wheat flour (chapati/paratha)', 'Oats (rolled)', 'Moong dal, urad dal', 'Sourdough / multigrain / milk bread'] },
   { title: 'Proteins', items: ['Eggs', 'Chicken (local store, any day)', 'Fish / prawns (alternate weekends)', 'Paneer', 'Mushroom', 'Sprouts (moong/chana)', 'Potatoes (for aloo-paneer paratha)', 'Comix plant protein'] },
@@ -183,11 +227,14 @@ export default function DietViewerScreen() {
         {/* 04 7-Day Rotation */}
         <Text style={styles.sectionLabel}>04  7-DAY ROTATION</Text>
         <Text style={styles.cardNote}>Breakfast and lunch are cooked together in the morning. For chicken/fish days, marinate one bigger batch at once — airfry half for the lunch tiffin, and airfry the rest fresh in the evening for dinner, since you\'re fine airfrying at night. For the two veg days, the dal/curry is made as a double batch in the morning and simply reheated at dinner. Either way, evenings only need 10–15 minutes: a fresh dosa or chapati plus whichever protein is on deck. Chicken is used through the week since it\'s available daily; fish/prawns only show up on Saturday, on alternate weekends — swap in chicken on the off weeks. Wed & Thu are vegetarian, dal is mandatory once (Wed, as a leafy-green pappu), and Greek yoghurt is the only dairy used — no curd or buttermilk anywhere. Sat & Sun dinners can be cooked fresh in the evening too, since you have more time on weekends.</Text>
-        {DAYS.map((day) => (
+        {DIET_DAYS.map((day) => (
           <View key={day.day} style={styles.dayCard}>
             <View style={[styles.dayHead, day.veg && styles.dayHeadVeg]}>
               <Text style={[styles.dayName, day.veg && styles.dayNameVeg]}>{day.day}</Text>
-              <Text style={[styles.dayTag, day.veg && styles.dayTagVeg]}>{day.tag}</Text>
+              <Text style={[styles.dayTag, day.veg && styles.dayTagVeg]}>
+                {day.tag}
+                {'lunchboxFrom' in day && day.lunchboxFrom !== day.day ? ` · ${day.lunchboxFrom} lunchbox` : ''}
+              </Text>
             </View>
             {day.meals.map((meal, i) => (
               <View key={i} style={styles.mealRow}>

@@ -9,6 +9,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { parseHabits, HabitDef, effectiveHabits } from './habits';
+import { pendingKey, registerPending } from '../../services/pendingRegistry';
 
 export interface HabitDay {
   id: string;
@@ -66,6 +67,11 @@ export const useHabitStore = create<HabitState>()(
         const next = has ? current.filter((k) => k !== habitKey) : [...current, habitKey];
         const id = existing?.id ?? dayRowId(dayKey);
 
+        // Register synchronously, before the async enqueue below: a cloud
+        // pull landing in between must see this day as pending and keep the
+        // local tick (otherwise tick → untick → tick flip-flop).
+        registerPending(pendingKey('habit_logs', id));
+
         set((s) => {
           const others = s.days.filter((d) => d.day !== dayKey);
           const merged = [...others, { id, day: dayKey, habits: next, notes: existing?.notes ?? '' }];
@@ -87,6 +93,7 @@ export const useHabitStore = create<HabitState>()(
       setNotes: (dayKey, notes, userId) => {
         const existing = get().days.find((d) => d.day === dayKey);
         if (!existing) return;
+        registerPending(pendingKey('habit_logs', existing.id));
         set((s) => ({
           days: s.days.map((d) => (d.day === dayKey ? { ...d, notes } : d)),
         }));

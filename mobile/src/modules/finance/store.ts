@@ -49,6 +49,24 @@ export interface Transaction {
   linkedFuelFillId?: string;
 }
 
+/**
+ * One EMI plan on a credit card. A card can carry several. Due charges are
+ * auto-posted as ordinary transactions (category 'EMI', linked to the card)
+ * on the card's billing day of each due period — see applyDueCardEmis.
+ * Persisted inside the card row as emis_json (migration 0064).
+ */
+export interface CardEmi {
+  id: string;
+  label: string;
+  amountPaise: number; // per charge, in paise
+  /** Charge every N months (1 = monthly, 2 = bimonthly, 3 = quarterly…). */
+  frequencyMonths: number;
+  /** First charge period, 'YYYY-MM'. */
+  startMonth: string;
+  /** Total charges before the EMI ends (0 = no end date). */
+  installmentsTotal: number;
+}
+
 export interface CreditCard {
   id: string;
   name: string;
@@ -67,6 +85,8 @@ export interface CreditCard {
   isLtf?: boolean; // lifetime free card
   /** Reward points collected on the card (see cardRewards.ts for the value) */
   points?: number;
+  /** Active + finished EMI plans on this card (emis_json column). */
+  emis?: CardEmi[];
 }
 
 export interface Receivable {
@@ -117,6 +137,13 @@ export interface FixedExpense {
   category: string;
   lastPaidMonth: string; // e.g. "2026-06" or "2026-07"
   dueDate: string; // ISO date string
+  /**
+   * First due date (ISO) for expenses that start in the future (e.g. the
+   * Edelweiss SIP from 2027-01-01). Before this date the expense is neither
+   * paid nor due — cleaner than faking lastPaidMonth with a sentinel month,
+   * which rendered as "paid this month" before the start date.
+   */
+  startsOn?: string;
 }
 
 export interface ExpectedIncome {
@@ -233,6 +260,7 @@ function fixedExpenseRow(f: FixedExpense, userId?: string | null): Record<string
     category: f.category,
     last_paid_month: f.lastPaidMonth,
     due_date: f.dueDate,
+    starts_on: f.startsOn ?? null,
   };
 }
 
@@ -346,7 +374,95 @@ function cardToRow(card: CreditCard, userId?: string): Record<string, unknown> {
     annual_charge_date: card.annualChargeDate ?? null,
     is_ltf: card.isLtf ?? false,
     points: card.points ?? 0,
+    emis_json: JSON.stringify(card.emis ?? []),
   };
+}
+
+/** Parse a card's emis_json column defensively (old rows / web writes). */
+export function parseCardEmis(raw: unknown): CardEmi[] {
+  let arr: unknown = raw;
+  if (typeof raw === 'string') {
+    try { arr = JSON.parse(raw); } catch { return []; }
+  }
+  if (!Array.isArray(arr)) return [];
+  const out: CardEmi[] = [];
+  for (const r of arr) {
+    if (!r || typeof r !== 'object') continue;
+    const it = r as Record<string, unknown>;
+    const amountPaise = Number(it.amountPaise ?? it.amount_paise ?? 0);
+    const label = typeof it.label === 'string' ? it.label : '';
+    const startMonth = typeof it.startMonth === 'string' && /^\d{4}-\d{2}$/.test(it.startMonth) ? it.startMonth : '';
+    if (!label || !startMonth || !(amountPaise > 0)) continue;
+    const frequencyMonths = Math.max(1, Math.min(24, Math.round(Number(it.frequencyMonths ?? 1)) || 1));
+    const installmentsTotal = Math.max(0, Math.round(Number(it.installmentsTotal ?? 0)) || 0);
+    out.push({
+      id: typeof it.id === 'string' && it.id ? it.id : `emi_${Math.random().toString(36).substring(2, 9)}`,
+      label,
+      amountPaise: Math.round(amountPaise),
+      frequencyMonths,
+      startMonth,
+      installmentsTotal,
+    });
+  }
+  return out;
+}
+
+function emiMonthIndex(monthKey: string): number {
+  const [y, m] = monthKey.split('-').map(Number);
+  return y * 12 + (m - 1);
+}
+
+function emiMonthKey(index: number): string {
+  const y = Math.floor(index / 12);
+  const m = (index % 12) + 1;
+  return `${y}-${String(m).padStart(2, '0')}`;
+}
+
+/**
+ * Period months ('YYYY-MM') an EMI falls due on or before `throughMonth`:
+ * startMonth, then every frequencyMonths, capped at installmentsTotal
+ * charges (0 = unbounded).
+ */
+export function emiDuePeriods(emi: CardEmi, throughMonth: string): string[] {
+  const freq = Math.max(1, Math.round(emi.frequencyMonths) || 1);
+  const start = emiMonthIndex(emi.startMonth);
+  const end = emiMonthIndex(throughMonth);
+  const cap = emi.installmentsTotal > 0 ? emi.installmentsTotal : Infinity;
+  const periods: string[] = [];
+  for (let idx = start; idx <= end && periods.length < cap; idx += freq) {
+    periods.push(emiMonthKey(idx));
+  }
+  return periods;
+}
+
+/** Deterministic transaction id for one EMI charge — replay-safe. */
+export function emiChargeId(emiId: string, periodMonth: string): string {
+  return `emi_${emiId}_${periodMonth}`;
+}
+
+/** The next period an EMI charges in, strictly after `afterMonth`. */
+export function nextEmiPeriod(emi: CardEmi, afterMonth: string): string | null {
+  const freq = Math.max(1, Math.round(emi.frequencyMonths) || 1);
+  const start = emiMonthIndex(emi.startMonth);
+  const after = emiMonthIndex(afterMonth);
+  const cap = emi.installmentsTotal > 0 ? emi.installmentsTotal : Infinity;
+  let count = 0;
+  for (let idx = start; ; idx += freq) {
+    count += 1;
+    if (count > cap) return null;
+    if (idx > after) return emiMonthKey(idx);
+  }
+}
+
+/** Monthly commitment of a card's unfinished EMIs (paise per charge). */
+export function cardEmiMonthlyTotal(card: Pick<CreditCard, 'emis'>, currentMonth: string): number {
+  let total = 0;
+  for (const emi of card.emis ?? []) {
+    const dueCount = emiDuePeriods(emi, currentMonth).length;
+    if (emi.installmentsTotal > 0 && dueCount >= emi.installmentsTotal) continue; // finished
+    total += emi.amountPaise;
+  }
+  return total;
 }
 
 export const getMinBalanceForAccount = (title: string): number => {
@@ -602,6 +718,9 @@ export const useFinanceStore = create<FinanceState>()(
         if (!currentExp) return;
 
         const now = new Date();
+        // An expense that hasn't started yet (startsOn in the future) cannot
+        // be paid — it is not due.
+        if (currentExp.startsOn && istDateKey() < currentExp.startsOn.slice(0, 10)) return;
         const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         if (currentExp.lastPaidMonth === currentMonthStr) return;
 
@@ -1228,6 +1347,7 @@ const SCHEDULE_V4_AMOUNTS: Array<{ matchKeys: string[]; amount: number }> = [
   { matchKeys: ['mid cap', 'midcap'], amount: 50000 },   // HDFC Mid Cap → ₹500
   { matchKeys: ['small cap'], amount: 50000 },           // HDFC Small Cap → ₹500
   { matchKeys: ['motilal'], amount: 100000 },            // Motilal Oswal Green ₹500 → ₹1,000
+  { matchKeys: ['electricity'], amount: 26400 },         // Electricity Bill default → ₹264 (still editable monthly)
 ];
 
 /**
@@ -1537,6 +1657,20 @@ export async function applyScheduledFixedExpenseChanges(userId?: string): Promis
   try {
     const scheduleFlag = await AsyncStorage.getItem(FIXED_EXPENSE_SCHEDULE_V4_FLAG);
     if (scheduleFlag !== 'pending') return;
+    // Edelweiss parked-state repair (immediate + idempotent): rows seeded
+    // before startsOn existed carry lastPaidMonth '2026-12', which rendered
+    // as "Paid" all December. Convert the sentinel to a real startsOn so
+    // the SIP reads as starting 2027-01-01 — it was never paid in December.
+    {
+      const edel0 = useFinanceStore.getState().fixedExpenses.find((f) => (f.name || '').toLowerCase().includes('edelweiss'));
+      if (edel0 && edel0.lastPaidMonth === '2026-12' && !edel0.startsOn) {
+        const repaired: FixedExpense = { ...edel0, lastPaidMonth: '', startsOn: '2027-01-01T00:00:00.000Z' };
+        useFinanceStore.setState((s) => ({
+          fixedExpenses: s.fixedExpenses.map((f) => (f.id === repaired.id ? repaired : f)),
+        }));
+        enqFlush('fixed_expenses', 'create', fixedExpenseRow(repaired, userId));
+      }
+    }
     if (istDateKey() < SCHEDULE_V4_EFFECTIVE) return;
 
     const state = useFinanceStore.getState();
@@ -1573,19 +1707,21 @@ export async function applyScheduledFixedExpenseChanges(userId?: string): Promis
       });
     }
 
-    // Edelweiss Recent IPO Fund SIP (₹1,000 from 2027-01-01): activate the
-    // parked v5 row by clearing its '2026-12' sentinel, or create it active
-    // if the v5 seed never ran on this device. A row already paid for Jan
-    // (lastPaidMonth >= '2027-01') is never touched — only the exact parked
-    // sentinel is cleared.
+    // Edelweiss Recent IPO Fund SIP (₹1,000 from 2027-01-01): a startsOn
+    // expense — live from its start date, no sentinel to clear. Rows seeded
+    // before startsOn existed are migrated here (defensively; the repair
+    // above usually got there first). A row already paid for Jan
+    // (lastPaidMonth >= '2027-01') is never touched.
     const edelIdx = fixedExpenses.findIndex((f) => (f.name || '').toLowerCase().includes('edelweiss'));
     if (edelIdx !== -1) {
       const edel = fixedExpenses[edelIdx];
-      if (edel.lastPaidMonth === '2026-12') {
+      const sentinel = edel.lastPaidMonth === '2026-12';
+      if (!edel.startsOn || sentinel) {
         const inJan2027 = istDateKey().slice(0, 7) === '2027-01';
         fixedExpenses[edelIdx] = {
           ...edel,
-          lastPaidMonth: '',
+          startsOn: edel.startsOn ?? '2027-01-01T00:00:00.000Z',
+          lastPaidMonth: sentinel ? '' : edel.lastPaidMonth,
           dueDate: inJan2027 ? edel.dueDate : nextDayOfMonth(1).toISOString(),
         };
         changes.push({ data: fixedExpenseRow(fixedExpenses[edelIdx], userId) });
@@ -1598,6 +1734,7 @@ export async function applyScheduledFixedExpenseChanges(userId?: string): Promis
         billingDay: 1,
         category: 'Investments',
         lastPaidMonth: '',
+        startsOn: '2027-01-01T00:00:00.000Z',
         dueDate: istDateKey().slice(0, 7) === '2027-01'
           ? new Date(2027, 0, 1).toISOString()
           : nextDayOfMonth(1).toISOString(),
@@ -1617,6 +1754,75 @@ export async function applyScheduledFixedExpenseChanges(userId?: string): Promis
     console.warn('[FinanceStore] Applied scheduled 2027 fixed expense changes (mid/small ₹500, motilal ₹1,000, Edelweiss SIP live)');
   } catch (e) {
     console.warn('[FinanceStore] applyScheduledFixedExpenseChanges failed:', e);
+  }
+}
+
+/**
+ * Posts due card-EMI charges. For every EMI on every card, each due period
+ * (startMonth + k*frequencyMonths, capped by installmentsTotal) whose
+ * billing-day charge date has passed gets ONE transaction — deterministic
+ * id `emi_<emiId>_<YYYY-MM>`, so replays upsert instead of duplicating —
+ * and the charge lands in the card's balance/outstanding, the same totals
+ * the editable outstanding amount writes to. Idempotent: called on every
+ * finance sync, exits early when nothing is due.
+ */
+export async function applyDueCardEmis(userId?: string): Promise<void> {
+  try {
+    const state = useFinanceStore.getState();
+    const currentMonth = istDateKey().slice(0, 7);
+    const existingTxIds = new Set(state.transactions.map((t) => t.id));
+    const newTxs: Transaction[] = [];
+    const updatedCards = state.cards.map((card) => {
+      let updated = card;
+      for (const emi of card.emis ?? []) {
+        for (const period of emiDuePeriods(emi, currentMonth)) {
+          const txId = emiChargeId(emi.id, period);
+          if (existingTxIds.has(txId)) continue;
+          const [y, m] = period.split('-').map(Number);
+          const lastDay = new Date(y, m, 0).getDate();
+          const day = Math.min(Math.max(1, card.billingDay || 1), lastDay);
+          const chargeDate = new Date(`${period}-${String(day).padStart(2, '0')}T12:00:00+05:30`);
+          if (chargeDate.getTime() > Date.now()) continue; // this period's billing day hasn't arrived
+          existingTxIds.add(txId);
+          newTxs.push({
+            id: txId,
+            type: 'expense',
+            amount: emi.amountPaise,
+            currency: 'INR',
+            date: chargeDate.toISOString(),
+            category: 'EMI',
+            notes: `${emi.label} — EMI (${card.name})`,
+            source: 'manual',
+            linkedCardId: card.id,
+          });
+          updated = {
+            ...updated,
+            balance: (updated.balance ?? 0) + emi.amountPaise,
+            currentOutstanding: (updated.currentOutstanding ?? 0) + emi.amountPaise,
+          };
+        }
+      }
+      return updated;
+    });
+    if (newTxs.length === 0) return;
+    useFinanceStore.setState({
+      cards: updatedCards,
+      transactions: [...newTxs, ...state.transactions],
+    });
+    for (const tx of newTxs) {
+      enqFlush('transactions', 'create', {
+        id: tx.id, type: tx.type, amount: tx.amount, currency: tx.currency,
+        date: tx.date, category: tx.category, notes: tx.notes ?? null,
+        source: tx.source, user_id: userId || null, linked_card_id: tx.linkedCardId ?? null,
+      });
+    }
+    for (const c of updatedCards) {
+      const before = state.cards.find((x) => x.id === c.id);
+      if (before && before !== c) enqFlush('credit_cards', 'update', cardToRow(c, userId));
+    }
+    console.warn(`[FinanceStore] Posted ${newTxs.length} due card EMI charge(s)`);
+  } catch (e) {
+    console.warn('[FinanceStore] applyDueCardEmis failed:', e);
   }
 }
 
@@ -1650,7 +1856,10 @@ export async function seedFixedExpenseFixesV5(userId?: string): Promise<void> {
         amount: 100000, // ₹1,000
         billingDay: 1,
         category: 'Investments',
-        lastPaidMonth: parked ? '2026-12' : '',
+        // Not paid in December — it starts 2027-01-01 (startsOn, not a
+        // fake paid month).
+        lastPaidMonth: '',
+        startsOn: parked ? '2027-01-01T00:00:00.000Z' : undefined,
         dueDate: parked ? new Date(2027, 0, 1).toISOString() : nextDayOfMonth(1).toISOString(),
       };
       useFinanceStore.setState((s) => ({ fixedExpenses: [...s.fixedExpenses, edelweiss] }));

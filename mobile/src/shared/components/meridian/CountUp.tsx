@@ -14,14 +14,24 @@ interface CountUpProps {
   value: number;
   /** Formats the value for display. */
   format?: (n: number) => string;
+  /** Decimal places when no `format` is given (default 2). Use 0 for day
+   *  counters / counts — days have no decimals (the "15.99 days" bug). */
+  decimals?: number;
   duration?: number;
   style?: StyleProp<TextStyle>;
   children?: (formatted: string) => React.ReactNode;
 }
 
+/** Display string for a (possibly mid-animation) count value. */
+export function formatCountValue(value: number, decimals = 2): string {
+  if (!Number.isFinite(value)) return '0';
+  return decimals <= 0 ? String(Math.round(value)) : value.toFixed(decimals);
+}
+
 export default function CountUp({
   value,
   format,
+  decimals = 2,
   duration = mm.count,
   style,
   children,
@@ -42,9 +52,10 @@ export default function CountUp({
       hasPlayedRef.current = true;
       return undefined;
     }
+    const factor = 10 ** Math.max(0, decimals);
     const id = anim.addListener(({ value: v }) => {
-      const next = Math.round(v * 100) / 100;
-      setShown((prev) => (Math.abs(prev - next) >= 0.01 ? next : prev));
+      const next = Math.round(v * factor) / factor;
+      setShown((prev) => (Math.abs(prev - next) >= 1 / factor / 10 ? next : prev));
     });
     Animated.timing(anim, {
       toValue: value,
@@ -53,12 +64,18 @@ export default function CountUp({
       easing: Easing.out(Easing.cubic),
       useNativeDriver: false,
     }).start(({ finished }) => {
-      if (finished) hasPlayedRef.current = true;
+      if (finished) {
+        // Snap to the exact final value: the listener's epsilon filter could
+        // otherwise leave the readout a hair short (e.g. 15.99 for 16).
+        anim.setValue(value);
+        setShown(value);
+        hasPlayedRef.current = true;
+      }
     });
     return () => anim.removeListener(id);
-  }, [value, anim, duration, reduced]);
+  }, [value, anim, duration, reduced, decimals]);
 
-  const text = format ? format(shown) : String(shown);
+  const text = format ? format(shown) : formatCountValue(shown, decimals);
 
   if (children) {
     return <>{children(text)}</>;

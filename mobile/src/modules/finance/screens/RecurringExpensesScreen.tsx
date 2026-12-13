@@ -55,6 +55,15 @@ export default function RecurringExpensesScreen() {
     return item.lastPaidMonth >= currentMonth;
   };
 
+  const todayKey = (() => {
+    const n = new Date();
+    return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+  })();
+  const isUpcoming = (item: typeof fixedExpenses[0]) =>
+    !!item.startsOn && item.startsOn.slice(0, 10) > todayKey;
+  const startsLabel = (item: typeof fixedExpenses[0]) =>
+    new Date(item.startsOn!).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+
   return (
     <SafeAreaView style={styles.container}>
       {/* AppBar */}
@@ -108,7 +117,8 @@ export default function RecurringExpensesScreen() {
             {fixedExpenses
               .filter((f) => f.category === 'Investments')
               .map((sip) => {
-                const paid = isPaid(sip);
+                const upcoming = isUpcoming(sip);
+                const paid = !upcoming && isPaid(sip);
                 return (
                   <View key={sip.id} style={styles.rowItem}>
                     <View style={styles.itemLeft}>
@@ -118,7 +128,7 @@ export default function RecurringExpensesScreen() {
                       <View>
                         <Text style={styles.itemTitle}>{sip.name}</Text>
                         <Text style={styles.itemSubtitle}>
-                          Triggers every {ordinal(sip.billingDay)}
+                          {upcoming ? `Starts ${startsLabel(sip)}` : `Triggers every ${ordinal(sip.billingDay)}`}
                         </Text>
                       </View>
                     </View>
@@ -126,8 +136,8 @@ export default function RecurringExpensesScreen() {
                       <Text style={[styles.itemAmount, { color: paid ? colors.success : colors.primary }]}>
                         {formatCurrency(sip.amount)}
                       </Text>
-                      <Text style={[styles.dueDateText, { color: paid ? colors.success : colors.error }]}>
-                        {paid ? 'Paid' : 'Pending'}
+                      <Text style={[styles.dueDateText, { color: upcoming ? colors.warning : paid ? colors.success : colors.error }]}>
+                        {upcoming ? 'Upcoming' : paid ? 'Paid' : 'Pending'}
                       </Text>
                     </View>
                   </View>
@@ -149,7 +159,8 @@ export default function RecurringExpensesScreen() {
             {fixedExpenses
               .filter((f) => f.category !== 'Investments')
               .map((fee) => {
-                const paid = isPaid(fee);
+                const upcoming = isUpcoming(fee);
+                const paid = !upcoming && isPaid(fee);
                 return (
                   <View key={fee.id} style={styles.rowItem}>
                     <View style={styles.itemLeft}>
@@ -163,9 +174,11 @@ export default function RecurringExpensesScreen() {
                       <View style={{ flex: 1 }}>
                         <Text style={styles.itemTitle}>{fee.name}</Text>
                         <Text style={styles.itemSubtitle}>
-                          {isVariable(fee.name)
-                            ? 'Variable amount — set monthly in Fixed Expenses'
-                            : `Due on ${ordinal(fee.billingDay)} of every month`}
+                          {upcoming
+                            ? `Starts ${startsLabel(fee)}`
+                            : isVariable(fee.name)
+                              ? 'Variable amount — set monthly in Fixed Expenses'
+                              : `Due on ${ordinal(fee.billingDay)} of every month`}
                         </Text>
                       </View>
                     </View>
@@ -173,26 +186,32 @@ export default function RecurringExpensesScreen() {
                       <Text style={styles.itemAmount}>
                         {formatCurrency(fee.amount)}
                       </Text>
-                      <TouchableOpacity
-                        onPress={() =>
-                          paid
-                            ? unmarkFixedExpensePaid(fee.id, user?.id)
-                            : markFixedExpensePaid(fee.id, user?.id)
-                        }
-                        style={[
-                          styles.statusPill,
-                          { backgroundColor: paid ? `${colors.success}15` : `${colors.error}15` },
-                        ]}
-                      >
-                        <Text
+                      {upcoming ? (
+                        <View style={[styles.statusPill, { backgroundColor: `${colors.warning}15` }]}>
+                          <Text style={[styles.statusPillText, { color: colors.warning }]}>Upcoming</Text>
+                        </View>
+                      ) : (
+                        <TouchableOpacity
+                          onPress={() =>
+                            paid
+                              ? unmarkFixedExpensePaid(fee.id, user?.id)
+                              : markFixedExpensePaid(fee.id, user?.id)
+                          }
                           style={[
-                            styles.statusPillText,
-                            { color: paid ? colors.success : colors.error },
+                            styles.statusPill,
+                            { backgroundColor: paid ? `${colors.success}15` : `${colors.error}15` },
                           ]}
                         >
-                          {paid ? 'Paid (tap to undo)' : 'Pay'}
-                        </Text>
-                      </TouchableOpacity>
+                          <Text
+                            style={[
+                              styles.statusPillText,
+                              { color: paid ? colors.success : colors.error },
+                            ]}
+                          >
+                            {paid ? 'Paid (tap to undo)' : 'Pay'}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
                     </View>
                   </View>
                 );

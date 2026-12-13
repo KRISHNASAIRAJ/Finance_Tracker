@@ -120,6 +120,8 @@ export interface FixedExpense {
   category: string
   last_paid_month?: string | null
   due_date: string
+  /** ISO start date for not-yet-started expenses (mobile startsOn). */
+  starts_on?: string | null
   linked_account_id?: string | null
   linked_card_id?: string | null
   created_at?: string
