@@ -242,4 +242,23 @@ describe('advance credit — store flows', () => {
     expect(rows[0].amount).toBe(0);
     expect(rows[0].paidAmount).toBe(50000);
   });
+
+  it('single-entry receives are written to that person receive log (with excess as credit)', () => {
+    useFinanceStore.setState({
+      receivables: [rec({ id: 'a', amount: 100000, paidAmount: 20000, status: 'partial', note: 'CARD' })],
+    });
+    useFinanceStore.getState().markReceivablePayment('a', 100000, 'u1');
+
+    const log = useFinanceStore.getState().receiveLog;
+    expect(log).toHaveLength(1);
+    expect(log[0].personName).toBe('Rahul');
+    expect(log[0].type).toBe('lent');
+    expect(log[0].amount).toBe(100000);
+    // ₹200 already paid of ₹1,000 → ₹800 outstanding; ₹200 of the ₹1,000
+    // received is excess held as advance credit.
+    expect(log[0].unapplied).toBe(20000);
+    expect(log[0].breakdown).toEqual([
+      { label: 'CARD', date: '2026-12-20T00:00:00.000Z', applied: 80000 },
+    ]);
+  });
 });

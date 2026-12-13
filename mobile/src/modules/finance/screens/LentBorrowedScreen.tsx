@@ -35,7 +35,7 @@ import {
   SegmentedControl,
   StackedShareBar,
 } from '../../../shared/components/meridian';
-import { useFinanceStore, Receivable, ExpectedIncome, personAdvanceCreditPaise } from '../store';
+import { useFinanceStore, Receivable, ExpectedIncome, personAdvanceCreditPaise, receivablePersonKey } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import { sanitizeMoneyInput } from '../../../shared/moneyInput';
@@ -73,6 +73,16 @@ export default function LentBorrowedScreen() {
   const [receiveGroup, setReceiveGroup] = useState<{ personName: string; type: 'lent' | 'borrowed'; items: Receivable[] } | null>(null);
   const [receiveAmount, setReceiveAmount] = useState('');
   const [receiveLogVisible, setReceiveLogVisible] = useState(false);
+  // The receive log is scoped to the person it was opened from (their
+  // amounts only); "All people" in the log turns the scope off. Entries
+  // themselves are never deleted — scoping is view-only.
+  const [logPerson, setLogPerson] = useState<{ personName: string; type: 'lent' | 'borrowed' } | null>(null);
+  const [logShowAll, setLogShowAll] = useState(false);
+  const openReceiveLog = (scope: { personName: string; type: 'lent' | 'borrowed' }) => {
+    setLogPerson(scope);
+    setLogShowAll(false);
+    setReceiveLogVisible(true);
+  };
   const [incomeModalVisible, setIncomeModalVisible] = useState(false);
   const [incomeEditItem, setIncomeEditItem] = useState<ExpectedIncome | null>(null);
   const [incomeName, setIncomeName] = useState('');
@@ -405,6 +415,17 @@ export default function LentBorrowedScreen() {
 
   const expectedTotal = expectedIncomes.reduce((sum, ei) => sum + ei.amount, 0);
 
+  // Entries shown in the receive log: just this person's (same type) unless
+  // the All-people toggle is on.
+  const visibleReceiveLog =
+    !logPerson || logShowAll
+      ? receiveLog
+      : receiveLog.filter(
+          (e) =>
+            e.type === logPerson.type &&
+            receivablePersonKey(e.personName) === receivablePersonKey(logPerson.personName),
+        );
+
   const openAddIncome = () => {
     setIncomeEditItem(null);
     setIncomeName('');
@@ -659,7 +680,10 @@ export default function LentBorrowedScreen() {
                         <PressScale
                           onPress={(e: any) => {
                             e?.stopPropagation?.();
-                            setReceiveLogVisible(true);
+                            openReceiveLog({
+                              personName: group.personName,
+                              type: group.type as 'lent' | 'borrowed',
+                            });
                           }}
                           scale={0.95}
                           style={styles.logBtn}
@@ -805,7 +829,7 @@ export default function LentBorrowedScreen() {
       <Modal
         visible={modalVisible}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
@@ -1039,7 +1063,7 @@ export default function LentBorrowedScreen() {
       />
 
       {/* Expected Income Modal */}
-      <Modal visible={incomeModalVisible} transparent animationType="fade" onRequestClose={() => setIncomeModalVisible(false)}>
+      <Modal visible={incomeModalVisible} transparent animationType="none" onRequestClose={() => setIncomeModalVisible(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>{incomeEditItem ? 'Edit Expected Income' : 'Add Expected Income'}</Text>
@@ -1095,7 +1119,7 @@ export default function LentBorrowedScreen() {
       />
 
       {/* Mark Payment Modal */}
-      <Modal visible={paymentModalVisible} transparent animationType="fade" onRequestClose={() => setPaymentModalVisible(false)}>
+      <Modal visible={paymentModalVisible} transparent animationType="none" onRequestClose={() => setPaymentModalVisible(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Mark Payment</Text>
@@ -1143,7 +1167,7 @@ export default function LentBorrowedScreen() {
           </View>
         </View>
       </Modal>
-      <Modal visible={!!receiveGroup} transparent animationType="fade" onRequestClose={() => setReceiveGroup(null)}>
+      <Modal visible={!!receiveGroup} transparent animationType="none" onRequestClose={() => setReceiveGroup(null)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>
@@ -1186,7 +1210,14 @@ export default function LentBorrowedScreen() {
                 <Text style={styles.modalBtnTextSave}>Confirm</Text>
               </TouchableOpacity>
             </View>
-            <TouchableOpacity style={styles.logLink} onPress={() => setReceiveLogVisible(true)}>
+            <TouchableOpacity
+              style={styles.logLink}
+              onPress={() => {
+                if (receiveGroup) {
+                  openReceiveLog({ personName: receiveGroup.personName, type: receiveGroup.type });
+                }
+              }}
+            >
               <Ionicons name="receipt-outline" size={12} color={mc.text} />
               <Text style={styles.logLinkText}>Receive log</Text>
             </TouchableOpacity>
@@ -1194,15 +1225,33 @@ export default function LentBorrowedScreen() {
         </View>
       </Modal>
 
-      <Modal visible={receiveLogVisible} transparent animationType="fade" onRequestClose={() => setReceiveLogVisible(false)}>
+      <Modal visible={receiveLogVisible} transparent animationType="none" onRequestClose={() => setReceiveLogVisible(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Receive Log</Text>
+            <Text style={styles.modalTitle}>
+              {logPerson && !logShowAll ? `Receive Log — ${logPerson.personName}` : 'Receive Log'}
+            </Text>
+            {logPerson ? (
+              <View style={styles.logToggleWrap}>
+                <SegmentedControl
+                  options={[
+                    { key: 'person', label: 'This person' },
+                    { key: 'all', label: 'All people' },
+                  ]}
+                  value={logShowAll ? 'all' : 'person'}
+                  onChange={(k) => setLogShowAll(k === 'all')}
+                />
+              </View>
+            ) : null}
             <ScrollView style={styles.logScroll} showsVerticalScrollIndicator={false}>
-              {receiveLog.length === 0 ? (
-                <Text style={styles.logEmpty}>No receive activity yet.</Text>
+              {visibleReceiveLog.length === 0 ? (
+                <Text style={styles.logEmpty}>
+                  {logPerson && !logShowAll
+                    ? `No receive activity for ${logPerson.personName} yet.`
+                    : 'No receive activity yet.'}
+                </Text>
               ) : (
-                receiveLog.map((entry) => (
+                visibleReceiveLog.map((entry) => (
                   <View key={entry.id} style={styles.logEntry}>
                     <View style={styles.logEntryHeader}>
                       <Text style={styles.logEntryName}>
@@ -1664,6 +1713,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: mc.sky,
     fontWeight: '600',
+  },
+  logToggleWrap: {
+    marginBottom: 10,
   },
   logScroll: {
     maxHeight: 320,

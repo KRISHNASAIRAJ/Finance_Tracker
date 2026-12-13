@@ -107,7 +107,7 @@ export default function DateTimePicker({ visible, selected, onSelect, onClose }:
   });
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
       <View style={styles.overlay}>
         {/* The backdrop */}
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />

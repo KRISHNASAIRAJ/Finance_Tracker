@@ -333,7 +333,7 @@ export default function AllMaintenanceScreen() {
       <Modal
         visible={reminderModalVisible}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setReminderModalVisible(false)}
       >
         <View style={styles.modalOverlay}>

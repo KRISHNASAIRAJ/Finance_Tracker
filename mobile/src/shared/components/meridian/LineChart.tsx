@@ -156,7 +156,7 @@ export default function LineChart({
           />
         ) : null}
 
-        {area && areaPath ? <AnimatedPath d={areaPath} fill={`url(#${gradientId})`} opacity={anim.interpolate({ inputRange: [0.15, 1], outputRange: [0, 1] })} /> : null}
+        {area && areaPath ? <AnimatedPath d={areaPath} fill={`url(#${gradientId})`} /> : null}
 
         {points.length > 1 ? (
           <AnimatedPath
@@ -180,7 +180,6 @@ export default function LineChart({
             cy={points[points.length - 1].y}
             r={5}
             fill={color}
-            opacity={anim.interpolate({ inputRange: [0.85, 1], outputRange: [0, 1] })}
           />
         ) : null}
 

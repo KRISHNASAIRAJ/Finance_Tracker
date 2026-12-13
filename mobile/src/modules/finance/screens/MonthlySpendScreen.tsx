@@ -1,4 +1,4 @@
-﻿/**
+/**
  * MonthlySpendScreen — what the month has cost so far.
  *
  * Restyled to the Meridian v2 reference: the spend headline against the
@@ -438,7 +438,7 @@ export default function MonthlySpendScreen() {
       <Modal
         visible={budgetModalVisible}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setBudgetModalVisible(false)}
       >
         <View style={styles.modalOverlay}>

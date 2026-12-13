@@ -323,7 +323,7 @@ export default function PersonalNotesScreen() {
       )}
 
       {/* ---- Move-note modal ---- */}
-      <Modal visible={moveModal} transparent animationType="fade" onRequestClose={() => setMoveModal(false)}>
+      <Modal visible={moveModal} transparent animationType="none" onRequestClose={() => setMoveModal(false)}>
         <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setMoveModal(false)}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>Move note to</Text>
@@ -349,7 +349,7 @@ export default function PersonalNotesScreen() {
       </Modal>
 
       {/* ---- New/rename folder modal ---- */}
-      <Modal visible={folderModal} transparent animationType="fade" onRequestClose={() => setFolderModal(false)}>
+      <Modal visible={folderModal} transparent animationType="none" onRequestClose={() => setFolderModal(false)}>
         <TouchableOpacity
           style={styles.modalBackdrop}
           activeOpacity={1}

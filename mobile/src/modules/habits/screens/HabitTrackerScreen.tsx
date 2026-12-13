@@ -302,7 +302,7 @@ export default function HabitTrackerScreen() {
 
       {/* Edit habit (long-press) */}
       {/* Edit habit (long-press) */}
-      <Modal visible={!!editHabit} transparent animationType="fade" onRequestClose={() => setEditHabit(null)}>
+      <Modal visible={!!editHabit} transparent animationType="none" onRequestClose={() => setEditHabit(null)}>
         <TouchableOpacity style={styles.modalOverlay} onPress={() => setEditHabit(null)} activeOpacity={1}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>Edit habit</Text>
@@ -341,7 +341,7 @@ export default function HabitTrackerScreen() {
       </Modal>
 
       {/* Add habit */}
-      <Modal visible={showAddHabit} transparent animationType="fade" onRequestClose={() => setShowAddHabit(false)}>
+      <Modal visible={showAddHabit} transparent animationType="none" onRequestClose={() => setShowAddHabit(false)}>
         <TouchableOpacity style={styles.modalOverlay} onPress={() => setShowAddHabit(false)} activeOpacity={1}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>New habit</Text>

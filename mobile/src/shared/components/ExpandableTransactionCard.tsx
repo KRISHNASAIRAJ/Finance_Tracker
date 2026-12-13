@@ -10,8 +10,8 @@
  *  - action buttons sit absolutely behind the row, full-height
  *
  * Height animation on expand uses LayoutAnimation spring (the RN equivalent
- * of cubic-bezier(0.34, 1.56, 0.64, 1)); secondary text fades in with a
- * small delay once expanded.
+ * of cubic-bezier(0.34, 1.56, 0.64, 1)); the details render at full opacity
+ * (no fade — the app-wide no-fade rule).
  */
 import React, { useState, useCallback, useRef } from 'react';
 import {
@@ -58,7 +58,6 @@ export default function ExpandableTransactionCard({
 }: ExpandableTransactionCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [open, setOpen] = useState(false);
-  const detailOpacity = useRef(new Animated.Value(0)).current;
   const translateX = useRef(new Animated.Value(0)).current;
   const offsetRef = useRef(0); // 0 or -ACTIONS_W
 
@@ -111,19 +110,12 @@ export default function ExpandableTransactionCard({
     }
     LayoutAnimation.configureNext({
       duration: 500,
-      create: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
+      create: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.scaleY },
       update: { type: LayoutAnimation.Types.spring, springDamping: 0.6, initialVelocity: 0 },
-      delete: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
+      delete: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.scaleY },
     });
-    const next = !expanded;
-    setExpanded(next);
-    Animated.timing(detailOpacity, {
-      toValue: next ? 1 : 0,
-      duration: 200,
-      delay: next ? 150 : 0,
-      useNativeDriver: true,
-    }).start();
-  }, [open, expanded, detailOpacity, closeActions]);
+    setExpanded(!expanded);
+  }, [open, expanded, closeActions]);
 
   const methodLabel = (() => {
     const raw = tx.paymentMode || '';
@@ -188,7 +180,7 @@ export default function ExpandableTransactionCard({
           </View>
 
           {expanded && (
-            <Animated.View style={{ opacity: detailOpacity }}>
+            <View>
               <View style={styles.divider} />
               <View style={styles.detailGrid}>
                 <View style={styles.detailRow}>
@@ -218,7 +210,7 @@ export default function ExpandableTransactionCard({
                 <Ionicons name="swap-horizontal-outline" size={11} color={colors.outline} />
                 <Text style={styles.swipeHintText}>Swipe left for Edit / Delete</Text>
               </View>
-            </Animated.View>
+            </View>
           )}
         </TouchableOpacity>
       </Animated.View>

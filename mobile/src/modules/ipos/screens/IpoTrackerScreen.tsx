@@ -229,7 +229,7 @@ export default function IpoTrackerScreen() {
       <Modal
         visible={rulebookVisible}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setRulebookVisible(false)}
       >
         <Pressable style={styles.rulebookBackdrop} onPress={() => setRulebookVisible(false)}>

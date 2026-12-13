@@ -243,7 +243,7 @@ export default function MealPlannerScreen() {
       </ScrollView>
 
       {/* Slot picker */}
-      <Modal visible={!!pickerFor} transparent animationType="fade" onRequestClose={() => setPickerFor(null)}>
+      <Modal visible={!!pickerFor} transparent animationType="none" onRequestClose={() => setPickerFor(null)}>
         <TouchableOpacity style={styles.modalOverlay} onPress={() => setPickerFor(null)} activeOpacity={1}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>

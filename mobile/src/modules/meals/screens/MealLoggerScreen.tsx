@@ -800,7 +800,7 @@ export default function MealLoggerScreen() {
       />
 
       {/* Targets Modal */}
-      <Modal visible={showTargets} transparent animationType="fade" onRequestClose={() => setShowTargets(false)}>
+      <Modal visible={showTargets} transparent animationType="none" onRequestClose={() => setShowTargets(false)}>
         <View style={styles.modalCenter}>
           <View style={styles.targetModalCard}>
             <Text style={styles.modalTitle}>Daily Targets</Text>

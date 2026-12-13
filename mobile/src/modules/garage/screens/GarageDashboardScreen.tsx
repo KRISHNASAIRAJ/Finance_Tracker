@@ -545,7 +545,7 @@ export default function GarageDashboardScreen() {
       <Modal
         visible={showVehicleModal}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setShowVehicleModal(false)}
       >
         <View style={styles.modalOverlay}>

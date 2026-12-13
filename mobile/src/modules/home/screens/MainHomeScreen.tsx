@@ -25,7 +25,6 @@ import { mc, mr } from '../../../shared/theme/meridian';
 import {
   AuroraBackdrop,
   Card,
-  CountUp,
   IconTile,
   Label,
   ProgressBar,
@@ -438,13 +437,13 @@ export default function MainHomeScreen() {
               <View style={styles.ringWrap}>
                 <Ring progress={progress} size={112} stroke={9} color={mc.red}>
                   <Text style={styles.ringText}>
-                    <CountUp value={ticked.length} decimals={0} />/{HABITS.length}
+                    {ticked.length}/{HABITS.length}
                   </Text>
                 </Ring>
               </View>
               <Text style={styles.streakLabel}>Best streak</Text>
               <Text style={styles.streakValue}>
-                <CountUp value={bestStreak} decimals={0} /> {bestStreak === 1 ? 'day' : 'days'}
+                {bestStreak} {bestStreak === 1 ? 'day' : 'days'}
               </Text>
               <View style={styles.habitDots}>
                 {HABITS.map((h, i) => {
@@ -649,7 +648,7 @@ export default function MainHomeScreen() {
       <Modal
         visible={showWeather}
         transparent
-        animationType="fade"
+        animationType="none"
         statusBarTranslucent
         onRequestClose={() => setShowWeather(false)}
       >

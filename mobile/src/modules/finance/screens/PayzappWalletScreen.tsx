@@ -1,4 +1,4 @@
-﻿/**
+/**
  * PayzappWalletScreen — tracks Payzapp wallet loads.
  *
  * Restyled to the Meridian v2 reference: the month's total, a real
@@ -294,7 +294,7 @@ export default function PayzappWalletScreen() {
       <Modal
         visible={showAdd}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setShowAdd(false)}
       >
         <View style={styles.mOverlay}>
@@ -349,7 +349,7 @@ export default function PayzappWalletScreen() {
       <Modal
         visible={!!editing}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setEditing(null)}
       >
         <View style={styles.mOverlay}>

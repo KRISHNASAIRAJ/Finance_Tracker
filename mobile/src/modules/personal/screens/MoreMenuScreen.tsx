@@ -517,7 +517,6 @@ export default function MoreMenuScreen() {
   }
 
   const modalScale = modalAnim.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] });
-  const modalOpacity = modalAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
 
   // Staggered section entrance on mount — transform only, sections are
   // fully visible from the first frame (no opacity fade).
@@ -717,7 +716,7 @@ export default function MoreMenuScreen() {
       {/* Budget Modal */}
       <Modal visible={budgetModalVisible} transparent animationType="none" onRequestClose={() => setBudgetModalVisible(false)}>
         <View style={styles.modalOverlay}>
-          <Animated.View style={[styles.modalCard, { opacity: modalOpacity, transform: [{ scale: modalScale }] }]}>
+          <Animated.View style={[styles.modalCard, { transform: [{ scale: modalScale }] }]}>
             <Text style={styles.modalTitle}>Monthly Budget</Text>
             <View style={styles.inpGrp}>
               <Text style={styles.inpLabel}>BUDGET (₹)</Text>

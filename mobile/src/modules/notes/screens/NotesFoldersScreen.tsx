@@ -158,7 +158,7 @@ export default function NotesFoldersScreen() {
         </>
       )}
 
-      <Modal visible={newFolder} transparent animationType="fade" onRequestClose={() => setNewFolder(false)}>
+      <Modal visible={newFolder} transparent animationType="none" onRequestClose={() => setNewFolder(false)}>
         <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={() => setNewFolder(false)}>
           <TouchableOpacity activeOpacity={1}>
             <Card style={styles.modal}>
@@ -184,7 +184,7 @@ export default function NotesFoldersScreen() {
         </TouchableOpacity>
       </Modal>
 
-      <Modal visible={!!editing} transparent animationType="fade" onRequestClose={() => setEditing(null)}>
+      <Modal visible={!!editing} transparent animationType="none" onRequestClose={() => setEditing(null)}>
         <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={() => setEditing(null)}>
           <TouchableOpacity activeOpacity={1}>
             <Card style={styles.modal}>

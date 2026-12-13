@@ -1,4 +1,4 @@
-﻿/**
+/**
  * CreditCardDetailScreen — per-card detail: bills, spend, due dates and
  * usage breakdown with edit actions.
  *
@@ -641,7 +641,7 @@ export default function CreditCardDetailScreen() {
       </Card>
 
       {/* Edit outstanding modal — bottom sheet */}
-      <Modal visible={showEditAmountModal} transparent animationType="fade" onRequestClose={() => setShowEditAmountModal(false)}>
+      <Modal visible={showEditAmountModal} transparent animationType="none" onRequestClose={() => setShowEditAmountModal(false)}>
         {/* behavior="padding" on BOTH platforms: a Modal is a dialog
             window, which does not resize with the keyboard on Android. */}
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
@@ -684,7 +684,7 @@ export default function CreditCardDetailScreen() {
       </Modal>
 
       {/* Reward points modal */}
-      <Modal visible={showPointsModal} transparent animationType="fade" onRequestClose={() => setShowPointsModal(false)}>
+      <Modal visible={showPointsModal} transparent animationType="none" onRequestClose={() => setShowPointsModal(false)}>
         {/* behavior="padding" on BOTH platforms: a Modal is a dialog
             window, which does not resize with the keyboard on Android. */}
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
@@ -729,7 +729,7 @@ export default function CreditCardDetailScreen() {
       </Modal>
 
       {/* Pay bill modal */}
-      <Modal visible={showPayModal} transparent animationType="fade" onRequestClose={() => setShowPayModal(false)}>
+      <Modal visible={showPayModal} transparent animationType="none" onRequestClose={() => setShowPayModal(false)}>
         {/* behavior="padding" on BOTH platforms: a Modal is a dialog
             window, which does not resize with the keyboard on Android. */}
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
@@ -776,7 +776,7 @@ export default function CreditCardDetailScreen() {
       </Modal>
 
       {/* EMI editor modal */}
-      <Modal visible={showEmiModal} transparent animationType="fade" onRequestClose={() => setShowEmiModal(false)}>
+      <Modal visible={showEmiModal} transparent animationType="none" onRequestClose={() => setShowEmiModal(false)}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           <View style={styles.sheetOverlay}>
             <View style={styles.sheet}>

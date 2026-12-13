@@ -244,7 +244,7 @@ export default function LoansManagerScreen() {
       )}
 
       {/* Add / Edit Modal — bottom sheet */}
-      <Modal visible={showModal} transparent animationType="fade" onRequestClose={() => setShowModal(false)}>
+      <Modal visible={showModal} transparent animationType="none" onRequestClose={() => setShowModal(false)}>
         <View style={styles.sheetOverlay}>
           <View style={styles.sheet}>
             <Text style={styles.sheetTitle}>
@@ -284,7 +284,7 @@ export default function LoansManagerScreen() {
       <Modal
         visible={!!adjustTarget}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setAdjustTarget(null)}
       >
         <View style={styles.sheetOverlay}>

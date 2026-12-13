@@ -1,4 +1,4 @@
-﻿/**
+/**
  * BankAccountsScreen — every bank account and wallet.
  *
  * Restyled to the Meridian v2 reference: the liquid-balance headline with a
@@ -312,7 +312,7 @@ export default function BankAccountsScreen() {
       <Modal
         visible={modalVisible}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setModalVisible(false)}
       >
         <View style={styles.modalOverlay}>

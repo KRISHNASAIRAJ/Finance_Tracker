@@ -888,6 +888,27 @@ export const useFinanceStore = create<FinanceState>()(
             r.id === id ? { ...r, paidAmount: newPaid, status: newStatus } : r
           ),
         }));
+        // Single-entry receives belong in the receive log too (previously
+        // only group receives were logged, so amounts entered per-entry
+        // never showed up for that person). `unapplied` is the excess kept
+        // as advance credit (negative balance); log entries are an audit
+        // trail and are never deleted when credit is later consumed.
+        get().addReceiveLog({
+          personName: rec.personName,
+          type: rec.type,
+          amount: paymentAmount,
+          unapplied: Math.max(0, newPaid - (rec.amount || 0)),
+          breakdown: [
+            {
+              label: rec.note?.trim() || 'Entry',
+              date: rec.dueDate,
+              applied: Math.max(
+                0,
+                Math.min(paymentAmount, (rec.amount || 0) - (rec.paidAmount || 0)),
+              ),
+            },
+          ],
+        });
         // Collected (fully or partly) — stop the outstanding-amount alarms.
         cancelReceivableAlarms(id);
         try {

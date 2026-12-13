@@ -167,8 +167,10 @@ export default function DrawerMenu() {
   );
   const backdropOpacity = progress.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
 
+  // Rows ride the panel's slide at full opacity (no staggered fade-in);
+  // only the translate offset below staggers them.
   const rowOpacity = (i: number) =>
-    progress.interpolate({ inputRange: [0, 0.18 + i * 0.045, 0.5 + i * 0.045], outputRange: [0, 0, 1] });
+    progress.interpolate({ inputRange: [0, 0.18 + i * 0.045, 0.5 + i * 0.045], outputRange: [1, 1, 1] });
   const rowOffset = (i: number) =>
     progress.interpolate({
       inputRange: [0, 0.18 + i * 0.045, 0.5 + i * 0.045],

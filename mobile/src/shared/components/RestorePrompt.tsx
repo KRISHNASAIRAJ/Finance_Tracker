@@ -67,7 +67,7 @@ export default function RestorePrompt() {
   if (!visible) return null;
 
   return (
-    <Modal transparent visible={visible} animationType="fade" onRequestClose={handleSkip}>
+    <Modal transparent visible={visible} animationType="none" onRequestClose={handleSkip}>
       <View style={styles.overlay}>
         <View style={styles.card}>
           <View style={styles.iconWrap}>

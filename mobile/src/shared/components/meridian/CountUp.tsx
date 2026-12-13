@@ -37,16 +37,21 @@ export default function CountUp({
   children,
 }: CountUpProps) {
   const reduced = useReducedMotion();
-  const [shown, setShown] = useState(reduced ? value : 0);
-  const anim = useRef(new Animated.Value(reduced ? value : 0)).current;
+  // Whole-number counters (habits x/8, best streak) never animate: counting
+  // through fractional intermediates ("6.90/8") was the reported habit bug,
+  // and a stale animation finishing late could freeze the readout there.
+  // They render the exact integer from the first frame.
+  const instant = reduced || decimals <= 0;
+  const [shown, setShown] = useState(instant ? value : 0);
+  const anim = useRef(new Animated.Value(instant ? value : 0)).current;
   // The count-up flourish runs once, on first mount. Later value changes
   // (every cloud pull that lands) snap straight to the new figure —
   // re-timing the digits on each sync made headline numbers churn and
   // flicker while the user was reading them.
-  const hasPlayedRef = useRef(reduced);
+  const hasPlayedRef = useRef(instant);
 
   useEffect(() => {
-    if (reduced || hasPlayedRef.current) {
+    if (instant || hasPlayedRef.current) {
       anim.setValue(value);
       setShown(value);
       hasPlayedRef.current = true;
@@ -57,13 +62,14 @@ export default function CountUp({
       const next = Math.round(v * factor) / factor;
       setShown((prev) => (Math.abs(prev - next) >= 1 / factor / 10 ? next : prev));
     });
-    Animated.timing(anim, {
+    const started = Animated.timing(anim, {
       toValue: value,
       duration,
       delay: 120,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: false,
-    }).start(({ finished }) => {
+    });
+    started.start(({ finished }) => {
       if (finished) {
         // Snap to the exact final value: the listener's epsilon filter could
         // otherwise leave the readout a hair short (e.g. 15.99 for 16).
@@ -72,8 +78,14 @@ export default function CountUp({
         hasPlayedRef.current = true;
       }
     });
-    return () => anim.removeListener(id);
-  }, [value, anim, duration, reduced, decimals]);
+    // Stop this run on cleanup: if `value` changes mid-animation (a sync
+    // pull landing), the old timing must not finish later and snap the
+    // readout back to its stale target.
+    return () => {
+      anim.removeListener(id);
+      started.stop();
+    };
+  }, [value, anim, duration, reduced, decimals, instant]);
 
   const text = format ? format(shown) : formatCountValue(shown, decimals);
 

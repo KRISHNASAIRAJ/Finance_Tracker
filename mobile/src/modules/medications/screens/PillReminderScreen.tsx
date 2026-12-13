@@ -179,7 +179,7 @@ export default function PillReminderScreen() {
         </TouchableOpacity>
       </ScrollView>
 
-      <Modal visible={showModal} transparent animationType="fade" onRequestClose={() => setShowModal(false)}>
+      <Modal visible={showModal} transparent animationType="none" onRequestClose={() => setShowModal(false)}>
         <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>

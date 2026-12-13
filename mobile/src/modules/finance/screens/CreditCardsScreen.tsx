@@ -316,7 +316,7 @@ export default function CreditCardsScreen() {
         <Modal
           visible={!!editingCard}
           transparent
-          animationType="fade"
+          animationType="none"
           onRequestClose={() => setEditingCard(null)}
         >
           {/* behavior="padding" on BOTH platforms: a Modal is a dialog
@@ -407,7 +407,7 @@ export default function CreditCardsScreen() {
       <Modal
         visible={showAddModal}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setShowAddModal(false)}
       >
         <KeyboardAvoidingView style={styles.modalKeyboard} behavior="padding">
@@ -552,7 +552,7 @@ export default function CreditCardsScreen() {
       <Modal
         visible={showSettingsModal}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setShowSettingsModal(false)}
       >
         <View style={styles.modalOverlay}>
