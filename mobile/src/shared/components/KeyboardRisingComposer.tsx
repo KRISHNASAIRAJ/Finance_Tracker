@@ -2,38 +2,53 @@
  * KeyboardRisingComposer — a chat composer that rides the keyboard.
  *
  * Reference: "Chat input that rises with the keyboard" by @nativebloomdev
- * (https://x.com/noahuiinspo/status/2131328439835898309). The input bar
- * stays glued to the top edge of the keyboard and glides with it —
- * frame-for-frame — instead of snapping after a layout pass.
+ * (https://x.com/noahuiinspo/status/2131328839835898309). The input bar
+ * stays glued to the top edge of the keyboard instead of snapping after a
+ * layout pass.
  *
- * Mechanism: Reanimated's `useAnimatedKeyboard` reports the live IME
- * height on the UI thread. Subtracting the system-bar inset that the app
- * already pads for (status-bar height on Android, 0 on iOS) gives the
- * overlap to lift by, applied synchronously via `transform: translateY`
- * — no JS-thread round-trip, so the composer never lags behind the keys
- * and never ends up hidden under them.
+ * Implementation (rebuilt 2026-12-13 after the Describe-Meal crash):
+ * the previous version used Reanimated 4's `useAnimatedKeyboard`, which
+ * Reanimated has deprecated for persistent bugs — including a native
+ * unsubscribe race that crashes Android when a screen using the hook
+ * unmounts (software-mansion/react-native-reanimated#7659), and it
+ * disables the window's default keyboard resize app-wide while mounted.
+ * MealAIConfirm's empty Describe state mounted it on screen entry, so
+ * tapping "Describe Meal" could take the whole app down.
+ *
+ * Now platform-native and crash-free:
+ * - Android (`adjustResize` in the manifest): the window itself shrinks
+ *   as the IME animates, carrying the bottom-anchored bar up frame-for-
+ *   frame. No transform needed — and none applied (applying one would
+ *   double-lift).
+ * - iOS: `keyboardWillShow/WillHide` drive a Reanimated shared value
+ *   with the event's own duration/easing, applied as a transform-only
+ *   `translateY` so the bar glides with the keys. Parents must NOT also
+ *   pad via KeyboardAvoidingView on iOS (MealAIConfirm/MealChat were
+ *   updated accordingly).
  *
  * Trade-offs (deliberate):
- * - Transform-only: the composer is drawn at its keyboard-open spot and
- *   pulled down by the closed keyboard height. Layout height (and every
- *   sibling) is untouched, so the message list never reflows mid-glide
- *   and the input can never be double-lifted by a parent avoiding view.
- * - No opacity: full opacity at every frame (the pass-3 no-fade rule).
+ * - Transform-only, full opacity at every frame (the pass-3 no-fade rule).
  * - A 1px floor keeps the composer on top of the keyboard edge so no
  *   hairline gap can open between the two during the glide.
+ * - Reduce-motion: snaps instantly instead of gliding, on both platforms
+ *   the JS listener respects it (Android resize is system-controlled).
  */
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
+  Easing,
+  Keyboard,
   Platform,
   StatusBar,
   StyleSheet,
+  type KeyboardEventEasing,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
 import Animated, {
-  useAnimatedKeyboard,
   useAnimatedStyle,
   useReducedMotion as useReanimatedReducedMotion,
+  useSharedValue,
+  withTiming,
 } from 'react-native-reanimated';
 import useReducedMotion from './meridian/useReducedMotion';
 
@@ -42,24 +57,56 @@ export function keyboardLiftInset(): number {
   return Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0;
 }
 
+const EASINGS: Record<KeyboardEventEasing, ReturnType<typeof Easing.inOut>> = {
+  easeIn: Easing.in(Easing.cubic),
+  easeOut: Easing.out(Easing.cubic),
+  easeInEaseOut: Easing.inOut(Easing.cubic),
+  linear: Easing.linear,
+  keyboard: Easing.inOut(Easing.cubic),
+};
+
+const EASING_FALLBACK = Easing.inOut(Easing.cubic);
+
 interface Props {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
 }
 
 export function KeyboardRisingComposer({ children, style }: Props) {
-  const { height } = useAnimatedKeyboard();
   const reducedMotion = useReducedMotion();
   const reanimatedReducedMotion = useReanimatedReducedMotion();
-  const skipTransform = reducedMotion || reanimatedReducedMotion;
+  const skipMotion = reducedMotion || reanimatedReducedMotion;
+  const lift = useSharedValue(0);
+
+  useEffect(() => {
+    if (Platform.OS === 'android') return undefined;
+    const showSub = Keyboard.addListener('keyboardWillShow', (e) => {
+      const target = Math.max(0, e.endCoordinates.height - keyboardLiftInset());
+      lift.value = withTiming(target > 0 ? -target - 1 : 0, {
+        duration: skipMotion ? 0 : e.duration || 250,
+        easing: EASINGS[e.easing] ?? EASING_FALLBACK,
+      });
+    });
+    const hideSub = Keyboard.addListener('keyboardWillHide', (e) => {
+      lift.value = withTiming(0, {
+        duration: skipMotion ? 0 : e.duration || 250,
+        easing: EASINGS[e.easing] ?? EASING_FALLBACK,
+      });
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [lift, skipMotion]);
 
   const animatedStyle = useAnimatedStyle(() => {
-    if (skipTransform) return {};
-    const lift = Math.max(0, height.value - keyboardLiftInset());
-    return { transform: [{ translateY: lift > 0 ? -lift - 1 : 0 }] };
+    if (Platform.OS === 'android') return {};
+    return { transform: [{ translateY: lift.value }] };
   });
 
-  return <Animated.View style={[styles.bar, style, animatedStyle]}>{children}</Animated.View>;
+  return (
+    <Animated.View style={[styles.bar, style, animatedStyle]}>{children}</Animated.View>
+  );
 }
 
 const styles = StyleSheet.create({

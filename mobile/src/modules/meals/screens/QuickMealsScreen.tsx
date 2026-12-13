@@ -15,6 +15,7 @@ import {
   Platform,
   StatusBar,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { Modal } from '../../../shared/components/KeyboardModal';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
@@ -25,19 +26,12 @@ import { useAuth } from '../../../services/AuthProvider';
 import { analyzeMealText } from '../../../services/aiServices';
 import { tc, ts, tr, card, labelMuted } from '../../../shared/theme/tracend';
 import { getTodayDateString } from '../../../shared/istDate';
-import { IS_LIGHT } from '../../../shared/theme/themeMode';
-
-type MealType = 'breakfast' | 'lunch' | 'snack' | 'dinner';
+import Entrance from '../../../shared/components/Entrance';
+import { MealHeader, MealTypeSelector, NutrientField, type MealType } from '../components/MealUI';
+import { wellBg } from '../mealTheme';
 
 type RouteParams = {
   QuickMeals: { date?: string } | undefined;
-};
-
-const MEAL_META: Record<MealType, { label: string; icon: string; color: string; bg: string }> = {
-  breakfast: { label: 'Breakfast', icon: 'sunny-outline', color: tc.action, bg: tc.actionDim },
-  lunch: { label: 'Lunch', icon: 'restaurant-outline', color: tc.amber, bg: 'rgba(226,164,92,0.12)' },
-  snack: { label: 'Snack', icon: 'nutrition-outline', color: tc.carbs, bg: tc.carbsBg },
-  dinner: { label: 'Dinner', icon: 'moon-outline', color: '#60a5fa', bg: 'rgba(96,165,250,0.12)' },
 };
 
 function parseCalories(calStr: string): number {
@@ -166,7 +160,7 @@ Return ONLY JSON: {"name":"...","quantity":"1 serving","calories":N,"protein":N,
     if (!selectedTitle || !item) return;
     const trimmedName = item.name.trim();
     if (!trimmedName || item.calories <= 0) {
-      alert('Recipe name is empty or calories are 0 — adjust before logging.');
+      Alert.alert('Almost there', 'Recipe name is empty or calories are 0 — adjust before logging.');
       return;
     }
     addEntry(
@@ -190,15 +184,20 @@ Return ONLY JSON: {"name":"...","quantity":"1 serving","calories":N,"protein":N,
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color={tc.action} />
-        </TouchableOpacity>
-        <Text style={styles.appBarTitle}>Quick Meals</Text>
-        <TouchableOpacity style={styles.iconBtn} onPress={() => (navigation as any).navigate('RecipesLibrary')}>
-          <Ionicons name="add" size={24} color={tc.action} />
-        </TouchableOpacity>
-      </View>
+      <MealHeader
+        title="Quick meals"
+        subtitle="One tap from your recipe library"
+        right={
+          <TouchableOpacity
+            style={styles.headerAddWell}
+            onPress={() => (navigation as any).navigate('RecipesLibrary')}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityLabel="Open recipes library"
+          >
+            <Ionicons name="add" size={18} color={tc.onAction} />
+          </TouchableOpacity>
+        }
+      />
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {recipes.length === 0 ? (
@@ -215,30 +214,31 @@ Return ONLY JSON: {"name":"...","quantity":"1 serving","calories":N,"protein":N,
         ) : (
           <>
             <Text style={[labelMuted, { marginBottom: 4 }]}>TAP A RECIPE TO LOG IT</Text>
-            {recipes.map((recipe) => (
-              <TouchableOpacity
-                key={recipe.id}
-                style={[card, styles.recipeCard]}
-                onPress={() => openRecipe(recipe.title, recipe.calories, recipe.ingredients)}
-                activeOpacity={0.7}
-              >
-                <View style={styles.recipeIconWrap}>
-                  <Ionicons name="restaurant-outline" size={18} color={tc.carbs} />
-                </View>
-                <View style={styles.recipeInfo}>
-                  <Text style={styles.recipeTitle} numberOfLines={1}>{recipe.title}</Text>
-                  <View style={styles.recipeMetaRow}>
-                    <Text style={styles.recipeMeta}>{recipe.calories}</Text>
-                    {recipe.prepTime ? (
-                      <>
-                        <View style={styles.metaDot} />
-                        <Text style={styles.recipeMeta}>{recipe.prepTime}</Text>
-                      </>
-                    ) : null}
+            {recipes.map((recipe, ri) => (
+              <Entrance key={recipe.id} index={ri % 8}>
+                <TouchableOpacity
+                  style={[card, styles.recipeCard]}
+                  onPress={() => openRecipe(recipe.title, recipe.calories, recipe.ingredients)}
+                  activeOpacity={0.7}
+                >
+                  <View style={styles.recipeIconWrap}>
+                    <Ionicons name="restaurant-outline" size={18} color={tc.carbs} />
                   </View>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={tc.textMuted} />
-              </TouchableOpacity>
+                  <View style={styles.recipeInfo}>
+                    <Text style={styles.recipeTitle} numberOfLines={1}>{recipe.title}</Text>
+                    <View style={styles.recipeMetaRow}>
+                      <Text style={styles.recipeMeta}>{recipe.calories}</Text>
+                      {recipe.prepTime ? (
+                        <>
+                          <View style={styles.metaDot} />
+                          <Text style={styles.recipeMeta}>{recipe.prepTime}</Text>
+                        </>
+                      ) : null}
+                    </View>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={tc.textMuted} />
+                </TouchableOpacity>
+              </Entrance>
             ))}
           </>
         )}
@@ -256,22 +256,7 @@ Return ONLY JSON: {"name":"...","quantity":"1 serving","calories":N,"protein":N,
             </View>
 
             <Text style={labelMuted}>MEAL TYPE</Text>
-            <View style={styles.mealTypeRow}>
-              {(Object.keys(MEAL_META) as MealType[]).map((type) => {
-                const m = MEAL_META[type];
-                const sel = mealType === type;
-                return (
-                  <TouchableOpacity
-                    key={type}
-                    style={[styles.mealTypeChip, sel && { backgroundColor: m.bg, borderColor: m.color }]}
-                    onPress={() => setMealType(type)}
-                  >
-                    <Ionicons name={m.icon as any} size={13} color={sel ? m.color : tc.textMuted} />
-                    <Text style={[styles.mealTypeText, sel && { color: m.color }]}>{m.label}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+            <MealTypeSelector value={mealType} onChange={setMealType} />
 
             <Text style={[labelMuted, { marginTop: 4 }]}>PORTION</Text>
             <View style={styles.portionRow}>
@@ -297,27 +282,17 @@ Return ONLY JSON: {"name":"...","quantity":"1 serving","calories":N,"protein":N,
             <Text style={[labelMuted, { marginTop: 4 }]}>NUTRITION (EDIT IF NEEDED)</Text>
             {item && (
               <View style={styles.nutriRow}>
-                {(
-                  [
-                    { label: 'Qty', key: 'quantity', type: 'text' as const },
-                    { label: 'Cal', key: 'calories', type: 'num' as const },
-                    { label: 'Prot', key: 'protein', type: 'num' as const },
-                    { label: 'Carbs', key: 'carbs', type: 'num' as const },
-                    { label: 'Fat', key: 'fat', type: 'num' as const },
-                  ]
-                ).map((f) => (
-                  <View style={styles.nutriField} key={f.key}>
-                    <Text style={styles.nutriLabel}>{f.label}</Text>
-                    <TextInput
-                      style={styles.nutriInput}
-                      value={String((item as any)[f.key])}
-                      onChangeText={(v) => setField(f.key as keyof DraftItem, v)}
-                      keyboardType={f.type === 'num' ? 'decimal-pad' : 'default'}
-                      placeholder="0"
-                      placeholderTextColor={tc.textMuted}
-                    />
-                  </View>
-                ))}
+                <NutrientField
+                  label="Qty"
+                  value={String(item.quantity)}
+                  onChangeText={(v) => setField('quantity', v)}
+                  keyboardType="default"
+                  placeholder="1 serving"
+                />
+                <NutrientField label="Cal" color={tc.calories} value={String(item.calories)} onChangeText={(v) => setField('calories', v)} />
+                <NutrientField label="Protein" color={tc.protein} value={String(item.protein)} onChangeText={(v) => setField('protein', v)} />
+                <NutrientField label="Carbs" color={tc.carbs} value={String(item.carbs)} onChangeText={(v) => setField('carbs', v)} />
+                <NutrientField label="Fat" color={tc.fat} value={String(item.fat)} onChangeText={(v) => setField('fat', v)} />
               </View>
             )}
 
@@ -327,10 +302,10 @@ Return ONLY JSON: {"name":"...","quantity":"1 serving","calories":N,"protein":N,
               disabled={estimating}
             >
               {estimating ? (
-                <ActivityIndicator size="small" color={tc.action} />
+                <ActivityIndicator size="small" color={tc.protein} />
               ) : (
                 <>
-                  <Ionicons name="sparkles-outline" size={15} color={tc.action} />
+                  <Ionicons name="sparkles-outline" size={15} color={tc.protein} />
                   <Text style={styles.estimateText}>Estimate macros with AI</Text>
                 </>
               )}
@@ -446,12 +421,12 @@ const styles = StyleSheet.create({
     borderColor: tc.border,
   },
   portionChipActive: {
-    backgroundColor: 'rgba(94,230,255,0.12)',
-    borderColor: tc.action,
+    backgroundColor: tc.proteinBg,
+    borderColor: tc.protein,
   },
   portionText: { fontSize: 12, fontWeight: '600', color: tc.textMuted },
   portionSub: { fontSize: 10, color: tc.textMuted },
-  portionTextActive: { color: tc.action },
+  portionTextActive: { color: tc.protein },
   nutriRow: { flexDirection: 'row', gap: 6 },
   nutriField: { flex: 1, alignItems: 'center', gap: 4 },
   nutriLabel: {
@@ -464,7 +439,7 @@ const styles = StyleSheet.create({
   nutriInput: {
     width: '100%',
     height: 34,
-    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(244,247,251,0.04)'),
+    backgroundColor: wellBg(0.05),
     borderRadius: 8,
     textAlign: 'center',
     color: tc.textPrimary,
@@ -482,7 +457,7 @@ const styles = StyleSheet.create({
     borderRadius: tr.DEFAULT,
     borderStyle: 'dashed',
   },
-  estimateText: { fontSize: 13, color: tc.action, fontWeight: '600' },
+  estimateText: { fontSize: 13, color: tc.protein, fontWeight: '600' },
   modalBtns: { flexDirection: 'row', gap: 10, marginTop: 2 },
   cancelBtn: {
     flex: 1,
@@ -500,5 +475,13 @@ const styles = StyleSheet.create({
     borderRadius: tr.lg,
     backgroundColor: tc.action,
   },
-  confirmText: { fontSize: 14, fontWeight: '700', color: tc.canvas },
+  confirmText: { fontSize: 14, fontWeight: '700', color: tc.onAction },
+  headerAddWell: {
+    width: 40,
+    height: 40,
+    borderRadius: tr.DEFAULT,
+    backgroundColor: tc.action,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

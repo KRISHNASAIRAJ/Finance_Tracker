@@ -13,13 +13,18 @@ import {
   TextInput,
   Platform,
   StatusBar,
+  Alert,
 } from 'react-native';
 import { Modal } from '../../../shared/components/KeyboardModal';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Path, Defs, LinearGradient, Stop, Line, Circle } from 'react-native-svg';
-import { colors } from '../../../shared/theme/colors';
-import { spacing, rounded } from '../../../shared/theme/spacing';
+import { tc, ts, tr, card, labelMuted } from '../../../shared/theme/tracend';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
+import CalendarPicker from '../../../shared/components/CalendarPicker';
+import Entrance from '../../../shared/components/Entrance';
+import { MealHeader } from '../components/MealUI';
+import { wellBg } from '../mealTheme';
 import { useWeightStore, WeightEntry } from '../weightStore';
 import { useAuth } from '../../../services/AuthProvider';
 import { getTodayDateString } from '../../../shared/istDate';
@@ -33,6 +38,7 @@ export default function WeightTrackerScreen() {
   const { user } = useAuth();
 
   const [showAdd, setShowAdd] = useState(false);
+  const [showDatePicker, setShowDatePicker] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [date, setDate] = useState(getTodayDateString());
   const [weight, setWeight] = useState('');
@@ -104,7 +110,7 @@ export default function WeightTrackerScreen() {
   const handleSave = () => {
     const w = parseFloat(weight);
     if (!w || w <= 0) {
-      alert('Enter a valid weight');
+      Alert.alert('Invalid weight', 'Enter a valid weight in kg.');
       return;
     }
 
@@ -120,45 +126,49 @@ export default function WeightTrackerScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color={colors.primary} />
-        </TouchableOpacity>
-        <View style={styles.appBarCenter}>
-          <Text style={styles.appBarTitle}>Weight Tracker</Text>
-        </View>
-        <View style={{ width: 40 }} />
-      </View>
+      <MealHeader title="Weight tracker" subtitle="Weekly weigh-ins, same time of day" />
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {/* Hero */}
+        {/* Hero — current weight (black widget card in light mode) */}
         {latest && (
+          <Entrance index={0}>
           <View style={styles.heroCard}>
             <Text style={styles.heroLabel}>CURRENT WEIGHT</Text>
             <View style={styles.heroRow}>
               <Text style={styles.heroValue}>{latest.weightKg.toFixed(1)}</Text>
               <Text style={styles.heroUnit}>kg</Text>
             </View>
+            {targetWeight > 0 ? (
+              <View style={styles.heroProgressTrack}>
+                <View
+                  style={[
+                    styles.heroProgressFill,
+                    { width: `${Math.min(100, (latest.weightKg / targetWeight) * 100)}%` },
+                  ]}
+                />
+              </View>
+            ) : null}
             <View style={styles.heroMeta}>
               {change && (
                 <View style={styles.changeRow}>
                   <Ionicons
                     name={parseFloat(change) >= 0 ? 'trending-up' : 'trending-down'}
                     size={14}
-                    color={parseFloat(change) >= 0 ? colors.error : colors.success}
+                    color={parseFloat(change) >= 0 ? tc.protein : tc.attention}
                   />
-                  <Text style={[styles.changeText, { color: parseFloat(change) >= 0 ? colors.error : colors.success }]}>
+                  <Text style={[styles.changeText, { color: parseFloat(change) >= 0 ? tc.protein : tc.attention }]}>
                     {parseFloat(change) >= 0 ? '+' : ''}{change} kg
                   </Text>
                 </View>
               )}
               {targetWeight > 0 && (
                 <Text style={styles.targetText}>
-                  Target: {targetWeight} kg at ~0.4 kg/wk
+                  Target {targetWeight} kg · {(targetWeight - latest.weightKg).toFixed(1)} to go at ~0.4 kg/wk
                 </Text>
               )}
             </View>
           </View>
+          </Entrance>
         )}
 
         {/* Chart */}
@@ -168,8 +178,8 @@ export default function WeightTrackerScreen() {
             <Svg width="100%" height={CHART_H} viewBox={`0 0 ${CHART_W} ${CHART_H}`}>
               <Defs>
                 <LinearGradient id="wGrad" x1="0" y1="0" x2="0" y2="1">
-                  <Stop offset="0%" stopColor={colors.primary} stopOpacity="0.25" />
-                  <Stop offset="100%" stopColor={colors.primary} stopOpacity="0.0" />
+                  <Stop offset="0%" stopColor={tc.carbs} stopOpacity="0.25" />
+                  <Stop offset="100%" stopColor={tc.carbs} stopOpacity="0.0" />
                 </LinearGradient>
               </Defs>
               {targetY !== null && (
@@ -178,20 +188,20 @@ export default function WeightTrackerScreen() {
                   y1={targetY}
                   x2={CHART_W - padX}
                   y2={targetY}
-                  stroke={colors.success}
+                  stroke={tc.protein}
                   strokeWidth="1.5"
                   strokeDasharray="6,4"
                 />
               )}
               <Path d={fillD} fill="url(#wGrad)" />
-              <Path d={pathD} stroke={colors.primary} strokeWidth="2.5" fill="none" strokeLinecap="round" />
+              <Path d={pathD} stroke={tc.carbs} strokeWidth="2.5" fill="none" strokeLinecap="round" />
               {selectedIndex >= 0 && selectedIndex < points.length && (
-                <Circle cx={points[selectedIndex].x} cy={points[selectedIndex].y} r="4" fill={colors.primary} />
+                <Circle cx={points[selectedIndex].x} cy={points[selectedIndex].y} r="4" fill={tc.carbs} stroke={tc.surface} strokeWidth="1.5" />
               )}
             </Svg>
             {targetY !== null && (
               <View style={styles.legendRow}>
-                <View style={[styles.legendDot, { backgroundColor: colors.success }]} />
+                <View style={[styles.legendDot, { backgroundColor: tc.protein }]} />
                 <Text style={styles.legendText}>Target: {targetWeight} kg</Text>
               </View>
             )}
@@ -199,9 +209,9 @@ export default function WeightTrackerScreen() {
         )}
 
         {/* Add Button */}
-        <TouchableOpacity style={styles.addBtn} onPress={openAdd} activeOpacity={0.8}>
-          <Ionicons name="add-circle" size={20} color={colors.onSurface} />
-          <Text style={styles.addBtnText}>Log Weight</Text>
+        <TouchableOpacity style={styles.addBtn} onPress={openAdd} activeOpacity={0.85}>
+          <Ionicons name="add-circle" size={19} color={tc.onAction} />
+          <Text style={styles.addBtnText}>Log weight</Text>
         </TouchableOpacity>
 
         {/* History */}
@@ -214,7 +224,7 @@ export default function WeightTrackerScreen() {
             return (
               <TouchableOpacity key={entry.id} style={styles.entryCard} onPress={() => openEdit(entry)} activeOpacity={0.7}>
                 <View style={styles.entryIcon}>
-                  <Ionicons name="scale-outline" size={20} color={colors.primary} />
+                  <Ionicons name="scale-outline" size={18} color={tc.protein} />
                 </View>
                 <View style={styles.entryInfo}>
                   <Text style={styles.entryDate}>
@@ -239,40 +249,39 @@ export default function WeightTrackerScreen() {
             <Text style={styles.modalTitle}>{editingId ? 'Edit Weight' : 'Log Weight'}</Text>
 
             <Text style={styles.fieldLabel}>Date</Text>
-            <TextInput
-              style={styles.fieldInput}
-              value={date}
-              onChangeText={setDate}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor={colors.onSurfaceVariant}
-            />
+            <TouchableOpacity style={styles.fieldInput} onPress={() => setShowDatePicker(true)} activeOpacity={0.7}>
+              <Text style={styles.fieldInputText}>
+                {new Date(date + 'T12:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+              </Text>
+              <Ionicons name="calendar-outline" size={18} color={tc.textSecondary} />
+            </TouchableOpacity>
 
             <Text style={styles.fieldLabel}>Weight (kg)</Text>
             <TextInput
-              style={styles.fieldInput}
+              style={styles.textInput}
               value={weight}
               onChangeText={setWeight}
               placeholder="e.g. 54.5"
-              placeholderTextColor={colors.onSurfaceVariant}
+              placeholderTextColor={tc.textMuted}
               keyboardType="decimal-pad"
             />
 
             <Text style={styles.fieldLabel}>Notes</Text>
             <TextInput
-              style={styles.fieldInput}
+              style={styles.textInput}
               value={note}
               onChangeText={setNote}
               placeholder="Optional"
-              placeholderTextColor={colors.onSurfaceVariant}
+              placeholderTextColor={tc.textMuted}
             />
 
             {editingId ? (
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <TouchableOpacity
-                  style={[styles.saveBtn, { flex: 1, backgroundColor: colors.errorContainer }]}
+                  style={[styles.saveBtn, styles.deleteBtn, { flex: 1 }]}
                   onPress={() => { deleteEntry(editingId, user?.id); setShowAdd(false); }}
                 >
-                  <Text style={styles.saveBtnText}>Delete</Text>
+                  <Text style={styles.deleteBtnText}>Delete</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={[styles.saveBtn, { flex: 1 }]} onPress={handleSave}>
                   <Text style={styles.saveBtnText}>Update</Text>
@@ -290,50 +299,126 @@ export default function WeightTrackerScreen() {
           </View>
         </View>
       </Modal>
+
+      <CalendarPicker
+        visible={showDatePicker}
+        selected={new Date(date + 'T12:00:00')}
+        onSelect={(d) => {
+          setDate(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+          setShowDatePicker(false);
+        }}
+        onClose={() => setShowDatePicker(false)}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0 },
-  appBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', height: 64, paddingHorizontal: spacing.containerPadding, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  appBarCenter: { alignItems: 'center' },
-  appBarTitle: { fontSize: 17, fontWeight: '700', color: colors.onSurface },
-  iconBtn: { padding: 8, borderRadius: rounded.full },
-  scroll: { padding: spacing.containerPadding, gap: 14, paddingBottom: 40 },
-  heroCard: {     backgroundColor: colors.surface, borderRadius: rounded.lg, padding: 20, alignItems: 'center', gap: 6,     borderWidth: StyleSheet.hairlineWidth,     borderColor: colors.border, },
-  heroLabel: { fontSize: 10, fontWeight: '600', color: colors.onSurfaceVariant, letterSpacing: 0.6 },
+  container: { flex: 1, backgroundColor: tc.canvas, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0 },
+  scroll: { padding: ts.gutter, gap: 14, paddingBottom: 40 },
+
+  heroCard: {
+    backgroundColor: IS_LIGHT ? tc.cardBlack : tc.surface,
+    borderRadius: tr.xl,
+    padding: 20,
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: IS_LIGHT ? tc.cardBlack : tc.border,
+  },
+  heroLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 0.8, color: IS_LIGHT ? 'rgba(255,255,255,0.6)' : tc.textMuted },
   heroRow: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
-  heroValue: { fontSize: 40, fontWeight: '800', color: colors.onSurface, letterSpacing: -1 },
-  heroUnit: { fontSize: 16, color: colors.onSurfaceVariant, fontWeight: '600' },
-  heroMeta: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 4 },
+  heroValue: { fontSize: 42, fontWeight: '800', letterSpacing: -1, color: IS_LIGHT ? '#FFFFFF' : tc.textPrimary },
+  heroUnit: { fontSize: 16, fontWeight: '600', color: IS_LIGHT ? 'rgba(255,255,255,0.55)' : tc.textMuted },
+  heroProgressTrack: {
+    alignSelf: 'stretch',
+    height: IS_LIGHT ? 10 : 3,
+    borderRadius: 5,
+    backgroundColor: IS_LIGHT ? tc.trackOnBlack : tc.surfaceTinted,
+    overflow: 'hidden',
+    marginTop: 10,
+  },
+  heroProgressFill: { height: '100%', backgroundColor: tc.protein, borderRadius: 5 },
+  heroMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 16, marginTop: 10 },
   changeRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  changeText: { fontSize: 13, fontWeight: '600' },
-  targetText: { fontSize: 11, color: colors.onSurfaceVariant },
-  chartCard: {     backgroundColor: colors.surface, borderRadius: rounded.lg, padding: 16, gap: 8,     borderWidth: StyleSheet.hairlineWidth,     borderColor: colors.border, },
-  chartTitle: { fontSize: 10, fontWeight: '600', color: colors.onSurfaceVariant, letterSpacing: 0.6 },
+  changeText: { fontSize: 13, fontWeight: '700' },
+  targetText: { fontSize: 11, color: IS_LIGHT ? 'rgba(255,255,255,0.6)' : tc.textMuted },
+
+  chartCard: { ...card, padding: 16, gap: 8 },
+  chartTitle: { ...labelMuted },
   legendRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 4 },
   legendDot: { width: 8, height: 8, borderRadius: 4 },
-  legendText: { fontSize: 11, color: colors.onSurfaceVariant },
-  addBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.primaryContainer, paddingVertical: 14, borderRadius: rounded.lg },
-  addBtnText: { fontSize: 15, fontWeight: '700', color: colors.onSurface },
-  sectionTitle: { fontSize: 10, fontWeight: '600', color: colors.onSurfaceVariant, letterSpacing: 0.6, marginTop: 4 },
-  emptyText: { fontSize: 13, color: colors.onSurfaceVariant, textAlign: 'center', paddingVertical: 20 },
-  entryCard: { flexDirection: 'row',     backgroundColor: colors.surface, borderRadius: rounded.DEFAULT, padding: 12, gap: 12,     borderWidth: StyleSheet.hairlineWidth,     borderColor: colors.border, alignItems: 'center' },
-  entryIcon: { width: 40, height: 40, borderRadius: rounded.DEFAULT,     backgroundColor: colors.primaryContainer, alignItems: 'center', justifyContent: 'center' },
+  legendText: { fontSize: 11, color: tc.textMuted },
+
+  addBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: tc.action,
+    paddingVertical: 15,
+    borderRadius: tr.lg,
+  },
+  addBtnText: { fontSize: 15, fontWeight: '700', color: tc.onAction },
+
+  sectionTitle: { ...labelMuted, marginTop: 4 },
+  emptyText: { fontSize: 13, color: tc.textMuted, textAlign: 'center', paddingVertical: 20 },
+
+  entryCard: {
+    flexDirection: 'row',
+    backgroundColor: tc.surface,
+    borderRadius: tr.lg,
+    padding: 12,
+    gap: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: tc.border,
+    alignItems: 'center',
+  },
+  entryIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: tc.proteinBg, alignItems: 'center', justifyContent: 'center' },
   entryInfo: { flex: 1, gap: 2 },
-  entryDate: { fontSize: 13, fontWeight: '600', color: colors.onSurface },
-  entryNote: { fontSize: 11, color: colors.onSurfaceVariant },
+  entryDate: { fontSize: 13, fontWeight: '600', color: tc.textPrimary },
+  entryNote: { fontSize: 11, color: tc.textMuted },
   entryStats: { alignItems: 'flex-end', gap: 2 },
-  entryWeight: { fontSize: 16, fontWeight: '700', color: colors.onSurface },
-  entryBmi: { fontSize: 11, color: colors.onSurfaceVariant },
+  entryWeight: { fontSize: 16, fontWeight: '700', color: tc.textPrimary },
+  entryBmi: { fontSize: 11, color: tc.textMuted },
+
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
-  modalSheet: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: Platform.OS === 'ios' ? 36 : 24 },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: colors.onSurface, textAlign: 'center', marginBottom: 16 },
-  fieldLabel: { fontSize: 10, fontWeight: '600', color: colors.onSurfaceVariant, letterSpacing: 0.6, marginBottom: 4, marginTop: 8 },
-  fieldInput: {     backgroundColor: colors.surface, borderRadius: rounded.DEFAULT, height: 44, paddingHorizontal: 14, color: colors.onSurface, fontSize: 15, fontWeight: '500',     borderWidth: StyleSheet.hairlineWidth,     borderColor: colors.border, },
-  saveBtn: { backgroundColor: colors.primaryContainer, paddingVertical: 14, borderRadius: rounded.lg, alignItems: 'center', marginTop: 16 },
-  saveBtnText: { fontSize: 15, fontWeight: '700', color: colors.onSurface },
+  modalSheet: {
+    backgroundColor: tc.surfaceRaised,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
+  },
+  modalTitle: { fontSize: 18, fontWeight: '700', color: tc.textPrimary, marginBottom: 8 },
+  fieldLabel: { fontSize: 10, fontWeight: '700', color: tc.textMuted, letterSpacing: 0.6, marginBottom: 4, marginTop: 10 },
+  fieldInput: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: wellBg(0.05),
+    borderRadius: tr.DEFAULT,
+    height: 48,
+    paddingHorizontal: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: tc.border,
+  },
+  fieldInputText: { color: tc.textPrimary, fontSize: 15, fontWeight: '500' },
+  textInput: {
+    backgroundColor: wellBg(0.05),
+    borderRadius: tr.DEFAULT,
+    height: 48,
+    paddingHorizontal: 14,
+    color: tc.textPrimary,
+    fontSize: 15,
+    fontWeight: '500',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: tc.border,
+  },
+  saveBtn: { backgroundColor: tc.action, paddingVertical: 14, borderRadius: tr.lg, alignItems: 'center', marginTop: 16 },
+  saveBtnText: { fontSize: 15, fontWeight: '700', color: tc.onAction },
+  deleteBtn: { backgroundColor: tc.attentionDim, borderWidth: StyleSheet.hairlineWidth, borderColor: tc.attention },
+  deleteBtnText: { fontSize: 15, fontWeight: '700', color: tc.attention },
   cancelBtn: { alignItems: 'center', paddingVertical: 10, marginTop: 4 },
-  cancelBtnText: { fontSize: 14, color: colors.onSurfaceVariant, fontWeight: '600' },
+  cancelBtnText: { fontSize: 14, fontWeight: '600', color: tc.textSecondary },
 });

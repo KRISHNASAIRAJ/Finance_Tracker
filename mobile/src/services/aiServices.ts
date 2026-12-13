@@ -112,6 +112,80 @@ export interface MealAnalysisResult {
   error?: string;
 }
 
+/**
+ * AI payload hygiene — the edge function returns model output verbatim, so
+ * items can arrive with string numbers, missing names, or null entries.
+ * Every meal screen assumed well-formed items (`.trim()`, `.toString()`,
+ * reduce), so one malformed item could crash the confirm/chat screens.
+ * Normalize at the service boundary instead: coerce numbers, default
+ * strings, drop unusable rows.
+ */
+function toMealNum(v: unknown): number {
+  const n = typeof v === 'number' ? v : parseFloat(String(v ?? ''));
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 10) / 10 : 0;
+}
+
+export function normalizeMealItems(raw: unknown): MealFoodItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: MealFoodItem[] = [];
+  for (const r of raw) {
+    if (!r || typeof r !== 'object') continue;
+    const it = r as Record<string, unknown>;
+    const name = typeof it.name === 'string' ? it.name.trim() : '';
+    if (!name) continue;
+    out.push({
+      name,
+      quantity: typeof it.quantity === 'string' ? it.quantity : String(it.quantity ?? ''),
+      calories: Math.round(toMealNum(it.calories)),
+      protein: toMealNum(it.protein),
+      carbs: toMealNum(it.carbs),
+      fat: toMealNum(it.fat),
+    });
+  }
+  return out;
+}
+
+export function normalizeMealResult(raw: unknown): MealAnalysisResult {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return {
+    items: normalizeMealItems(r.items),
+    message: typeof r.message === 'string' ? r.message : '',
+    hasQuestions: r.hasQuestions === true,
+    isComplete: r.isComplete !== false,
+    ...(typeof r.error === 'string' ? { error: r.error } : {}),
+  };
+}
+
+export function normalizeMealManageResult(raw: unknown): MealManageResult {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const changes: ProposedChange[] = [];
+  if (Array.isArray(r.proposedChanges)) {
+    for (const c of r.proposedChanges) {
+      if (!c || typeof c !== 'object') continue;
+      const ch = c as Record<string, unknown>;
+      const type = ch.type === 'add' || ch.type === 'modify' || ch.type === 'delete' ? ch.type : null;
+      if (!type) continue;
+      changes.push({
+        type,
+        entryId: typeof ch.entryId === 'string' ? ch.entryId : undefined,
+        mealType:
+          ch.mealType === 'breakfast' || ch.mealType === 'lunch' || ch.mealType === 'snack' || ch.mealType === 'dinner'
+            ? ch.mealType
+            : undefined,
+        reason: typeof ch.reason === 'string' ? ch.reason : '',
+        items: normalizeMealItems(ch.items),
+      });
+    }
+  }
+  return {
+    message: typeof r.message === 'string' ? r.message : '',
+    proposedChanges: changes,
+    hasQuestions: r.hasQuestions === true,
+    isComplete: r.isComplete !== false,
+    ...(typeof r.error === 'string' ? { error: r.error } : {}),
+  };
+}
+
 export interface ProposedChange {
   type: 'add' | 'modify' | 'delete';
   entryId?: string;
@@ -174,7 +248,7 @@ export async function analyzeMealImage(
       return { items: [], message: `AI analysis failed: ${r.errMsg}`, hasQuestions: false, isComplete: true, error: r.errMsg };
     }
 
-    return r.data as MealAnalysisResult;
+    return normalizeMealResult(r.data);
   } catch (e: any) {
     return { items: [], message: `AI service error: ${e?.message || 'Unknown error'}`, hasQuestions: false, isComplete: true, error: e?.message };
   }
@@ -206,7 +280,7 @@ export async function analyzeMealText(
       return { items: [], message: `AI analysis failed: ${r.errMsg}`, hasQuestions: false, isComplete: true, error: r.errMsg };
     }
 
-    return r.data as MealAnalysisResult;
+    return normalizeMealResult(r.data);
   } catch (e: any) {
     return { items: [], message: `AI service error: ${e?.message || 'Unknown error'}`, hasQuestions: false, isComplete: true, error: e?.message };
   }
@@ -243,7 +317,7 @@ export async function analyzeMealManage(
       return { message: `AI analysis failed: ${r.errMsg}`, proposedChanges: [], hasQuestions: false, isComplete: true, error: r.errMsg };
     }
 
-    return r.data as MealManageResult;
+    return normalizeMealManageResult(r.data);
   } catch (e: any) {
     return { message: `AI service error: ${e?.message || 'Unknown error'}`, proposedChanges: [], hasQuestions: false, isComplete: true, error: e?.message };
   }

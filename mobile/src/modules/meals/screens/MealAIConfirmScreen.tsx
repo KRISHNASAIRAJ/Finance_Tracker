@@ -1,7 +1,12 @@
 /**
- * MealAIConfirmScreen — AI meal analysis from photo/text with item-level confirmation before logging.
+ * MealAIConfirmScreen — AI meal analysis from photo/text with item-level
+ * confirmation before logging.
+ *
+ * Describe flow (no photo, no prefilled text) opens on a single prompt
+ * card — no reply composer until the AI has analysed something. All AI
+ * calls are wrapped so a failure lands in the message bubble, never as an
+ * unhandled rejection; items are normalized at the service boundary.
  */
-
 import React, { useState, useEffect, useRef } from 'react';
 import {
   StyleSheet,
@@ -14,20 +19,31 @@ import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
-  Platform,
-  StatusBar,
+  Alert,
 } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useMealStore, MealFoodItem, MealLogEntry } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
-import { analyzeMealImage, analyzeMealText, ConversationTurn } from '../../../services/aiServices';
-import { tc, ts, tr,  cardFocus, labelMuted } from '../../../shared/theme/tracend';
+import {
+  analyzeMealImage,
+  analyzeMealText,
+  normalizeMealItems,
+  ConversationTurn,
+} from '../../../services/aiServices';
+import { tc, ts, tr, card } from '../../../shared/theme/tracend';
 import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 import { KeyboardRisingComposer } from '../../../shared/components/KeyboardRisingComposer';
-import { IS_LIGHT } from '../../../shared/theme/themeMode';
-
-type MealType = 'breakfast' | 'lunch' | 'snack' | 'dinner';
+import {
+  MealHeader,
+  MealTypeSelector,
+  MacroBar,
+  NutrientField,
+  DESCRIBE_EXAMPLES,
+  mealChromeStyles,
+  type MealType,
+} from '../components/MealUI';
+import { wellBg } from '../mealTheme';
 
 type RouteParams = {
   MealAIConfirm: {
@@ -38,12 +54,12 @@ type RouteParams = {
   };
 };
 
-const MEAL_META: Record<MealType, { label: string; icon: string; color: string; bg: string }> = {
-  breakfast: { label: 'Breakfast', icon: 'sunny-outline', color: tc.action, bg: tc.actionDim },
-  lunch: { label: 'Lunch', icon: 'restaurant-outline', color: tc.amber, bg: 'rgba(226,164,92,0.12)' },
-  snack: { label: 'Snack', icon: 'nutrition-outline', color: tc.carbs, bg: tc.carbsBg },
-  dinner: { label: 'Dinner', icon: 'moon-outline', color: '#60a5fa', bg: 'rgba(96,165,250,0.12)' },
-};
+const NUTRI_FIELDS: { label: string; key: 'calories' | 'protein' | 'carbs' | 'fat'; color: string }[] = [
+  { label: 'Cal', key: 'calories', color: tc.calories },
+  { label: 'Protein', key: 'protein', color: tc.protein },
+  { label: 'Carbs', key: 'carbs', color: tc.carbs },
+  { label: 'Fat', key: 'fat', color: tc.fat },
+];
 
 export default function MealAIConfirmScreen() {
   const navigation = useNavigation();
@@ -51,12 +67,14 @@ export default function MealAIConfirmScreen() {
   const { imageBase64, textDescription, mealType: initialMealType, date: paramDate } = route.params || {};
   const { user } = useAuth();
   const addEntry = useMealStore((s) => s.addEntry);
+  const dailyCalorieTarget = useMealStore((s) => s.dailyCalorieTarget) || 0;
+  const dailyProteinTarget = useMealStore((s) => s.dailyProteinTarget) || 0;
+  const dailyCarbsTarget = useMealStore((s) => s.dailyCarbsTarget) || 0;
+  const dailyFatTarget = useMealStore((s) => s.dailyFatTarget) || 0;
 
   const [mealType, setMealType] = useState<MealType>(initialMealType || 'lunch');
   const [items, setItems] = useState<MealFoodItem[]>([]);
   const [aiMessage, setAiMessage] = useState('');
-  const [, setHasQuestions] = useState(false);
-  const [, setIsComplete] = useState(false);
   const [loading, setLoading] = useState(true);
   const [replyText, setReplyText] = useState('');
   const [sending, setSending] = useState(false);
@@ -70,6 +88,9 @@ export default function MealAIConfirmScreen() {
   const submittedTextRef = useRef(textDescription || '');
   const [inputText, setInputText] = useState('');
 
+  const hasAnalysis = conversation.length > 0 || items.length > 0;
+  const isDescribeEmpty = !imageBase64 && !textDescription && !hasAnalysis;
+
   useEffect(() => {
     if (initialAnalysisDone.current) return;
     initialAnalysisDone.current = true;
@@ -78,22 +99,23 @@ export default function MealAIConfirmScreen() {
 
   const runInitialAnalysis = async () => {
     setLoading(true);
-    let result;
-    if (imageBase64) {
-      result = await analyzeMealImage(imageBase64);
-    } else if (textDescription) {
-      result = await analyzeMealText(textDescription);
-    } else {
+    try {
+      let result;
+      if (imageBase64) {
+        result = await analyzeMealImage(imageBase64);
+      } else if (textDescription) {
+        result = await analyzeMealText(textDescription);
+      } else {
+        return;
+      }
+      setItems(normalizeMealItems(result.items));
+      setAiMessage(result.message || '');
+      setConversation([{ role: 'assistant', content: result.message || '' }]);
+    } catch (e: any) {
+      setAiMessage(`AI service error: ${e?.message || 'Unknown error'}`);
+    } finally {
       setLoading(false);
-      return;
     }
-
-    setItems(result.items || []);
-    setAiMessage(result.message || '');
-    setHasQuestions(result.hasQuestions);
-    setIsComplete(result.isComplete);
-    setConversation([{ role: 'assistant', content: result.message || '' }]);
-    setLoading(false);
   };
 
   const handleSendReply = async () => {
@@ -101,53 +123,49 @@ export default function MealAIConfirmScreen() {
     if (!text || sending) return;
     setReplyText('');
     setSending(true);
-
-    const updatedConversation: ConversationTurn[] = [
-      ...conversation,
-      { role: 'user', content: text },
-    ];
-
-    let result;
-    if (imageBase64) {
-      result = await analyzeMealImage(imageBase64, updatedConversation);
-    } else if (submittedTextRef.current) {
-      result = await analyzeMealText(submittedTextRef.current, updatedConversation);
-    } else {
+    try {
+      const updatedConversation: ConversationTurn[] = [
+        ...conversation,
+        { role: 'user', content: text },
+      ];
+      let result;
+      if (imageBase64) {
+        result = await analyzeMealImage(imageBase64, updatedConversation);
+      } else if (submittedTextRef.current) {
+        result = await analyzeMealText(submittedTextRef.current, updatedConversation);
+      } else {
+        // Nothing analysed yet — treat the reply as the description itself.
+        submittedTextRef.current = text;
+        result = await analyzeMealText(text);
+      }
+      const nextItems = normalizeMealItems(result.items);
+      if (nextItems.length > 0) {
+        // Merge instead of wholesale replace: fewer items than staged means
+        // a removal was requested — replace. Otherwise replace matching
+        // items (same name+quantity) and append new ones.
+        setItems((prev) => {
+          if (prev.length === 0 || nextItems.length < prev.length) return nextItems;
+          const merged = [...prev];
+          for (const it of nextItems) {
+            const idx = merged.findIndex(
+              (m) =>
+                m.name.trim().toLowerCase() === it.name.trim().toLowerCase() &&
+                (m.quantity || '').trim().toLowerCase() === (it.quantity || '').trim().toLowerCase()
+            );
+            if (idx >= 0) merged[idx] = it;
+            else merged.push(it);
+          }
+          return merged;
+        });
+      }
+      setAiMessage(result.message || '');
+      setConversation([...updatedConversation, { role: 'assistant', content: result.message || '' }]);
+    } catch (e: any) {
+      setAiMessage(`AI service error: ${e?.message || 'Unknown error'}`);
+    } finally {
       setSending(false);
-      return;
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 200);
     }
-
-    if (result.items && result.items.length > 0) {
-      // Merge instead of wholesale replace: if the AI returned fewer items than
-      // staged, a removal was requested — replace. Otherwise replace matching
-      // items (same name+quantity) and append new ones so follow-ups like
-      // "add another item" keep everything already added.
-      setItems((prev) => {
-        if (prev.length === 0 || result.items.length < prev.length) {
-          return result.items;
-        }
-        const merged = [...prev];
-        for (const it of result.items) {
-          const idx = merged.findIndex(
-            (m) =>
-              m.name.trim().toLowerCase() === it.name.trim().toLowerCase() &&
-              (m.quantity || '').trim().toLowerCase() === (it.quantity || '').trim().toLowerCase()
-          );
-          if (idx >= 0) merged[idx] = it;
-          else merged.push(it);
-        }
-        return merged;
-      });
-    }
-    setAiMessage(result.message || '');
-    setHasQuestions(result.hasQuestions);
-    setIsComplete(result.isComplete);
-    setConversation([
-      ...updatedConversation,
-      { role: 'assistant', content: result.message || '' },
-    ]);
-    setSending(false);
-    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 200);
   };
 
   const handleSubmitText = async () => {
@@ -156,24 +174,25 @@ export default function MealAIConfirmScreen() {
     submittedTextRef.current = text;
     setSending(true);
     setInputText('');
-
-    const result = await analyzeMealText(text);
-
-    setItems(result.items || []);
-    setAiMessage(result.message || '');
-    setHasQuestions(result.hasQuestions);
-    setIsComplete(result.isComplete);
-    setConversation([{ role: 'assistant', content: result.message || '' }]);
-    setSending(false);
-    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 200);
+    try {
+      const result = await analyzeMealText(text);
+      setItems(normalizeMealItems(result.items));
+      setAiMessage(result.message || '');
+      setConversation([{ role: 'assistant', content: result.message || '' }]);
+    } catch (e: any) {
+      setAiMessage(`AI service error: ${e?.message || 'Unknown error'}`);
+    } finally {
+      setSending(false);
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 200);
+    }
   };
 
   const handleReestimate = async (index: number) => {
     const item = items[index];
-    if (!item.name.trim()) return;
+    if (!item?.name.trim() || estimatingIndex !== null) return;
     setEstimatingIndex(index);
-
-    const prompt = `Re-estimate nutrition for this single food item. Return ONLY the JSON object - no other text:
+    try {
+      const prompt = `Re-estimate nutrition for this single food item. Return ONLY the JSON object - no other text:
 {
   "items": [
     {
@@ -193,44 +212,52 @@ export default function MealAIConfirmScreen() {
 Food to estimate: ${item.name}${item.quantity ? ` (${item.quantity})` : ''}.
 Estimate realistic nutrition values for this specific item.`;
 
-    const result = await analyzeMealText(prompt);
-    setEstimatingIndex(null);
-
-    if (result.items && result.items.length > 0) {
-      const updated = [...items];
-      updated[index] = { ...updated[index], ...result.items[0] };
-      setItems(updated);
+      const result = await analyzeMealText(prompt);
+      const next = normalizeMealItems(result.items);
+      if (next.length > 0) {
+        setItems((prev) => {
+          if (!prev[index]) return prev;
+          const updated = [...prev];
+          updated[index] = { ...updated[index], ...next[0] };
+          return updated;
+        });
+      }
+    } catch {
+      // Keep the current values — re-estimate is best-effort.
+    } finally {
+      setEstimatingIndex(null);
     }
   };
 
   const updateItem = (index: number, field: keyof MealFoodItem, value: string | number) => {
-    const updated = [...items];
-    (updated[index] as any)[field] = value;
-    setItems(updated);
+    setItems((prev) => {
+      const updated = [...prev];
+      if (!updated[index]) return prev;
+      (updated[index] as any)[field] = value;
+      return updated;
+    });
   };
 
   const removeItem = (index: number) => {
-    setItems(items.filter((_, i) => i !== index));
+    setItems((prev) => prev.filter((_, i) => i !== index));
   };
 
   const addItem = () => {
-    setItems([...items, { name: '', quantity: '', calories: 0, protein: 0, carbs: 0, fat: 0 }]);
+    setItems((prev) => [...prev, { name: '', quantity: '', calories: 0, protein: 0, carbs: 0, fat: 0 }]);
   };
 
   const handleConfirm = () => {
     const validItems = items.filter((f) => f.name.trim());
     if (validItems.length === 0) {
-      alert('No food items to log. Add at least one item.');
+      Alert.alert('Nothing to log', 'Add at least one food item first.');
       return;
     }
-
     const entry: Omit<MealLogEntry, 'id'> = {
       date: paramDate ? new Date(paramDate + 'T12:00:00+05:30').toISOString() : new Date().toISOString(),
       mealType,
       items: validItems,
       notes: notes.trim(),
     };
-
     addEntry(entry, user?.id);
     navigation.goBack();
   };
@@ -239,53 +266,37 @@ Estimate realistic nutrition values for this specific item.`;
   const totalProt = items.reduce((s, i) => s + (i.protein || 0), 0);
   const totalCarbs = items.reduce((s, i) => s + (i.carbs || 0), 0);
   const totalFat = items.reduce((s, i) => s + (i.fat || 0), 0);
+  const totals = [
+    { label: 'Calories', value: totalCal, unit: 'kcal', target: dailyCalorieTarget, color: tc.calories },
+    { label: 'Protein', value: totalProt, unit: 'g', target: dailyProteinTarget, color: tc.protein },
+    { label: 'Carbs', value: totalCarbs, unit: 'g', target: dailyCarbsTarget, color: tc.carbs },
+    { label: 'Fat', value: totalFat, unit: 'g', target: dailyFatTarget, color: tc.fat },
+  ];
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color={tc.action} />
-        </TouchableOpacity>
-        <View style={styles.appBarCenter}>
-          <Text style={styles.appBarTitle}>Confirm Meal</Text>
-        </View>
-        <Ionicons name="sparkles" size={20} color={tc.action} />
-      </View>
+    <SafeAreaView style={mealChromeStyles.container}>
+      <MealHeader
+        title="Confirm meal"
+        subtitle={isDescribeEmpty ? 'Describe it — AI estimates the macros' : undefined}
+        right={<Ionicons name="sparkles" size={18} color={tc.protein} />}
+      />
 
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      {/* No KeyboardAvoidingView padding: Android adjustResize + the
+          keyboard-rising composer own the lift (padding would double it). */}
+      <KeyboardAvoidingView style={styles.flex}>
         <ScrollView
-          ref={(node) => { kbScrollRef.current = node; (scrollRef as any).current = node; }}
+          ref={(node) => {
+            kbScrollRef.current = node;
+            (scrollRef as any).current = node;
+          }}
           onScroll={kbOnScroll}
           scrollEventThrottle={16}
-          contentContainerStyle={styles.scroll}
+          contentContainerStyle={mealChromeStyles.scroll}
           showsVerticalScrollIndicator={false}
-          onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
+          keyboardShouldPersistTaps="handled"
         >
-          {/* Meal Type Selector */}
-          <View style={styles.mealTypeRow}>
-            {(Object.keys(MEAL_META) as MealType[]).map((type) => {
-              const m = MEAL_META[type];
-              const selected = mealType === type;
-              return (
-                <TouchableOpacity
-                  key={type}
-                  style={[
-                    styles.mealTypeChip,
-                    selected && { backgroundColor: m.bg, borderColor: m.color },
-                  ]}
-                  onPress={() => setMealType(type)}
-                >
-                  <Ionicons name={m.icon as any} size={13} color={selected ? m.color : tc.textMuted} />
-                  <Text style={[styles.mealTypeText, selected && { color: m.color }]}>{m.label}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+          <MealTypeSelector value={mealType} onChange={setMealType} />
 
-          {/* Image Preview */}
           {imageBase64 ? (
             <View style={styles.imagePreview}>
               <Image
@@ -296,58 +307,82 @@ Estimate realistic nutrition values for this specific item.`;
             </View>
           ) : null}
 
-          {/* Describe Meal Input */}
-          {!imageBase64 && !textDescription && !loading && items.length === 0 && conversation.length === 0 ? (
-            <View style={[cardFocus, { padding: 14, gap: 10 }]}>
-              <Text style={styles.describeLabel}>Describe your meal</Text>
+          {/* Describe flow — the single entry point before any analysis */}
+          {isDescribeEmpty && !loading ? (
+            <View style={styles.describeCard}>
+              <View style={styles.describeHead}>
+                <View style={styles.describeIconWell}>
+                  <Ionicons name="text-outline" size={18} color={tc.amber} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.describeTitle}>What did you eat?</Text>
+                  <Text style={styles.describeSub}>
+                    Describe the meal in your own words — portions included helps.
+                  </Text>
+                </View>
+              </View>
               <TextInput
                 style={styles.describeInput}
                 value={inputText}
                 onChangeText={setInputText}
                 onFocus={kbOnFocus}
-                placeholder={'"Rice with dal and 2 chapatis with paneer curry"'}
+                placeholder={'"Rice with dal, 2 chapatis and paneer curry"'}
                 placeholderTextColor={tc.textMuted}
                 multiline
                 maxLength={500}
                 textAlignVertical="top"
               />
+              <View style={styles.exampleRow}>
+                {DESCRIBE_EXAMPLES.map((ex) => (
+                  <TouchableOpacity
+                    key={ex}
+                    style={styles.exampleChip}
+                    onPress={() => setInputText(ex)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.exampleChipText} numberOfLines={1}>{ex}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
               <TouchableOpacity
-                style={[styles.describeSubmitBtn, (!inputText.trim() || sending) && { opacity: 0.3 }]}
+                style={[styles.describeSubmitBtn, (!inputText.trim() || sending) && styles.btnDisabled]}
                 onPress={handleSubmitText}
                 disabled={!inputText.trim() || sending}
+                activeOpacity={0.85}
               >
                 {sending ? (
-                  <ActivityIndicator size="small" color={tc.canvas} />
+                  <ActivityIndicator size="small" color={tc.onAction} />
                 ) : (
                   <>
-                    <Ionicons name="sparkles" size={16} color={tc.canvas} />
-                    <Text style={styles.describeSubmitText}>Analyze with AI</Text>
+                    <Ionicons name="sparkles" size={16} color={tc.onAction} />
+                    <Text style={styles.describeSubmitText}>Analyse with AI</Text>
                   </>
                 )}
               </TouchableOpacity>
             </View>
           ) : null}
 
-          {/* AI Loading */}
           {loading ? (
             <View style={styles.loadingRow}>
-              <ActivityIndicator size="small" color={tc.action} />
-              <Text style={styles.loadingText}>AI is analyzing your meal...</Text>
+              <ActivityIndicator size="small" color={tc.protein} />
+              <Text style={styles.loadingText}>AI is analysing your meal…</Text>
             </View>
           ) : aiMessage ? (
             <View style={styles.aiBubble}>
-              <Ionicons name="sparkles" size={15} color={tc.action} style={{ marginTop: 1 }} />
+              <View style={styles.aiIconWell}>
+                <Ionicons name="sparkles" size={13} color={tc.protein} />
+              </View>
               <Text style={styles.aiText}>{aiMessage}</Text>
             </View>
           ) : null}
 
-          {/* Detected Items */}
-          {items.length > 0 && (
+          {items.length > 0 ? (
             <>
-              <Text style={[labelMuted, { marginTop: 4 }]}>Detected Items</Text>
+              <Text style={styles.sectionLabel}>DETECTED ITEMS — EDIT ANYTHING</Text>
               {items.map((item, i) => (
                 <View key={i} style={styles.itemCard}>
                   <View style={styles.itemNameRow}>
+                    <Text style={styles.itemIndex}>{i + 1}</Text>
                     <TextInput
                       style={styles.itemNameInput}
                       value={item.name}
@@ -357,136 +392,119 @@ Estimate realistic nutrition values for this specific item.`;
                       placeholderTextColor={tc.textMuted}
                     />
                     <TouchableOpacity
-                      style={styles.estimateBtn}
+                      style={styles.iconWell}
                       onPress={() => handleReestimate(i)}
                       disabled={estimatingIndex === i}
+                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                      accessibilityLabel="Re-estimate with AI"
                     >
                       {estimatingIndex === i ? (
-                        <ActivityIndicator size="small" color={tc.action} />
+                        <ActivityIndicator size="small" color={tc.protein} />
                       ) : (
-                        <Ionicons name="sparkles-outline" size={16} color={tc.action} />
+                        <Ionicons name="sparkles-outline" size={15} color={tc.protein} />
                       )}
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={() => removeItem(i)} style={styles.removeBtn}>
+                    <TouchableOpacity
+                      onPress={() => removeItem(i)}
+                      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                      accessibilityLabel="Remove item"
+                    >
                       <Ionicons name="close-circle" size={20} color={tc.attention} />
                     </TouchableOpacity>
                   </View>
 
                   <View style={styles.itemDetailRow}>
-                    <TextInput
-                      style={styles.qtyInput}
-                      value={item.quantity}
-                      onChangeText={(v) => updateItem(i, 'quantity', v)}
-                      onFocus={kbOnFocus}
-                      placeholder="Qty"
-                      placeholderTextColor={tc.textMuted}
-                    />
+                    <View style={styles.qtyField}>
+                      <Text style={styles.nutriLabel}>QUANTITY</Text>
+                      <TextInput
+                        style={styles.qtyInput}
+                        value={item.quantity}
+                        onChangeText={(v) => updateItem(i, 'quantity', v)}
+                        onFocus={kbOnFocus}
+                        placeholder="200g"
+                        placeholderTextColor={tc.textMuted}
+                        textAlign="center"
+                      />
+                    </View>
                     <View style={styles.nutriGroup}>
-                      {[
-                        { label: 'Cal', key: 'calories' },
-                        { label: 'Prot', key: 'protein' },
-                        { label: 'Carbs', key: 'carbs' },
-                        { label: 'Fat', key: 'fat' },
-                      ].map((f) => (
-                        <View style={styles.nutriField} key={f.key}>
-                          <Text style={styles.nutriLabel}>{f.label}</Text>
-                          <TextInput
-                            style={styles.nutriInput}
-                            value={(item as any)[f.key] ? (item as any)[f.key].toString() : ''}
-                            onChangeText={(v) => updateItem(i, f.key as any, parseFloat(v) || 0)}
-                            onFocus={kbOnFocus}
-                            keyboardType="decimal-pad"
-                            placeholder="0"
-                            placeholderTextColor={tc.textMuted}
-                          />
-                        </View>
+                      {NUTRI_FIELDS.map((f) => (
+                        <NutrientField
+                          key={f.key}
+                          label={f.label}
+                          color={f.color}
+                          value={(item as any)[f.key] ? String((item as any)[f.key]) : ''}
+                          onChangeText={(v) => updateItem(i, f.key, parseFloat(v) || 0)}
+                          onFocus={kbOnFocus}
+                        />
                       ))}
                     </View>
                   </View>
                 </View>
               ))}
 
-              <TouchableOpacity style={styles.addItemBtn} onPress={addItem}>
-                <Ionicons name="add" size={16} color={tc.action} />
-                <Text style={styles.addItemText}>Add Item</Text>
+              <TouchableOpacity style={styles.addItemBtn} onPress={addItem} activeOpacity={0.75}>
+                <Ionicons name="add" size={16} color={tc.protein} />
+                <Text style={styles.addItemText}>Add item</Text>
               </TouchableOpacity>
 
-              {/* Macro Summary */}
-              <View style={styles.macroSummary}>
-                <View style={styles.summaryChip}>
-                  <Text style={styles.summaryVal}>{totalCal}</Text>
-                  <Text style={styles.summaryLabel}>Cal</Text>
-                </View>
-                <View style={styles.summaryChip}>
-                  <Text style={[styles.summaryVal, { color: tc.action }]}>{totalProt}g</Text>
-                  <Text style={styles.summaryLabel}>Protein</Text>
-                </View>
-                <View style={styles.summaryChip}>
-                  <Text style={[styles.summaryVal, { color: tc.carbs }]}>{totalCarbs}g</Text>
-                  <Text style={styles.summaryLabel}>Carbs</Text>
-                </View>
-                <View style={styles.summaryChip}>
-                  <Text style={[styles.summaryVal, { color: tc.fat }]}>{totalFat}g</Text>
-                  <Text style={styles.summaryLabel}>Fat</Text>
-                </View>
+              <View style={styles.summaryCard}>
+                <Text style={styles.sectionLabel}>MEAL TOTALS</Text>
+                {totals.map((t) => (
+                  <MacroBar key={t.label} label={t.label.toUpperCase()} value={t.value} unit={t.unit} target={t.target} color={t.color} />
+                ))}
               </View>
+              <TextInput
+                style={styles.notesInput}
+                value={notes}
+                onChangeText={setNotes}
+                onFocus={kbOnFocus}
+                placeholder="Notes (optional)"
+                placeholderTextColor={tc.textMuted}
+              />
             </>
-          )}
-
-          {/* Notes — only shown once items are staged (not during AI Q&A,
-              where the bottom reply row is the input) */}
-          {items.length > 0 && (
-            <TextInput
-              style={styles.notesInput}
-              value={notes}
-              onChangeText={setNotes}
-              onFocus={kbOnFocus}
-              placeholder="Notes (optional)"
-              placeholderTextColor={tc.textMuted}
-            />
-          )}
+          ) : null}
         </ScrollView>
 
-        {/* Reply Input — always available after analysis so the user can ask
-            the AI to add more items at any time (AI estimates nutrition itself).
-            Rides the keyboard via KeyboardRisingComposer so it stays glued
-            above the keys; the Confirm/Cancel row below it stays put. */}
-        {!loading && (
+        {/* Reply composer — only once there is an analysis to reply to */}
+        {!loading && hasAnalysis ? (
           <KeyboardRisingComposer style={styles.replyRow}>
             <TextInput
               style={styles.replyInput}
               value={replyText}
               onChangeText={setReplyText}
-              placeholder={'Ask AI to add / change items…'}
+              placeholder="Ask AI to add or change items…"
               placeholderTextColor={tc.textMuted}
               multiline
               maxLength={300}
             />
             <TouchableOpacity
-              style={[styles.sendBtn, (!replyText.trim() || sending) && { opacity: 0.3 }]}
+              style={[styles.sendBtn, (!replyText.trim() || sending) && styles.btnDisabled]}
               onPress={handleSendReply}
               disabled={!replyText.trim() || sending}
             >
               {sending ? (
-                <ActivityIndicator size="small" color={tc.canvas} />
+                <ActivityIndicator size="small" color={tc.onAction} />
               ) : (
-                <Ionicons name="arrow-up" size={16} color={tc.canvas} />
+                <Ionicons name="arrow-up" size={16} color={tc.onAction} />
               )}
             </TouchableOpacity>
           </KeyboardRisingComposer>
-        )}
+        ) : null}
 
-        {/* Action Buttons */}
         <View style={styles.actions}>
-          <TouchableOpacity style={styles.cancelBtn} onPress={() => navigation.goBack()}>
+          <TouchableOpacity style={styles.cancelBtn} onPress={() => navigation.goBack()} activeOpacity={0.8}>
             <Text style={styles.cancelText}>Cancel</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.confirmBtn, (items.length === 0 || loading) && { opacity: 0.3 }]}
+            style={[styles.confirmBtn, (items.length === 0 || loading) && styles.btnDisabled]}
             onPress={handleConfirm}
             disabled={items.length === 0 || loading}
+            activeOpacity={0.85}
           >
-            <Text style={styles.confirmText}>Confirm & Log</Text>
+            <Ionicons name="checkmark" size={16} color={tc.onAction} />
+            <Text style={styles.confirmText}>
+              {items.length > 0 ? `Log meal · ${Math.round(totalCal)} kcal` : 'Log meal'}
+            </Text>
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -495,52 +513,60 @@ Estimate realistic nutrition values for this specific item.`;
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: tc.canvas,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
-  },
   flex: { flex: 1 },
-  appBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    height: 64,
-    paddingHorizontal: ts.gutter,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: tc.border,
-  },
-  appBarCenter: { alignItems: 'center' },
-  appBarTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: tc.textPrimary,
-    letterSpacing: -0.3,
-  },
-  iconBtn: { padding: 8, borderRadius: tr.full },
-  scroll: { padding: ts.gutter, gap: 12, paddingBottom: 20 },
 
-  // Meal type selector
-  mealTypeRow: { flexDirection: 'row', gap: 6 },
-  mealTypeChip: {
-    flex: 1,
-    flexDirection: 'row',
+  imagePreview: { borderRadius: tr.xl, overflow: 'hidden' },
+  mealImage: { width: '100%', height: 180 },
+
+  describeCard: {
+    ...card,
+    padding: 16,
+    gap: 12,
+  },
+  describeHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  describeIconWell: {
+    width: 38,
+    height: 38,
+    borderRadius: tr.DEFAULT,
+    backgroundColor: tc.amberDim,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    paddingVertical: 10,
-    borderRadius: tr.DEFAULT,
-    backgroundColor: tc.surface,
+  },
+  describeTitle: { fontSize: 15, fontWeight: '700', color: tc.textPrimary },
+  describeSub: { fontSize: 11, color: tc.textMuted, marginTop: 2, lineHeight: 15 },
+  describeInput: {
+    backgroundColor: wellBg(0.05),
+    borderRadius: tr.lg,
+    padding: 14,
+    color: tc.textPrimary,
+    fontSize: 14,
+    minHeight: 96,
+    lineHeight: 20,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: tc.border,
   },
-  mealTypeText: { fontSize: 11, fontWeight: '600', color: tc.textMuted },
+  exampleRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  exampleChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: tr.full,
+    backgroundColor: wellBg(0.05),
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: tc.border,
+  },
+  exampleChipText: { fontSize: 11, color: tc.textSecondary, fontWeight: '500' },
+  describeSubmitBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: tc.action,
+    paddingVertical: 14,
+    borderRadius: tr.lg,
+  },
+  describeSubmitText: { fontSize: 14, fontWeight: '700', color: tc.onAction },
+  btnDisabled: { opacity: 0.35 },
 
-  // Image
-  imagePreview: { borderRadius: tr.lg, overflow: 'hidden', marginTop: 4 },
-  mealImage: { width: '100%', height: 180, borderRadius: tr.lg },
-
-  // Loading & AI bubble
   loadingRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -554,107 +580,118 @@ const styles = StyleSheet.create({
   loadingText: { fontSize: 13, color: tc.textSecondary },
   aiBubble: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 9,
     backgroundColor: tc.surface,
     borderRadius: tr.lg,
     padding: 12,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: tc.borderFocus,
+    alignItems: 'flex-start',
+  },
+  aiIconWell: {
+    width: 24,
+    height: 24,
+    borderRadius: 8,
+    backgroundColor: tc.proteinBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
   },
   aiText: { flex: 1, fontSize: 13, color: tc.textPrimary, lineHeight: 19 },
 
-  // Items
+  sectionLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: tc.textMuted,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+
   itemCard: {
     backgroundColor: tc.surface,
-    borderRadius: tr.DEFAULT,
+    borderRadius: tr.lg,
     padding: 12,
     gap: 10,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: tc.border,
   },
-  itemNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  itemNameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  itemIndex: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: tc.textMuted,
+    width: 18,
+    textAlign: 'center',
+  },
   itemNameInput: {
     flex: 1,
-    height: 38,
+    height: 40,
     paddingHorizontal: 12,
     color: tc.textPrimary,
     fontSize: 14,
     fontWeight: '600',
-    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(244,247,251,0.04)'),
-    borderRadius: 8,
+    backgroundColor: wellBg(0.05),
+    borderRadius: tr.sm,
   },
-  estimateBtn: { padding: 6, borderRadius: tr.full },
-  removeBtn: { padding: 2 },
+  iconWell: {
+    width: 34,
+    height: 34,
+    borderRadius: tr.sm,
+    backgroundColor: tc.proteinBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   itemDetailRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  qtyField: { width: 76, gap: 4 },
+  nutriLabel: {
+    fontSize: 8,
+    fontWeight: '700',
+    color: tc.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+    textAlign: 'center',
+  },
   qtyInput: {
-    width: 72,
-    height: 50,
+    height: 38,
     paddingHorizontal: 6,
     color: tc.textPrimary,
     fontSize: 12,
-    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(244,247,251,0.04)'),
-    borderRadius: 8,
-    textAlign: 'center',
-  },
-  nutriGroup: { flex: 1, flexDirection: 'row', gap: 4 },
-  nutriField: { flex: 1, alignItems: 'center', gap: 3 },
-  nutriLabel: {
-    fontSize: 8,
-    color: tc.textMuted,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.3,
-  },
-  nutriInput: {
-    width: '100%',
-    height: 30,
-    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(244,247,251,0.04)'),
-    borderRadius: 6,
-    textAlign: 'center',
-    color: tc.textPrimary,
-    fontSize: 12,
     fontWeight: '600',
+    backgroundColor: wellBg(0.05),
+    borderRadius: tr.sm,
+    textAlign: 'center',
   },
+  nutriGroup: { flex: 1, flexDirection: 'row', gap: 5 },
+
   addItemBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 10,
+    paddingVertical: 12,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: tc.borderFocus,
-    borderRadius: tr.DEFAULT,
+    borderRadius: tr.lg,
     borderStyle: 'dashed',
   },
-  addItemText: { fontSize: 13, color: tc.action, fontWeight: '600' },
+  addItemText: { fontSize: 13, color: tc.protein, fontWeight: '600' },
 
-  // Macro summary
-  macroSummary: {
-    flexDirection: 'row',
-    gap: 6,
-    backgroundColor: tc.surface,
-    borderRadius: tr.DEFAULT,
-    padding: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: tc.border,
+  summaryCard: {
+    ...card,
+    padding: 16,
+    gap: 14,
   },
-  summaryChip: { flex: 1, alignItems: 'center' },
-  summaryVal: { fontSize: 16, fontWeight: '700', color: tc.textPrimary },
-  summaryLabel: { fontSize: 9, color: tc.textMuted, fontWeight: '600', marginTop: 2 },
-
-  // Notes
   notesInput: {
     backgroundColor: tc.surface,
-    borderRadius: tr.DEFAULT,
-    height: 40,
-    paddingHorizontal: 12,
+    borderRadius: tr.lg,
+    height: 44,
+    paddingHorizontal: 14,
     color: tc.textPrimary,
     fontSize: 13,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: tc.border,
   },
 
-  // Reply
   replyRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -663,13 +700,14 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: tc.border,
+    backgroundColor: tc.canvas,
   },
   replyInput: {
     flex: 1,
     backgroundColor: tc.surface,
     borderRadius: tr.lg,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     color: tc.textPrimary,
     fontSize: 13,
     maxHeight: 80,
@@ -677,15 +715,14 @@ const styles = StyleSheet.create({
     borderColor: tc.border,
   },
   sendBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: tc.action,
     alignItems: 'center',
     justifyContent: 'center',
   },
 
-  // Actions
   actions: {
     flexDirection: 'row',
     gap: 10,
@@ -693,6 +730,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: tc.border,
+    backgroundColor: tc.canvas,
   },
   cancelBtn: {
     flex: 1,
@@ -706,37 +744,13 @@ const styles = StyleSheet.create({
   cancelText: { fontSize: 14, fontWeight: '600', color: tc.textSecondary },
   confirmBtn: {
     flex: 2,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
     paddingVertical: 14,
     borderRadius: tr.lg,
     backgroundColor: tc.action,
   },
-  confirmText: { fontSize: 14, fontWeight: '700', color: tc.canvas },
-
-  // Describe meal input
-  describeLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: tc.textPrimary,
-  },
-  describeInput: {
-    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(244,247,251,0.04)'),
-    borderRadius: 10,
-    padding: 12,
-    color: tc.textPrimary,
-    fontSize: 14,
-    minHeight: 100,
-    lineHeight: 20,
-  },
-  describeSubmitBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: tc.action,
-    paddingVertical: 12,
-    borderRadius: 10,
-  },
-  describeSubmitText: { fontSize: 14, fontWeight: '700', color: tc.canvas },
+  confirmText: { fontSize: 14, fontWeight: '700', color: tc.onAction },
 });

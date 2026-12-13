@@ -13,9 +13,10 @@ import {
   Platform,
   StatusBar,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { tc, ts, tr, card } from '../../../shared/theme/tracend';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
+import { MealHeader } from '../components/MealUI';
 
 const DAYS = [
   { day: 'Monday', tag: 'Non-veg · chicken', veg: false, meals: [
@@ -101,20 +102,10 @@ const NOTES = [
 ];
 
 export default function DietViewerScreen() {
-  const navigation = useNavigation();
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color={tc.action} />
-        </TouchableOpacity>
-        <View style={styles.appBarCenter}>
-          <Text style={styles.appBarTitle}>Project 65</Text>
-          <Text style={styles.appBarSubtitle}>a build plan, not a diet.</Text>
-        </View>
-        <View style={{ width: 40 }} />
-      </View>
+      <MealHeader title="Project 65" subtitle="A build plan, not a diet" />
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {/* Hero Stats */}
@@ -195,7 +186,7 @@ export default function DietViewerScreen() {
         {DAYS.map((day) => (
           <View key={day.day} style={styles.dayCard}>
             <View style={[styles.dayHead, day.veg && styles.dayHeadVeg]}>
-              <Text style={styles.dayName}>{day.day}</Text>
+              <Text style={[styles.dayName, day.veg && styles.dayNameVeg]}>{day.day}</Text>
               <Text style={[styles.dayTag, day.veg && styles.dayTagVeg]}>{day.tag}</Text>
             </View>
             {day.meals.map((meal, i) => (
@@ -250,13 +241,21 @@ const styles = StyleSheet.create({
   scroll: { padding: ts.gutter, gap: 16, paddingBottom: 48 },
 
   // Stats
-  statsCard: { flexDirection: 'row', flexWrap: 'wrap', ...card, padding: 12, gap: 0 },
+  statsCard: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    ...card,
+    backgroundColor: IS_LIGHT ? tc.cardBlack : tc.surface,
+    borderColor: IS_LIGHT ? tc.cardBlack : tc.border,
+    padding: 12,
+    gap: 0,
+  },
   statItem: { width: '33.33%', alignItems: 'center', paddingVertical: 10 },
   statValContainer: { flexDirection: 'row', alignItems: 'baseline' },
-  statVal: { fontSize: 20, fontWeight: '700', color: tc.textPrimary },
-  statUnit: { fontSize: 11, fontWeight: '500', color: tc.textSecondary },
-  statLabel: { fontSize: 9, color: tc.textSecondary, fontWeight: '600', marginTop: 2 },
-  statSmallLabel: { fontSize: 8, color: tc.attention, fontWeight: '500', marginTop: 1 },
+  statVal: { fontSize: 20, fontWeight: '700', color: IS_LIGHT ? '#FFFFFF' : tc.textPrimary },
+  statUnit: { fontSize: 11, fontWeight: '500', color: IS_LIGHT ? 'rgba(255,255,255,0.6)' : tc.textSecondary },
+  statLabel: { fontSize: 9, color: IS_LIGHT ? 'rgba(255,255,255,0.6)' : tc.textSecondary, fontWeight: '600', marginTop: 2 },
+  statSmallLabel: { fontSize: 8, color: IS_LIGHT ? 'rgba(255,255,255,0.55)' : tc.attention, fontWeight: '500', marginTop: 1 },
 
   // Section label
   sectionLabel: { fontSize: 10, fontWeight: '700', color: tc.textSecondary, letterSpacing: 0.8, marginTop: 4 },
@@ -289,9 +288,10 @@ const styles = StyleSheet.create({
 
   // Day cards
   dayCard: { borderRadius: tr.DEFAULT, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: tc.border },
-  dayHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 12, backgroundColor: '#233B20' },
-  dayHeadVeg: { backgroundColor: '#7C9473' },
+  dayHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 12, backgroundColor: IS_LIGHT ? tc.cardBlack : '#233B20' },
+  dayHeadVeg: { backgroundColor: IS_LIGHT ? '#E4EBDD' : '#7C9473' },
   dayName: { fontSize: 15, fontWeight: '700', color: '#FAF7EF' },
+  dayNameVeg: { color: IS_LIGHT ? '#22331E' : '#FAF7EF' },
   dayTag: { fontSize: 9, fontWeight: '600', color: '#FAF7EF', backgroundColor: 'rgba(255,255,255,0.12)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: tr.full, letterSpacing: 0.3 },
   dayTagVeg: { color: '#233B20', backgroundColor: 'rgba(35,59,32,0.1)' },
   mealRow: { flexDirection: 'row', backgroundColor: tc.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: tc.border },
@@ -305,7 +305,7 @@ const styles = StyleSheet.create({
   groceryCol: { width: 190 },
   groceryTitle: { fontSize: 10, fontWeight: '700', color: tc.amber, letterSpacing: 0.6, marginBottom: 8, paddingBottom: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: tc.border },
   groceryItem: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: tc.border },
-  groceryBullet: { width: 7, height: 7, borderWidth: 1.5, borderColor: '#33512E', borderRadius: 2 },
+  groceryBullet: { width: 7, height: 7, borderWidth: 1.5, borderColor: IS_LIGHT ? '#5B7A52' : '#33512E', borderRadius: 2 },
   groceryText: { fontSize: 12, color: tc.textSecondary },
 
   // Notes

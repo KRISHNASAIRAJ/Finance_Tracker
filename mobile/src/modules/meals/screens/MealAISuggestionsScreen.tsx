@@ -20,8 +20,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useMealStore, MealAIMessage } from '../store';
 import { supabase } from '../../../services/supabaseClient';
 import { saveAIChatToFile } from '../../../services/chatExportService';
-import { tc, ts, tr, } from '../../../shared/theme/tracend';
+import { tc, ts, tr } from '../../../shared/theme/tracend';
 import { KeyboardRisingComposer } from '../../../shared/components/KeyboardRisingComposer';
+import { MealHeader, mealChromeStyles } from '../components/MealUI';
 
 const HEALTH_PROFILE = `Project 65 — Body Recomposition Protocol
 * Current: 54kg, 170.6cm, BMI 18.5 (underweight). Target: 65kg at ~0.4 kg/week. Age 23 Male.
@@ -109,32 +110,34 @@ export default function MealAISuggestionsScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color={tc.action} />
-        </TouchableOpacity>
-        <Text style={styles.appBarTitle}>Meal AI</Text>
-        <View style={{ width: 40 }}>
-          {aiMessages.length > 0 && (
+    <SafeAreaView style={mealChromeStyles.container}>
+      <MealHeader
+        title="Meal AI"
+        subtitle="Suggestions from your log + profile"
+        right={
+          aiMessages.length > 0 ? (
             <TouchableOpacity
               style={styles.iconBtn}
               onPress={() => saveAIChatToFile(
                 aiMessages.map((m) => ({ role: m.role, text: m.text, date: m.date })),
                 'Meal AI Chat'
               )}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel="Download chat"
             >
-              <Ionicons name="download-outline" size={20} color={tc.action} />
+              <Ionicons name="download-outline" size={18} color={tc.textPrimary} />
             </TouchableOpacity>
-          )}
-        </View>
-      </View>
+          ) : (
+            <Ionicons name="sparkles" size={18} color={tc.protein} />
+          )
+        }
+      />
 
       <View style={styles.flex}>
         {aiMessages.length === 0 ? (
           <View style={styles.emptyState}>
             <View style={styles.emptyIcon}>
-              <Ionicons name="sparkles" size={36} color={tc.action} />
+              <Ionicons name="sparkles" size={30} color={tc.protein} />
             </View>
             <Text style={styles.emptyTitle}>Meal AI Assistant</Text>
             <Text style={styles.emptySub}>
@@ -186,8 +189,8 @@ export default function MealAISuggestionsScreen() {
 
         {loading && (
           <View style={styles.loadingRow}>
-            <ActivityIndicator size="small" color={tc.action} />
-            <Text style={styles.loadingText}>Thinking...</Text>
+            <ActivityIndicator size="small" color={tc.protein} />
+            <Text style={styles.loadingText}>Thinking…</Text>
           </View>
         )}
 
@@ -207,7 +210,7 @@ export default function MealAISuggestionsScreen() {
             onPress={handleSend}
             disabled={!input.trim() || loading}
           >
-            <Ionicons name="arrow-up" size={18} color={tc.canvas} />
+            <Ionicons name="arrow-up" size={18} color={tc.onAction} />
           </TouchableOpacity>
         </KeyboardRisingComposer>
       </View>
@@ -248,10 +251,10 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   emptyIcon: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: tc.actionDim,
+    width: 68,
+    height: 68,
+    borderRadius: 22,
+    backgroundColor: tc.proteinBg,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 4,
@@ -277,16 +280,17 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   quickChip: {
-    padding: 12,
-    borderRadius: tr.DEFAULT,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderRadius: tr.lg,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: tc.borderStrong,
-    backgroundColor: tc.actionDim,
+    borderColor: tc.border,
+    backgroundColor: tc.surface,
   },
   quickChipText: {
     fontSize: 13,
-    color: tc.action,
-    fontWeight: '500',
+    color: tc.protein,
+    fontWeight: '600',
   },
 
   // Chat list
@@ -312,7 +316,7 @@ const styles = StyleSheet.create({
   },
   userText: {
     fontSize: 14,
-    color: tc.canvas,
+    color: tc.onAction,
     lineHeight: 20,
     fontWeight: '500',
   },
@@ -343,6 +347,7 @@ const styles = StyleSheet.create({
     padding: ts.gutter,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: tc.border,
+    backgroundColor: tc.canvas,
   },
   chatInput: {
     flex: 1,
