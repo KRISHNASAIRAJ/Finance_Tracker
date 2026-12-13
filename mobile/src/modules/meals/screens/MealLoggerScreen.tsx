@@ -15,7 +15,6 @@ import {
   TextInput,
   Alert,
   ActivityIndicator,
-  Switch,
 } from 'react-native';
 import { Modal } from '../../../shared/components/KeyboardModal';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -30,6 +29,7 @@ import { useFinanceStore } from '../../finance/store';
 import { tc, ts, tr, card, labelMuted, progressTrack, macroDot } from '../../../shared/theme/tracend';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import DraggableFab from '../../../shared/components/DraggableFab';
+import Toggle from '../../../shared/components/meridian/Toggle';
 import Entrance from '../../../shared/components/Entrance';
 import { IS_LIGHT } from '../../../shared/theme/themeMode';
 import { MEAL_META, MEAL_TYPES, MealHeader, MealTypeSelector, MacroBar, type MealType } from '../components/MealUI';
@@ -354,12 +354,10 @@ export default function MealLoggerScreen() {
             {mealRemindersEnabled ? 'Pings at each meal slot + missed-meal nudges' : 'Reminders are off'}
           </Text>
         </View>
-        <Switch
+        <Toggle
           value={mealRemindersEnabled}
-          onValueChange={handleToggleMealReminders}
-          trackColor={{ false: (IS_LIGHT ? 'rgba(20,19,16,0.15)' : 'rgba(255,255,255,0.15)'), true: tc.actionDim }}
-          thumbColor={mealRemindersEnabled ? tc.action : (IS_LIGHT ? 'rgba(20,19,16,0.5)' : 'rgba(255,255,255,0.5)')}
-          ios_backgroundColor={(IS_LIGHT ? 'rgba(20,19,16,0.15)' : 'rgba(255,255,255,0.15)')}
+          onChange={handleToggleMealReminders}
+          accessibilityLabel="Meal reminders"
         />
       </View>
 

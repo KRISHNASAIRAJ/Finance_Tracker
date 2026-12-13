@@ -29,6 +29,7 @@
   --color-raised: #17181F;
   --color-chip: #17181F;
   --color-track: #23242B;
+  --color-ink-knob: #232326;
   --color-bar-dim: #26272F;
   --color-line: #1D1E24;
   --color-line-soft: #23242B;
@@ -107,6 +108,7 @@ html[data-theme="light"] {
   --color-raised: #F2F2EE;
   --color-chip: #F2F2EE;
   --color-track: #EBEBE8;
+  --color-ink-knob: #FFFFFF;
   --color-bar-dim: #D8D8D2;
   --color-line: rgba(20, 19, 16, 0.07);
   --color-line-soft: rgba(20, 19, 16, 0.10);
@@ -489,4 +491,80 @@ html[data-theme="light"] .bottom-nav-pill .text-red-soft {
 }
 html[data-theme="light"] .bottom-nav-pill .bg-text {
   background-color: #FFFFFF;
+}
+
+/* Ink Switch — guanmo-ai UI Moments (MIT). Monochrome pill switch: ink
+   floods the track from the knob, the centre dot vanishes, droplets splash
+   on turn-on (animated via WAAPI in ThemeToggle). Width via --inkw. */
+.ink-switch {
+  --inkw: 64px;
+  position: relative;
+  width: var(--inkw);
+  height: calc(var(--inkw) * 0.548);
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--inkw) * 0.274);
+  background: var(--color-track);
+  overflow: hidden;
+  isolation: isolate;
+  flex-shrink: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.ink-switch-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--color-text);
+  clip-path: circle(0 at calc(var(--inkw) * 0.274) 50%);
+  transition: clip-path 0.46s cubic-bezier(0.5, 0, 0.3, 1);
+}
+.ink-switch[aria-checked="true"] .ink-switch-fill {
+  clip-path: circle(calc(var(--inkw) * 0.95) at calc(var(--inkw) * 0.726) 50%);
+  transition: clip-path 0.64s cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+.ink-switch-knob {
+  position: absolute;
+  top: calc(var(--inkw) * 0.06);
+  left: calc(var(--inkw) * 0.06);
+  width: calc(var(--inkw) * 0.429);
+  height: calc(var(--inkw) * 0.429);
+  border-radius: 50%;
+  background: var(--color-ink-knob);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 4px 10px rgb(0 0 0 / 0.18);
+  transition: translate 0.52s cubic-bezier(0.3, 1.45, 0.5, 1);
+}
+.ink-switch-knob::after {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: calc(var(--inkw) * 0.143);
+  height: calc(var(--inkw) * 0.143);
+  translate: -50% -50%;
+  content: '';
+  border-radius: 50%;
+  background: var(--color-text);
+  transition: scale 0.42s cubic-bezier(0.3, 1.45, 0.5, 1) 0.26s;
+}
+.ink-switch[aria-checked="true"] .ink-switch-knob { translate: calc(var(--inkw) * 0.452) 0; }
+.ink-switch[aria-checked="true"] .ink-switch-knob::after {
+  scale: 0;
+  transition: scale 0.22s ease 0s;
+}
+.ink-switch-splash i {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--inkw) * 0.274);
+  width: calc(var(--inkw) * 0.06);
+  height: calc(var(--inkw) * 0.06);
+  margin: calc(var(--inkw) * -0.03) 0 0 calc(var(--inkw) * -0.03);
+  border-radius: 50%;
+  background: var(--color-text);
+  opacity: 0;
+  pointer-events: none;
+}
+.ink-switch:disabled { opacity: 0.45; cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  .ink-switch, .ink-switch-fill, .ink-switch-knob, .ink-switch-knob::after {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
 }
