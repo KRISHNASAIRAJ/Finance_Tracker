@@ -420,6 +420,11 @@ export default function App() {
           nav.dispatch(CommonActions.reset(tabStackNavigationState('FinanceTab', [
             { name: 'FinanceHome' }, { name: 'BankAccounts' },
           ]) as any));
+        } else if (url.includes('sms-inbox')) {
+          // The OTP reminder notification: answer the payment question.
+          nav.dispatch(CommonActions.reset(tabStackNavigationState('FinanceTab', [
+            { name: 'FinanceHome' }, { name: 'CardSmsInbox' },
+          ]) as any));
         } else if (url.includes('lent-borrowed')) {
           nav.dispatch(CommonActions.reset(tabStackNavigationState('FinanceTab', [
             { name: 'FinanceHome' }, { name: 'LentBorrowed' },

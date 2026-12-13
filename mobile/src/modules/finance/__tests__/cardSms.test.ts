@@ -1,0 +1,195 @@
+/**
+ * cardSms tests — real Indian bank/card message formats.
+ *
+ * The security cases are the most important ones: an OTP code, CVV, PIN,
+ * expiry or full card number must never survive parsing.
+ */
+import {
+  parseCardSms,
+  redactSensitive,
+  isOtpMessage,
+  smsFingerprint,
+  type RawCardSms,
+} from '../sms/cardSms';
+import {
+  isTransactionOtp,
+  otpMatchesEvent,
+  otpNeedsAnswer,
+  OTP_ASK_AFTER_MS,
+  type OtpQuestion,
+} from '../sms/otpFollowUp';
+
+const NOW = new Date('2026-12-13T12:00:00.000Z');
+const AT = Date.parse('2026-12-13T22:43:00.000Z');
+
+const raw = (body: string, sender = 'AX-SBICRD-S', id = 'm1', receivedAt = AT): RawCardSms => ({
+  id,
+  sender,
+  body,
+  receivedAt,
+  source: 'sms',
+});
+
+const SBI_SPEND =
+  'Rs.522.00 spent on your SBI Credit Card ending 4432 at AMAZONPAYINDIAPR on 13/12/26. Trxn. not done by you? Report at https://sbicard.com/Dispute';
+const SBI_PAYMENT =
+  'We have received payment of Rs.5,000.00 via BBPS & the same has been credited to your SBI Credit Card. Your available limit is Rs.56,134.19.';
+const HSBC_DEBIT =
+  'HSBC: Thank you for using HSBC Debit Card XXXXX9207 for INR 883.00 on 13DEC at PAY*PAYTM .Your available bal is INR 0.00 .To report fraudulent transaction call 18002673456 (local) Or +914061268007 (overseas).';
+const HDFC_OTP =
+  '123456 is your OTP for HDFC Bank Credit Card ending 1060. Valid for 10 mins. Do not share.';
+
+describe('cardSms — SBI Card', () => {
+  it('parses a card spend', () => {
+    const p = parseCardSms(raw(SBI_SPEND), NOW);
+    expect(p.issuer).toBe('SBI Card');
+    expect(p.bankKey).toBe('sbi_card');
+    expect(p.cardLast4).toBe('4432');
+    expect(p.kind).toBe('spend');
+    expect(p.amountPaise).toBe(52200);
+    expect(p.merchant).toBe('AMAZONPAYINDIAPR');
+    expect(p.eventDate).toBe('2026-12-13');
+    expect(p.confidence).toBe('high');
+  });
+
+  it('parses a BBPS payment and the available limit', () => {
+    const p = parseCardSms(raw(SBI_PAYMENT, 'AD-SBICRD-S'), NOW);
+    expect(p.kind).toBe('payment');
+    expect(p.amountPaise).toBe(500000);
+    expect(p.availableLimitPaise).toBe(5613419);
+    expect(p.cardLast4).toBeNull();
+    // A payment without a card number is still confident (bank + amount).
+    expect(p.confidence).toBe('high');
+  });
+
+  it('parses a declined transaction', () => {
+    const p = parseCardSms(
+      raw('Your transaction of Rs.1,000.00 on SBI Credit Card ending 4432 was declined due to insufficient limit.'),
+      NOW,
+    );
+    expect(p.kind).toBe('declined');
+  });
+});
+
+describe('cardSms — HSBC', () => {
+  it('parses a debit-card spend with available balance', () => {
+    const p = parseCardSms(raw(HSBC_DEBIT, 'JM-HSBCIN-S'), NOW);
+    expect(p.issuer).toBe('HSBC');
+    expect(p.cardLast4).toBe('9207');
+    expect(p.kind).toBe('spend');
+    expect(p.amountPaise).toBe(88300);
+    expect(p.merchant).toBe('PAY*PAYTM');
+    expect(p.availableBalancePaise).toBe(0);
+    expect(p.eventDate).toBe('2026-12-13');
+  });
+});
+
+describe('cardSms — OTP security', () => {
+  it('detects an OTP and never keeps the code', () => {
+    const p = parseCardSms(raw(HDFC_OTP, 'HDFCBK'), NOW);
+    expect(p.isOtp).toBe(true);
+    expect(p.kind).toBe('otp');
+    expect(p.issuer).toBe('HDFC Bank');
+    expect(p.cardLast4).toBe('1060');
+    expect(p.redactedBody).not.toContain('123456');
+    expect(JSON.stringify(p)).not.toContain('123456');
+  });
+
+  it('masks the full card number but keeps the last four', () => {
+    const out = redactSensitive('Your card 4111 1111 1111 1111 was charged INR 250 at SHOP.');
+    expect(out).not.toContain('4111 1111 1111 1111');
+    expect(out).toContain('•••• 1111');
+    expect(out).toContain('INR 250');
+  });
+
+  it('masks CVV, PIN and expiry', () => {
+    const out = redactSensitive('CVV 123 and ATM PIN 4321, exp 12/27');
+    expect(out).not.toMatch(/\b123\b/);
+    expect(out).not.toMatch(/\b4321\b/);
+    expect(out).not.toContain('12/27');
+  });
+
+  it('does not treat a plain transaction message as an OTP', () => {
+    expect(isOtpMessage(SBI_SPEND)).toBe(false);
+  });
+
+  it('still recognises an OTP after the native layer masked the code', () => {
+    // This is what crosses the bridge: the code is already gone.
+    const p = parseCardSms(
+      raw('•••••• is your OTP for HDFC Bank Credit Card ending 1060. Do not share.', 'HDFCBK'),
+      NOW,
+    );
+    expect(p.isOtp).toBe(true);
+    expect(p.kind).toBe('otp');
+    expect(p.cardLast4).toBe('1060');
+    expect(p.redactedBody).not.toMatch(/\b\d{6}\b/);
+  });
+});
+
+describe('cardSms — statement', () => {
+  it('parses total due, minimum due and the due date', () => {
+    const p = parseCardSms(
+      raw(
+        'Your HDFC Bank Credit Card statement: Total Amount Due Rs.12,345.67, Minimum Due Rs.617.00, Payment Due Date 05/01/27.',
+        'HDFCBK',
+      ),
+      NOW,
+    );
+    expect(p.kind).toBe('statement');
+    expect(p.billAmountPaise).toBe(1234567);
+    expect(p.minimumDuePaise).toBe(61700);
+    expect(p.dueDate).toBe('2027-01-05');
+  });
+});
+
+describe('cardSms — dedupe', () => {
+  it('gives the same fingerprint to the SMS and the notification copy', () => {
+    const a = parseCardSms(raw(SBI_SPEND, 'AX-SBICRD-S', 'a', AT), NOW);
+    const b = parseCardSms(
+      { ...raw(SBI_SPEND, 'com.sbi.card', 'b', AT + 45_000), source: 'notification' },
+      NOW,
+    );
+    expect(smsFingerprint(a)).toBe(smsFingerprint(b));
+  });
+});
+
+describe('otpFollowUp', () => {
+  const otp = parseCardSms(
+    raw('123456 is your OTP for a transaction of Rs.500 on SBI Credit Card ending 4432. Do not share.', 'AX-SBICRD-S', 'otp1', AT),
+    NOW,
+  );
+  const spend = parseCardSms(raw(SBI_SPEND, 'AX-SBICRD-S', 'txn1', AT + 5 * 60_000), NOW);
+  const loginOtp = parseCardSms(
+    raw('987654 is your OTP for login to SBI Card account. Do not share.', 'AX-SBICRD-S', 'otp2', AT),
+    NOW,
+  );
+
+  it('only asks about transaction OTPs', () => {
+    expect(isTransactionOtp(otp)).toBe(true);
+    expect(isTransactionOtp(loginOtp)).toBe(false);
+  });
+
+  it('matches a later transaction alert on the same bank and card', () => {
+    expect(otpMatchesEvent(otp, spend)).toBe(true);
+  });
+
+  it('does not match a transaction outside the window', () => {
+    const late = parseCardSms(raw(SBI_SPEND, 'AX-SBICRD-S', 'txn2', AT + 40 * 60_000), NOW);
+    expect(otpMatchesEvent(otp, late)).toBe(false);
+  });
+
+  it('asks only after the wait window and only when nothing arrived', () => {
+    expect(otpNeedsAnswer(otp, [otp], AT + 60_000)).toBe(false);
+    expect(otpNeedsAnswer(otp, [otp], AT + OTP_ASK_AFTER_MS + 60_000)).toBe(true);
+    expect(otpNeedsAnswer(otp, [otp, spend], AT + OTP_ASK_AFTER_MS + 60_000)).toBe(false);
+  });
+
+  it('builds a question carrying no message body', () => {
+    const q: OtpQuestion = {
+      id: otp.id, issuer: otp.issuer, bankKey: otp.bankKey,
+      cardLast4: otp.cardLast4, at: otp.receivedAt, status: 'open',
+    };
+    expect(JSON.stringify(q)).not.toContain('123456');
+    expect(q.cardLast4).toBe('4432');
+  });
+});

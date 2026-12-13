@@ -43,7 +43,10 @@ interface RenderedResult {
 
 export default function CardAssistantScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<FinanceStackParamList, 'CardAssistant'>>();
-  const { cards } = useFinanceStore();
+  const { cards, smsInbox } = useFinanceStore();
+  const smsWaiting = smsInbox.filter(
+    (e) => e.status === 'pending' || e.status === 'needs_review',
+  ).length;
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState<SpendMode>('online');
   const [storeName, setStoreName] = useState('');
@@ -90,6 +93,27 @@ export default function CardAssistantScreen() {
       </View>
 
       <ScrollView ref={kbScrollRef} onScroll={kbOnScroll} scrollEventThrottle={16} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        {/* Auto-captured bank SMS → card dues */}
+        <TouchableOpacity
+          style={styles.smsEntry}
+          activeOpacity={0.8}
+          onPress={() => navigation.navigate('CardSmsInbox')}
+        >
+          <View style={styles.smsEntryIcon}>
+            <Ionicons name="chatbox-ellipses-outline" size={18} color={colors.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.smsEntryTitle}>Auto-capture</Text>
+            <Text style={styles.smsEntrySub}>Bank SMS → card dues, without typing</Text>
+          </View>
+          {smsWaiting > 0 && (
+            <View style={styles.smsBadge}>
+              <Text style={styles.smsBadgeText}>{smsWaiting}</Text>
+            </View>
+          )}
+          <Ionicons name="chevron-forward" size={16} color={colors.outline} />
+        </TouchableOpacity>
+
         {/* Spend Mode Toggle */}
         <View style={styles.modeToggleRow}>
           {([
@@ -365,6 +389,25 @@ const styles = StyleSheet.create({
   },
   askAiText: { fontSize: 12, fontWeight: '700', color: colors.primary },
   scroll: { padding: spacing.containerPadding, gap: 16, paddingBottom: 60 },
+  smsEntry: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: colors.surfaceContainer, borderRadius: rounded.DEFAULT,
+    borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
+    padding: 12,
+  },
+  smsEntryIcon: {
+    width: 36, height: 36, borderRadius: rounded.full,
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: `${colors.primary}14`,
+  },
+  smsEntryTitle: { fontSize: 14, fontWeight: '700', color: colors.onSurface },
+  smsEntrySub: { fontSize: 11, color: colors.onSurfaceVariant, marginTop: 2 },
+  smsBadge: {
+    minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6,
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.primary,
+  },
+  smsBadgeText: { fontSize: 11, fontWeight: '800', color: colors.background },
   modeToggleRow: { flexDirection: 'row', gap: 8 },
   modeBtn: {
     flex: 1,

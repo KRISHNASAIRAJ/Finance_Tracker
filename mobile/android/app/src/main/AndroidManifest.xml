@@ -26,6 +26,10 @@
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
   <!-- Android 13+ notifications (merged in from expo-notifications as well) -->
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+  <!-- Bank SMS auto-capture (personal sideloaded app; parsed on-device and
+       OTP/CVV/PIN/full card numbers are dropped before storage) -->
+  <uses-permission android:name="android.permission.RECEIVE_SMS"/>
+  <uses-permission android:name="android.permission.READ_SMS"/>
   <!-- Automatic sleep tracking: foreground service that samples the accelerometer -->
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" tools:targetApi="34"/>
@@ -118,5 +122,21 @@
         <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
       </intent-filter>
     </receiver>
+    <!-- Bank SMS capture: scrubs OTP/CVV/PIN/card numbers before spooling -->
+    <receiver android:name=".sms.SmsReceiver" android:exported="true" android:permission="android.permission.BROADCAST_SMS">
+      <intent-filter android:priority="999">
+        <action android:name="android.provider.Telephony.SMS_RECEIVED"/>
+      </intent-filter>
+    </receiver>
+    <service
+      android:name=".sms.BankNotificationListener"
+      android:exported="false"
+      android:label="Meridian bank alerts"
+      android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+      <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService"/>
+      </intent-filter>
+    </service>
+    <receiver android:name=".sms.OtpCheckReceiver" android:exported="false"/>
   </application>
 </manifest>

@@ -13,6 +13,7 @@ import { colors } from '../shared/theme/colors';
 import { mc } from '../shared/theme/meridian';
 import { IS_LIGHT } from '../shared/theme/themeMode';
 import { GarageSyncInitializer } from '../modules/garage/hooks/useGarageSync';
+import { useSmsCaptureSync } from '../modules/finance/hooks/useSmsCaptureSync';
 import AppSyncInitializer from '../services/AppSyncInitializer';
 
 import NotificationsScreen from '../modules/personal/screens/NotificationsScreen';
@@ -34,6 +35,7 @@ import CreditCardsScreen from '../modules/finance/screens/CreditCardsScreen';
 import BalanceSummaryScreen from '../modules/finance/screens/BalanceSummaryScreen';
 import CreditCardDetailScreen from '../modules/finance/screens/CreditCardDetailScreen';
 import CardAssistantScreen from '../modules/finance/screens/CardAssistantScreen';
+import CardSmsInboxScreen from '../modules/finance/screens/CardSmsInboxScreen';
 import PayzappWalletScreen from '../modules/finance/screens/PayzappWalletScreen';
 import CashFlowForecastScreen from '../modules/finance/screens/CashFlowForecastScreen';
 import WeeklyReviewScreen from '../modules/finance/screens/WeeklyReviewScreen';
@@ -117,6 +119,7 @@ export type FinanceStackParamList = {
   BalanceSummary: undefined;
   CreditCardDetail: { cardId: string };
   CardAssistant: undefined;
+  CardSmsInbox: undefined;
   PayzappWallet: undefined;
   CardChat: { documentId?: string; documentName?: string } | undefined;
   CashFlowForecast: undefined;
@@ -280,6 +283,7 @@ function FinanceStackNavigator() {
       <FinanceStack.Screen name="BalanceSummary" component={BalanceSummaryScreen} />
       <FinanceStack.Screen name="CreditCardDetail" component={CreditCardDetailScreen} />
       <FinanceStack.Screen name="CardAssistant" component={CardAssistantScreen} />
+      <FinanceStack.Screen name="CardSmsInbox" component={CardSmsInboxScreen} />
       <FinanceStack.Screen name="PayzappWallet" component={PayzappWalletScreen} />
       <FinanceStack.Screen name="CashFlowForecast" component={CashFlowForecastScreen} />
       <FinanceStack.Screen name="WeeklyReview" component={WeeklyReviewScreen} />
@@ -529,6 +533,9 @@ const styles = StyleSheet.create({
 });
 
 export default function RootNavigator() {
+  // Bank SMS captured natively is drained into the finance store whenever
+  // the app opens or returns to the foreground.
+  useSmsCaptureSync();
   return (
     <>
       <GarageSyncInitializer />

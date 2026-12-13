@@ -6,6 +6,20 @@ import { create } from 'zustand';
 import { persist, createJSONStorage, type PersistStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { listsEqual } from '../../services/reconcileList';
+import { autoDetectCategory } from '../../shared/categoryMap';
+import {
+  parseCardSms,
+  smsFingerprint,
+  type ParsedCardSms,
+  type RawCardSms,
+} from './sms/cardSms';
+import {
+  isTransactionOtp,
+  makeOtpQuestion,
+  otpMatchesEvent,
+  type OtpAnswer,
+  type OtpQuestion,
+} from './sms/otpFollowUp';
 
 /**
  * Effective bill total for a card. Supabase stores `bill_amount = 0` when no
@@ -507,12 +521,203 @@ export function mergeReceiveLogEntries(
   return listsEqual(merged, local) ? (local as ReceiveLogEntry[]) : merged;
 }
 
+// ── SMS auto-capture ─────────────────────────────────────────────────────
+
+/** The card fields the SMS pipeline may touch, snapshotted for exact undo. */
+export interface SmsAppliedCardState {
+  balance: number;
+  currentOutstanding?: number;
+  billAmount?: number;
+  paidAmount?: number;
+  dueDate: string;
+}
+
+/** One captured message, parsed and waiting for (or done with) review. */
+export interface SmsInboxEntry {
+  id: string;
+  fingerprint: string;
+  parsed: ParsedCardSms;
+  status: 'pending' | 'applied' | 'ignored' | 'needs_review';
+  createdAt: string;
+  applied?: {
+    cardId: string;
+    transactionId?: string;
+    previousCard: SmsAppliedCardState;
+  };
+  note?: string;
+}
+
+/** The user's corrections in the review sheet. */
+export interface SmsEntryPatch {
+  cardId?: string;
+  amountPaise?: number;
+  merchant?: string | null;
+  kind?: 'spend' | 'payment';
+  eventDate?: string;
+}
+
+/** What applying one message would do to a card. */
+export interface SmsApplicationPlan {
+  card: CreditCard;
+  next: Partial<CreditCard>;
+  kind: 'spend' | 'payment' | 'statement' | 'balance';
+  amountPaise: number;
+  transaction?: Omit<Transaction, 'id' | 'date'> & { date?: string };
+}
+
+const SMS_DEDUPE_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
+
+/** The card a message belongs to: last four first, then the only bank match. */
+export function findCardForSms(cards: CreditCard[], parsed: ParsedCardSms): CreditCard | null {
+  if (parsed.cardLast4) {
+    const byLast4 = cards.filter((c) => c.endingWith === parsed.cardLast4);
+    if (byLast4.length > 0) return byLast4[0];
+  }
+  if (parsed.bankKey) {
+    const word = parsed.bankKey.split('_')[0];
+    const sameBank = cards.filter((c) =>
+      `${c.bank ?? ''} ${c.name}`.toLowerCase().includes(word),
+    );
+    if (sameBank.length === 1) return sameBank[0];
+  }
+  return null;
+}
+
+/** An OTP follow-up draft is named `otp_<question id>`; finishing it closes the question. */
+function resolveOtpDraft(questions: OtpQuestion[], entryId: string): OtpQuestion[] {
+  if (!entryId.startsWith('otp_')) return questions;
+  const questionId = entryId.slice(4);
+  return questions.map((q) =>
+    q.id === questionId && q.status === 'answered' ? { ...q, status: 'resolved' } : q,
+  );
+}
+
+function cardSnapshot(card: CreditCard): SmsAppliedCardState {
+  return {
+    balance: card.balance,
+    currentOutstanding: card.currentOutstanding,
+    billAmount: card.billAmount,
+    paidAmount: card.paidAmount,
+    dueDate: card.dueDate,
+  };
+}
+
+/**
+ * Turn a parsed message into the card change it implies.
+ * Returns null when nothing safe can be applied (no card, no amount, or the
+ * spend is already tracked as a transaction).
+ */
+export function planSmsApplication(
+  parsed: ParsedCardSms,
+  cards: CreditCard[],
+  transactions: Transaction[],
+  overrideCardId?: string,
+): SmsApplicationPlan | null {
+  const card = overrideCardId
+    ? cards.find((c) => c.id === overrideCardId)
+    : findCardForSms(cards, parsed);
+  if (!card) return null;
+
+  if (parsed.kind === 'statement' && parsed.billAmountPaise != null) {
+    return {
+      card,
+      kind: 'statement',
+      amountPaise: parsed.billAmountPaise,
+      next: {
+        billAmount: parsed.billAmountPaise,
+        dueDate: parsed.dueDate ?? card.dueDate,
+        // A statement starts a new bill: last cycle's payments no longer
+        // count against it.
+        paidAmount: 0,
+      },
+    };
+  }
+
+  const amount = parsed.amountPaise;
+  if (
+    amount != null &&
+    (parsed.kind === 'spend' || parsed.kind === 'payment' ||
+      parsed.kind === 'refund' || parsed.kind === 'credit')
+  ) {
+    if (parsed.kind === 'spend') {
+      const duplicate = transactions.find(
+        (t) =>
+          t.linkedCardId === card.id &&
+          t.type === 'expense' &&
+          t.amount === amount &&
+          Math.abs(new Date(t.date).getTime() - parsed.receivedAt) < SMS_DEDUPE_WINDOW_MS,
+      );
+      if (duplicate) return null;
+      return {
+        card,
+        kind: 'spend',
+        amountPaise: amount,
+        next: {
+          balance: card.balance + amount,
+          currentOutstanding: (card.currentOutstanding ?? card.balance) + amount,
+        },
+        transaction: {
+          type: 'expense',
+          amount,
+          currency: 'INR',
+          date: new Date(parsed.receivedAt).toISOString(),
+          category: autoDetectCategory(parsed.merchant ?? parsed.redactedBody, 'expense'),
+          notes: `${parsed.merchant ?? 'Card spend'} •••• ${card.endingWith} (SMS)`,
+          source: 'manual',
+          paymentMode: 'card',
+          linkedCardId: card.id,
+        },
+      };
+    }
+    if (parsed.kind === 'payment') {
+      return {
+        card,
+        kind: 'payment',
+        amountPaise: amount,
+        next: {
+          balance: Math.max(0, card.balance - amount),
+          currentOutstanding: Math.max(0, (card.currentOutstanding ?? card.balance) - amount),
+          paidAmount: (card.paidAmount ?? 0) + amount,
+        },
+      };
+    }
+    // A refund / credit reduces what is owed but is not a bill payment.
+    return {
+      card,
+      kind: 'payment',
+      amountPaise: amount,
+      next: {
+        balance: Math.max(0, card.balance - amount),
+        currentOutstanding: Math.max(0, (card.currentOutstanding ?? card.balance) - amount),
+      },
+    };
+  }
+
+  // An "available limit" alert directly corrects the outstanding.
+  if (parsed.availableLimitPaise != null && (card.cardLimit ?? 0) > 0) {
+    const outstanding = Math.max(0, (card.cardLimit as number) - parsed.availableLimitPaise);
+    if (outstanding !== card.balance) {
+      return {
+        card,
+        kind: 'balance',
+        amountPaise: outstanding,
+        next: { balance: outstanding, currentOutstanding: outstanding },
+      };
+    }
+  }
+  return null;
+}
+
 interface FinanceState {
   transactions: Transaction[];
   cards: CreditCard[];
   receivables: Receivable[];
   accounts: BankAccount[];
   wallets: Wallet[];
+  /** Captured bank/card SMS, already parsed and privacy-scrubbed. */
+  smsInbox: SmsInboxEntry[];
+  /** OTPs that may need a "did the payment go through?" answer. */
+  otpQuestions: OtpQuestion[];
   /** Create any missing standard wallet rows (idempotent). */
   seedWallets: (userId?: string) => void;
   setWalletAmount: (id: string, amount: number, userId?: string) => void;
@@ -579,6 +784,17 @@ interface FinanceState {
   getMonthlyExpenses: () => number;
   getMonthlyIncome: () => number;
   setLastSyncedAt: (ts: string) => void;
+  /** Parse a drained native capture batch into the inbox (returns new count). */
+  ingestCapturedSms: (
+    messages: RawCardSms[],
+    otpAnswers?: Array<{ id: string; answer: OtpAnswer }>,
+    userId?: string,
+  ) => number;
+  /** Apply one inbox entry to its card (with optional user corrections). */
+  applySmsEntry: (id: string, patch?: SmsEntryPatch, userId?: string) => void;
+  ignoreSmsEntry: (id: string) => void;
+  undoSmsEntry: (id: string, userId?: string) => void;
+  answerOtpQuestion: (id: string, answer: OtpAnswer) => void;
 }
 
 /** Full snake_case receivables row for create/update sync ops (self-healing). */
@@ -850,6 +1066,7 @@ export const getMinBalanceForAccount = (title: string): number => {
 const jsonStorage = createJSONStorage(() => AsyncStorage);
 if (!jsonStorage) throw new Error('[FinanceStore] AsyncStorage is unavailable');
 const PREVIOUS_STORAGE_KEYS = [
+  'meridian-finance-storage-v16',
   'meridian-finance-storage-v15',
   'meridian-finance-storage-v14',
 ];
@@ -882,6 +1099,9 @@ export function migrateFinancePersisted(persisted: any): any {
     delete next[key];
   }
   if (!Array.isArray(next.wallets)) next.wallets = [];
+  // v17 — SMS auto-capture (inbox + OTP follow-ups) is additive.
+  if (!Array.isArray(next.smsInbox)) next.smsInbox = [];
+  if (!Array.isArray(next.otpQuestions)) next.otpQuestions = [];
   return next;
 }
 
@@ -899,6 +1119,8 @@ export const useFinanceStore = create<FinanceState>()(
       receivables: [],
       accounts: [],
       wallets: [],
+      smsInbox: [],
+      otpQuestions: [],
       fixedExpenses: [],
       addTransaction: (tx, userId) => {
         const generatedId = Math.random().toString(36).substring(2, 9);
@@ -1647,13 +1869,207 @@ export const useFinanceStore = create<FinanceState>()(
       },
       getCategoryBudgetFor: (category) =>
         get().categoryBudgets.find((c) => c.category === category),
+
+      // ── SMS auto-capture ────────────────────────────────────────────────
+      ingestCapturedSms: (messages, otpAnswers = [], userId) => {
+        const state = get();
+        const known = new Set(state.smsInbox.map((e) => e.fingerprint));
+        const parsed = messages
+          .map((m) => parseCardSms(m))
+          .sort((a, b) => a.receivedAt - b.receivedAt);
+
+        const fresh: ParsedCardSms[] = [];
+        const freshEntries: SmsInboxEntry[] = [];
+        for (const p of parsed) {
+          const fingerprint = smsFingerprint(p);
+          if (known.has(fingerprint)) continue;
+          known.add(fingerprint);
+          fresh.push(p);
+          freshEntries.push({
+            id: p.id,
+            fingerprint,
+            parsed: p,
+            status: 'pending',
+            createdAt: new Date().toISOString(),
+          });
+        }
+        if (freshEntries.length === 0 && otpAnswers.length === 0) return 0;
+
+        const allParsed = [...state.smsInbox.map((e) => e.parsed), ...fresh];
+        let questions = [...state.otpQuestions];
+
+        // A new transaction OTP with no captured transaction becomes a question.
+        for (const p of fresh) {
+          if (!isTransactionOtp(p)) continue;
+          if (questions.some((q) => q.id === p.id)) continue;
+          if (allParsed.some((e) => otpMatchesEvent(p, e))) continue;
+          questions.push(makeOtpQuestion(p));
+        }
+
+        // A later transaction alert resolves an open question.
+        questions = questions.map((q) => {
+          if (q.status !== 'open') return q;
+          const otp = allParsed.find((p) => p.id === q.id);
+          const match = otp ? allParsed.find((e) => otpMatchesEvent(otp, e)) : undefined;
+          return match ? { ...q, status: 'resolved', resolvedBy: match.id } : q;
+        });
+
+        // Answers given from the OTP reminder notification (native side) are
+        // applied last: a question already resolved by a captured transaction
+        // needs no answer, and one that exists gets the full card details.
+        for (const ans of otpAnswers) {
+          const idx = questions.findIndex((q) => q.id === ans.id);
+          if (idx >= 0) {
+            if (questions[idx].status === 'resolved') continue;
+            questions[idx] = {
+              ...questions[idx],
+              answer: ans.answer,
+              answeredAt: Date.now(),
+              status: ans.answer === 'yes' ? 'answered' : 'resolved',
+            };
+            continue;
+          }
+          const otp = allParsed.find((p) => p.id === ans.id);
+          if (otp && allParsed.some((e) => otpMatchesEvent(otp, e))) continue;
+          questions.push({
+            id: ans.id,
+            issuer: otp?.issuer ?? null,
+            bankKey: otp?.bankKey ?? null,
+            cardLast4: otp?.cardLast4 ?? null,
+            at: otp?.receivedAt ?? Date.now(),
+            status: ans.answer === 'yes' ? 'answered' : 'resolved',
+            answer: ans.answer,
+            answeredAt: Date.now(),
+          });
+        }
+
+        set({
+          // Capped: the inbox is a review log, not an archive.
+          smsInbox: [...state.smsInbox, ...freshEntries].slice(-400),
+          otpQuestions: questions,
+        });
+
+        // A native "Yes" answer means the payment went through but no alert
+        // was captured: open the review row so the amount can be filled in.
+        for (const ans of otpAnswers) {
+          if (ans.answer !== 'yes') continue;
+          const q = get().otpQuestions.find((x) => x.id === ans.id);
+          if (q?.status === 'answered') get().answerOtpQuestion(ans.id, 'yes');
+        }
+
+        // Confident messages apply themselves; the rest wait in the inbox.
+        for (const entry of freshEntries) {
+          const kind = entry.parsed.kind;
+          if (
+            entry.parsed.confidence === 'high' &&
+            kind !== 'otp' && kind !== 'declined' && kind !== 'unknown'
+          ) {
+            get().applySmsEntry(entry.id, undefined, userId);
+          }
+        }
+        return freshEntries.length;
+      },
+
+      applySmsEntry: (id, patch, userId) => {
+        const entry = get().smsInbox.find((e) => e.id === id);
+        if (!entry || entry.status === 'applied' || entry.status === 'ignored') return;
+
+        const merged: ParsedCardSms = {
+          ...entry.parsed,
+          amountPaise: patch?.amountPaise ?? entry.parsed.amountPaise,
+          merchant: patch?.merchant !== undefined ? patch.merchant : entry.parsed.merchant,
+          kind: patch?.kind ?? entry.parsed.kind,
+          eventDate: patch?.eventDate ?? entry.parsed.eventDate,
+        };
+        const plan = planSmsApplication(merged, get().cards, get().transactions, patch?.cardId);
+        if (!plan) {
+          set((s) => ({
+            smsInbox: s.smsInbox.map((e) =>
+              e.id === id ? { ...e, status: 'needs_review' } : e),
+          }));
+          return;
+        }
+
+        const previousCard = cardSnapshot(plan.card);
+        let transactionId: string | undefined;
+        if (plan.transaction) transactionId = get().addTransaction(plan.transaction, userId);
+        get().editCard(plan.card.id, plan.next, userId);
+        set((s) => ({
+          smsInbox: s.smsInbox.map((e) =>
+            e.id === id
+              ? { ...e, status: 'applied', applied: { cardId: plan.card.id, transactionId, previousCard } }
+              : e),
+          // Saving (or ignoring) an OTP follow-up draft closes its question.
+          otpQuestions: resolveOtpDraft(s.otpQuestions, id),
+        }));
+      },
+
+      ignoreSmsEntry: (id) =>
+        set((s) => ({
+          smsInbox: s.smsInbox.map((e) => (e.id === id ? { ...e, status: 'ignored' } : e)),
+          otpQuestions: resolveOtpDraft(s.otpQuestions, id),
+        })),
+
+      undoSmsEntry: (id, userId) => {
+        const entry = get().smsInbox.find((e) => e.id === id);
+        if (!entry?.applied) return;
+        if (entry.applied.transactionId) {
+          get().deleteTransaction(entry.applied.transactionId, userId);
+        }
+        const card = get().cards.find((c) => c.id === entry.applied?.cardId);
+        if (card) get().editCard(card.id, entry.applied.previousCard, userId);
+        set((s) => ({
+          smsInbox: s.smsInbox.map((e) =>
+            e.id === id ? { ...e, status: 'ignored', applied: undefined, note: 'Undone' } : e),
+        }));
+      },
+
+      answerOtpQuestion: (id, answer) => {
+        const question = get().otpQuestions.find((q) => q.id === id);
+        if (!question) return;
+        set((s) => ({
+          otpQuestions: s.otpQuestions.map((q) =>
+            q.id === id
+              ? {
+                  ...q,
+                  answer,
+                  answeredAt: Date.now(),
+                  status: answer === 'yes' ? 'answered' : 'resolved',
+                }
+              : q),
+        }));
+        if (answer !== 'yes') return;
+        // "It went through" but no transaction alert was captured: open a
+        // review row so the amount/merchant can be filled in.
+        const draftId = `otp_${id}`;
+        if (get().smsInbox.some((e) => e.id === draftId)) return;
+        const parsed: ParsedCardSms = {
+          id: draftId, source: 'sms', sender: 'OTP', receivedAt: question.at,
+          issuer: question.issuer, bankKey: question.bankKey, cardLast4: question.cardLast4,
+          kind: 'spend', amountPaise: null, merchant: null,
+          eventDate: new Date(question.at).toISOString().slice(0, 10),
+          availableLimitPaise: null, availableBalancePaise: null,
+          billAmountPaise: null, minimumDuePaise: null, dueDate: null,
+          isOtp: false, confidence: 'low', redactedBody: 'OTP confirmed by you',
+        };
+        set((s) => ({
+          smsInbox: [...s.smsInbox, {
+            id: draftId,
+            fingerprint: `otp:${id}`,
+            parsed,
+            status: 'needs_review',
+            createdAt: new Date().toISOString(),
+            note: 'Enter the amount from the OTP payment',
+          }],
+        }));
+      },
     }),
     {
-      // v16 — onboarding was removed. Existing installs are carried forward
-      // from v15 (or v14) with the legacy keys stripped; no local data lost.
-      name: 'meridian-finance-storage-v16',
+      // v17 — SMS auto-capture inbox. Existing installs are carried forward
+      // from v16 (or older) with the new lists defaulted; no local data lost.
+      name: 'meridian-finance-storage-v17',
       storage: financeStorage,
-      version: 16,
+      version: 17,
       migrate: migrateFinancePersisted,
     }
   )
