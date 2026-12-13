@@ -5,6 +5,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage, type PersistStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { listsEqual } from '../../services/reconcileList';
 
 /**
  * Effective bill total for a card. Supabase stores `bill_amount = 0` when no
@@ -311,8 +312,12 @@ export interface CategoryBudget {
 }
 
 /**
- * Log of Receive actions on lent/borrowed receivables. Local-only
- * (AsyncStorage-persisted via the store) — intentionally NOT synced.
+ * Log of Receive actions on lent/borrowed receivables. Append-only audit
+ * trail: entries are backed up to the cloud (`receive_logs` table, migration
+ * 0065) through the central sync queue and restored on pull, so the log
+ * survives reinstalls and is shared across devices. Entries are never
+ * deleted — consuming advance credit later only adds new expenses, it does
+ * not rewrite history.
  */
 export interface ReceiveLogEntry {
   id: string;
@@ -324,6 +329,96 @@ export interface ReceiveLogEntry {
    *  balance) for the person and auto-adjusted on their next expense. */
   unapplied: number;
   breakdown: Array<{ label: string; date: string; applied: number }>;
+}
+
+/** Parse a receive log's breakdown_json column defensively (string or array). */
+export function parseReceiveLogBreakdown(raw: unknown): ReceiveLogEntry['breakdown'] {
+  let arr: unknown = raw;
+  if (typeof raw === 'string') {
+    try { arr = JSON.parse(raw); } catch { return []; }
+  }
+  if (!Array.isArray(arr)) return [];
+  const out: ReceiveLogEntry['breakdown'] = [];
+  for (const r of arr) {
+    if (!r || typeof r !== 'object') continue;
+    const it = r as Record<string, unknown>;
+    out.push({
+      label: typeof it.label === 'string' ? it.label : '',
+      date: typeof it.date === 'string' ? it.date : '',
+      applied: Math.max(0, Math.round(Number(it.applied) || 0)),
+    });
+  }
+  return out;
+}
+
+/** A receive log entry as a `receive_logs` row (snake_case, full row). */
+export function receiveLogToRow(entry: ReceiveLogEntry, userId?: string): Record<string, unknown> {
+  return {
+    id: entry.id,
+    user_id: userId || null,
+    person_name: entry.personName,
+    type: entry.type,
+    amount: entry.amount,
+    unapplied: entry.unapplied,
+    breakdown_json: JSON.stringify(entry.breakdown ?? []),
+    date: entry.date,
+  };
+}
+
+/** A `receive_logs` cloud row mapped back to a local ReceiveLogEntry. */
+export function receiveLogFromRow(r: Record<string, unknown>): ReceiveLogEntry {
+  return {
+    id: r.id as string,
+    date: typeof r.date === 'string' ? r.date : '',
+    personName: (r.person_name as string) ?? '',
+    type: ((r.type as string) === 'borrowed' ? 'borrowed' : 'lent') as ReceiveLogEntry['type'],
+    amount: Math.round(Number(r.amount) || 0),
+    unapplied: Math.round(Number(r.unapplied) || 0),
+    breakdown: parseReceiveLogBreakdown(r.breakdown_json ?? r.breakdown),
+  };
+}
+
+/**
+ * Union-merge for the append-only receive log (unlike the cloud-wins
+ * reconcileById used for editable finance rows): cloud entries restore the
+ * log on a fresh device, local-only entries (offline, not yet flushed — or
+ * the pre-cloud log being backed up for the first time) are KEPT, and
+ * nothing is ever dropped. Matching ids take the cloud row unless the local
+ * row has a pending sync op. Result is newest-first; returns the local
+ * array itself when nothing changed so pulls never repaint. Pure — the
+ * pendingIds set is the caller's snapshot, unioned here with the live
+ * synchronous registry at merge time.
+ */
+export function mergeReceiveLogEntries(
+  local: readonly ReceiveLogEntry[],
+  cloud: readonly ReceiveLogEntry[],
+  pendingIds: Set<string> = new Set(),
+): ReceiveLogEntry[] {
+  const pending = new Set(pendingIds);
+  try {
+    // Lazy require: pendingRegistry is tiny, but keep this store free of a
+    // static services import cycle (syncQueue lazy-requires stores too).
+    const { peekPending } = require('../../services/pendingRegistry');
+    for (const k of peekPending() as string[]) {
+      if (k.startsWith('receive_logs|')) pending.add(k);
+    }
+  } catch (e) { console.warn('[FinanceStore] pending registry unavailable:', e); }
+
+  const byId = new Map<string, ReceiveLogEntry>();
+  for (const c of cloud) {
+    if (c?.id) byId.set(c.id, c);
+  }
+  for (const l of local) {
+    if (!l?.id) continue;
+    if (!byId.has(l.id) || pending.has(`receive_logs|${l.id}`)) byId.set(l.id, l);
+  }
+  const merged = [...byId.values()].sort((a, b) => {
+    const da = new Date(a.date).getTime() || 0;
+    const db = new Date(b.date).getTime() || 0;
+    if (db !== da) return db - da;
+    return b.id.localeCompare(a.id);
+  });
+  return listsEqual(merged, local) ? (local as ReceiveLogEntry[]) : merged;
 }
 
 interface FinanceState {
@@ -381,7 +476,7 @@ interface FinanceState {
   ) => { applied: number; creditPaise: number; remainingCredit: number; breakdown: ReceiveLogEntry['breakdown'] };
   deleteReceivable: (id: string, userId?: string) => void;
   receiveLog: ReceiveLogEntry[];
-  addReceiveLog: (entry: Omit<ReceiveLogEntry, 'id' | 'date'>) => void;
+  addReceiveLog: (entry: Omit<ReceiveLogEntry, 'id' | 'date'>, userId?: string) => void;
   clearReceiveLog: () => void;
   editCard: (id: string, updated: Partial<CreditCard>, userId?: string) => void;
   addCard: (card: Omit<CreditCard, 'id'>, userId?: string) => void;
@@ -908,7 +1003,7 @@ export const useFinanceStore = create<FinanceState>()(
               ),
             },
           ],
-        });
+        }, userId);
         // Collected (fully or partly) — stop the outstanding-amount alarms.
         cancelReceivableAlarms(id);
         try {
@@ -1005,7 +1100,7 @@ export const useFinanceStore = create<FinanceState>()(
         if (createdCreditRow) enqueueReceivableRow('create', createdCreditRow, userId);
         else if (creditCarrier) enqueueReceivableRow('update', creditCarrier, userId);
 
-        // Local-only audit log (same as the old screen-side group receive);
+        // Cloud-backed audit log (same as the old screen-side group receive);
         // `unapplied` now means "kept as advance credit", not dropped.
         get().addReceiveLog({
           personName: (personName || '').trim(),
@@ -1013,7 +1108,7 @@ export const useFinanceStore = create<FinanceState>()(
           amount: received,
           unapplied: plan.creditPaise,
           breakdown: plan.breakdown,
-        });
+        }, userId);
 
         return {
           applied: plan.applied,
@@ -1023,14 +1118,22 @@ export const useFinanceStore = create<FinanceState>()(
         };
       },
       receiveLog: [],
-      addReceiveLog: (entry) => {
+      addReceiveLog: (entry, userId) => {
         const logEntry: ReceiveLogEntry = {
           ...entry,
           id: Math.random().toString(36).substring(2, 9),
           date: new Date().toISOString(),
         };
-        set((state) => ({ receiveLog: [logEntry, ...state.receiveLog].slice(0, 100) }));
+        // No local cap anymore: the cloud table is the durable copy and the
+        // union merge on pull restores anything missing locally. Entries
+        // are small audit rows, like transactions.
+        set((state) => ({ receiveLog: [logEntry, ...state.receiveLog] }));
+        // Cloud backup through the offline-first sync queue (create →
+        // upsert on id; retries until acked, never dropped).
+        enqFlush('receive_logs', 'create', receiveLogToRow(logEntry, userId));
       },
+      // Local-only clear: cloud rows are untouched, so the next pull's
+      // union merge restores the backed-up log. The log is append-only.
       clearReceiveLog: () => set({ receiveLog: [] }),
       markFixedExpensePaid: (id, userId) => {
         const currentExp = get().fixedExpenses.find((f) => f.id === id);

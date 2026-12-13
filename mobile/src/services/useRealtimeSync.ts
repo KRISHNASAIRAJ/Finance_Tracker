@@ -57,6 +57,7 @@ const TABLE_MODULES: Record<string, ModuleKey[]> = {
   bank_accounts: ['finance'],
   wallets: ['finance'],
   receivables: ['finance'],
+  receive_logs: ['finance'],
   fixed_expenses: ['finance'],
   payzapp_loads: ['finance'],
   expected_incomes: ['finance'],

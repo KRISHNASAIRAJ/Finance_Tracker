@@ -225,6 +225,9 @@ const FIELD_ALIASES: Record<string, Record<string, string>> = {
     paidAmount: 'paid_amount',
     dueDate: 'due_date',
   },
+  // Payloads are sent as snake_case rows (receiveLogToRow); the empty map
+  // still enables the camelCase drop-guard for this entity.
+  receive_logs: {},
   fixed_expenses: {
     billingDay: 'billing_day',
     lastPaidMonth: 'last_paid_month',

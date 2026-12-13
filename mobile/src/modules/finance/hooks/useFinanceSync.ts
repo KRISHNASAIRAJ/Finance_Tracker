@@ -16,8 +16,14 @@ import type {
   FixedExpense,
   ExpectedIncome,
   CategoryBudget,
+  ReceiveLogEntry,
 } from "../store";
-import { parseCardEmis } from "../store";
+import {
+  parseCardEmis,
+  mergeReceiveLogEntries,
+  receiveLogFromRow,
+  receiveLogToRow,
+} from "../store";
 
 interface SyncState {
   loading: boolean;
@@ -425,6 +431,23 @@ const TABLE_MAP: SyncTable[] = [
         due_date: r.dueDate, note: r.note ?? null, type: r.type, status: r.status ?? 'pending',
         paid_amount: r.paidAmount ?? 0,
       }));
+    },
+  },
+  {
+    // Receive log backup: append-only, so this uses the union merge (never
+    // drops local-only or cloud-only entries) instead of cloud-wins. The
+    // default pushMissing below uploads the pre-cloud local log on the
+    // first sync after this table exists.
+    supabaseTable: "receive_logs",
+    mergeIntoStore(rows: Record<string, unknown>[], pendingIds: Set<string>) {
+      const store = getStore();
+      const local = store.getState().receiveLog as ReceiveLogEntry[];
+      const merged = mergeReceiveLogEntries(local, rows.map(receiveLogFromRow), pendingIds);
+      if (merged !== local) store.setState({ receiveLog: merged });
+    },
+    getLocalItems: () => getStore().getState().receiveLog as ReceiveLogEntry[],
+    toRows(userId, items) {
+      return (items as ReceiveLogEntry[]).map((e) => receiveLogToRow(e, userId));
     },
   },
   {
