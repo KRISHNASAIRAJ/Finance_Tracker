@@ -100,6 +100,156 @@ export interface Receivable {
   status?: 'pending' | 'partial' | 'paid';
 }
 
+/**
+ * Advance-credit (negative balance) helpers for lent/borrowed.
+ *
+ * When more is received than is outstanding for a person, the excess is NOT
+ * dropped: it stays on the books as a negative outstanding balance
+ * (paidAmount > amount). A dedicated credit row has amount 0 and
+ * paidAmount = the credit, so its outstanding is exactly -credit. Adding a
+ * new lent/borrowed expense for the same person + type automatically
+ * consumes the credit (planCreditConsumption) — the new entry starts
+ * partially/fully paid and the credit shrinks by the same amount. Credits
+ * never cross types: a lent credit only offsets future lent entries, a
+ * borrowed credit only future borrowed entries.
+ */
+export function receivablePersonKey(personName: string): string {
+  return (personName || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+/** Signed outstanding (paise): positive = still owed, negative = advance credit. */
+export function receivableOutstandingRaw(rec: Pick<Receivable, 'amount' | 'paidAmount'>): number {
+  return (rec.amount || 0) - (rec.paidAmount || 0);
+}
+
+/** Advance credit carried by one row (paise received beyond its amount). */
+export function receivableCreditPaise(rec: Pick<Receivable, 'amount' | 'paidAmount'>): number {
+  return Math.max(0, -receivableOutstandingRaw(rec));
+}
+
+function samePersonType(
+  rec: Receivable,
+  personKey: string,
+  type: Receivable['type'],
+): boolean {
+  return rec.type === type && receivablePersonKey(rec.personName) === personKey;
+}
+
+/** Total advance credit (paise) available for a person + type. */
+export function personAdvanceCreditPaise(
+  receivables: readonly Receivable[],
+  personName: string,
+  type: Receivable['type'],
+): number {
+  const key = receivablePersonKey(personName);
+  return receivables
+    .filter((r) => samePersonType(r, key, type))
+    .reduce((sum, r) => sum + receivableCreditPaise(r), 0);
+}
+
+/** Net signed outstanding (paise) for a person + type; negative = credit held. */
+export function personNetOutstandingPaise(
+  receivables: readonly Receivable[],
+  personName: string,
+  type: Receivable['type'],
+): number {
+  const key = receivablePersonKey(personName);
+  return receivables
+    .filter((r) => samePersonType(r, key, type))
+    .reduce((sum, r) => sum + receivableOutstandingRaw(r), 0);
+}
+
+export interface CreditConsumptionStep {
+  id: string;
+  /** paidAmount after consuming this row's share of credit. */
+  newPaidAmount: number;
+  /** A pure credit row (amount 0) fully consumed is removed, not left at ₹0. */
+  deleteRow: boolean;
+}
+
+export interface CreditConsumptionPlan {
+  /** Credit actually applied (≤ the wanted amount and ≤ available credit). */
+  applied: number;
+  /** Total credit that was available before consumption. */
+  totalCredit: number;
+  steps: CreditConsumptionStep[];
+}
+
+/**
+ * Plan consuming advance credit against a new expense, oldest credit first.
+ * Pure — the caller applies the steps to the store and enqueues sync ops.
+ */
+export function planCreditConsumption(
+  receivables: readonly Receivable[],
+  personName: string,
+  type: Receivable['type'],
+  wantedPaise: number,
+): CreditConsumptionPlan {
+  const key = receivablePersonKey(personName);
+  const carriers = receivables
+    .filter((r) => samePersonType(r, key, type) && receivableCreditPaise(r) > 0)
+    .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
+  const totalCredit = carriers.reduce((s, r) => s + receivableCreditPaise(r), 0);
+  let remaining = Math.min(Math.max(0, Math.round(wantedPaise || 0)), totalCredit);
+  const appliedTotal = remaining;
+  const steps: CreditConsumptionStep[] = [];
+  for (const row of carriers) {
+    if (remaining <= 0) break;
+    const take = Math.min(receivableCreditPaise(row), remaining);
+    const newPaidAmount = (row.paidAmount || 0) - take;
+    steps.push({
+      id: row.id,
+      newPaidAmount,
+      deleteRow: (row.amount || 0) === 0 && newPaidAmount <= 0,
+    });
+    remaining -= take;
+  }
+  return { applied: appliedTotal, totalCredit, steps };
+}
+
+export interface GroupReceivePlan {
+  applied: number;
+  /** Leftover after every outstanding entry is covered — becomes advance credit. */
+  creditPaise: number;
+  updates: Array<{ id: string; paidAmount: number }>;
+  deletes: string[];
+  breakdown: ReceiveLogEntry['breakdown'];
+}
+
+/**
+ * Plan applying a received amount oldest-first across a person's outstanding
+ * entries. Fully covered entries are deleted; a partially covered entry is
+ * reduced. Any pool left over is returned as creditPaise (never dropped) so
+ * the caller can store it as a negative balance against future expenses.
+ * Pure — the caller applies the plan to the store and enqueues sync ops.
+ */
+export function planGroupReceive(
+  items: readonly Receivable[],
+  amountPaise: number,
+): GroupReceivePlan {
+  let pool = Math.max(0, Math.round(amountPaise || 0));
+  const total = pool;
+  const outstanding = items
+    .filter((r) => receivableOutstandingRaw(r) > 0)
+    .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
+  const updates: GroupReceivePlan['updates'] = [];
+  const deletes: string[] = [];
+  const breakdown: ReceiveLogEntry['breakdown'] = [];
+  for (const item of outstanding) {
+    if (pool <= 0) break;
+    const remaining = receivableOutstandingRaw(item);
+    const applied = Math.min(pool, remaining);
+    breakdown.push({ label: item.note?.trim() || 'Entry', date: item.dueDate, applied });
+    if (applied >= remaining) {
+      deletes.push(item.id);
+    } else {
+      updates.push({ id: item.id, paidAmount: (item.paidAmount || 0) + applied });
+    }
+    pool -= applied;
+  }
+  return { applied: total - pool, creditPaise: pool, updates, deletes, breakdown };
+}
+
 export interface BankAccount {
   id: string;
   title: string;
@@ -170,7 +320,9 @@ export interface ReceiveLogEntry {
   personName: string;
   type: 'lent' | 'borrowed';
   amount: number; // paise received
-  unapplied: number; // paise that had no outstanding left to apply to
+  /** Paise beyond the total outstanding — kept as advance credit (negative
+   *  balance) for the person and auto-adjusted on their next expense. */
+  unapplied: number;
   breakdown: Array<{ label: string; date: string; applied: number }>;
 }
 
@@ -209,9 +361,24 @@ interface FinanceState {
   editTransaction: (id: string, updated: Partial<Transaction>, userId?: string) => void;
   deleteTransaction: (id: string, userId?: string) => void;
   editAccountBalance: (id: string, amount: number, userId?: string) => void;
-  addReceivable: (item: Omit<Receivable, 'id'>, userId?: string) => void;
+  addReceivable: (
+    item: Omit<Receivable, 'id'>,
+    userId?: string,
+  ) => { id: string; appliedCredit: number; remainingCredit: number };
   editReceivable: (id: string, updated: Partial<Receivable>, userId?: string) => void;
   markReceivablePayment: (id: string, paymentAmount: number, userId?: string) => void;
+  /**
+   * Apply a received amount across ALL of a person's outstanding entries
+   * (oldest first). Excess beyond the total outstanding is stored as advance
+   * credit (a negative balance row) and auto-adjusted on the next expense
+   * added for the same person + type — see planGroupReceive.
+   */
+  receiveForPerson: (
+    personName: string,
+    type: Receivable['type'],
+    amountPaise: number,
+    userId?: string,
+  ) => { applied: number; creditPaise: number; remainingCredit: number; breakdown: ReceiveLogEntry['breakdown'] };
   deleteReceivable: (id: string, userId?: string) => void;
   receiveLog: ReceiveLogEntry[];
   addReceiveLog: (entry: Omit<ReceiveLogEntry, 'id' | 'date'>) => void;
@@ -231,6 +398,19 @@ interface FinanceState {
   getMonthlyExpenses: () => number;
   getMonthlyIncome: () => number;
   setLastSyncedAt: (ts: string) => void;
+}
+
+/** Full snake_case receivables row for create/update sync ops (self-healing). */
+function enqueueReceivableRow(action: 'create' | 'update', rec: Receivable, userId?: string) {
+  try {
+    enqFlush('receivables', action, {
+      id: rec.id, user_id: userId || null,
+      person_name: rec.personName, amount: rec.amount,
+      paid_amount: rec.paidAmount, due_date: rec.dueDate,
+      note: rec.note ?? null, type: rec.type,
+      status: rec.status ?? 'pending',
+    });
+  } catch (e) { console.warn('[FinanceStore] receivable sync failed:', e); }
 }
 
 function enqFlush(entity: string, action: string, data: Record<string, unknown>) {
@@ -628,24 +808,48 @@ export const useFinanceStore = create<FinanceState>()(
         enqFlush("wallets", "delete", { id, user_id: userId || null });
       },
       addReceivable: (item, userId) => {
+        // Advance credit held for this person + type (negative balance from an
+        // earlier excess receive) offsets the new expense automatically: the
+        // entry starts covered by however much credit it consumes, and the
+        // credit rows shrink (or disappear when a pure credit row is used up).
+        const existing = get().receivables;
+        const wanted = Math.max(0, (item.amount || 0) - (item.paidAmount ?? 0));
+        const plan = planCreditConsumption(existing, item.personName, item.type, wanted);
+        const newPaid = (item.paidAmount ?? 0) + plan.applied;
+        const derivedStatus: Receivable['status'] =
+          item.amount > 0 && newPaid >= item.amount ? 'paid' : newPaid > 0 ? 'partial' : 'pending';
         const newItem: Receivable = {
           ...item,
           id: Math.random().toString(36).substring(2, 9),
-          paidAmount: item.paidAmount ?? 0,
-          status: item.status ?? 'pending',
+          paidAmount: newPaid,
+          status: plan.applied > 0 ? derivedStatus : (item.status ?? derivedStatus),
         };
-        set((state) => ({
-          receivables: [newItem, ...state.receivables],
-        }));
-        try {
-          enqFlush("receivables", "create", {
-            id: newItem.id, person_name: newItem.personName,
-            amount: newItem.amount, paid_amount: newItem.paidAmount,
-            due_date: newItem.dueDate,
-            note: newItem.note ?? null, type: newItem.type,
-            status: newItem.status ?? 'pending', user_id: userId || null,
-          });
-        } catch (e) { console.warn('[FinanceStore] sync failed:', e); }
+        let next: Receivable[] = [newItem, ...existing];
+        for (const step of plan.steps) {
+          if (step.deleteRow) {
+            next = next.filter((r) => r.id !== step.id);
+          } else {
+            next = next.map((r) =>
+              r.id === step.id
+                ? { ...r, paidAmount: step.newPaidAmount, status: step.newPaidAmount >= r.amount ? 'paid' : r.status }
+                : r,
+            );
+          }
+        }
+        set({ receivables: next });
+        enqueueReceivableRow('create', newItem, userId);
+        const byId = new Map(next.map((r) => [r.id, r]));
+        for (const step of plan.steps) {
+          const row = byId.get(step.id);
+          if (row) enqueueReceivableRow('update', row, userId);
+          else enqFlush('receivables', 'delete', { id: step.id, user_id: userId || null });
+          cancelReceivableAlarms(step.id);
+        }
+        return {
+          id: newItem.id,
+          appliedCredit: plan.applied,
+          remainingCredit: personAdvanceCreditPaise(next, item.personName, item.type),
+        };
       },
       editReceivable: (id, updated, userId) => {
         set((state) => ({
@@ -673,6 +877,10 @@ export const useFinanceStore = create<FinanceState>()(
       markReceivablePayment: (id, paymentAmount, userId) => {
         const rec = get().receivables.find((r) => r.id === id);
         if (!rec) return;
+        // Deliberately uncapped: paying more than the remaining balance
+        // pushes paidAmount past amount, and the excess becomes advance
+        // credit (negative outstanding) that the next addReceivable for the
+        // same person + type consumes automatically.
         const newPaid = (rec.paidAmount || 0) + paymentAmount;
         const newStatus = newPaid >= rec.amount ? 'paid' : 'partial';
         set((state) => ({
@@ -697,6 +905,101 @@ export const useFinanceStore = create<FinanceState>()(
         }));
         cancelReceivableAlarms(id);
         enqFlush("receivables", "delete", { id, user_id: userId || null });
+      },
+      receiveForPerson: (personName, type, amountPaise, userId) => {
+        const received = Math.max(0, Math.round(amountPaise || 0));
+        const key = receivablePersonKey(personName);
+        const existing = get().receivables;
+        if (received <= 0) {
+          return {
+            applied: 0,
+            creditPaise: 0,
+            remainingCredit: personAdvanceCreditPaise(existing, personName, type),
+            breakdown: [],
+          };
+        }
+        const mine = existing.filter((r) => samePersonType(r, key, type));
+        const plan = planGroupReceive(mine, received);
+
+        let next: Receivable[] = [...existing];
+        for (const u of plan.updates) {
+          next = next.map((r) =>
+            r.id === u.id ? { ...r, paidAmount: u.paidAmount, status: 'partial' as const } : r,
+          );
+        }
+        for (const id of plan.deletes) {
+          next = next.filter((r) => r.id !== id);
+        }
+
+        // Excess over the total outstanding is KEPT as advance credit (a
+        // negative balance), never dropped: fold it into an existing credit
+        // carrier for this person + type (preferring a pure credit row), or
+        // create one (amount 0, paidAmount = credit). The next expense added
+        // for this person + type consumes it via addReceivable.
+        let creditCarrier: Receivable | null = null;
+        let createdCreditRow: Receivable | null = null;
+        if (plan.creditPaise > 0) {
+          const carrier = next
+            .filter((r) => samePersonType(r, key, type) && receivableCreditPaise(r) > 0)
+            .sort((a, b) => {
+              const pureA = (a.amount || 0) === 0 ? 0 : 1;
+              const pureB = (b.amount || 0) === 0 ? 0 : 1;
+              if (pureA !== pureB) return pureA - pureB;
+              return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+            })[0];
+          if (carrier) {
+            next = next.map((r) =>
+              r.id === carrier.id
+                ? { ...r, paidAmount: (r.paidAmount || 0) + plan.creditPaise, status: 'paid' as const }
+                : r,
+            );
+            creditCarrier = next.find((r) => r.id === carrier.id) ?? null;
+          } else {
+            createdCreditRow = {
+              id: Math.random().toString(36).substring(2, 9),
+              personName: (personName || '').trim(),
+              amount: 0,
+              paidAmount: plan.creditPaise,
+              dueDate: new Date().toISOString(),
+              note: 'Advance received (excess)',
+              type,
+              status: 'paid',
+            };
+            next = [createdCreditRow, ...next];
+          }
+        }
+
+        set({ receivables: next });
+
+        const byId = new Map(next.map((r) => [r.id, r]));
+        for (const u of plan.updates) {
+          const row = byId.get(u.id);
+          if (row) enqueueReceivableRow('update', row, userId);
+          cancelReceivableAlarms(u.id);
+        }
+        for (const id of plan.deletes) {
+          enqFlush('receivables', 'delete', { id, user_id: userId || null });
+          cancelReceivableAlarms(id);
+        }
+        if (createdCreditRow) enqueueReceivableRow('create', createdCreditRow, userId);
+        else if (creditCarrier) enqueueReceivableRow('update', creditCarrier, userId);
+
+        // Local-only audit log (same as the old screen-side group receive);
+        // `unapplied` now means "kept as advance credit", not dropped.
+        get().addReceiveLog({
+          personName: (personName || '').trim(),
+          type,
+          amount: received,
+          unapplied: plan.creditPaise,
+          breakdown: plan.breakdown,
+        });
+
+        return {
+          applied: plan.applied,
+          creditPaise: plan.creditPaise,
+          remainingCredit: personAdvanceCreditPaise(next, personName, type),
+          breakdown: plan.breakdown,
+        };
       },
       receiveLog: [],
       addReceiveLog: (entry) => {

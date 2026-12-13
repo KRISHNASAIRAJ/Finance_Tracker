@@ -12,6 +12,7 @@ import { Donut } from '../../components/charts/Charts'
 import { getCategory, getCategoryIcon } from '../../lib/categoryMap'
 import { formatDate, paiseToRupees, paiseToRupeesCompact } from '../../lib/format'
 import { istMonthKey } from '../../lib/istDate'
+import { netOutstandingPaise } from '../../lib/receivableCredit'
 
 const ALLOC_COLORS = ['#9B8CFF', '#3EE6B0', '#4DA3FF', '#FFB547', '#FF4D66', '#9B8CFF', '#4DA3FF', '#FF4D66', '#4DA3FF']
 
@@ -32,12 +33,9 @@ export function CombinedReportPage() {
   const totalBalance = (accounts ?? []).reduce((s, a) => s + (a.amount ?? 0), 0)
   const totalCardOutstanding = (cards ?? []).reduce((s, c) => s + (c.balance ?? c.current_outstanding ?? 0), 0)
   const portfolioValue = (holdings ?? []).reduce((s, h) => s + (h.current_value ?? (h.quantity * (h.current_price ?? 0))), 0)
-  const lentOutstanding = (receivables ?? [])
-    .filter((r) => r.type === 'lent' && r.status !== 'paid')
-    .reduce((s, r) => s + (r.amount - (r.paid_amount ?? 0)), 0)
-  const borrowedOutstanding = (receivables ?? [])
-    .filter((r) => r.type === 'borrowed' && r.status !== 'paid')
-    .reduce((s, r) => s + (r.amount - (r.paid_amount ?? 0)), 0)
+  // Net per type (advance credit rows contribute their negative balance).
+  const lentOutstanding = netOutstandingPaise(receivables ?? [], 'lent')
+  const borrowedOutstanding = netOutstandingPaise(receivables ?? [], 'borrowed')
   const loansOutstanding = (loans ?? []).reduce((s, l) => s + (l.amount ?? 0), 0)
   const fdsTotal = (fds ?? []).reduce((s, f) => s + (f.amount ?? 0), 0)
   const netWorth =

@@ -35,7 +35,7 @@ import {
   SegmentedControl,
   StackedShareBar,
 } from '../../../shared/components/meridian';
-import { useFinanceStore, Receivable, ExpectedIncome, ReceiveLogEntry } from '../store';
+import { useFinanceStore, Receivable, ExpectedIncome, personAdvanceCreditPaise } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import { sanitizeMoneyInput } from '../../../shared/moneyInput';
@@ -44,7 +44,7 @@ const toPaise = (rupees: number) => Math.round(rupees * 100);
 
 export default function LentBorrowedScreen() {
   const navigation = useNavigation();
-  const { receivables, addReceivable, editReceivable, markReceivablePayment, deleteReceivable, expectedIncomes, addExpectedIncome, editExpectedIncome, deleteExpectedIncome, receiveLog, addReceiveLog } = useFinanceStore();
+  const { receivables, addReceivable, editReceivable, markReceivablePayment, deleteReceivable, receiveForPerson, expectedIncomes, addExpectedIncome, editExpectedIncome, deleteExpectedIncome, receiveLog } = useFinanceStore();
   const { user } = useAuth();
 
   const [activeTab, setActiveTab] = useState<'lent' | 'borrowed'>('lent');
@@ -101,7 +101,17 @@ export default function LentBorrowedScreen() {
       if (d < groups[key].latestDue) groups[key].latestDue = d;
       groups[key].items.push(item);
     }
-    return Object.values(groups).sort((a, b) => a.latestDue.getTime() - b.latestDue.getTime());
+    // The due date comes from genuinely outstanding entries only — a credit
+    // row's receive date must not masquerade as a due date.
+    return Object.values(groups)
+      .map((g) => {
+        const positive = g.items.filter((i) => i.amount - (i.paidAmount || 0) > 0);
+        const latestDue = positive.length
+          ? new Date(Math.min(...positive.map((i) => new Date(i.dueDate).getTime())))
+          : g.latestDue;
+        return { ...g, latestDue };
+      })
+      .sort((a, b) => a.latestDue.getTime() - b.latestDue.getTime());
   }, [filteredItems]);
 
   const formatCurrency = (paise: number) => {
@@ -110,6 +120,46 @@ export default function LentBorrowedScreen() {
       minimumFractionDigits: 0,
     })}`;
   };
+
+  // Net totals can go negative when an excess receive is held as advance
+  // credit; render that as "-₹500" instead of "+₹-500".
+  const formatNet = (paise: number) =>
+    paise < 0 ? `-${formatCurrency(-paise)}` : formatCurrency(paise);
+
+  const activeTotal = activeTab === 'lent' ? totalLent : totalBorrowed;
+
+  // Advance credit available for the entry being added (same person + type):
+  // shown in the add modal and consumed automatically on save.
+  const formCredit =
+    !selectedItem && personName.trim()
+      ? personAdvanceCreditPaise(receivables, personName, entryType)
+      : 0;
+  const formCreditAppliedPreview = Math.min(
+    formCredit,
+    Math.max(0, Math.round((parseFloat(amount) || 0) * 100)),
+  );
+
+  // Live excess warnings in the receive modals: anything typed beyond the
+  // outstanding becomes advance credit (negative balance), never dropped.
+  const paymentTypedPaise = Math.round((parseFloat(paymentAmount) || 0) * 100);
+  const paymentRemaining = paymentItem
+    ? Math.max(0, paymentItem.amount - (paymentItem.paidAmount || 0))
+    : 0;
+  const paymentExcess =
+    paymentItem && paymentTypedPaise > paymentRemaining
+      ? paymentTypedPaise - paymentRemaining
+      : 0;
+  const receiveTypedPaise = Math.round((parseFloat(receiveAmount) || 0) * 100);
+  const receivePositiveOutstanding = receiveGroup
+    ? receiveGroup.items.reduce(
+        (s, i) => s + Math.max(0, i.amount - (i.paidAmount || 0)),
+        0,
+      )
+    : 0;
+  const receiveExcess =
+    receiveGroup && receiveTypedPaise > receivePositiveOutstanding
+      ? receiveTypedPaise - receivePositiveOutstanding
+      : 0;
 
   const remainingFor = (items: Receivable[]) =>
     items.reduce((sum, item) => sum + ((item.amount || 0) - (item.paidAmount || 0)), 0);
@@ -181,7 +231,10 @@ export default function LentBorrowedScreen() {
       const day = d.getDate();
       const suffix = day % 10 === 1 && day !== 11 ? 'ST' : day % 10 === 2 && day !== 12 ? 'ND' : day % 10 === 3 && day !== 13 ? 'RD' : 'TH';
       const outstanding = (item.amount || 0) - (item.paidAmount || 0);
-      const amountLabel = Math.round(outstanding / 100).toLocaleString('en-IN');
+      const amountLabel =
+        outstanding < 0
+          ? `ADVANCE CREDIT -${Math.round(-outstanding / 100).toLocaleString('en-IN')}`
+          : Math.round(outstanding / 100).toLocaleString('en-IN');
       const noteLabel = item.note && item.note.trim() ? item.note.trim() : 'CARD';
       return `${noteLabel} -> ${amountLabel} ${month} ${day}${suffix}`;
     });
@@ -250,7 +303,7 @@ export default function LentBorrowedScreen() {
         type: entryType,
       }, user?.id);
     } else {
-      addReceivable({
+      const result = addReceivable({
         personName: personName.trim(),
         amount: paiseAmount,
         paidAmount: 0,
@@ -258,6 +311,17 @@ export default function LentBorrowedScreen() {
         dueDate: selectedDate.toISOString(),
         type: entryType,
       }, user?.id);
+      setModalVisible(false);
+      if (result.appliedCredit > 0) {
+        Alert.alert(
+          'Adjusted against advance credit',
+          `${formatCurrency(result.appliedCredit)} of this entry was adjusted from the advance credit held for ${personName.trim()}. ` +
+            (result.remainingCredit > 0
+              ? `Remaining credit: ${formatCurrency(result.remainingCredit)}.`
+              : 'The credit is now fully used.'),
+        );
+      }
+      return;
     }
 
     setModalVisible(false);
@@ -278,8 +342,29 @@ export default function LentBorrowedScreen() {
       return;
     }
     const paiseAmount = toPaise(rawAmount);
-    markReceivablePayment(paymentItem.id, paiseAmount, user?.id);
-    setPaymentModalVisible(false);
+    const remaining = Math.max(
+      0,
+      paymentItem.amount - (paymentItem.paidAmount || 0),
+    );
+    const doMark = () => {
+      markReceivablePayment(paymentItem.id, paiseAmount, user?.id);
+      setPaymentModalVisible(false);
+    };
+    if (paiseAmount > remaining) {
+      // Excess is kept as advance credit (negative balance) for this person,
+      // not dropped — the next expense added for them adjusts against it.
+      Alert.alert(
+        'Excess amount received',
+        `${formatCurrency(paiseAmount - remaining)} is more than the ${formatCurrency(remaining)} outstanding. ` +
+          `It will be kept as advance credit (a negative balance) for ${paymentItem.personName} and automatically adjusted when you add the next ${paymentItem.type} expense for them.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Keep as credit', onPress: doMark },
+        ],
+      );
+      return;
+    }
+    doMark();
   };
 
   const openPaymentModal = (item: Receivable) => {
@@ -301,38 +386,21 @@ export default function LentBorrowedScreen() {
       return;
     }
     const requested = Math.round(raw * 100);
-    let pool = requested;
-    const outstanding = receiveGroup.items
-      .filter((item) => item.amount - (item.paidAmount || 0) > 0)
-      .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
-    const breakdown: ReceiveLogEntry['breakdown'] = [];
-    for (const item of outstanding) {
-      if (pool <= 0) break;
-      const remaining = item.amount - (item.paidAmount || 0);
-      const applied = Math.min(pool, remaining);
-      if (applied >= remaining) {
-        // Fully covered — the entry is removed entirely.
-        deleteReceivable(item.id, user?.id);
-      } else {
-        // Partially covered — reduce it by what was applied.
-        markReceivablePayment(item.id, applied, user?.id);
-      }
-      breakdown.push({
-        label: item.note?.trim() || 'Entry',
-        date: item.dueDate,
-        applied,
-      });
-      pool -= applied;
-    }
-    addReceiveLog({
-      personName: receiveGroup.personName,
-      type: receiveGroup.type,
-      amount: requested,
-      unapplied: pool,
-      breakdown,
-    });
+    const personName = receiveGroup.personName;
+    const type = receiveGroup.type;
+    // Store action applies the amount oldest-first and keeps any excess as
+    // advance credit (negative balance) — never dropped.
+    const result = receiveForPerson(personName, type, requested, user?.id);
     setReceiveAmount('');
     setReceiveGroup(null);
+    if (result.creditPaise > 0) {
+      Alert.alert(
+        'Advance credit saved',
+        `${formatCurrency(result.creditPaise)} received extra from ${personName} has been stored as a negative balance. ` +
+          `It will automatically adjust the next ${type} expense you add for ${personName}. ` +
+          `Total credit held: ${formatCurrency(result.remainingCredit)}.`,
+      );
+    }
   };
 
   const expectedTotal = expectedIncomes.reduce((sum, ei) => sum + ei.amount, 0);
@@ -403,8 +471,8 @@ export default function LentBorrowedScreen() {
       <Rise index={1}>
         <SegmentedControl
           options={[
-            { key: 'lent', label: `Lent ${formatCurrency(totalLent)}` },
-            { key: 'borrowed', label: `Borrowed ${formatCurrency(totalBorrowed)}` },
+            { key: 'lent', label: `Lent ${formatNet(totalLent)}` },
+            { key: 'borrowed', label: `Borrowed ${formatNet(totalBorrowed)}` },
           ]}
           value={activeTab}
           onChange={(k) => setActiveTab(k as 'lent' | 'borrowed')}
@@ -414,25 +482,42 @@ export default function LentBorrowedScreen() {
       {/* Money to receive / pay */}
       <Rise index={2}>
         <Card>
-          <Label>{activeTab === 'lent' ? 'MONEY TO RECEIVE' : 'MONEY TO PAY'}</Label>
+          <Label>
+            {activeTotal < 0
+              ? 'ADVANCE CREDIT (NEGATIVE BALANCE)'
+              : activeTab === 'lent'
+                ? 'MONEY TO RECEIVE'
+                : 'MONEY TO PAY'}
+          </Label>
           <Text style={[styles.moneyValue, { color: activeTab === 'lent' ? mc.mint : mc.redSoft }]}>
-            {activeTab === 'lent' ? '+' : '-'}
-            {formatCurrency(activeTab === 'lent' ? totalLent : totalBorrowed)}
+            {activeTotal < 0
+              ? formatCurrency(-activeTotal)
+              : `${activeTab === 'lent' ? '+' : '-'}${formatCurrency(activeTotal)}`}
           </Text>
-          {(activeTab === 'lent' ? totalLent : totalBorrowed) > 0 ? (
+          {activeTotal < 0 ? (
+            <Text style={styles.sectionSub}>
+              Received extra is held here and will automatically adjust the
+              next expense you add for the same person.
+            </Text>
+          ) : activeTotal > 0 ? (
             <>
               <StackedShareBar
-                segments={groupedItems.map((g, i) => ({
-                  key: `${g.personName}-${i}`,
-                  value: g.total,
-                  color: [mc.red, mc.amber, mc.sky, mc.violet, mc.mint][i % 5],
-                  minWidth: 6,
-                }))}
+                segments={groupedItems
+                  .filter((g) => g.total > 0)
+                  .map((g, i) => ({
+                    key: `${g.personName}-${i}`,
+                    value: g.total,
+                    color: [mc.red, mc.amber, mc.sky, mc.violet, mc.mint][i % 5],
+                    minWidth: 6,
+                  }))}
                 height={12}
                 style={styles.shareBar}
               />
               <View style={styles.legendRow}>
-                {groupedItems.slice(0, 4).map((g, i) => (
+                {groupedItems
+                  .filter((g) => g.total > 0)
+                  .slice(0, 4)
+                  .map((g, i) => (
                   <View key={`${g.personName}-${i}`} style={styles.legendItem}>
                     <View
                       style={[
@@ -506,12 +591,18 @@ export default function LentBorrowedScreen() {
                           {group.items.length} txns · {pendingCount} pending
                         </Text>
                         <View style={styles.dueChip}>
-                          <Text style={[styles.dueChipText, { color: dueColor }]}>
-                            Due{' '}
-                            {group.latestDue.toLocaleDateString('en-IN', {
-                              day: 'numeric',
-                              month: 'short',
-                            })}
+                          <Text style={[styles.dueChipText, { color: group.total < 0 ? mc.amber : dueColor }]}>
+                            {group.total < 0 ? (
+                              <>Credit {formatCurrency(-group.total)}</>
+                            ) : (
+                              <>
+                                Due{' '}
+                                {group.latestDue.toLocaleDateString('en-IN', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                })}
+                              </>
+                            )}
                           </Text>
                         </View>
                       </View>
@@ -523,8 +614,9 @@ export default function LentBorrowedScreen() {
                           { color: group.type === 'lent' ? mc.mint : mc.redSoft },
                         ]}
                       >
-                        {group.type === 'lent' ? '+' : '-'}
-                        {formatCurrency(group.total)}
+                        {group.total < 0
+                          ? `Credit ${formatCurrency(-group.total)}`
+                          : `${group.type === 'lent' ? '+' : '-'}${formatCurrency(group.total)}`}
                       </Text>
                       <PressScale
                         onPress={(e: any) => {
@@ -588,12 +680,16 @@ export default function LentBorrowedScreen() {
                           >
                             <View style={styles.subItemLeft}>
                               <Text style={styles.subItemAmount}>
-                                {item.type === 'lent' ? '+' : '-'}
-                                {formatCurrency(item.amount)}
+                                {remaining < 0 && (item.amount || 0) === 0
+                                  ? `Advance credit ${formatCurrency(remaining)}`
+                                  : `${item.type === 'lent' ? '+' : '-'}${formatCurrency(item.amount)}`}
                               </Text>
-                              {(item.paidAmount || 0) > 0 ? (
+                              {(item.paidAmount || 0) > 0 &&
+                              !(remaining < 0 && (item.amount || 0) === 0) ? (
                                 <Text style={styles.subItemRemaining}>
-                                  Rem: {formatCurrency(remaining)}
+                                  {remaining < 0
+                                    ? `Excess held as advance credit: ${formatCurrency(-remaining)} — adjusts the next expense`
+                                    : `Rem: ${formatCurrency(remaining)}`}
                                 </Text>
                               ) : null}
                               <Text style={styles.subItemDate}>
@@ -763,6 +859,16 @@ export default function LentBorrowedScreen() {
               />
             </View>
 
+            {formCredit > 0 ? (
+              <Text style={styles.creditHint}>
+                {formatCurrency(formCredit)} advance credit is held for{' '}
+                {personName.trim()} —{' '}
+                {formCreditAppliedPreview > 0
+                  ? `${formatCurrency(formCreditAppliedPreview)} of this entry will be adjusted against it automatically on save.`
+                  : 'it will automatically adjust this expense on save.'}
+              </Text>
+            ) : null}
+
             {!selectedItem && (
               <>
                 <View style={styles.quickMathRow}>
@@ -827,6 +933,15 @@ export default function LentBorrowedScreen() {
                 <Text style={styles.paymentInfo}>
                   Existing outstanding: {formatCurrency(outstandingOf(selectedItem))}
                 </Text>
+                {outstandingOf(selectedItem) < 0 ? (
+                  <Text style={styles.creditHint}>
+                    This is advance credit (excess received earlier). It will
+                    automatically adjust the next expense added for{' '}
+                    {selectedItem.personName}
+                    {selectedItem.type === 'lent' ? ' (lent)' : ' (borrowed)'}.
+                    Delete this row only if you want to discard the credit.
+                  </Text>
+                ) : null}
                 <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>QUICK AMOUNT (₹)</Text>
                 <TextInput
@@ -1007,6 +1122,14 @@ export default function LentBorrowedScreen() {
                     autoFocus
                   />
                 </View>
+                {paymentExcess > 0 ? (
+                  <Text style={styles.creditHint}>
+                    {formatCurrency(paymentExcess)} is more than the{' '}
+                    {formatCurrency(paymentRemaining)} outstanding — the excess
+                    will be kept as advance credit (negative balance) for{' '}
+                    {paymentItem?.personName} and adjusted on the next expense.
+                  </Text>
+                ) : null}
                 <View style={styles.modalButtons}>
                   <TouchableOpacity style={[styles.modalBtn, styles.modalBtnCancel]} onPress={() => setPaymentModalVisible(false)}>
                     <Text style={styles.modalBtnTextCancel}>Cancel</Text>
@@ -1028,7 +1151,9 @@ export default function LentBorrowedScreen() {
             </Text>
             <Text style={styles.paymentInfo}>
               Applied oldest-first: fully covered entries are removed, a
-              partially covered entry is reduced by the remainder.
+              partially covered entry is reduced by the remainder. Anything
+              extra is kept as advance credit (negative balance) and adjusts
+              the next expense for this person.
             </Text>
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>
@@ -1045,6 +1170,14 @@ export default function LentBorrowedScreen() {
                 autoFocus
               />
             </View>
+            {receiveExcess > 0 ? (
+              <Text style={styles.creditHint}>
+                {formatCurrency(receiveExcess)} is more than the{' '}
+                {formatCurrency(receivePositiveOutstanding)} outstanding — the
+                excess will be stored as advance credit (negative balance) for{' '}
+                {receiveGroup?.personName} and adjusted on the next expense.
+              </Text>
+            ) : null}
             <View style={styles.modalButtons}>
               <TouchableOpacity style={[styles.modalBtn, styles.modalBtnCancel]} onPress={() => setReceiveGroup(null)}>
                 <Text style={styles.modalBtnTextCancel}>Cancel</Text>
@@ -1086,7 +1219,9 @@ export default function LentBorrowedScreen() {
                       </Text>
                     ))}
                     {entry.unapplied > 0 && (
-                      <Text style={styles.logUnapplied}>Unapplied: {formatCurrency(entry.unapplied)}</Text>
+                      <Text style={styles.logUnapplied}>
+                        Advance credit held (negative balance): {formatCurrency(entry.unapplied)} — adjusts the next expense
+                      </Text>
                     )}
                   </View>
                 ))
@@ -1515,6 +1650,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: mc.textDim,
     marginTop: -2,
+  },
+  creditHint: {
+    fontSize: 12,
+    color: mc.amber,
+    lineHeight: 16,
+    marginTop: 2,
   },
   logLink: {
     paddingVertical: 8,

@@ -9,6 +9,7 @@ import { PageHeader, Skeleton } from '../../components/ui/Shared'
 import { Card, CardHeader, CardBody } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { paiseToRupees, paiseToRupeesCompact } from '../../lib/format'
+import { netOutstandingPaise } from '../../lib/receivableCredit'
 import { BrandMark } from '../../components/ui/BrandMark'
 import { istMonthKey } from '../../lib/istDate'
 import { toast } from '../../components/ui/Toast'
@@ -42,19 +43,12 @@ export function BalanceSummaryPage() {
   const totalBalance = accountsTotal + walletTotal
   const totalOutstanding = (cards ?? []).reduce((s, c) => s + (c.balance ?? c.current_outstanding ?? 0), 0)
 
-  const lentOut = useMemo(
-    () =>
-      (receivables ?? [])
-        .filter((r) => r.type === 'lent' && (r.paid_amount ?? 0) < r.amount)
-        .reduce((s, r) => s + (r.amount - (r.paid_amount ?? 0)), 0),
-    [receivables]
-  )
+  // Net outstanding per type: paid rows contribute 0, advance-credit rows
+  // (excess received) contribute their negative balance.
+  const lentOut = useMemo(() => netOutstandingPaise(receivables ?? [], 'lent'), [receivables])
 
   const borrowedOut = useMemo(
-    () =>
-      (receivables ?? [])
-        .filter((r) => r.type === 'borrowed' && (r.paid_amount ?? 0) < r.amount)
-        .reduce((s, r) => s + (r.amount - (r.paid_amount ?? 0)), 0),
+    () => netOutstandingPaise(receivables ?? [], 'borrowed'),
     [receivables]
   )
 
@@ -104,11 +98,15 @@ export function BalanceSummaryPage() {
           </Card>
           <Card className="p-5">
             <p className="text-xs font-medium text-white/50">Lent out</p>
-            <p className="mt-1 text-2xl font-bold text-mint tnum">{paiseToRupees(lentOut)}</p>
+            <p className="mt-1 text-2xl font-bold text-mint tnum">
+              {lentOut < 0 ? `Credit ${paiseToRupees(-lentOut)}` : paiseToRupees(lentOut)}
+            </p>
           </Card>
           <Card className="p-5">
             <p className="text-xs font-medium text-white/50">Borrowed</p>
-            <p className="mt-1 text-2xl font-bold text-amber tnum">{paiseToRupees(borrowedOut)}</p>
+            <p className="mt-1 text-2xl font-bold text-amber tnum">
+              {borrowedOut < 0 ? `Credit ${paiseToRupees(-borrowedOut)}` : paiseToRupees(borrowedOut)}
+            </p>
           </Card>
         </div>
       )}

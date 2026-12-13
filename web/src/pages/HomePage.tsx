@@ -146,9 +146,10 @@ export function HomePage() {
         .reduce((s, t) => s + t.amount / 100, 0)
       const bankBalance = (accounts ?? []).reduce((s, a) => s + (a.amount ?? 0), 0) / 100
       const cardOutstanding = (cards ?? []).reduce((s, c) => s + (c.balance ?? c.current_outstanding ?? 0), 0) / 100
+      // Net lent outstanding (partial payments count; advance credit nets off).
       const lentOut = (receivables ?? [])
-        .filter((r) => r.type === 'lent' && r.status !== 'paid')
-        .reduce((s, r) => s + r.amount / 100, 0)
+        .filter((r) => r.type === 'lent')
+        .reduce((s, r) => s + (r.amount - (r.paid_amount ?? 0)) / 100, 0)
       const { data, error } = await supabase.functions.invoke('ai-finance-comment', {
         body: {
           context: {
