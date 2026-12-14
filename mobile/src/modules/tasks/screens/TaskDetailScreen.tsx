@@ -154,14 +154,6 @@ export default function TaskDetailScreen() {
           <View style={styles.topBarActions}>
             <PressScale
               style={styles.circleBtn}
-              onPress={() => navigation.navigate('AddEditTask', { taskId: task.id })}
-              scale={0.92}
-              accessibilityLabel="Edit task"
-            >
-              <Ionicons name="pencil" size={17} color={mc.text} />
-            </PressScale>
-            <PressScale
-              style={styles.circleBtn}
               onPress={handleDelete}
               scale={0.92}
               accessibilityLabel="Delete task"
@@ -192,12 +184,18 @@ export default function TaskDetailScreen() {
 
       {/* Task info card — deep red tint, the "attention" panel */}
       <Card tone="red">
-        <Text style={styles.taskName}>{task.name}</Text>
-        {task.description ? (
-          <Text style={styles.taskDesc}>{task.description}</Text>
-        ) : (
-          <Text style={styles.taskDescEmpty}>No description added</Text>
-        )}
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={() => navigation.navigate('AddEditTask', { taskId: task.id })}
+          accessibilityLabel="Edit task"
+        >
+          <Text style={styles.taskName}>{task.name}</Text>
+          {task.description ? (
+            <Text style={styles.taskDesc}>{task.description}</Text>
+          ) : (
+            <Text style={styles.taskDescEmpty}>No description added</Text>
+          )}
+        </TouchableOpacity>
 
         <View style={styles.taskDivider} />
 

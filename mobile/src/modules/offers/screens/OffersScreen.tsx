@@ -135,7 +135,7 @@ export default function OffersScreen() {
     const urgent = !isExp && daysLeft <= 3;
     return (
       <View key={offer.id} style={[styles.card, isExp && styles.cardExpired]}>
-        <View style={styles.cardMain}>
+        <TouchableOpacity style={styles.cardMain} activeOpacity={0.85} onPress={() => openEdit(offer)}>
           <View style={styles.titleRow}>
             <Text style={[styles.cardTitle, isExp && styles.dim]} numberOfLines={1}>
               {offer.title}
@@ -190,12 +190,9 @@ export default function OffersScreen() {
             </View>
           ) : null}
           {offer.notes ? <Text style={styles.cardNotes}>{offer.notes}</Text> : null}
-        </View>
+        </TouchableOpacity>
 
         <View style={styles.cardActions}>
-          <TouchableOpacity onPress={() => openEdit(offer)} style={{ padding: 4 }}>
-            <Ionicons name="create-outline" size={16} color={colors.primary} />
-          </TouchableOpacity>
           <TouchableOpacity onPress={() => confirmDelete(offer)} style={{ padding: 4 }}>
             <Ionicons name="trash-outline" size={16} color={colors.error} />
           </TouchableOpacity>

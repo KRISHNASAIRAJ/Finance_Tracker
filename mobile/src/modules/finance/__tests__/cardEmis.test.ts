@@ -45,6 +45,11 @@ import {
   emiDuePeriods,
   nextEmiPeriod,
   cardEmiMonthlyTotal,
+  cardEmiCurrentStatement,
+  emiChargeDate,
+  emiIsFinished,
+  emiPaidCount,
+  nextEmiCharge,
   emiChargeId,
   parseCardEmis,
   type CardEmi,
@@ -86,12 +91,37 @@ describe('EMI period math', () => {
 
   it('monthly total excludes finished EMIs', () => {
     const card = {
+      billingDay: 28,
       emis: [
         emi({ id: 'a' }),
         emi({ id: 'b', installmentsTotal: 1, startMonth: '2026-11', amountPaise: 50000 }),
       ],
-    } as Pick<CreditCard, 'emis'>;
-    expect(cardEmiMonthlyTotal(card, '2026-12')).toBe(100000);
+    } as Pick<CreditCard, 'emis' | 'billingDay'>;
+    expect(cardEmiMonthlyTotal(card, new Date('2026-12-13T10:00:00+05:30'))).toBe(100000);
+  });
+
+  it('counts an installment only after its exact charge day', () => {
+    // Started last month, charges on the 28th: Nov is paid, Dec is not yet.
+    const startedLastMonth = emi({ startMonth: '2026-11', chargeDay: 28, installmentsTotal: 2 });
+    const now = new Date('2026-12-13T10:00:00+05:30');
+    expect(emiPaidCount(startedLastMonth, 25, now)).toBe(1);
+    expect(emiIsFinished(startedLastMonth, 25, now)).toBe(false);
+    expect(nextEmiCharge(startedLastMonth, 25, now)?.period).toBe('2026-12');
+    // After the 28th the second charge is real and the plan finishes.
+    expect(emiIsFinished(startedLastMonth, 25, new Date('2026-12-29T10:00:00+05:30'))).toBe(true);
+  });
+
+  it('clamps the charge day to the month length', () => {
+    const e = emi({ startMonth: '2026-02', chargeDay: 31 });
+    expect(emiChargeDate(e, '2026-02', 25).getDate()).toBe(28);
+  });
+
+  it('a charge after the billing day belongs to the coming statement', () => {
+    const now = new Date('2026-12-13T10:00:00+05:30');
+    const before = emi({ startMonth: '2026-12', chargeDay: 20, installmentsTotal: 1 });
+    const after = emi({ startMonth: '2026-12', chargeDay: 26, installmentsTotal: 1 });
+    expect(cardEmiCurrentStatement({ billingDay: 25, emis: [before] }, now)).toBe(100000);
+    expect(cardEmiCurrentStatement({ billingDay: 25, emis: [after] }, now)).toBe(0);
   });
 
   it('deterministic charge ids', () => {

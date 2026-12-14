@@ -602,6 +602,15 @@ export default function AddExpenseScreen() {
             <View style={styles.formSection}>
               {isExpense ? (
                 <>
+                  <View style={styles.deductRow}>
+                    <Ionicons name="wallet-outline" size={17} color={mc.textDim} />
+                    <Text style={styles.deductTitle}>Deduct from balance</Text>
+                    <Toggle
+                      value={deductFromBalance}
+                      onChange={setDeductFromBalance}
+                      accessibilityLabel="Deduct from balance"
+                    />
+                  </View>
                   <Label style={styles.fieldLabel}>PAYMENT MODE</Label>
                   <View style={styles.segmented}>
                     {(['upi', 'card', 'wallet'] as const).map((m) => {
@@ -787,23 +796,6 @@ export default function AddExpenseScreen() {
                       </PressScale>
                     );
                   })}
-                </View>
-              )}
-              {isExpense && (
-                <View style={styles.deductRow}>
-                  <View style={styles.deductMain}>
-                    <Text style={styles.deductTitle}>Deduct from balance</Text>
-                    <Text style={styles.deductSub}>
-                      {paymentMode === 'card'
-                        ? 'Adds this amount to the card outstanding'
-                        : 'Subtracts this amount from the selected balance'}
-                    </Text>
-                  </View>
-                  <Toggle
-                    value={deductFromBalance}
-                    onChange={setDeductFromBalance}
-                    accessibilityLabel="Deduct from balance"
-                  />
                 </View>
               )}
             </View>
@@ -1075,15 +1067,13 @@ const styles = StyleSheet.create({
   deductRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     backgroundColor: mc.card,
     borderRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
-  deductMain: { flex: 1, minWidth: 0 },
-  deductTitle: { fontSize: 14, fontWeight: '500', color: mc.text },
-  deductSub: { fontSize: 11.5, color: mc.textDim, marginTop: 2, lineHeight: 16 },
+  deductTitle: { flex: 1, fontSize: 14, fontWeight: '500', color: mc.text },
 
   // Date & time
   dateTimeRow: {

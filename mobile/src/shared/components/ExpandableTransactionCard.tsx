@@ -137,7 +137,6 @@ export default function ExpandableTransactionCard({
           activeOpacity={0.75}
           onPress={() => { settle(0); onPressEdit?.(); }}
         >
-          <Ionicons name="create-outline" size={20} color="#fff" />
           <Text style={styles.actionLabel}>Edit</Text>
         </TouchableOpacity>
         <TouchableOpacity

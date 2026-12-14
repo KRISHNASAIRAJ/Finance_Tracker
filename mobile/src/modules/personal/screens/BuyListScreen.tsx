@@ -118,7 +118,7 @@ export default function BuyListScreen() {
         </View>
       </TouchableOpacity>
 
-      <View style={styles.itemMain}>
+      <TouchableOpacity style={styles.itemMain} activeOpacity={0.8} onPress={() => openEdit(item)}>
         <Text style={[styles.itemName, item.completed && styles.itemNameDone]} numberOfLines={2}>
           {item.name}
         </Text>
@@ -149,12 +149,9 @@ export default function BuyListScreen() {
         ) : null}
 
         {item.notes ? <Text style={styles.itemNotes} numberOfLines={2}>{item.notes}</Text> : null}
-      </View>
+      </TouchableOpacity>
 
       <View style={styles.itemActions}>
-        <TouchableOpacity onPress={() => openEdit(item)} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} accessibilityLabel={`Edit ${item.name}`}>
-          <Ionicons name="pencil" size={16} color={mc.textGhost} />
-        </TouchableOpacity>
         <TouchableOpacity
           onPress={() => deleteBuyItem(item.id, user?.id)}
           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}

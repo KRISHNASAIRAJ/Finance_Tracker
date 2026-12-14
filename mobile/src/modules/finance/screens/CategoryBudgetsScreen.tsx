@@ -126,7 +126,7 @@ export default function CategoryBudgetsScreen() {
               const catColor = getCategoryColor(budget.category, false);
 
               return (
-                <View key={budget.category} style={styles.rowItem}>
+                <TouchableOpacity key={budget.category} style={styles.rowItem} activeOpacity={0.85} onPress={() => openEdit(budget.category)}>
                   <View style={styles.itemLeft}>
                     <View style={[styles.iconWrapper, { backgroundColor: `${catColor}15` }]}>
                       <CategoryIcon category={budget.category} size={17} color={catColor} />
@@ -154,9 +154,6 @@ export default function CategoryBudgetsScreen() {
                     </View>
                   </View>
                   <View style={styles.itemRight}>
-                    <TouchableOpacity style={styles.editButton} onPress={() => openEdit(budget.category)} activeOpacity={0.8}>
-                      <Ionicons name="pencil" size={14} color={colors.primary} />
-                    </TouchableOpacity>
                     <TouchableOpacity
                       style={styles.deleteButton}
                       onPress={() => deleteCategoryBudget(budget.category, user?.id)}
@@ -165,7 +162,7 @@ export default function CategoryBudgetsScreen() {
                       <Ionicons name="trash-outline" size={14} color={colors.error} />
                     </TouchableOpacity>
                   </View>
-                </View>
+                </TouchableOpacity>
               );
             })}
           </View>

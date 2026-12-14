@@ -78,6 +78,8 @@ export interface CardEmi {
   frequencyMonths: number;
   /** First charge period, 'YYYY-MM'. */
   startMonth: string;
+  /** Day of the month the charge posts (1-31). Defaults to the card's billing day. */
+  chargeDay?: number;
   /** Total charges before the EMI ends (0 = no end date). */
   installmentsTotal: number;
 }
@@ -1019,12 +1021,15 @@ export function parseCardEmis(raw: unknown): CardEmi[] {
     if (!label || !startMonth || !(amountPaise > 0)) continue;
     const frequencyMonths = Math.max(1, Math.min(24, Math.round(Number(it.frequencyMonths ?? 1)) || 1));
     const installmentsTotal = Math.max(0, Math.round(Number(it.installmentsTotal ?? 0)) || 0);
+    const rawDay = Math.round(Number(it.chargeDay ?? it.charge_day ?? 0)) || 0;
+    const chargeDay = rawDay >= 1 && rawDay <= 31 ? rawDay : undefined;
     out.push({
       id: typeof it.id === 'string' && it.id ? it.id : `emi_${Math.random().toString(36).substring(2, 9)}`,
       label,
       amountPaise: Math.round(amountPaise),
       frequencyMonths,
       startMonth,
+      chargeDay,
       installmentsTotal,
     });
   }
@@ -1078,12 +1083,84 @@ export function nextEmiPeriod(emi: CardEmi, afterMonth: string): string | null {
   }
 }
 
-/** Monthly commitment of a card's unfinished EMIs (paise per charge). */
-export function cardEmiMonthlyTotal(card: Pick<CreditCard, 'emis'>, currentMonth: string): number {
+/** The day of the month an EMI posts on (its own day, else the card's billing day). */
+export function emiChargeDay(emi: CardEmi, billingDay: number): number {
+  const day = Math.round(emi.chargeDay ?? billingDay ?? 1);
+  return Math.min(31, Math.max(1, day));
+}
+
+/** Exact charge date of one EMI period (clamped to the month's length). */
+export function emiChargeDate(
+  emi: CardEmi,
+  periodMonth: string,
+  billingDay: number,
+): Date {
+  const [y, m] = periodMonth.split('-').map(Number);
+  const lastDay = new Date(y, m, 0).getDate();
+  const day = Math.min(emiChargeDay(emi, billingDay), lastDay);
+  return new Date(y, m - 1, day, 12, 0, 0);
+}
+
+/**
+ * Installments already charged: periods whose exact charge date has passed.
+ * Counting whole months made the last charge look paid before its day
+ * arrived (an EMI starting last month showed "2/2 paid · Finished").
+ */
+export function emiPaidCount(emi: CardEmi, billingDay: number, now: Date = new Date()): number {
+  const nowMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  let paid = 0;
+  for (const period of emiDuePeriods(emi, nowMonth)) {
+    if (emiChargeDate(emi, period, billingDay).getTime() <= now.getTime()) paid += 1;
+  }
+  return paid;
+}
+
+/** True only when every installment has actually been charged. */
+export function emiIsFinished(emi: CardEmi, billingDay: number, now: Date = new Date()): boolean {
+  return emi.installmentsTotal > 0 && emiPaidCount(emi, billingDay, now) >= emi.installmentsTotal;
+}
+
+/** The next installment to charge: its period and exact date. */
+export function nextEmiCharge(
+  emi: CardEmi,
+  billingDay: number,
+  now: Date = new Date(),
+): { period: string; date: Date } | null {
+  const paid = emiPaidCount(emi, billingDay, now);
+  if (emi.installmentsTotal > 0 && paid >= emi.installmentsTotal) return null;
+  const freq = Math.max(1, Math.round(emi.frequencyMonths) || 1);
+  const period = emiMonthKey(emiMonthIndex(emi.startMonth) + paid * freq);
+  return { period, date: emiChargeDate(emi, period, billingDay) };
+}
+
+/**
+ * This statement's EMI charge, if it has not posted yet: charges dated on or
+ * before the billing day belong to the current statement; a charge after the
+ * billing day rolls into the coming one and is not counted here.
+ */
+export function cardEmiCurrentStatement(
+  card: Pick<CreditCard, 'emis' | 'billingDay'>,
+  now: Date = new Date(),
+): number {
+  const billingDay = card.billingDay || 1;
   let total = 0;
   for (const emi of card.emis ?? []) {
-    const dueCount = emiDuePeriods(emi, currentMonth).length;
-    if (emi.installmentsTotal > 0 && dueCount >= emi.installmentsTotal) continue; // finished
+    const next = nextEmiCharge(emi, billingDay, now);
+    if (!next) continue; // finished
+    if (emiChargeDay(emi, billingDay) > billingDay) continue; // coming statement
+    if (next.date.getTime() > now.getTime()) total += emi.amountPaise;
+  }
+  return total;
+}
+
+/** Monthly commitment of a card's unfinished EMIs (paise per charge). */
+export function cardEmiMonthlyTotal(
+  card: Pick<CreditCard, 'emis' | 'billingDay'>,
+  now: Date = new Date(),
+): number {
+  let total = 0;
+  for (const emi of card.emis ?? []) {
+    if (emiIsFinished(emi, card.billingDay || 1, now)) continue;
     total += emi.amountPaise;
   }
   return total;
@@ -2788,11 +2865,9 @@ export async function applyDueCardEmis(userId?: string): Promise<void> {
         for (const period of emiDuePeriods(emi, currentMonth)) {
           const txId = emiChargeId(emi.id, period);
           if (existingTxIds.has(txId)) continue;
-          const [y, m] = period.split('-').map(Number);
-          const lastDay = new Date(y, m, 0).getDate();
-          const day = Math.min(Math.max(1, card.billingDay || 1), lastDay);
-          const chargeDate = new Date(`${period}-${String(day).padStart(2, '0')}T12:00:00+05:30`);
-          if (chargeDate.getTime() > Date.now()) continue; // this period's billing day hasn't arrived
+          // The EMI's own charge day decides the date (default: billing day).
+          const chargeDate = emiChargeDate(emi, period, card.billingDay || 1);
+          if (chargeDate.getTime() > Date.now()) continue; // this period's charge hasn't happened
           existingTxIds.add(txId);
           newTxs.push({
             id: txId,

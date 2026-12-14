@@ -116,7 +116,7 @@ export default function GroceryListScreen() {
           color={item.completed ? colors.success : colors.outline}
         />
       </TouchableOpacity>
-      <View style={styles.itemMain}>
+      <TouchableOpacity style={styles.itemMain} activeOpacity={0.8} onPress={() => openEdit(item)}>
         <Text style={[styles.itemName, item.completed && styles.itemNameDone]}>{item.name}</Text>
         <View style={styles.metaRow}>
           {item.quantity ? (
@@ -146,11 +146,8 @@ export default function GroceryListScreen() {
           ) : null}
         </View>
         {item.notes ? <Text style={styles.itemNotes}>{item.notes}</Text> : null}
-      </View>
+      </TouchableOpacity>
       <View style={styles.itemActions}>
-        <TouchableOpacity onPress={() => openEdit(item)} style={{ padding: 4 }}>
-          <Ionicons name="create-outline" size={16} color={colors.primary} />
-        </TouchableOpacity>
         <TouchableOpacity
           onPress={() => {
             deleteGroceryItem(item.id, user?.id);

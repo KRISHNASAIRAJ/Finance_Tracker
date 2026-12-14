@@ -455,7 +455,6 @@ export default function RoutineEssentialsScreen() {
               </TouchableOpacity>
             ) : null}
             <TouchableOpacity style={styles.menuItem} onPress={() => openEdit(item)}>
-              <Ionicons name="create-outline" size={16} color={mc.text} />
               <Text style={styles.menuItemText}>Edit</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.menuItem} onPress={() => confirmDelete(item)}>

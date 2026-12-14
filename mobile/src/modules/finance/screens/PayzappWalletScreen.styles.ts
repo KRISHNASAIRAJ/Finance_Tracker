@@ -173,6 +173,16 @@ export const styles = StyleSheet.create({
     color: mc.text,
     fontSize: 15,
   },
+  sliderAmount: {
+    fontSize: 32,
+    fontWeight: '600',
+    color: mc.text,
+    paddingVertical: 4,
+  },
+  sliderHint: {
+    fontSize: 11,
+    color: mc.textFaint,
+  },
   mBtns: {
     flexDirection: 'row',
     justifyContent: 'flex-end',

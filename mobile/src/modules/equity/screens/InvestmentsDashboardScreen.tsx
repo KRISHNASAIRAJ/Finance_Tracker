@@ -21,7 +21,6 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { mc, mr } from '../../../shared/theme/meridian';
 import {
-  AuroraBackdrop,
   Card,
   CountUp,
   Label,
@@ -280,8 +279,7 @@ export default function InvestmentsDashboardScreen() {
         />
       }
     >
-      {/* Ambient aurora wash behind the header */}
-      <AuroraBackdrop />
+
       {/* Header */}
       <Rise index={0}>
         <View style={styles.header}>
@@ -792,11 +790,6 @@ export default function InvestmentsDashboardScreen() {
               <Ionicons name="document-text-outline" size={15} color={mc.violet} />
               <Label>PORTFOLIO ACTION PLAN</Label>
             </View>
-            {!editPlan ? (
-              <PressScale onPress={handleStartEditPlan} scale={0.9} accessibilityLabel="Edit plan">
-                <Ionicons name="create-outline" size={16} color={mc.textDim} />
-              </PressScale>
-            ) : null}
           </View>
           {editPlan ? (
             <View style={styles.planEditContainer}>
@@ -819,9 +812,11 @@ export default function InvestmentsDashboardScreen() {
               </View>
             </View>
           ) : portfolioActionPlan ? (
-            <Text style={styles.planContent} numberOfLines={12}>
-              {portfolioActionPlan}
-            </Text>
+            <PressScale onPress={handleStartEditPlan} scale={0.99}>
+              <Text style={styles.planContent} numberOfLines={12}>
+                {portfolioActionPlan}
+              </Text>
+            </PressScale>
           ) : (
             <PressScale onPress={handleStartEditPlan} scale={0.98}>
               <View style={styles.planEmptyState}>

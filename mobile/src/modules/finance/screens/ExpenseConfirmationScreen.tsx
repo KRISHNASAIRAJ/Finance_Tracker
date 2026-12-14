@@ -29,7 +29,6 @@ import Svg, { G, Polygon, Rect } from 'react-native-svg';
 import { useFinanceStore } from '../store';
 import { FinanceStackParamList } from '../../../navigation/RootNavigator';
 import useReducedMotion from '../../../shared/components/meridian/useReducedMotion';
-import { AuroraBackdrop } from '../../../shared/components/meridian';
 
 type RoutePropType = RouteProp<FinanceStackParamList, 'ExpenseConfirmation'>;
 type NavigationProp = NativeStackNavigationProp<FinanceStackParamList, 'ExpenseConfirmation'>;
@@ -205,7 +204,6 @@ export default function ExpenseConfirmationScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <AuroraBackdrop opacity={0.35} />
       <View style={styles.stage}>
         {/* Success seal */}
         <Animated.View

@@ -142,11 +142,6 @@ export default function WeeklyDiaryScreen() {
         </TouchableOpacity>
         <Text style={styles.logoText}>Weekly Diary</Text>
         <View style={styles.appBarRight}>
-          {hasEntry && !isEditing && (
-            <TouchableOpacity style={styles.iconButton} onPress={handleEdit}>
-              <Ionicons name="create-outline" size={22} color={colors.primary} />
-            </TouchableOpacity>
-          )}
           {isEditing && hasEntry && (
             <TouchableOpacity style={styles.iconButton} onPress={handleDelete}>
               <Ionicons name="trash-outline" size={22} color={colors.error} />
@@ -224,12 +219,12 @@ export default function WeeklyDiaryScreen() {
               </View>
             </>
           ) : hasEntry ? (
-            <View style={styles.contentCard}>
+            <TouchableOpacity style={styles.contentCard} activeOpacity={0.85} onPress={handleEdit}>
               <Text style={styles.contentText}>{currentEntry?.content}</Text>
               <Text style={styles.updatedText}>
                 Last updated: {currentEntry?.updatedAt ? new Date(currentEntry.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Unknown'}
               </Text>
-            </View>
+            </TouchableOpacity>
           ) : (
             <View style={styles.emptyState}>
               <Ionicons name="journal-outline" size={48} color={colors.outline} />

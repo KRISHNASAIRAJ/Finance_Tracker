@@ -166,7 +166,15 @@ Modules **share** only:
 ### 4.4 The Unified Transactions Spine
 **CRITICAL**: Every financial event (expense, fuel fill, vehicle service, portfolio buy/sell, lending) MUST write to the `transactions` table. Do not create isolated spend tables that bypass this spine. See `docs/ARCHITECTURE.md` for the full schema.
 
-### 4.5 Offline-First Rule
+### 4.5 UI copy — no explanations
+
+UI text is a short label, nothing more. Never add explanatory sentences,
+subtitles or "how it works" paragraphs under a field, toggle, section or
+button (e.g. no "Subtracts this amount from the selected balance" under a
+toggle). If a control needs explaining, the design is wrong: simplify it,
+use an icon or make the state obvious instead. Applies to mobile and web.
+
+### 4.6 Offline-First Rule
 Manual data entry (expenses, fuel fills, tasks) must work with no internet. Use the local Zustand store (AsyncStorage-persisted) + central sync queue pattern; sync when connectivity returns. Do not block the UI on network calls for CRUD operations.
 
 ---

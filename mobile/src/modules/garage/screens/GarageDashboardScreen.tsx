@@ -21,7 +21,6 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { mc, mr } from '../../../shared/theme/meridian';
 import {
-  AuroraBackdrop,
   BarChart,
   Card,
   IconTile,
@@ -239,8 +238,7 @@ export default function GarageDashboardScreen() {
         </PressScale>
       }
     >
-      {/* Ambient aurora wash behind the header */}
-      <AuroraBackdrop />
+
       {/* Header — drawer trigger, title, vehicle picker */}
       <Rise index={0}>
         <View style={styles.topBar}>

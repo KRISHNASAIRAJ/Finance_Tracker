@@ -34,9 +34,11 @@ import {
   effectiveBillAmount,
   useFinanceStore,
   applyDueCardEmis,
+  cardEmiCurrentStatement,
   cardEmiMonthlyTotal,
-  emiDuePeriods,
-  nextEmiPeriod,
+  emiIsFinished,
+  emiPaidCount,
+  nextEmiCharge,
   type CardEmi,
 } from '../store';
 import { cardRewardValue } from '../cardRewards';
@@ -70,10 +72,8 @@ export default function CreditCardDetailScreen() {
   const [emiAmount, setEmiAmount] = useState('');
   const [emiFreqPreset, setEmiFreqPreset] = useState('1');
   const [emiCustomFreq, setEmiCustomFreq] = useState('');
-  const [emiStartMonth, setEmiStartMonth] = useState(() => {
-    const n = new Date();
-    return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`;
-  });
+  const [emiStartDate, setEmiStartDate] = useState(() => new Date());
+  const [emiCalendarVisible, setEmiCalendarVisible] = useState(false);
   const [emiInstallments, setEmiInstallments] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [settingsBillingDay, setSettingsBillingDay] = useState('');
@@ -133,7 +133,11 @@ export default function CreditCardDetailScreen() {
   const cardLimit = card.cardLimit || 0;
   const utilization = cardLimit > 0 ? clamp01(card.balance / cardLimit) : 0;
 
-  const billAmount = effectiveBillAmount(card);
+  // An EMI charged on or before this statement's billing day is part of the
+  // bill even before the bank posts it; a charge after it rolls into the
+  // coming statement.
+  const emiPendingThisStatement = cardEmiCurrentStatement(card);
+  const billAmount = effectiveBillAmount(card) + emiPendingThisStatement;
   const paidAmount = card.paidAmount ?? 0;
   const billLeft = Math.max(0, billAmount - paidAmount);
   const paidFraction = billAmount > 0 ? clamp01(paidAmount / billAmount) : 0;
@@ -181,7 +185,7 @@ export default function CreditCardDetailScreen() {
   // ---- Card EMIs ----
   const cardEmis: CardEmi[] = (card.emis ?? []) as CardEmi[];
   const currentMonthKey = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
-  const emiMonthlyTotal = cardEmiMonthlyTotal(card, currentMonthKey);
+  const emiMonthlyTotal = cardEmiMonthlyTotal(card);
 
   const emiFreqLabel = (emi: CardEmi) => {
     if (emi.frequencyMonths === 1) return 'Monthly';
@@ -190,14 +194,16 @@ export default function CreditCardDetailScreen() {
   };
 
   const emiStatusText = (emi: CardEmi) => {
-    if (emi.installmentsTotal > 0 && emiDuePeriods(emi, currentMonthKey).length >= emi.installmentsTotal) {
-      return 'Finished';
-    }
-    const next = nextEmiPeriod(emi, currentMonthKey);
-    if (!next) return 'Finished';
-    const d = new Date(`${next}-01T12:00:00`);
-    const monthYear = d.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
-    return `Next charge ${monthYear} (${formatOrdinal(card.billingDay ?? 1)})`;
+    const billingDay = card.billingDay || 1;
+    const paid = emiPaidCount(emi, billingDay);
+    const progress = emi.installmentsTotal > 0
+      ? `${paid}/${emi.installmentsTotal} paid`
+      : `${paid} paid`;
+    if (emiIsFinished(emi, billingDay)) return `${progress} · Finished`;
+    const next = nextEmiCharge(emi, billingDay);
+    if (!next) return progress;
+    const when = next.date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    return `${progress} · Next ${when}`;
   };
 
   const openAddEmi = () => {
@@ -206,8 +212,7 @@ export default function CreditCardDetailScreen() {
     setEmiAmount('');
     setEmiFreqPreset('1');
     setEmiCustomFreq('');
-    const n = new Date();
-    setEmiStartMonth(`${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`);
+    setEmiStartDate(new Date());
     setEmiInstallments('');
     setShowEmiModal(true);
   };
@@ -223,19 +228,12 @@ export default function CreditCardDetailScreen() {
       setEmiFreqPreset('custom');
       setEmiCustomFreq(String(emi.frequencyMonths));
     }
-    setEmiStartMonth(emi.startMonth);
+    const [y, m] = emi.startMonth.split('-').map(Number);
+    const lastDay = new Date(y, m, 0).getDate();
+    const day = Math.min(emi.chargeDay ?? card.billingDay ?? 1, lastDay);
+    setEmiStartDate(new Date(y, m - 1, day));
     setEmiInstallments(emi.installmentsTotal > 0 ? String(emi.installmentsTotal) : '');
     setShowEmiModal(true);
-  };
-
-  const shiftEmiStartMonth = (dir: number) => {
-    setEmiStartMonth((prev) => {
-      const [y, m] = prev.split('-').map(Number);
-      const idx = y * 12 + (m - 1) + dir;
-      const ny = Math.floor(idx / 12);
-      const nm = (idx % 12) + 1;
-      return `${ny}-${String(nm).padStart(2, '0')}`;
-    });
   };
 
   const saveEmi = () => {
@@ -256,7 +254,8 @@ export default function CreditCardDetailScreen() {
       label,
       amountPaise,
       frequencyMonths,
-      startMonth: emiStartMonth,
+      startMonth: `${emiStartDate.getFullYear()}-${String(emiStartDate.getMonth() + 1).padStart(2, '0')}`,
+      chargeDay: emiStartDate.getDate(),
       installmentsTotal,
     };
     const nextEmis = editingEmiId
@@ -324,18 +323,17 @@ export default function CreditCardDetailScreen() {
           <View style={styles.heroOutstanding}>
             <View style={styles.heroOutstandingLabelRow}>
               <Label>OUTSTANDING</Label>
-              <TouchableOpacity
-                onPress={() => {
-                  setEditAmountInput((card.balance / 100).toString());
-                  setShowEditAmountModal(true);
-                }}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                accessibilityLabel="Edit outstanding"
-              >
-                <Ionicons name="pencil" size={11} color={mc.textDim} />
-              </TouchableOpacity>
             </View>
-            <Text style={styles.heroAmount}>{formatCurrency(card.balance)}</Text>
+            <TouchableOpacity
+              onPress={() => {
+                setEditAmountInput((card.balance / 100).toString());
+                setShowEditAmountModal(true);
+              }}
+              activeOpacity={0.8}
+              accessibilityLabel="Edit outstanding"
+            >
+              <Text style={styles.heroAmount}>{formatCurrency(card.balance)}</Text>
+            </TouchableOpacity>
           </View>
 
           <Ring
@@ -443,8 +441,7 @@ export default function CreditCardDetailScreen() {
               <View style={styles.txMain}>
                 <Text style={styles.txName} numberOfLines={1}>{emi.label}</Text>
                 <Text style={styles.txDate}>
-                  {emiFreqLabel(emi)}
-                  {emi.installmentsTotal > 0 ? ` · ${emiDuePeriods(emi, currentMonthKey).length}/${emi.installmentsTotal} paid` : ''} · {emiStatusText(emi)}
+                  {emiFreqLabel(emi)} · {emiStatusText(emi)}
                 </Text>
               </View>
               <Text style={styles.emiAmount}>{formatCurrency(emi.amountPaise)}</Text>
@@ -458,22 +455,20 @@ export default function CreditCardDetailScreen() {
       <Card>
         <View style={styles.cardHeaderRow}>
           <Label>REWARD POINTS</Label>
+        </View>
+        <View style={styles.statRow}>
           <TouchableOpacity
+            style={styles.statCell}
+            activeOpacity={0.8}
             onPress={() => {
               setPointsInput(String(reward.points || ''));
               setShowPointsModal(true);
             }}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityLabel="Edit reward points"
           >
-            <Ionicons name="pencil" size={14} color={mc.textDim} />
-          </TouchableOpacity>
-        </View>
-        <View style={styles.statRow}>
-          <View style={styles.statCell}>
             <Text style={styles.statValue}>{reward.points.toLocaleString('en-IN')}</Text>
             <Text style={styles.statLabel}>POINTS</Text>
-          </View>
+          </TouchableOpacity>
           <View style={styles.statCell}>
             <Text style={[styles.statValue, { color: mc.amber }]}>{formatCurrency(reward.rewardPaise)}</Text>
             <Text style={styles.statLabel}>{reward.rule.directCashback ? 'CASHBACK' : 'VALUE'}</Text>
@@ -507,13 +502,18 @@ export default function CreditCardDetailScreen() {
             <Text style={styles.statLabel}>LEFT</Text>
           </View>
         </View>
+        {emiPendingThisStatement > 0 ? (
+          <Text style={styles.emiBillNote}>
+            Includes {formatCurrency(emiPendingThisStatement)} of EMI charged this statement
+          </Text>
+        ) : null}
       </Card>
 
       {/* Pay bill */}
       <TouchableOpacity
         style={styles.payButton}
         onPress={() => {
-          const remaining = Math.max(0, effectiveBillAmount(card) - (card.paidAmount ?? 0)) / 100;
+          const remaining = Math.max(0, billAmount - paidAmount) / 100;
           setPaymentInput(remaining > 0 ? remaining.toString() : '');
           setShowPayModal(true);
         }}
@@ -807,35 +807,26 @@ export default function CreditCardDetailScreen() {
 
               <View style={styles.inputGroup}>
                 <Text style={styles.settingsInputLabel}>FREQUENCY</Text>
-                {[
-                  [
+                <View style={styles.freqRow}>
+                  {[
                     { key: '1', label: 'Monthly' },
-                    { key: '2', label: 'Every 2 mo' },
-                    { key: '3', label: 'Quarterly' },
-                  ],
-                  [
-                    { key: '6', label: 'Every 6 mo' },
                     { key: 'custom', label: 'Custom' },
-                  ],
-                ].map((row, ri) => (
-                  <View key={ri} style={[styles.freqRow, ri > 0 && styles.freqRowGap]}>
-                    {row.map((f) => {
-                      const active = emiFreqPreset === f.key;
-                      return (
-                        <TouchableOpacity
-                          key={f.key}
-                          style={[styles.freqChip, active && styles.freqChipActive]}
-                          onPress={() => setEmiFreqPreset(f.key)}
-                          activeOpacity={0.75}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: active }}
-                        >
-                          <Text style={[styles.freqChipText, active && styles.freqChipTextActive]}>{f.label}</Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                ))}
+                  ].map((f) => {
+                    const active = emiFreqPreset === f.key;
+                    return (
+                      <TouchableOpacity
+                        key={f.key}
+                        style={[styles.freqChip, active && styles.freqChipActive]}
+                        onPress={() => setEmiFreqPreset(f.key)}
+                        activeOpacity={0.75}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                      >
+                        <Text style={[styles.freqChipText, active && styles.freqChipTextActive]}>{f.label}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
                 {emiFreqPreset === 'custom' ? (
                   <TextInput
                     style={[styles.settingsTextInput, styles.emiCustomInput]}
@@ -850,18 +841,17 @@ export default function CreditCardDetailScreen() {
 
               <View style={styles.inputRow}>
                 <View style={[styles.inputGroup, { flex: 1 }]}>
-                  <Text style={styles.settingsInputLabel}>FIRST CHARGE</Text>
-                  <View style={styles.monthStepper}>
-                    <TouchableOpacity style={styles.stepBtn} onPress={() => shiftEmiStartMonth(-1)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                      <Ionicons name="chevron-back" size={16} color={mc.text} />
-                    </TouchableOpacity>
-                    <Text style={styles.monthStepperText}>
-                      {new Date(`${emiStartMonth}-01T12:00:00`).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}
+                  <Text style={styles.settingsInputLabel}>EMI DATE</Text>
+                  <TouchableOpacity
+                    style={styles.settingsDateTrigger}
+                    onPress={() => setEmiCalendarVisible(true)}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons name="calendar-outline" size={15} color={mc.redSoft} />
+                    <Text style={styles.settingsDateText}>
+                      {emiStartDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                     </Text>
-                    <TouchableOpacity style={styles.stepBtn} onPress={() => shiftEmiStartMonth(1)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                      <Ionicons name="chevron-forward" size={16} color={mc.text} />
-                    </TouchableOpacity>
-                  </View>
+                  </TouchableOpacity>
                 </View>
                 <View style={[styles.inputGroup, { flex: 1 }]}>
                   <Text style={styles.settingsInputLabel}>INSTALLMENTS</Text>
@@ -898,6 +888,7 @@ export default function CreditCardDetailScreen() {
 
       <CalendarPicker visible={settingsDueCalendarVisible} selected={settingsDueDate} onSelect={setSettingsDueDate} onClose={() => setSettingsDueCalendarVisible(false)} />
       <CalendarPicker visible={settingsAcCalendarVisible} selected={settingsAcDate} onSelect={setSettingsAcDate} onClose={() => setSettingsAcCalendarVisible(false)} />
+      <CalendarPicker visible={emiCalendarVisible} selected={emiStartDate} onSelect={setEmiStartDate} onClose={() => setEmiCalendarVisible(false)} />
     </Screen>
   );
 }
@@ -1153,6 +1144,11 @@ const styles = StyleSheet.create({
     fontSize: 10,
     letterSpacing: 1,
     color: mc.textDim,
+  },
+  emiBillNote: {
+    fontSize: 11,
+    color: mc.textFaint,
+    marginTop: 8,
   },
   payBar: {
     marginTop: 10,

@@ -218,7 +218,6 @@ export default function BalanceSummaryScreen() {
         <Text style={[styles.itemValue, item.alert && { color: mc.redSoft }]}>
           {formatCurrency(item.value)}
         </Text>
-        {item.onPress ? <Ionicons name="create-outline" size={15} color={mc.textDim} style={{ marginLeft: 6 }} /> : null}
       </View>
     </TouchableOpacity>
   );

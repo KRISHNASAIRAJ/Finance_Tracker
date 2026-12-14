@@ -133,13 +133,12 @@ export default function RecipesLibraryScreen() {
         {recipes.map((recipe) => (
           <View key={recipe.id} style={styles.recipeCard}>
             <View style={styles.recipeHeader}>
-              <Text style={styles.recipeTitle}>{recipe.title}</Text>
+              <TouchableOpacity style={{ flex: 1 }} onPress={() => openEdit(recipe)} activeOpacity={0.8}>
+                <Text style={styles.recipeTitle}>{recipe.title}</Text>
+              </TouchableOpacity>
               <View style={styles.recipeActions}>
                 <TouchableOpacity onPress={() => shareRecipe(recipe)} style={{ padding: 4 }}>
                   <Ionicons name="share-social-outline" size={16} color={colors.onSurfaceVariant} />
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => openEdit(recipe)} style={{ padding: 4 }}>
-                  <Ionicons name="create-outline" size={16} color={colors.primary} />
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => { deleteRecipe(recipe.id); if (user) queueRecipeSync(user.id, 'delete', { id: recipe.id }); }}

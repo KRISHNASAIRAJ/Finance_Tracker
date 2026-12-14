@@ -291,17 +291,15 @@ export default function CashFlowForecastScreen() {
               </View>
             ) : (
               <View style={styles.spendRight}>
-                <Text style={styles.spendValue}>{formatCompact(dailySpendPaise)} / day</Text>
                 <PressScale
                   onPress={() => {
                     setSpendDraft(String(Math.round(dailySpendPaise / 100)));
                     setEditingSpend(true);
                   }}
-                  scale={0.9}
-                  style={styles.pencilBtn}
+                  scale={0.95}
                   accessibilityLabel="Edit everyday spending"
                 >
-                  <Ionicons name="pencil" size={13} color={mc.textDim} />
+                  <Text style={styles.spendValue}>{formatCompact(dailySpendPaise)} / day</Text>
                 </PressScale>
               </View>
             )}

@@ -143,12 +143,12 @@ export default function LoansManagerScreen() {
                 {initial}
               </Text>
             </View>
-            <View style={styles.itemMain}>
+            <PressScale style={styles.itemMain} scale={0.99} onPress={() => openEdit(target)}>
               <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>
               <Text style={[styles.itemAmount, { color: isLoan ? mc.redSoft : mc.mint }]}>
                 {isLoan ? '−' : '+'}{formatCurrency(item.amount)}
               </Text>
-            </View>
+            </PressScale>
             {isLoan && (
               <PressScale
                 style={styles.iconBtn}
@@ -159,14 +159,6 @@ export default function LoansManagerScreen() {
                 <Ionicons name="calculator-outline" size={17} color={mc.text} />
               </PressScale>
             )}
-            <PressScale
-              style={styles.iconBtn}
-              onPress={() => openEdit(target)}
-              scale={0.9}
-              accessibilityLabel={`Edit ${item.name}`}
-            >
-              <Ionicons name="pencil" size={17} color={mc.text} />
-            </PressScale>
             <PressScale
               style={[styles.iconBtn, styles.iconBtnDanger]}
               onPress={() => handleDelete(target)}

@@ -325,19 +325,24 @@ export default function CreditCardsScreen() {
             <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
               <Text style={styles.modalTitle}>{editingCard.name}</Text>
-              <Text style={styles.modalSub}>•••• {editingCard.endingWith}</Text>
+              <Text style={styles.modalSub}>
+                •••• {editingCard.endingWith} · Current outstanding {formatCurrency(editingCard.balance)}
+              </Text>
 
               <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>NEW OUTSTANDING</Text>
-                <TextInput
-                  style={[styles.textInput, styles.amountInput]}
-                  value={amountInput}
-                  onChangeText={(t) => setAmountInput(sanitizeMoneyInput(t))}
-                  keyboardType="decimal-pad"
-                  maxLength={12}
-                  placeholder="0"
-                  placeholderTextColor={mc.textGhost}
-                />
+                <View style={styles.amountRow}>
+                  <Text style={styles.amountPrefix}>₹</Text>
+                  <TextInput
+                    style={[styles.textInput, styles.amountField]}
+                    value={amountInput}
+                    onChangeText={(t) => setAmountInput(sanitizeMoneyInput(t))}
+                    keyboardType="decimal-pad"
+                    maxLength={12}
+                    placeholder="0"
+                    placeholderTextColor={mc.textGhost}
+                  />
+                </View>
               </View>
 
               <View style={styles.quickMathGroup}>
@@ -862,6 +867,25 @@ const styles = StyleSheet.create({
   amountInput: {
     fontSize: 20,
     paddingVertical: 15,
+  },
+  amountRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: mc.raised,
+    borderRadius: 18,
+    paddingLeft: 16,
+  },
+  amountPrefix: {
+    fontSize: 22,
+    fontWeight: '500',
+    color: mc.textDim,
+  },
+  amountField: {
+    flex: 1,
+    backgroundColor: 'transparent',
+    fontSize: 24,
+    fontWeight: '600',
+    paddingVertical: 16,
   },
   quickMathGroup: {
     gap: 6,
