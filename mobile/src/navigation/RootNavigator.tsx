@@ -26,6 +26,7 @@ import BankAccountsScreen from '../modules/finance/screens/BankAccountsScreen';
 import RecurringExpensesScreen from '../modules/finance/screens/RecurringExpensesScreen';
 import LentBorrowedScreen from '../modules/finance/screens/LentBorrowedScreen';
 import ExpenseConfirmationScreen from '../modules/finance/screens/ExpenseConfirmationScreen';
+import TransactionAttributionScreen from '../modules/finance/screens/TransactionAttributionScreen';
 import MonthlySpendScreen from '../modules/finance/screens/MonthlySpendScreen';
 import FixedExpensesScreen from '../modules/finance/screens/FixedExpensesScreen';
 import CategoryBudgetsScreen from '../modules/finance/screens/CategoryBudgetsScreen';
@@ -110,6 +111,7 @@ export type FinanceStackParamList = {
   RecurringExpenses: undefined;
   LentBorrowed: undefined;
   ExpenseConfirmation: { transactionId: string };
+  TransactionAttribution: { transactionId: string };
   MonthlySpend: undefined;
   FixedExpenses: undefined;
   CategoryBudgets: undefined;
@@ -274,6 +276,7 @@ function FinanceStackNavigator() {
       <FinanceStack.Screen name="RecurringExpenses" component={RecurringExpensesScreen} />
       <FinanceStack.Screen name="LentBorrowed" component={LentBorrowedScreen} />
       <FinanceStack.Screen name="ExpenseConfirmation" component={ExpenseConfirmationScreen} options={modalScreenOptions} />
+      <FinanceStack.Screen name="TransactionAttribution" component={TransactionAttributionScreen} options={modalScreenOptions} />
       <FinanceStack.Screen name="MonthlySpend" component={MonthlySpendScreen} />
       <FinanceStack.Screen name="FixedExpenses" component={FixedExpensesScreen} />
       <FinanceStack.Screen name="CategoryBudgets" component={CategoryBudgetsScreen} />

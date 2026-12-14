@@ -590,6 +590,14 @@ export function findCardForSms(cards: CreditCard[], parsed: ParsedCardSms): Cred
     const byLast4 = cards.filter((c) => c.endingWith === parsed.cardLast4);
     if (byLast4.length > 0) return byLast4[0];
   }
+  // Some senders write the number without a prefix the extractor knows
+  // ("...card 7309" / "•••• 7309"): match a card's own last four in the
+  // scrubbed body before giving up.
+  for (const c of cards) {
+    if (!c.endingWith) continue;
+    const re = new RegExp(`(?:^|\\D)${c.endingWith}(?:\\D|$)`);
+    if (re.test(parsed.redactedBody)) return c;
+  }
   if (parsed.bankKey) {
     const word = parsed.bankKey.split('_')[0];
     const sameBank = cards.filter((c) =>
@@ -710,7 +718,7 @@ export function planSmsApplication(
           currency: 'INR',
           date: new Date(parsed.receivedAt).toISOString(),
           category: autoDetectCategory(parsed.merchant ?? parsed.redactedBody, 'expense'),
-          notes: `${parsed.merchant ?? 'Card spend'} •••• ${card.endingWith} (SMS)`,
+          notes: `${parsed.merchant ?? 'Card spend'} (SMS)`,
           source: 'manual',
           paymentMode: 'card',
           linkedCardId: card.id,

@@ -345,6 +345,18 @@ export default function ExpenseConfirmationScreen() {
           },
         ]}
       >
+        {transactionId ? (
+          <TouchableOpacity
+            style={styles.friendButton}
+            onPress={() => navigation.navigate('TransactionAttribution', { transactionId })}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Attribute this transaction to a friend"
+          >
+            <Ionicons name="people-outline" size={18} color={IS_LIGHT ? '#141310' : '#F2F2F4'} />
+            <Text style={styles.friendButtonText}>Who was this for?</Text>
+          </TouchableOpacity>
+        ) : null}
         <TouchableOpacity
           style={styles.backButton}
           onPress={handleBackToSpends}
@@ -536,6 +548,22 @@ const styles = StyleSheet.create({
     backgroundColor: RED,
     borderRadius: 24,
     paddingVertical: 15,
+  },
+  friendButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: IS_LIGHT ? 'rgba(20,19,16,0.2)' : 'rgba(255,255,255,0.18)',
+    paddingVertical: 13,
+    marginBottom: 10,
+  },
+  friendButtonText: {
+    color: IS_LIGHT ? '#141310' : '#F2F2F4',
+    fontSize: 15,
+    fontWeight: '500',
   },
   backButtonText: {
     color: '#FFFFFF',
