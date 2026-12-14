@@ -7,15 +7,14 @@ import { useAuth } from '../../hooks/useAuth'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Field'
 import { SEO } from '../../components/SEO'
+import { MeridianLogo } from '../../components/ui/MeridianLogo'
 
 function AuthLayout({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas px-4">
       <div className="w-full max-w-sm fade-up">
-        <div className="mb-8 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white">
-            <span className="text-sm font-bold text-black">M</span>
-          </div>
+        <div className="mb-8 flex flex-col items-center gap-4 text-center">
+          <MeridianLogo size={72} />
           <div>
             <h1 className="text-xl font-bold text-white">{title}</h1>
             <p className="text-sm text-white/40">{subtitle}</p>

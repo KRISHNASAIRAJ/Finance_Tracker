@@ -23,6 +23,7 @@ import Svg, { Circle, ClipPath, Defs, Line, Rect } from 'react-native-svg';
 
 import { mc } from '../theme/meridian';
 import { IS_LIGHT } from '../theme/themeMode';
+import { hideNativeSplash } from '../splash';
 import useReducedMotion from './meridian/useReducedMotion';
 
 const AnimatedLine = Animated.createAnimatedComponent(Line);
@@ -43,6 +44,10 @@ export default function LoadingScreen() {
   const [minElapsed, setMinElapsed] = useState(false);
   const [fadingOut, setFadingOut] = useState(false);
   const [gone, setGone] = useState(false);
+  // The choreography only starts once the native splash is gone; otherwise it
+  // plays hidden behind the splash and the user sees just its final frame.
+  const [ready, setReady] = useState(false);
+  const readyRef = useRef(false);
 
   const meridian = useRef(new Animated.Value(0)).current;
   const horizon = useRef(new Animated.Value(0)).current;
@@ -53,20 +58,29 @@ export default function LoadingScreen() {
   const overlayFade = useRef(new Animated.Value(1)).current;
   const loaderLoop = useRef(new Animated.Value(0)).current;
 
-  // ─── Readiness gates: minimum display + first interactions settled ────
+  // ─── Hand-off from the native splash ─────────────────────────────────
+  // Wait for this overlay's first frame, hide the native splash, and only
+  // then start the choreography so the whole animation is always visible.
+  const handleLayout = () => {
+    if (readyRef.current) return;
+    readyRef.current = true;
+    requestAnimationFrame(() => {
+      hideNativeSplash();
+      setReady(true);
+    });
+  };
+
+  // ─── Readiness gates: first interactions settled ─────────────────────
   useEffect(() => {
     const task = InteractionManager.runAfterInteractions(() => setInteractionsDone(true));
-    const minTimer = setTimeout(() => setMinElapsed(true), 1800);
-    const choreoTimer = setTimeout(() => setChoreoDone(true), reduced ? 0 : 2600);
-    return () => {
-      task.cancel();
-      clearTimeout(minTimer);
-      clearTimeout(choreoTimer);
-    };
-  }, [reduced]);
+    return () => task.cancel();
+  }, []);
 
   // ─── The choreography ─────────────────────────────────────────────────
   useEffect(() => {
+    if (!ready) return;
+    // Minimum time on screen, measured from when the animation starts.
+    const minTimer = setTimeout(() => setMinElapsed(true), 1800);
     if (reduced) {
       meridian.setValue(1);
       horizon.setValue(1);
@@ -74,7 +88,8 @@ export default function LoadingScreen() {
       word.setValue(1);
       reflection.setValue(1);
       loaderFade.setValue(1);
-      return;
+      setChoreoDone(true);
+      return () => clearTimeout(minTimer);
     }
     Animated.parallel([
       Animated.timing(meridian, {
@@ -118,7 +133,10 @@ export default function LoadingScreen() {
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true, // plain RN view — native driver OK
       }),
-    ]).start();
+    ]).start(({ finished }) => {
+      // Fade out only after the mark has actually finished drawing.
+      if (finished) setChoreoDone(true);
+    });
 
     const loop = Animated.loop(
       Animated.timing(loaderLoop, {
@@ -129,8 +147,11 @@ export default function LoadingScreen() {
       })
     );
     loop.start();
-    return () => loop.stop();
-  }, [reduced, meridian, horizon, sun, word, reflection, loaderFade, loaderLoop]);
+    return () => {
+      clearTimeout(minTimer);
+      loop.stop();
+    };
+  }, [ready, reduced, meridian, horizon, sun, word, reflection, loaderFade, loaderLoop]);
 
   // ─── Fade out once ready, then unmount ────────────────────────────────
   useEffect(() => {
@@ -178,6 +199,7 @@ export default function LoadingScreen() {
   return (
     <Animated.View
       style={[styles.overlay, { opacity: overlayFade }]}
+      onLayout={handleLayout}
       pointerEvents={fadingOut ? 'none' : 'auto'}
       accessibilityLabel="Meridian — loading"
       accessibilityRole="progressbar"

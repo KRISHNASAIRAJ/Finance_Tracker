@@ -42,8 +42,10 @@ import {
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
   autoDetectCategory,
+  getCategoryColor,
   rankCategoriesByUsage,
 } from '../../../shared/categoryMap';
+import { learnedCategory, suggestForName } from '../categoryLearning';
 import { FinanceStackParamList } from '../../../navigation/RootNavigator';
 import DateTimePicker from '../../../shared/components/DateTimePicker';
 import CategoryIcon from '../../../shared/CategoryIcon';
@@ -135,7 +137,10 @@ export default function AddExpenseScreen() {
   const handleNameChange = (name: string) => {
     setExpenseName(name);
     if (!isManualCategory) {
-      setSelectedCategory(autoDetectCategory(name, transactionType));
+      // What the user chose last time for this name beats the keyword rules.
+      setSelectedCategory(
+        learnedCategory(name, transactions, transactionType) ?? autoDetectCategory(name, transactionType),
+      );
     }
   };
 
@@ -143,7 +148,11 @@ export default function AddExpenseScreen() {
     setTransactionType(type);
     setIsManualCategory(false);
     const cats = rankCategoriesByUsage(type === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES, transactions, type);
-    setSelectedCategory(expenseName ? autoDetectCategory(expenseName, type) : cats[0].name);
+    setSelectedCategory(
+      expenseName
+        ? (learnedCategory(expenseName, transactions, type) ?? autoDetectCategory(expenseName, type))
+        : cats[0].name,
+    );
   };
 
   const handleCategorySelect = (cat: string) => {
@@ -243,6 +252,13 @@ export default function AddExpenseScreen() {
       .slice(0, 3)
       .map(([name]) => name);
   }, [transactions]);
+
+  // What the last transaction with this name looked like: price, category and
+  // note. Tapping a chip fills just that field; the date always stays today.
+  const nameSuggestion = useMemo(
+    () => suggestForName(expenseName, transactions, transactionType),
+    [expenseName, transactions, transactionType],
+  );
 
   const handleSubmit = () => {
     const rawVal = parseFloat(amount);
@@ -463,6 +479,54 @@ export default function AddExpenseScreen() {
                       <Text style={styles.recentChipText}>{name}</Text>
                     </PressScale>
                   ))}
+                </View>
+              )}
+              {nameSuggestion && (
+                <View style={styles.suggestCard}>
+                  <Text style={styles.suggestTitle}>
+                    Last time{nameSuggestion.count > 1 ? ` · ${nameSuggestion.count} entries` : ''}
+                  </Text>
+                  <View style={styles.suggestRow}>
+                    <PressScale
+                      scale={0.95}
+                      style={styles.suggestChip}
+                      onPress={() => setAmount(String(nameSuggestion.amountPaise / 100))}
+                      accessibilityLabel={`Use last amount ${nameSuggestion.amountPaise / 100} rupees`}
+                    >
+                      <Text style={styles.suggestChipText}>
+                        ₹{(nameSuggestion.amountPaise / 100).toLocaleString('en-IN')}
+                      </Text>
+                    </PressScale>
+                    <PressScale
+                      scale={0.95}
+                      style={styles.suggestChip}
+                      onPress={() => {
+                        setSelectedCategory(nameSuggestion.category);
+                        setIsManualCategory(true);
+                      }}
+                      accessibilityLabel={`Use last category ${nameSuggestion.category}`}
+                    >
+                      <CategoryIcon
+                        category={nameSuggestion.category}
+                        size={12}
+                        color={getCategoryColor(nameSuggestion.category, transactionType === 'income')}
+                      />
+                      <Text style={styles.suggestChipText}>{nameSuggestion.category}</Text>
+                    </PressScale>
+                    {nameSuggestion.note !== '' && (
+                      <PressScale
+                        scale={0.95}
+                        style={styles.suggestChip}
+                        onPress={() => setNotes(nameSuggestion.note)}
+                        accessibilityLabel="Use last note"
+                      >
+                        <Ionicons name="document-text-outline" size={12} color={mc.textDim} />
+                        <Text style={styles.suggestChipText} numberOfLines={1}>
+                          {nameSuggestion.note}
+                        </Text>
+                      </PressScale>
+                    )}
+                  </View>
                 </View>
               )}
             </View>
@@ -884,6 +948,39 @@ const styles = StyleSheet.create({
   recentChipText: {
     fontSize: 13,
     color: mc.text,
+  },
+
+  // Last-time suggestion (price / category / note)
+  suggestCard: {
+    gap: 8,
+  },
+  suggestTitle: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.4,
+    color: mc.textDim,
+    textTransform: 'uppercase',
+  },
+  suggestRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  suggestChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: mc.card,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.06)',
+  },
+  suggestChipText: {
+    fontSize: 13,
+    color: mc.text,
+    maxWidth: 180,
   },
 
   // Date & time

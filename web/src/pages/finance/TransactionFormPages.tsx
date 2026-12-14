@@ -23,6 +23,7 @@ import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../lib/categoryMap'
 import { fromInputDate, toInputDate } from '../../lib/istDate'
 import { parseRupees, rupeesToPaise } from '../../lib/format'
 import { smartParse } from '../../lib/smartParse'
+import { learnedCategory, suggestForName } from '../../lib/categoryLearning'
 import { toast } from '../../components/ui/Toast'
 import type { Transaction } from '../../types'
 
@@ -74,6 +75,7 @@ function TransactionForm({ id }: { id?: string }) {
     <TransactionFields
       key={existing?.id ?? 'new'}
       existing={existing}
+      history={txns ?? []}
       createTxn={createTxn}
       updateTxn={updateTxn}
       navigate={navigate}
@@ -83,11 +85,13 @@ function TransactionForm({ id }: { id?: string }) {
 
 function TransactionFields({
   existing,
+  history,
   createTxn,
   updateTxn,
   navigate,
 }: {
   existing?: Transaction
+  history: Transaction[]
   createTxn: ReturnType<typeof useCreateTransaction>
   updateTxn: ReturnType<typeof useUpdateTransaction>
   navigate: ReturnType<typeof useNavigate>
@@ -115,11 +119,17 @@ function TransactionFields({
     setType(parsed.type)
     if (parsed.amount !== null) setAmount(String(parsed.amount))
     if (parsed.notes) setNotes(parsed.notes)
-    setCategory(parsed.category)
+    // The user's own history beats the keyword guess: last time this name was
+    // tagged Grocery, so it starts as Grocery again.
+    setCategory(learnedCategory(parsed.notes ?? '', history, parsed.type) ?? parsed.category)
     if (parsed.paymentMode) setPaymentMode(parsed.paymentMode)
     if (parsed.date) setDate(toInputDate(parsed.date.toISOString()))
     setSmartUsed(true)
   }
+
+  // What the last transaction with this name looked like, offered as
+  // one-tap chips (the date always stays whatever the form already has).
+  const nameSuggestion = existing ? null : suggestForName(notes, history, type)
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -208,6 +218,29 @@ function TransactionFields({
             <span className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-white/80">
               {date}
             </span>
+          </div>
+        )}
+
+        {/* Last-time suggestion for this name: price + category, one tap each */}
+        {nameSuggestion && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-white/35">
+              Last time{nameSuggestion.count > 1 ? ` · ${nameSuggestion.count} entries` : ''}:
+            </span>
+            <button
+              type="button"
+              onClick={() => setAmount(String(nameSuggestion.amountPaise / 100))}
+              className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-white/80 transition-colors hover:bg-white/10"
+            >
+              ₹{(nameSuggestion.amountPaise / 100).toLocaleString('en-IN')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setCategory(nameSuggestion.category)}
+              className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-white/80 transition-colors hover:bg-white/10"
+            >
+              {nameSuggestion.category}
+            </button>
           </div>
         )}
 
