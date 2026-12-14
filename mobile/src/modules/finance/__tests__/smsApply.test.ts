@@ -3,7 +3,14 @@
  * All amounts are integer paise, like the rest of the finance store.
  */
 import { parseCardSms, type RawCardSms } from '../sms/cardSms';
-import { planSmsApplication, findCardForSms, type CreditCard, type Transaction } from '../store';
+import {
+  findAccountForSms,
+  findCardForSms,
+  planAccountSmsApplication,
+  planSmsApplication,
+  type CreditCard,
+  type Transaction,
+} from '../store';
 
 const NOW = new Date('2026-12-13T12:00:00.000Z');
 const AT = Date.parse('2026-12-13T22:43:00.000Z');
@@ -106,5 +113,35 @@ describe('planSmsApplication', () => {
   it('returns null when no card matches', () => {
     const parsed = parseCardSms(raw(SBI_SPEND), NOW);
     expect(planSmsApplication(parsed, [], [])).toBeNull();
+  });
+});
+
+describe('bank account balance alerts', () => {
+  const HDFC_BALANCE =
+    'Available Bal in HDFC Bank A/c XX0955 as on yesterday:13-DEC-26 is INR 4,513.60. Cheques are subject to clearing.';
+
+  it('matches the account by bank name and plans an absolute balance', () => {
+    const parsed = parseCardSms(raw(HDFC_BALANCE, 'HDFCBK'), NOW);
+    const accounts = [{ id: 'a1', title: 'HDFC Bank', amount: 100000 }];
+    expect(findAccountForSms(accounts, parsed)?.id).toBe('a1');
+    const plan = planAccountSmsApplication(parsed, accounts);
+    expect(plan?.account.id).toBe('a1');
+    expect(plan?.balancePaise).toBe(451360);
+  });
+
+  it('never guesses between two accounts of the same bank', () => {
+    const parsed = parseCardSms(raw(HDFC_BALANCE, 'HDFCBK'), NOW);
+    const accounts = [
+      { id: 'a1', title: 'HDFC Bank', amount: 0 },
+      { id: 'a2', title: 'HDFC Savings', amount: 0 },
+    ];
+    expect(findAccountForSms(accounts, parsed)).toBeNull();
+    expect(planAccountSmsApplication(parsed, accounts)).toBeNull();
+    expect(planAccountSmsApplication(parsed, accounts, 'a2')?.account.id).toBe('a2');
+  });
+
+  it('is not a balance plan for an ordinary spend', () => {
+    const parsed = parseCardSms(raw(SBI_SPEND), NOW);
+    expect(planAccountSmsApplication(parsed, [{ id: 'a1', title: 'SBI Bank', amount: 0 }])).toBeNull();
   });
 });

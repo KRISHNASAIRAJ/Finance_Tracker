@@ -31,9 +31,10 @@ import {
   type SmsCaptureStatus,
 } from '../../../services/smsCapture';
 import { OTP_ASK_AFTER_MS } from '../sms/otpFollowUp';
-import { findCardForSms, useFinanceStore, type SmsInboxEntry } from '../store';
+import { findAccountForSms, findCardForSms, useFinanceStore, type SmsInboxEntry } from '../store';
 import type { FinanceStackParamList } from '../../../navigation/RootNavigator';
 import { sanitizeMoneyInput } from '../../../shared/moneyInput';
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import { styles } from './CardSmsInboxScreen.styles';
 
 type Nav = NativeStackNavigationProp<FinanceStackParamList, 'CardSmsInbox'>;
@@ -59,6 +60,7 @@ const kindIcon = (entry: SmsInboxEntry): keyof typeof Ionicons.glyphMap => {
     case 'otp': return 'key-outline';
     case 'statement': return 'document-text-outline';
     case 'declined': return 'close-circle-outline';
+    case 'balance': return 'wallet-outline';
     default: return 'card-outline';
   }
 };
@@ -69,8 +71,21 @@ const kindColor = (entry: SmsInboxEntry): string => {
     case 'otp': return mc.amber;
     case 'statement': return mc.violet;
     case 'declined': return mc.red;
+    case 'balance': return mc.sky;
     default: return mc.sky;
   }
+};
+
+/**
+ * The row headline. A balance alert is about the bank account, not a
+ * merchant, so the sender/issuer and the masked A/c number are shown.
+ */
+const entryTitle = (entry: SmsInboxEntry): string => {
+  const p = entry.parsed;
+  if (p.kind === 'balance') {
+    return `${p.issuer ?? 'Bank'}${p.accountLast4 ? ` •••• ${p.accountLast4}` : ''}`;
+  }
+  return p.merchant ?? p.issuer ?? 'Bank message';
 };
 
 export default function CardSmsInboxScreen() {
@@ -79,6 +94,7 @@ export default function CardSmsInboxScreen() {
   const smsInbox = useFinanceStore((s) => s.smsInbox);
   const otpQuestions = useFinanceStore((s) => s.otpQuestions);
   const cards = useFinanceStore((s) => s.cards);
+  const accounts = useFinanceStore((s) => s.accounts);
   const applySmsEntry = useFinanceStore((s) => s.applySmsEntry);
   const undoSmsEntry = useFinanceStore((s) => s.undoSmsEntry);
   const answerOtpQuestion = useFinanceStore((s) => s.answerOtpQuestion);
@@ -86,10 +102,11 @@ export default function CardSmsInboxScreen() {
   const supported = isSmsCaptureSupported();
   const [status, setStatus] = useState<SmsCaptureStatus>(EMPTY_STATUS);
   const [selected, setSelected] = useState<SmsInboxEntry | null>(null);
-  const [kind, setKind] = useState<'spend' | 'payment'>('spend');
+  const [kind, setKind] = useState<'spend' | 'payment' | 'balance'>('spend');
   const [amountInput, setAmountInput] = useState('');
   const [merchantInput, setMerchantInput] = useState('');
   const [cardId, setCardId] = useState<string | undefined>(undefined);
+  const [accountId, setAccountId] = useState<string | undefined>(undefined);
   const [now, setNow] = useState(Date.now());
 
   useFocusEffect(
@@ -139,11 +156,15 @@ export default function CardSmsInboxScreen() {
   };
 
   const openSheet = (entry: SmsInboxEntry) => {
+    const p = entry.parsed;
     setSelected(entry);
-    setKind(entry.parsed.kind === 'payment' ? 'payment' : 'spend');
-    setAmountInput(entry.parsed.amountPaise != null ? String(entry.parsed.amountPaise / 100) : '');
-    setMerchantInput(entry.parsed.merchant ?? '');
-    setCardId(findCardForSms(cards, entry.parsed)?.id);
+    setKind(p.kind === 'payment' ? 'payment' : p.kind === 'balance' ? 'balance' : 'spend');
+    // A balance alert carries the account balance, not a spend amount.
+    const paise = p.kind === 'balance' ? (p.availableBalancePaise ?? p.amountPaise) : p.amountPaise;
+    setAmountInput(paise != null ? String(paise / 100) : '');
+    setMerchantInput(p.merchant ?? '');
+    setCardId(findCardForSms(cards, p)?.id);
+    setAccountId(findAccountForSms(accounts, p)?.id);
   };
 
   const saveSheet = () => {
@@ -153,11 +174,16 @@ export default function CardSmsInboxScreen() {
       alert('Enter a valid amount');
       return;
     }
+    if (kind === 'balance' && !accountId) {
+      alert('Pick the bank account this balance belongs to');
+      return;
+    }
     applySmsEntry(selected.id, {
       kind,
       amountPaise: Math.round(amount * 100),
       merchant: merchantInput.trim() || null,
-      cardId,
+      cardId: kind === 'balance' ? undefined : cardId,
+      accountId: kind === 'balance' ? accountId : undefined,
     }, user?.id);
     setSelected(null);
   };
@@ -301,22 +327,34 @@ export default function CardSmsInboxScreen() {
               </View>
               <View style={styles.rowMain}>
                 <Text style={styles.rowTitle} numberOfLines={1}>
-                  {entry.parsed.merchant ?? entry.parsed.issuer ?? 'Bank message'}
+                  {entryTitle(entry)}
                 </Text>
                 <Text style={styles.rowSub} numberOfLines={1}>
                   {[
-                    entry.parsed.cardLast4 ? `•••• ${entry.parsed.cardLast4}` : null,
+                    entry.parsed.accountLast4
+                      ? `A/c •••• ${entry.parsed.accountLast4}`
+                      : entry.parsed.cardLast4
+                        ? `•••• ${entry.parsed.cardLast4}`
+                        : null,
                     formatWhen(entry.parsed.receivedAt),
                     entry.note ?? null,
                   ].filter(Boolean).join(' · ')}
                 </Text>
               </View>
               <View style={styles.rowRight}>
-                {entry.parsed.amountPaise != null && (
-                  <Text style={styles.rowAmount}>{formatPaise(entry.parsed.amountPaise)}</Text>
-                )}
+                {entry.parsed.kind === 'balance'
+                  ? entry.parsed.availableBalancePaise != null && (
+                      <Text style={styles.rowAmount}>{formatPaise(entry.parsed.availableBalancePaise)}</Text>
+                    )
+                  : entry.parsed.amountPaise != null && (
+                      <Text style={styles.rowAmount}>{formatPaise(entry.parsed.amountPaise)}</Text>
+                    )}
                 <Text style={styles.rowStatus}>
-                  {entry.status === 'needs_review' ? 'Needs details' : 'Confirm'}
+                  {entry.parsed.kind === 'balance'
+                    ? 'Balance'
+                    : entry.status === 'needs_review'
+                      ? 'Needs details'
+                      : 'Confirm'}
                 </Text>
               </View>
             </PressScale>
@@ -334,10 +372,11 @@ export default function CardSmsInboxScreen() {
               </View>
               <View style={styles.rowMain}>
                 <Text style={styles.rowTitle} numberOfLines={1}>
-                  {entry.parsed.merchant ?? entry.parsed.issuer ?? 'Bank message'}
+                  {entryTitle(entry)}
                 </Text>
                 <Text style={styles.rowSub} numberOfLines={1}>
                   {[
+                    entry.parsed.accountLast4 ? `A/c •••• ${entry.parsed.accountLast4}` : null,
                     entry.parsed.cardLast4 ? `•••• ${entry.parsed.cardLast4}` : null,
                     formatWhen(entry.parsed.receivedAt),
                   ].filter(Boolean).join(' · ')}
@@ -363,76 +402,156 @@ export default function CardSmsInboxScreen() {
 
       <Modal
         visible={!!selected}
-        transparent
-        animationType="none"
+        animationType="slide"
+        statusBarTranslucent
         onRequestClose={() => setSelected(null)}
       >
-        <KeyboardAvoidingView style={styles.sheetOverlay} behavior="padding">
-          <View style={styles.sheet}>
-            <Text style={styles.sheetTitle}>Confirm message</Text>
-            <Text style={styles.sheetSub} numberOfLines={2}>
-              {selected?.parsed.redactedBody}
-            </Text>
-
-            <Text style={styles.sheetLabel}>TYPE</Text>
-            <View style={styles.kindRow}>
-              {(['spend', 'payment'] as const).map((k) => (
-                <PressScale
-                  key={k}
-                  onPress={() => setKind(k)}
-                  style={[styles.kindBtn, kind === k && styles.kindBtnActive]}
-                >
-                  <Text style={[styles.kindText, kind === k && styles.kindTextActive]}>
-                    {k === 'spend' ? 'Spend' : 'Payment'}
-                  </Text>
-                </PressScale>
-              ))}
+        <View style={[styles.sheetOverlay, { paddingTop: STATUS_BAR_TOP_INSET }]}>
+          <KeyboardAvoidingView style={styles.sheetFlex} behavior="padding">
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>Confirm message</Text>
+              <PressScale
+                onPress={() => setSelected(null)}
+                scale={0.9}
+                style={styles.sheetClose}
+                accessibilityLabel="Close"
+              >
+                <Ionicons name="close" size={22} color={mc.text} />
+              </PressScale>
             </View>
 
-            <Text style={styles.sheetLabel}>AMOUNT (₹)</Text>
-            <TextInput
-              style={styles.sheetInput}
-              value={amountInput}
-              onChangeText={(t) => setAmountInput(sanitizeMoneyInput(t))}
-              keyboardType="decimal-pad"
-              placeholder="0.00"
-              placeholderTextColor={mc.textGhost}
-              maxLength={12}
-            />
-
-            {kind === 'spend' && (
-              <>
-                <Text style={styles.sheetLabel}>MERCHANT</Text>
-                <TextInput
-                  style={styles.sheetInput}
-                  value={merchantInput}
-                  onChangeText={setMerchantInput}
-                  placeholder="Merchant"
-                  placeholderTextColor={mc.textGhost}
-                />
-              </>
-            )}
-
-            <Text style={styles.sheetLabel}>CARD</Text>
             <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.cardChips}
+              style={styles.sheetFlex}
+              contentContainerStyle={styles.sheetBody}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
             >
-              {cards.map((c) => (
-                <PressScale
-                  key={c.id}
-                  onPress={() => setCardId(c.id)}
-                  style={[styles.cardChip, cardId === c.id && styles.cardChipActive]}
-                >
-                  <Text
-                    style={[styles.cardChipText, cardId === c.id && styles.cardChipTextActive]}
-                    numberOfLines={1}
-                  >
-                    {c.name} •••• {c.endingWith}
+              {/* The full message, unclipped and readable */}
+              <View style={styles.messageCard}>
+                <View style={styles.messageMeta}>
+                  <Ionicons
+                    name={selected ? kindIcon(selected) : 'mail-outline'}
+                    size={14}
+                    color={mc.textDim}
+                  />
+                  <Text style={styles.messageMetaText} numberOfLines={1}>
+                    {[selected?.parsed.issuer, selected?.parsed.sender].filter(Boolean).join(' · ')}
                   </Text>
-                </PressScale>
-              ))}
+                  <Text style={styles.messageMetaText}>
+                    {selected ? formatWhen(selected.parsed.receivedAt) : ''}
+                  </Text>
+                </View>
+                <Text style={styles.messageText} selectable>
+                  {selected?.parsed.redactedBody}
+                </Text>
+              </View>
+
+              <Text style={styles.sheetLabel}>TYPE</Text>
+              <View style={styles.kindRow}>
+                {(selected?.parsed.kind === 'balance' || selected?.parsed.availableBalancePaise != null
+                  ? (['balance', 'spend', 'payment'] as const)
+                  : (['spend', 'payment'] as const)
+                ).map((k) => (
+                  <PressScale
+                    key={k}
+                    onPress={() => setKind(k)}
+                    style={[styles.kindBtn, kind === k && styles.kindBtnActive]}
+                    accessibilityRole="radio"
+                  >
+                    <Ionicons
+                      name={
+                        k === 'balance'
+                          ? 'wallet-outline'
+                          : k === 'spend'
+                            ? 'card-outline'
+                            : 'arrow-down-circle-outline'
+                      }
+                      size={15}
+                      color={kind === k ? mc.text : mc.textDim}
+                    />
+                    <Text style={[styles.kindText, kind === k && styles.kindTextActive]}>
+                      {k === 'balance' ? 'Balance' : k === 'spend' ? 'Spend' : 'Payment'}
+                    </Text>
+                  </PressScale>
+                ))}
+              </View>
+
+              <Text style={styles.sheetLabel}>
+                {kind === 'balance' ? 'ACCOUNT BALANCE (₹)' : 'AMOUNT (₹)'}
+              </Text>
+              <TextInput
+                style={styles.sheetInput}
+                value={amountInput}
+                onChangeText={(t) => setAmountInput(sanitizeMoneyInput(t))}
+                keyboardType="decimal-pad"
+                placeholder="0.00"
+                placeholderTextColor={mc.textGhost}
+                maxLength={12}
+              />
+
+              {kind === 'balance' ? (
+                <>
+                  <Text style={styles.sheetLabel}>BANK ACCOUNT</Text>
+                  {accounts.length === 0 ? (
+                    <Text style={styles.sheetHint}>
+                      No bank accounts yet. Add one under Finance → Bank accounts.
+                    </Text>
+                  ) : (
+                    <View style={styles.cardChips}>
+                      {accounts.map((a) => (
+                        <PressScale
+                          key={a.id}
+                          onPress={() => setAccountId(a.id)}
+                          style={[styles.cardChip, accountId === a.id && styles.cardChipActive]}
+                        >
+                          <Text
+                            style={[styles.cardChipText, accountId === a.id && styles.cardChipTextActive]}
+                            numberOfLines={1}
+                          >
+                            {a.title}
+                          </Text>
+                        </PressScale>
+                      ))}
+                    </View>
+                  )}
+                  <Text style={styles.sheetHint}>
+                    Sets that account's balance to the amount above (it replaces the old balance, it does not add to it).
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.sheetLabel}>MERCHANT</Text>
+                  <TextInput
+                    style={styles.sheetInput}
+                    value={merchantInput}
+                    onChangeText={setMerchantInput}
+                    placeholder="Merchant"
+                    placeholderTextColor={mc.textGhost}
+                  />
+
+                  <Text style={styles.sheetLabel}>CARD</Text>
+                  {cards.length === 0 ? (
+                    <Text style={styles.sheetHint}>No cards yet. Add one under Finance → Credit cards.</Text>
+                  ) : (
+                    <View style={styles.cardChips}>
+                      {cards.map((c) => (
+                        <PressScale
+                          key={c.id}
+                          onPress={() => setCardId(c.id)}
+                          style={[styles.cardChip, cardId === c.id && styles.cardChipActive]}
+                        >
+                          <Text
+                            style={[styles.cardChipText, cardId === c.id && styles.cardChipTextActive]}
+                            numberOfLines={1}
+                          >
+                            {c.name} •••• {c.endingWith}
+                          </Text>
+                        </PressScale>
+                      ))}
+                    </View>
+                  )}
+                </>
+              )}
             </ScrollView>
 
             <View style={styles.sheetButtons}>
@@ -443,8 +562,8 @@ export default function CardSmsInboxScreen() {
                 <Text style={styles.sheetBtnSaveText}>Save</Text>
               </PressScale>
             </View>
-          </View>
-        </KeyboardAvoidingView>
+          </KeyboardAvoidingView>
+        </View>
       </Modal>
     </Screen>
   );

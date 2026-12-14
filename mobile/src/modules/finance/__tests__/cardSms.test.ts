@@ -84,6 +84,32 @@ describe('cardSms — HSBC', () => {
   });
 });
 
+describe('cardSms — bank account balance', () => {
+  const HDFC_BALANCE =
+    'Available Bal in HDFC Bank A/c XX0955 as on yesterday:13-DEC-26 is INR 4,513.60. Cheques are subject to clearing.';
+
+  it('parses an A/c balance alert as a balance, not a card spend', () => {
+    const p = parseCardSms(raw(HDFC_BALANCE, 'HDFCBK'), NOW);
+    expect(p.issuer).toBe('HDFC Bank');
+    expect(p.accountLast4).toBe('0955');
+    expect(p.cardLast4).toBeNull();
+    expect(p.kind).toBe('balance');
+    expect(p.availableBalancePaise).toBe(451360);
+    expect(p.amountPaise).toBeNull();
+    expect(p.merchant).toBeNull();
+    expect(p.confidence).toBe('high');
+  });
+
+  it('keeps a full card number out of the account field', () => {
+    const p = parseCardSms(
+      raw('Your HDFC Bank Credit Card 4026 9412 3456 7890 has available limit INR 5,000.', 'HDFCBK'),
+      NOW,
+    );
+    expect(p.accountLast4).toBeNull();
+    expect(p.cardLast4).toBe('7890');
+  });
+});
+
 describe('cardSms — OTP security', () => {
   it('detects an OTP and never keeps the code', () => {
     const p = parseCardSms(raw(HDFC_OTP, 'HDFCBK'), NOW);

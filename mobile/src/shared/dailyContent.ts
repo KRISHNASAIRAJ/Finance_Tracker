@@ -32,8 +32,6 @@ export const QUOTES: DailyQuote[] = [
   { text: 'Surround yourself with people who are growing.', source: 'You' },
   { text: 'Understand things, have an opinion, then build — which needs sacrifice.', source: 'You' },
   { text: 'Sit and speak with yourself for 10–30 minutes daily.', source: 'You' },
-  { text: 'Consistency compounds. Small daily wins beat rare big bursts.', source: 'Meridian' },
-  { text: 'Discipline is choosing what you want most over what you want now.', source: 'Meridian' },
   { text: 'Steeple your hands, boost your confidence, and project calm authority.', source: 'You' },
   { text: 'Balance consistent income with inconsistent opportunities — that is where growth begins.', source: 'You' },
 ];

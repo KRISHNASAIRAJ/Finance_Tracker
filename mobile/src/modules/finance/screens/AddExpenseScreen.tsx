@@ -34,6 +34,7 @@ import {
   PressScale,
   Rise,
   Screen,
+  Toggle,
   TopBar,
 } from '../../../shared/components/meridian';
 import { useFinanceStore } from '../store';
@@ -69,6 +70,10 @@ export default function AddExpenseScreen() {
   const addTransaction = useFinanceStore((state) => state.addTransaction);
   const accounts = useFinanceStore((state) => state.accounts);
   const cards = useFinanceStore((state) => state.cards);
+  const wallets = useFinanceStore((state) => state.wallets);
+  const editAccountBalance = useFinanceStore((state) => state.editAccountBalance);
+  const editCard = useFinanceStore((state) => state.editCard);
+  const setWalletAmount = useFinanceStore((state) => state.setWalletAmount);
   const categoryBudgets = useFinanceStore((state) => state.categoryBudgets);
   const transactions = useFinanceStore((state) => state.transactions);
   const { user } = useAuth();
@@ -81,8 +86,11 @@ export default function AddExpenseScreen() {
   const [isManualCategory, setIsManualCategory] = useState(false);
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [showDateTimePicker, setShowDateTimePicker] = useState(false);
-  const [paymentMode, setPaymentMode] = useState<'upi' | 'card'>('card');
+  const [paymentMode, setPaymentMode] = useState<'upi' | 'card' | 'wallet'>('card');
   const [selectedPaymentAccount, setSelectedPaymentAccount] = useState<string>('');
+  const [selectedWalletId, setSelectedWalletId] = useState<string>('');
+  // Off by default: saving a transaction never moves money unless asked.
+  const [deductFromBalance, setDeductFromBalance] = useState(false);
   const [showPaymentDropdown, setShowPaymentDropdown] = useState(false);
   const [categoriesExpanded, setCategoriesExpanded] = useState(false);
   const [scanning, setScanning] = useState(false);
@@ -124,6 +132,7 @@ export default function AddExpenseScreen() {
     : null;
   const primaryAccount =
     accounts.find((a) => a.id === selectedPaymentAccount) ?? accounts[0];
+  const selectedWallet = wallets.find((w) => w.id === selectedWalletId);
 
   // Most-used categories first (ranked from the user's own history), so the
   // six visible chips are always the ones they reach for most.
@@ -266,9 +275,11 @@ export default function AddExpenseScreen() {
     if (!expenseName.trim()) { alert('Please enter an expense/income name'); return; }
 
     const amountInPaise = Math.round(rawVal * 100);
-    const accountName = paymentMode === 'upi'
-      ? (accounts.find(a => a.id === selectedPaymentAccount)?.title || 'UPI')
-      : (cards.find(c => c.id === effectiveCardId)?.name || 'Card');
+    const paymentTarget = paymentMode === 'upi'
+      ? (accounts.find((a) => a.id === selectedPaymentAccount)?.title || 'UPI')
+      : paymentMode === 'wallet'
+        ? (selectedWallet?.name || 'Wallet')
+        : (cards.find((c) => c.id === effectiveCardId)?.name || 'Card');
     const newId = addTransaction({
       type: transactionType,
       amount: amountInPaise,
@@ -277,8 +288,29 @@ export default function AddExpenseScreen() {
       notes: expenseName.trim() + (notes.trim() ? ` — ${notes.trim()}` : ''),
       source: 'manual',
       date: selectedDate.toISOString(),
-      paymentMode: paymentMode === 'upi' ? `upi:${accountName}` : `card:${accountName}`,
+      paymentMode: `${paymentMode}:${paymentTarget}`,
     }, user?.id);
+
+    // Optional balance update from the same save: the toggle decides whether
+    // this transaction moves money, and the remaining amount is recomputed
+    // from the current balance.
+    if (isExpense && deductFromBalance) {
+      if (paymentMode === 'upi' && selectedPaymentAccount) {
+        const acc = accounts.find((a) => a.id === selectedPaymentAccount);
+        if (acc) editAccountBalance(acc.id, Math.max(0, acc.amount - amountInPaise), user?.id);
+      } else if (paymentMode === 'card' && effectiveCardId) {
+        const card = cards.find((c) => c.id === effectiveCardId);
+        if (card) {
+          editCard(card.id, {
+            balance: card.balance + amountInPaise,
+            currentOutstanding: (card.currentOutstanding ?? card.balance) + amountInPaise,
+          }, user?.id);
+        }
+      } else if (paymentMode === 'wallet' && selectedWalletId) {
+        const w = wallets.find((x) => x.id === selectedWalletId);
+        if (w) setWalletAmount(w.id, Math.max(0, w.amount - amountInPaise), user?.id);
+      }
+    }
 
     navigation.replace('ExpenseConfirmation', { transactionId: newId });
   };
@@ -572,7 +604,7 @@ export default function AddExpenseScreen() {
                 <>
                   <Label style={styles.fieldLabel}>PAYMENT MODE</Label>
                   <View style={styles.segmented}>
-                    {(['upi', 'card'] as const).map((m) => {
+                    {(['upi', 'card', 'wallet'] as const).map((m) => {
                       const active = paymentMode === m;
                       return (
                         <PressScale
@@ -581,10 +613,12 @@ export default function AddExpenseScreen() {
                           scale={0.97}
                           wrapStyle={{ flex: 1 }}
                           style={[styles.segment, active && styles.segmentActive]}
-                          accessibilityLabel={m === 'upi' ? 'Pay with UPI' : 'Pay with card'}
+                          accessibilityLabel={
+                            m === 'upi' ? 'Pay with UPI' : m === 'card' ? 'Pay with card' : 'Pay with wallet'
+                          }
                         >
                           <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                            {m === 'upi' ? 'UPI' : 'Card'}
+                            {m === 'upi' ? 'UPI' : m === 'card' ? 'Card' : 'Wallet'}
                           </Text>
                         </PressScale>
                       );
@@ -621,6 +655,23 @@ export default function AddExpenseScreen() {
                           <Text style={styles.accountSub}>
                             •••• {selectedCard.endingWith}
                             {daysUntilDue !== null ? ` · due in ${daysUntilDue} day${daysUntilDue === 1 ? '' : 's'}` : ''}
+                          </Text>
+                        ) : null}
+                      </View>
+                      <Ionicons name={showPaymentDropdown ? 'chevron-up' : 'chevron-down'} size={17} color={mc.textDim} />
+                    </PressScale>
+                  )}
+
+                  {paymentMode === 'wallet' && (
+                    <PressScale style={styles.accountRow} scale={0.99} onPress={() => setShowPaymentDropdown((v) => !v)} accessibilityLabel="Choose wallet">
+                      <IconTile icon="wallet-outline" color={mc.mint} background={mc.mintDim} size={38} />
+                      <View style={styles.accountMain}>
+                        <Text style={styles.accountName} numberOfLines={1}>
+                          {selectedWallet?.name ?? 'Select wallet'}
+                        </Text>
+                        {selectedWallet ? (
+                          <Text style={styles.accountSub}>
+                            Balance ₹{(selectedWallet.amount / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                           </Text>
                         ) : null}
                       </View>
@@ -698,6 +749,26 @@ export default function AddExpenseScreen() {
                   })}
                 </View>
               )}
+              {showPaymentDropdown && isExpense && paymentMode === 'wallet' && (
+                <View style={styles.dropdown}>
+                  {wallets.map((w) => {
+                    const active = selectedWalletId === w.id;
+                    return (
+                      <PressScale
+                        key={w.id}
+                        style={[styles.dropdownRow, active && styles.dropdownRowActive]}
+                        onPress={() => { setSelectedWalletId(w.id); setShowPaymentDropdown(false); }}
+                        scale={0.99}
+                      >
+                        <Text style={[styles.dropdownText, active && { color: mc.redSoft }]}>{w.name}</Text>
+                        <Text style={styles.dropdownMeta}>
+                          ₹{(w.amount / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                        </Text>
+                      </PressScale>
+                    );
+                  })}
+                </View>
+              )}
               {showPaymentDropdown && !isExpense && (
                 <View style={styles.dropdown}>
                   {accounts.map((acc) => {
@@ -716,6 +787,23 @@ export default function AddExpenseScreen() {
                       </PressScale>
                     );
                   })}
+                </View>
+              )}
+              {isExpense && (
+                <View style={styles.deductRow}>
+                  <View style={styles.deductMain}>
+                    <Text style={styles.deductTitle}>Deduct from balance</Text>
+                    <Text style={styles.deductSub}>
+                      {paymentMode === 'card'
+                        ? 'Adds this amount to the card outstanding'
+                        : 'Subtracts this amount from the selected balance'}
+                    </Text>
+                  </View>
+                  <Toggle
+                    value={deductFromBalance}
+                    onChange={setDeductFromBalance}
+                    accessibilityLabel="Deduct from balance"
+                  />
                 </View>
               )}
             </View>
@@ -982,6 +1070,20 @@ const styles = StyleSheet.create({
     color: mc.text,
     maxWidth: 180,
   },
+
+  // Deduct-from-balance toggle
+  deductRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: mc.card,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  deductMain: { flex: 1, minWidth: 0 },
+  deductTitle: { fontSize: 14, fontWeight: '500', color: mc.text },
+  deductSub: { fontSize: 11.5, color: mc.textDim, marginTop: 2, lineHeight: 16 },
 
   // Date & time
   dateTimeRow: {

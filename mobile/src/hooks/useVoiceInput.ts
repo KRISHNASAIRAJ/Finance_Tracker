@@ -128,6 +128,13 @@ export function useVoiceInput(opts: {
       callbacks.current.onError?.('not-supported');
       return;
     }
+    // A second tap (or a retry after an error) must not collide with a live
+    // session: the recognizer refuses to start twice ("busy").
+    try {
+      await mod.stop();
+    } catch {
+      /* nothing was running */
+    }
     try {
       const perm = await mod.requestPermissionsAsync();
       if (!perm?.granted) {

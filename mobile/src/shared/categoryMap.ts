@@ -17,6 +17,7 @@ export interface Category {
 export const EXPENSE_CATEGORIES: Category[] = [
   { name: "Food & Dining",       icon: "silverware-fork-knife",       color: "#ffb2b9" },
   { name: "Grocery",             icon: "basket",                      color: "#5ee6ff" },
+  { name: "Kitchen",             icon: "pot-steam",                   color: "#fbbf24" },
   { name: "Fuel",                icon: "gas-station",                 color: "#ea6479" },
   { name: "Vehicle Maintenance", icon: "car-wrench",                  color: "#59d6c7" },
   { name: "Travel",              icon: "airplane",                    color: "#d0bcff" },
@@ -180,6 +181,7 @@ const INCOME_RULES: Array<[string[], string]> = [
 
 const EXPENSE_RULES: Array<[string[], string]> = [
   [["instamart", "zepto", "blinkit", "bigbasket", "amazonnow", "grocery", "kirana", "vegetables", "market"], "Grocery"],
+  [["kitchen", "utensil", "cookware", "vessel", "mixer", "grinder", "nonstick", "kadai", "cooker", "stove"], "Kitchen"],
   [["swiggy", "zomato", "restaurant", "food", "pizza", "burger", "cafe", "tiffin", "lunch", "dinner", "breakfast", "dosa", "biryani", "idly", "chapati", "rice", "kachori", "samosa", "puri", "paratha", "starbucks", "coffee", "tea", "ccd", "costa", "chaayos", "chai"], "Food & Dining"],
   [["petrol", "fuel", "diesel", "hp", "bpcl", "ioc"], "Fuel"],
   [["service", "oil change", "engine oil", "spare", "puncture", "chain lube", "brake", "tyre", "battery", "puc"], "Vehicle Maintenance"],

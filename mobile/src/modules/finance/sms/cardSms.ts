@@ -19,6 +19,7 @@ export type CardSmsKind =
   | 'declined'
   | 'otp'
   | 'statement'
+  | 'balance'
   | 'unknown';
 
 export type SmsConfidence = 'high' | 'medium' | 'low';
@@ -42,6 +43,8 @@ export interface ParsedCardSms {
   issuer: string | null;
   bankKey: string | null;
   cardLast4: string | null;
+  /** Bank-account last four ("A/c XX0955") when the message is about an account. */
+  accountLast4: string | null;
   kind: CardSmsKind;
   /** Transaction / payment amount in paise. */
   amountPaise: number | null;
@@ -238,13 +241,19 @@ export function extractCardLast4(text: string): string | null {
     /\bXX+(\d{4})\b/i,
     /\b[*•xX]{2,}\s*(\d{4})\b/,
     /card\s*(?:no\.?|number)?\s*[:-]?\s*(?:xx+|\*+)?\s*(\d{4})\b/i,
-    /(?:a\/c|account)\s*(?:no\.?)?\s*(?:xx+|\*+)?(\d{4})\b/i,
   ];
   for (const re of patterns) {
     const m = re.exec(text);
     if (m) return m[1];
   }
   return null;
+}
+
+/** Bank-account last four ("A/c XX0955", "account ending 0955"), never more. */
+export function extractAccountLast4(text: string): string | null {
+  const m =
+    /(?:a\/c|account)\s*(?:no\.?)?\s*(?:ending\s*(?:with|in)?\s*)?(?:xx+|\*+|x+)?\s*(\d{4})\b/i.exec(text);
+  return m ? m[1] : null;
 }
 
 /** First currency-marked amount that is not a balance/limit figure. */
@@ -263,6 +272,12 @@ export function extractTransactionAmount(text: string): number | null {
 
 function extractMoneyNear(text: string, re: RegExp): number | null {
   const m = re.exec(text);
+  return m ? toPaise(m[1]) : null;
+}
+
+/** First currency-marked amount anywhere in the text. */
+function firstCurrencyAmount(text: string): number | null {
+  const m = /(?:₹|INR|Rs\.?)\s*([\d,]+(?:\.\d{1,2})?)/i.exec(text);
   return m ? toPaise(m[1]) : null;
 }
 
@@ -303,17 +318,28 @@ export function detectKind(text: string, otp: boolean): CardSmsKind {
   if (/\b(credited|deposited)\b/i.test(text)) {
     return 'credit';
   }
+  // A pure balance alert ("Available Bal in HDFC Bank A/c XX0955 … is INR …")
+  // carries no transaction at all. Checked after every transaction verb so a
+  // spend that merely mentions the available balance stays a spend.
+  if (
+    /\b(available|avl)\.?\s*bal(?:ance)?\b/i.test(text) ||
+    (/\ba\/c\b/i.test(text) && /\bbal(?:ance)?\b/i.test(text))
+  ) {
+    return 'balance';
+  }
   return 'unknown';
 }
 
-const MERCHANT_STOP_WORDS = /^(your|the|a|an|account|card|credit|debit|bank|sbi|hdfc|icici|axis|kotak|hsbc)\b/i;
+const MERCHANT_STOP_WORDS = /^(your|the|a|an|account|card|credit|debit|bank|sbi|hdfc|icici|axis|kotak|hsbc|clearing|cheque)\b/i;
 
 /** Merchant / payee name after "at", "to" or "towards". */
 export function extractMerchant(text: string): string | null {
   const cleaned = text
     .replace(/\btrxn\.?[\s\S]*$/i, ' ')
     .replace(/\bto\s+report[\s\S]*$/i, ' ')
-    .replace(/\bfor\s+more[\s\S]*$/i, ' ');
+    .replace(/\bfor\s+more[\s\S]*$/i, ' ')
+    // Bank boilerplate that follows the real content.
+    .replace(/\b(?:cheques?|subject\s+to|clearing)\b[\s\S]*$/i, ' ');
   const patterns: RegExp[] = [
     /\bat\s+([A-Za-z0-9][A-Za-z0-9&*.'_\- ]{1,42}?)(?:\s+on\s|\s*,|\s*\.|$)/i,
     /\btowards\s+([A-Za-z0-9][A-Za-z0-9&*.'_\- ]{1,42}?)(?:\s+on\s|\s*,|\s*\.|$)/i,
@@ -354,13 +380,18 @@ export function parseCardSms(raw: RawCardSms, now: Date = new Date()): ParsedCar
   }
 
   // Extract the last four from the ORIGINAL text, then scrub everything.
-  const cardLast4 = extractCardLast4(body);
+  // An A/c number is an account, not a card: keep the two apart so a bank
+  // balance alert can never be applied to a credit card.
+  const accountLast4 = extractAccountLast4(body);
+  const cardLast4 = accountLast4 ? null : extractCardLast4(body);
   const redactedBody = redactSensitive(body);
   const kind = detectKind(redactedBody, otp);
 
-  const amountPaise = otp ? null : extractTransactionAmount(redactedBody);
+  const amountPaise = otp || kind === 'balance' ? null : extractTransactionAmount(redactedBody);
   const availableLimitPaise = extractMoneyNear(redactedBody, AVAILABLE_LIMIT_RE);
-  const availableBalancePaise = extractMoneyNear(redactedBody, AVAILABLE_BALANCE_RE);
+  const availableBalancePaise =
+    extractMoneyNear(redactedBody, AVAILABLE_BALANCE_RE) ??
+    (kind === 'balance' ? firstCurrencyAmount(redactedBody) : null);
   const billAmountPaise = extractMoneyNear(redactedBody, BILL_AMOUNT_RE);
   const minimumDuePaise = extractMoneyNear(redactedBody, MIN_DUE_RE);
   const dueDateMatch = DUE_DATE_RE.exec(redactedBody);
@@ -370,7 +401,8 @@ export function parseCardSms(raw: RawCardSms, now: Date = new Date()): ParsedCar
   const istDay = new Date(raw.receivedAt + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const eventDate = parseSmsDate(redactedBody, now) ?? istDay;
 
-  const merchant = otp ? null : extractMerchant(redactedBody);
+  // A balance alert has no merchant; "subject to clearing" is boilerplate.
+  const merchant = otp || kind === 'balance' ? null : extractMerchant(redactedBody);
 
   let confidence: SmsConfidence = 'low';
   if (bankKey && (amountPaise != null || kind === 'otp')) {
@@ -381,6 +413,8 @@ export function parseCardSms(raw: RawCardSms, now: Date = new Date()): ParsedCar
   // A statement carries its own amounts (bill + minimum due), so a parsed
   // statement is as good as a spend even though `amountPaise` is null.
   if (kind === 'statement' && billAmountPaise != null && bankKey) confidence = 'high';
+  // A balance alert is an absolute figure: safe to apply when it was read.
+  if (kind === 'balance' && availableBalancePaise != null && bankKey) confidence = 'high';
 
   return {
     id: raw.id,
@@ -390,6 +424,7 @@ export function parseCardSms(raw: RawCardSms, now: Date = new Date()): ParsedCar
     issuer,
     bankKey,
     cardLast4,
+    accountLast4,
     kind,
     amountPaise,
     merchant,
@@ -415,7 +450,7 @@ export function smsFingerprint(parsed: ParsedCardSms): string {
   return [
     parsed.kind,
     parsed.amountPaise ?? '',
-    parsed.cardLast4 ?? '',
+    parsed.cardLast4 ?? parsed.accountLast4 ?? '',
     parsed.eventDate,
     bucket,
   ].join('|');
@@ -431,6 +466,7 @@ export function smsKindLabel(kind: CardSmsKind): string {
     case 'declined': return 'Declined';
     case 'otp': return 'OTP';
     case 'statement': return 'Statement';
+    case 'balance': return 'Balance';
     default: return 'Message';
   }
 }

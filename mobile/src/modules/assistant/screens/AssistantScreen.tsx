@@ -192,6 +192,13 @@ export default function AssistantScreen() {
   }, [messages, phase, interim]);
 
   const voice = useVoiceInput({
+    // Same recognizer setup as the working meal dictation: the Google
+    // on-device engine, Indian English with Hinglish switching when the
+    // offline packs exist, and formatted transcripts.
+    lang: 'en-IN',
+    languageSwitch: ['en-IN', 'hi-IN'],
+    preferGoogleService: true,
+    addsPunctuation: true,
     onFinal: (text) => {
       setInterim('');
       void send(text);
@@ -615,12 +622,17 @@ export default function AssistantScreen() {
         ) : null}
 
         <View style={styles.previewActions}>
-          <PressScale onPress={confirmPreview} style={[styles.footerBtn, styles.footerBtnPrimary]}>
-            <Text style={styles.footerBtnPrimaryText}>{primaryLabel}</Text>
+          <PressScale
+            onPress={confirmPreview}
+            wrapStyle={{ flex: 1 }}
+            style={[styles.footerBtn, styles.footerBtnPrimary]}
+          >
+            <Text style={styles.footerBtnPrimaryText} numberOfLines={1}>{primaryLabel}</Text>
           </PressScale>
           {!editingPreview ? (
             <PressScale
               onPress={() => setEditingPreview(true)}
+              wrapStyle={{ flex: 1 }}
               style={[styles.footerBtn, styles.footerBtnSecondary]}
             >
               <Text style={styles.footerBtnSecondaryText}>Edit</Text>
@@ -688,7 +700,11 @@ export default function AssistantScreen() {
         ) : null}
         <View style={styles.doneActions}>
           {done.undo ? (
-            <PressScale onPress={handleUndo} style={[styles.footerBtn, styles.footerBtnSecondary]}>
+            <PressScale
+              onPress={handleUndo}
+              wrapStyle={{ flex: 1 }}
+              style={[styles.footerBtn, styles.footerBtnSecondary]}
+            >
               <Text style={styles.footerBtnSecondaryText}>Undo</Text>
             </PressScale>
           ) : null}
@@ -700,6 +716,7 @@ export default function AssistantScreen() {
               setEditingPreview(false);
               setPhase('idle');
             }}
+            wrapStyle={{ flex: 1 }}
             style={[styles.footerBtn, done.undo ? styles.footerBtnSecondary : styles.footerBtnPrimary]}
           >
             <Text style={done.undo ? styles.footerBtnSecondaryText : styles.footerBtnPrimaryText}>Done</Text>

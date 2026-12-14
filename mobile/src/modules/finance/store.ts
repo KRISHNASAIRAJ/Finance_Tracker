@@ -540,9 +540,13 @@ export interface SmsInboxEntry {
   status: 'pending' | 'applied' | 'ignored' | 'needs_review';
   createdAt: string;
   applied?: {
-    cardId: string;
+    cardId?: string;
+    /** Bank account the message updated (balance alerts). */
+    accountId?: string;
     transactionId?: string;
-    previousCard: SmsAppliedCardState;
+    previousCard?: SmsAppliedCardState;
+    /** The account balance before the update, for exact undo. */
+    previousAccountAmount?: number;
   };
   note?: string;
 }
@@ -550,9 +554,11 @@ export interface SmsInboxEntry {
 /** The user's corrections in the review sheet. */
 export interface SmsEntryPatch {
   cardId?: string;
+  /** Bank account target for balance alerts. */
+  accountId?: string;
   amountPaise?: number;
   merchant?: string | null;
-  kind?: 'spend' | 'payment';
+  kind?: 'spend' | 'payment' | 'balance';
   eventDate?: string;
 }
 
@@ -565,10 +571,19 @@ export interface SmsApplicationPlan {
   transaction?: Omit<Transaction, 'id' | 'date'> & { date?: string };
 }
 
+/** What applying one balance alert would do to a bank account. */
+export interface SmsAccountApplicationPlan {
+  account: BankAccount;
+  /** The absolute balance the message reports. */
+  balancePaise: number;
+}
+
 const SMS_DEDUPE_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 
 /** The card a message belongs to: last four first, then the only bank match. */
 export function findCardForSms(cards: CreditCard[], parsed: ParsedCardSms): CreditCard | null {
+  // "A/c XX0955" is a bank account, never a credit card.
+  if (parsed.accountLast4) return null;
   if (parsed.cardLast4) {
     const byLast4 = cards.filter((c) => c.endingWith === parsed.cardLast4);
     if (byLast4.length > 0) return byLast4[0];
@@ -581,6 +596,37 @@ export function findCardForSms(cards: CreditCard[], parsed: ParsedCardSms): Cred
     if (sameBank.length === 1) return sameBank[0];
   }
   return null;
+}
+
+/**
+ * The bank account a balance alert belongs to. Accounts store only a title
+ * (no number), so the bank name in the title is the match.
+ */
+export function findAccountForSms(accounts: BankAccount[], parsed: ParsedCardSms): BankAccount | null {
+  if (!parsed.bankKey) return null;
+  const word = parsed.bankKey.split('_')[0];
+  const sameBank = accounts.filter((a) => a.title.toLowerCase().includes(word));
+  return sameBank.length === 1 ? sameBank[0] : null;
+}
+
+/**
+ * Turn a balance alert into an absolute bank-account correction.
+ * Returns null when the message carries no readable balance or no account.
+ */
+export function planAccountSmsApplication(
+  parsed: ParsedCardSms,
+  accounts: BankAccount[],
+  overrideAccountId?: string,
+  overrideBalancePaise?: number,
+): SmsAccountApplicationPlan | null {
+  if (parsed.kind !== 'balance') return null;
+  const balance = overrideBalancePaise ?? parsed.availableBalancePaise;
+  if (balance == null || balance < 0) return null;
+  const account = overrideAccountId
+    ? accounts.find((a) => a.id === overrideAccountId)
+    : findAccountForSms(accounts, parsed);
+  if (!account) return null;
+  return { account, balancePaise: balance };
 }
 
 /** An OTP follow-up draft is named `otp_<question id>`; finishing it closes the question. */
@@ -1981,14 +2027,41 @@ export const useFinanceStore = create<FinanceState>()(
           kind: patch?.kind ?? entry.parsed.kind,
           eventDate: patch?.eventDate ?? entry.parsed.eventDate,
         };
-        const plan = planSmsApplication(merged, get().cards, get().transactions, patch?.cardId);
-        if (!plan) {
+
+        // Balance alerts update a bank account; everything else a card.
+        // A bank A/c message can never fall through to a credit card.
+        const accountPlan = planAccountSmsApplication(
+          merged, get().accounts, patch?.accountId, patch?.amountPaise,
+        );
+        const plan = accountPlan
+          ? null
+          : planSmsApplication(merged, get().cards, get().transactions, patch?.cardId);
+
+        if (!plan && !accountPlan) {
           set((s) => ({
             smsInbox: s.smsInbox.map((e) =>
               e.id === id ? { ...e, status: 'needs_review' } : e),
           }));
           return;
         }
+
+        if (accountPlan) {
+          const previousAccountAmount = accountPlan.account.amount;
+          get().editAccountBalance(accountPlan.account.id, accountPlan.balancePaise, userId);
+          set((s) => ({
+            smsInbox: s.smsInbox.map((e) =>
+              e.id === id
+                ? {
+                    ...e,
+                    status: 'applied',
+                    applied: { accountId: accountPlan.account.id, previousAccountAmount },
+                  }
+                : e),
+            otpQuestions: resolveOtpDraft(s.otpQuestions, id),
+          }));
+          return;
+        }
+        if (!plan) return;
 
         const previousCard = cardSnapshot(plan.card);
         let transactionId: string | undefined;
@@ -2016,8 +2089,12 @@ export const useFinanceStore = create<FinanceState>()(
         if (entry.applied.transactionId) {
           get().deleteTransaction(entry.applied.transactionId, userId);
         }
-        const card = get().cards.find((c) => c.id === entry.applied?.cardId);
-        if (card) get().editCard(card.id, entry.applied.previousCard, userId);
+        if (entry.applied.cardId && entry.applied.previousCard) {
+          get().editCard(entry.applied.cardId, entry.applied.previousCard, userId);
+        }
+        if (entry.applied.accountId && entry.applied.previousAccountAmount != null) {
+          get().editAccountBalance(entry.applied.accountId, entry.applied.previousAccountAmount, userId);
+        }
         set((s) => ({
           smsInbox: s.smsInbox.map((e) =>
             e.id === id ? { ...e, status: 'ignored', applied: undefined, note: 'Undone' } : e),
@@ -2046,6 +2123,7 @@ export const useFinanceStore = create<FinanceState>()(
         const parsed: ParsedCardSms = {
           id: draftId, source: 'sms', sender: 'OTP', receivedAt: question.at,
           issuer: question.issuer, bankKey: question.bankKey, cardLast4: question.cardLast4,
+          accountLast4: null,
           kind: 'spend', amountPaise: null, merchant: null,
           eventDate: new Date(question.at).toISOString().slice(0, 10),
           availableLimitPaise: null, availableBalancePaise: null,
