@@ -6,15 +6,18 @@
  * wait here for one tap. An OTP with no following transaction alert becomes
  * a "did the payment go through?" question.
  */
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
+  Platform,
   ScrollView,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
@@ -108,6 +111,12 @@ export default function CardSmsInboxScreen() {
   const [cardId, setCardId] = useState<string | undefined>(undefined);
   const [accountId, setAccountId] = useState<string | undefined>(undefined);
   const [now, setNow] = useState(Date.now());
+  const { height: windowHeight } = useWindowDimensions();
+  const insets = useContext(SafeAreaInsetsContext);
+  // Hard cap for the scrolling part of the sheet: even if a parent ever
+  // measures unbounded, the header + list + footer always fit on screen and
+  // the Save button can never be pushed off the bottom.
+  const sheetListMax = Math.max(240, windowHeight - STATUS_BAR_TOP_INSET - 190);
 
   useFocusEffect(
     useCallback(() => {
@@ -407,7 +416,10 @@ export default function CardSmsInboxScreen() {
         onRequestClose={() => setSelected(null)}
       >
         <View style={[styles.sheetOverlay, { paddingTop: STATUS_BAR_TOP_INSET }]}>
-          <KeyboardAvoidingView style={styles.sheetFlex} behavior="padding">
+          <KeyboardAvoidingView
+            style={styles.sheetFlex}
+            behavior={Platform.OS === 'android' ? 'height' : 'padding'}
+          >
             <View style={styles.sheetHeader}>
               <Text style={styles.sheetTitle}>Confirm message</Text>
               <PressScale
@@ -421,7 +433,7 @@ export default function CardSmsInboxScreen() {
             </View>
 
             <ScrollView
-              style={styles.sheetFlex}
+              style={[styles.sheetScroll, { maxHeight: sheetListMax }]}
               contentContainerStyle={styles.sheetBody}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
@@ -554,7 +566,7 @@ export default function CardSmsInboxScreen() {
               )}
             </ScrollView>
 
-            <View style={styles.sheetButtons}>
+            <View style={[styles.sheetButtons, { paddingBottom: 18 + (insets?.bottom ?? 0) }]}>
               <PressScale style={[styles.sheetBtn, styles.sheetBtnCancel]} onPress={() => setSelected(null)}>
                 <Text style={styles.sheetBtnCancelText}>Cancel</Text>
               </PressScale>

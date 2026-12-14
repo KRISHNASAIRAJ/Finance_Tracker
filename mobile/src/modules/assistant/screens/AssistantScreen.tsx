@@ -13,6 +13,8 @@ import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -752,11 +754,14 @@ export default function AssistantScreen() {
       </View>
 
       {/* This screen is a modal (dialog) window, which does not resize
-          with the keyboard like normal stack screens. The composer rides
-          the keyboard via KeyboardRisingComposer (UI-thread translateY),
-          so the input glides with the keys instead of hiding behind them
-          or snapping after a layout pass. */}
-      <View style={{ flex: 1 }}>
+          with the keyboard like normal stack screens. On Android the chat
+          area shrinks via KeyboardAvoidingView (height) so the composer
+          stays above the keys; on iOS KeyboardRisingComposer glides it
+          with the keyboard instead. */}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'android' ? 'height' : undefined}
+      >
         <ScrollView
           ref={scrollRef}
           contentContainerStyle={styles.chatScroll}
@@ -895,7 +900,7 @@ export default function AssistantScreen() {
         {voice.listening ? (
           <Text style={styles.listeningHint}>Listening… tap the mic again to stop.</Text>
         ) : null}
-      </View>
+      </KeyboardAvoidingView>
 
       <CalendarPicker
         visible={picker?.kind === 'date' || picker?.kind === 'datetime-date'}

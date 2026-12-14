@@ -13,7 +13,7 @@ export interface NativeSmsEvent {
   body: string;
   /** Epoch milliseconds. */
   receivedAt: number;
-  source: 'sms' | 'notification';
+  source: 'sms' | 'notification' | 'inbox';
 }
 
 export interface NativeOtpAnswer {

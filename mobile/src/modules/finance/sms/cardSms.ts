@@ -9,7 +9,7 @@
  * Pure and offline: no network, no AI, no SMS permission of its own.
  */
 
-export type SmsSource = 'sms' | 'notification';
+export type SmsSource = 'sms' | 'notification' | 'inbox';
 
 export type CardSmsKind =
   | 'spend'
@@ -441,9 +441,9 @@ export function parseCardSms(raw: RawCardSms, now: Date = new Date()): ParsedCar
 }
 
 /**
- * Stable identity for dedupe: the same bank event arrives twice (SMS + bank
- * app notification, or a duplicate delivery). Ten-minute buckets absorb the
- * skew between the two channels.
+ * Coarse grouping key kept on each review entry: kind · amount · card ·
+ * date · 10-minute bucket. The store's dedupe itself weighs channel and
+ * exact time, because the same text can be three separate payments.
  */
 export function smsFingerprint(parsed: ParsedCardSms): string {
   const bucket = Math.floor(parsed.receivedAt / (10 * 60 * 1000));

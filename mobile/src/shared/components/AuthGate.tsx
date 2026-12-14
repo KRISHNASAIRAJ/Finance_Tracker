@@ -2,7 +2,7 @@
  * AuthGate — Login/skip gate wrapping the app; shows auth screen if unauthenticated.
  */
 import { STATUS_BAR_TOP_INSET } from '../theme/statusBarInset';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   StyleSheet,
   Text,
@@ -26,6 +26,7 @@ import { useGarageStore } from '../../modules/garage/store';
 import { usePersonalStore } from '../../modules/personal/store';
 import EKGLoader from './EKGLoader';
 import MeridianMark from './MeridianMark';
+import PermissionGate from './PermissionGate';
 import { IS_LIGHT } from '../theme/themeMode';
 import { hideNativeSplash } from '../splash';
 
@@ -87,6 +88,8 @@ export default function AuthGate({ children }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [authTimedOut, setAuthTimedOut] = useState(false);
+  const [permissionsDone, setPermissionsDone] = useState(false);
+  const handlePermissionsDone = useCallback(() => setPermissionsDone(true), []);
 
   // Never leave a permanent blank screen if the auth session lookup stalls
   // after a task resume. Show the gate so the user can continue offline.
@@ -118,6 +121,13 @@ export default function AuthGate({ children }: Props) {
     // The launch overlay (LoadingScreen) covers the auth check — nothing to
     // render here yet; the native splash persists until the app mounts.
     return null;
+  }
+
+  // One-time permission step before sign-in (and before the app for an
+  // already signed-in user). It resolves itself instantly after the first
+  // answer, so this only renders on a fresh install / cleared data.
+  if (!permissionsDone) {
+    return <PermissionGate onDone={handlePermissionsDone} />;
   }
 
   if (user || skipped) {

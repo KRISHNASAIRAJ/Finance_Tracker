@@ -96,6 +96,7 @@ export const styles = StyleSheet.create({
   // Confirm sheet — full screen so the whole message is readable
   sheetOverlay: { flex: 1, backgroundColor: mc.canvas },
   sheetFlex: { flex: 1 },
+  sheetScroll: { flex: 1, minHeight: 0 },
   sheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -168,7 +169,15 @@ export const styles = StyleSheet.create({
   cardChipActive: { backgroundColor: alpha(mc.sky, 0.16), borderColor: alpha(mc.sky, 0.5) },
   cardChipText: { fontSize: 12.5, color: mc.textDim },
   cardChipTextActive: { color: mc.text, fontWeight: '600' },
-  sheetButtons: { flexDirection: 'row', gap: 10, padding: 18, paddingTop: 10 },
+  sheetButtons: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 18,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: mc.line,
+    backgroundColor: mc.canvas,
+  },
   sheetBtn: { flex: 1, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   sheetBtnCancel: { backgroundColor: mc.chip },
   sheetBtnCancelText: { color: mc.textDim, fontWeight: '600' },

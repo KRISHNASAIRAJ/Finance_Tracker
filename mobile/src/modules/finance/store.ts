@@ -2004,21 +2004,42 @@ export const useFinanceStore = create<FinanceState>()(
       // ── SMS auto-capture ────────────────────────────────────────────────
       ingestCapturedSms: (messages, otpAnswers = [], userId) => {
         const state = get();
-        const known = new Set(state.smsInbox.map((e) => e.fingerprint));
         const parsed = messages
           .map((m) => parseCardSms(m))
           .sort((a, b) => a.receivedAt - b.receivedAt);
 
+        // Two copies of ONE event can arrive minutes apart across channels
+        // (SMS + bank notification, or the SMS receiver + the inbox scan).
+        // Inside one channel, identical text is a real second payment unless
+        // it lands at the same instant: banks send the same "₹500 credited"
+        // text three times for three payments.
+        const isRepeatOf = (a: ParsedCardSms, b: ParsedCardSms) => {
+          if (a.kind !== b.kind) return false;
+          if ((a.amountPaise ?? null) !== (b.amountPaise ?? null)) return false;
+          if ((a.cardLast4 ?? a.accountLast4 ?? null) !== (b.cardLast4 ?? b.accountLast4 ?? null)) {
+            return false;
+          }
+          if (a.eventDate !== b.eventDate) return false;
+          const delta = Math.abs(a.receivedAt - b.receivedAt);
+          return delta < (a.source === b.source ? 2_000 : 10 * 60_000);
+        };
+
+        // Each existing copy absorbs at most one incoming copy, so a batch of
+        // three identical messages against one known entry keeps two.
+        const known = state.smsInbox.map((e) => e.parsed);
         const fresh: ParsedCardSms[] = [];
         const freshEntries: SmsInboxEntry[] = [];
         for (const p of parsed) {
-          const fingerprint = smsFingerprint(p);
-          if (known.has(fingerprint)) continue;
-          known.add(fingerprint);
+          const match = known.findIndex((e) => isRepeatOf(e, p));
+          if (match >= 0) {
+            known.splice(match, 1);
+            continue;
+          }
+          known.push(p);
           fresh.push(p);
           freshEntries.push({
             id: p.id,
-            fingerprint,
+            fingerprint: smsFingerprint(p),
             parsed: p,
             status: 'pending',
             createdAt: new Date().toISOString(),

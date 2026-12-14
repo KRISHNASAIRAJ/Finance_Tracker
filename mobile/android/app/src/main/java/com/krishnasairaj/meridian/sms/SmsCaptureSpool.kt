@@ -22,6 +22,17 @@ object SmsCaptureSpool {
     private const val MAX_EVENTS = 300
     private const val MAX_OTP_AGE_MS = 24 * 60 * 60 * 1000L
     private const val DEDUPE_WINDOW_MS = 5 * 60 * 1000L
+    /**
+     * Two copies of the SAME event can arrive minutes apart across channels
+     * (SMS + bank-app notification, or the receiver + the inbox scan).
+     */
+    private const val CROSS_SOURCE_DEDUPE_MS = 10 * 60 * 1000L
+    /**
+     * Inside one channel a repeat is only the same event when it lands at the
+     * same instant. Banks send the exact same text for 3 identical payments
+     * (3 × ₹500) and those are 3 real events, not duplicates.
+     */
+    private const val SAME_SOURCE_DEDUPE_MS = 2_000L
     private const val OTP_MATCH_WINDOW_MS = 30 * 60 * 1000L
 
     private fun prefs(context: Context): SharedPreferences =
@@ -48,9 +59,13 @@ object SmsCaptureSpool {
         val events = readArray(p, KEY_EVENTS)
         for (i in 0 until events.length()) {
             val e = events.optJSONObject(i) ?: continue
-            if (e.optString("sender") == sender && e.optString("body") == body &&
-                abs(e.optLong("receivedAt") - receivedAt) < DEDUPE_WINDOW_MS
-            ) return null
+            if (e.optString("sender") != sender || e.optString("body") != body) continue
+            val window = if (e.optString("source") == source) {
+                SAME_SOURCE_DEDUPE_MS
+            } else {
+                CROSS_SOURCE_DEDUPE_MS
+            }
+            if (abs(e.optLong("receivedAt") - receivedAt) < window) return null
         }
         val id = UUID.randomUUID().toString()
         val event = JSONObject()

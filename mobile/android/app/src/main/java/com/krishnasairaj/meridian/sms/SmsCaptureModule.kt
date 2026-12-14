@@ -57,28 +57,44 @@ class SmsCaptureModule(private val reactContext: ReactApplicationContext) :
                 return
             }
             val prefs = reactContext.getSharedPreferences("meridian_sms_capture", 0)
-            val since = prefs.getLong("last_inbox_scan", System.currentTimeMillis() - 24L * 60 * 60 * 1000)
+            // An _id cursor, not a date cursor: a message delayed by the
+            // carrier keeps an OLD timestamp but still gets a NEW inbox id,
+            // so a date filter could skip it forever. First run reads 24h.
+            val lastId = prefs.getLong("last_inbox_id", 0L)
+            val firstRunSince =
+                if (lastId == 0L) System.currentTimeMillis() - 24L * 60 * 60 * 1000 else 0L
+            val selection = if (firstRunSince > 0) "_id > ? AND date > ?" else "_id > ?"
+            val selectionArgs =
+                if (firstRunSince > 0) arrayOf(lastId.toString(), firstRunSince.toString())
+                else arrayOf(lastId.toString())
             var count = 0
+            var maxId = lastId
             val cursor = reactContext.contentResolver.query(
                 android.net.Uri.parse("content://sms/inbox"),
-                arrayOf("address", "body", "date"),
-                "date > ?",
-                arrayOf(since.toString()),
-                "date ASC",
+                arrayOf("_id", "address", "body", "date"),
+                selection,
+                selectionArgs,
+                "_id ASC",
             )
             cursor?.use { c ->
+                val id = c.getColumnIndex("_id")
                 val address = c.getColumnIndex("address")
                 val body = c.getColumnIndex("body")
                 val date = c.getColumnIndex("date")
                 while (c.moveToNext() && count < 200) {
+                    val rowId = if (id >= 0) c.getLong(id) else 0L
+                    if (rowId > maxId) maxId = rowId
                     val sender = if (address >= 0) c.getString(address) ?: "" else ""
                     val text = if (body >= 0) c.getString(body) ?: "" else ""
                     val at = if (date >= 0) c.getLong(date) else System.currentTimeMillis()
-                    SmsCapturePipeline.handle(reactContext, sender, text, at, "sms")
+                    // "inbox" (not "sms"): the receiver and the scan are two
+                    // channels that may hand over the same message, so the
+                    // dedupe treats them as a cross-source copy.
+                    SmsCapturePipeline.handle(reactContext, sender, text, at, "inbox")
                     count++
                 }
             }
-            prefs.edit().putLong("last_inbox_scan", System.currentTimeMillis()).apply()
+            prefs.edit().putLong("last_inbox_id", maxId).apply()
             promise.resolve(count)
         } catch (e: Exception) {
             promise.reject("E_SCAN_INBOX", e.message, e)
