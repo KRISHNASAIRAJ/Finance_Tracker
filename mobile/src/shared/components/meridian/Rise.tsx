@@ -49,7 +49,8 @@ function springFor(variant: RiseVariant) {
       // Low damping + heavier mass: falls, overshoots below rest, bounces back.
       return { stiffness: 150, damping: 12.5, mass: 1.05 };
     case 'pop':
-      return { stiffness: 230, damping: 15, mass: 0.8 };
+      // Snappy but not toy-like: enters from 0.94 and settles with damping 20.
+      return { stiffness: 230, damping: 20, mass: 0.8 };
     default:
       return { stiffness: 175, damping: 18.5, mass: 0.85 };
   }
@@ -87,7 +88,7 @@ export default function Rise({
   }, [anim, reduced, mountParams]);
 
   const fromY = variant === 'drop' ? -distance * 2.6 : variant === 'pop' ? distance * 0.5 : distance;
-  const fromScale = variant === 'drop' ? 0.94 : variant === 'pop' ? 0.7 : 0.965;
+  const fromScale = variant === 'drop' ? 0.94 : variant === 'pop' ? 0.94 : 0.965;
   const fromRotate = variant === 'drop' ? '-5deg' : '0deg';
 
   return (

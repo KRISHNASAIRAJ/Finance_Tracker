@@ -135,14 +135,14 @@ export default function SlideToUnlock({
     const nudgeLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(nudge, { toValue: 1, duration: 900, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-        Animated.timing(nudge, { toValue: 0, duration: 900, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
+        Animated.timing(nudge, { toValue: 0, duration: 900, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
         Animated.delay(700),
       ])
     );
     const chevLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(chevrons, { toValue: 1, duration: 700, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-        Animated.timing(chevrons, { toValue: 0, duration: 700, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
+        Animated.timing(chevrons, { toValue: 0, duration: 700, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
         Animated.delay(350),
       ])
     );

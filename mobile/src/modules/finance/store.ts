@@ -785,6 +785,10 @@ interface FinanceState {
   smsKindHints: Record<string, SheetKind>;
   /** Remember the type the user chose for one message template. */
   learnSmsKind: (templateKey: string, kind: SheetKind) => void;
+  /** The card last chosen for a bank/sender, for alerts with no card digits. */
+  smsCardHints: Record<string, string>;
+  /** Remember the card chosen for one bank/sender. */
+  rememberSmsCard: (hintKey: string, cardId: string) => void;
   /** Create any missing standard wallet rows (idempotent). */
   seedWallets: (userId?: string) => void;
   setWalletAmount: (id: string, amount: number, userId?: string) => void;
@@ -1267,6 +1271,11 @@ export const useFinanceStore = create<FinanceState>()(
       learnSmsKind: (templateKey, kind) =>
         set((state) => ({
           smsKindHints: { ...state.smsKindHints, [templateKey]: kind },
+        })),
+      smsCardHints: {},
+      rememberSmsCard: (hintKey, cardId) =>
+        set((state) => ({
+          smsCardHints: { ...state.smsCardHints, [hintKey]: cardId },
         })),
       fixedExpenses: [],
       addTransaction: (tx, userId) => {

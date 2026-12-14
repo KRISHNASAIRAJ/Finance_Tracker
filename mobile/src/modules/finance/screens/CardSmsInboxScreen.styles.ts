@@ -18,7 +18,6 @@ export const styles = StyleSheet.create({
   summaryStat: { gap: 2 },
   summaryValue: { fontSize: 22, fontWeight: '500', color: mc.text },
   summaryLabel: { fontSize: 10, letterSpacing: 1, color: mc.textDim, fontWeight: '500' },
-  privacyText: { fontSize: 11.5, lineHeight: 17, color: mc.textDim },
 
   // Permission setup
   setupCard: { padding: 0 },
@@ -49,6 +48,14 @@ export const styles = StyleSheet.create({
 
   // Sections
   sectionTitle: { marginTop: 10, marginBottom: 6 },
+  sectionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 10,
+    marginBottom: 6,
+  },
+  viewAll: { fontSize: 12, color: mc.sky, fontWeight: '600' },
   emptyText: { fontSize: 13, color: mc.textDim, lineHeight: 19 },
 
   // OTP questions
@@ -187,6 +194,34 @@ export const styles = StyleSheet.create({
   settleSub: { fontSize: 11, color: mc.textDim },
   settleCheck: { fontSize: 15, fontWeight: '700', color: mc.sky },
 
+  peopleList: { gap: 6, marginTop: 6 },
+  personRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 14,
+    backgroundColor: mc.raised,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  personRowActive: { borderColor: alpha(mc.sky, 0.5), backgroundColor: alpha(mc.sky, 0.1) },
+  personAvatar: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: mc.chip,
+  },
+  personAvatarActive: { backgroundColor: alpha(mc.sky, 0.25) },
+  personInitial: { fontSize: 12, fontWeight: '700', color: mc.textDim },
+  personInitialActive: { color: mc.sky },
+  personName: { flex: 1, fontSize: 13.5, color: mc.text },
+  personAmount: { fontSize: 12, color: mc.textDim, fontVariant: ['tabular-nums'] },
+  personAmountActive: { color: mc.sky, fontWeight: '600' },
+
   flagRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -209,18 +244,15 @@ export const styles = StyleSheet.create({
     color: mc.mint,
     textTransform: 'uppercase',
   },
-  sheetButtons: {
-    flexDirection: 'row',
-    gap: 10,
-    paddingHorizontal: 18,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: mc.line,
-    backgroundColor: mc.canvas,
+  sheetActions: { marginTop: 22, gap: 6 },
+  sheetBtnPrimary: {
+    height: 52,
+    borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: mc.mint,
   },
-  sheetBtn: { flex: 1, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  sheetBtnCancel: { backgroundColor: mc.chip },
-  sheetBtnCancelText: { color: mc.textDim, fontWeight: '600' },
-  sheetBtnSave: { backgroundColor: mc.sky },
-  sheetBtnSaveText: { color: mc.ink, fontWeight: '700' },
+  sheetBtnPrimaryText: { color: mc.ink, fontWeight: '700', fontSize: 15 },
+  sheetCancelLink: { alignItems: 'center', paddingVertical: 10 },
+  sheetCancelLinkText: { color: mc.textDim, fontSize: 13, fontWeight: '600' },
 });

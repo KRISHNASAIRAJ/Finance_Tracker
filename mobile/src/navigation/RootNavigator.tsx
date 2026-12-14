@@ -37,6 +37,7 @@ import BalanceSummaryScreen from '../modules/finance/screens/BalanceSummaryScree
 import CreditCardDetailScreen from '../modules/finance/screens/CreditCardDetailScreen';
 import CardAssistantScreen from '../modules/finance/screens/CardAssistantScreen';
 import CardSmsInboxScreen from '../modules/finance/screens/CardSmsInboxScreen';
+import SmsHistoryScreen from '../modules/finance/screens/SmsHistoryScreen';
 import PayzappWalletScreen from '../modules/finance/screens/PayzappWalletScreen';
 import CashFlowForecastScreen from '../modules/finance/screens/CashFlowForecastScreen';
 import WeeklyReviewScreen from '../modules/finance/screens/WeeklyReviewScreen';
@@ -122,6 +123,7 @@ export type FinanceStackParamList = {
   CreditCardDetail: { cardId: string };
   CardAssistant: undefined;
   CardSmsInbox: undefined;
+  SmsHistory: undefined;
   PayzappWallet: undefined;
   CardChat: { documentId?: string; documentName?: string } | undefined;
   CashFlowForecast: undefined;
@@ -287,6 +289,7 @@ function FinanceStackNavigator() {
       <FinanceStack.Screen name="CreditCardDetail" component={CreditCardDetailScreen} />
       <FinanceStack.Screen name="CardAssistant" component={CardAssistantScreen} />
       <FinanceStack.Screen name="CardSmsInbox" component={CardSmsInboxScreen} />
+      <FinanceStack.Screen name="SmsHistory" component={SmsHistoryScreen} />
       <FinanceStack.Screen name="PayzappWallet" component={PayzappWalletScreen} />
       <FinanceStack.Screen name="CashFlowForecast" component={CashFlowForecastScreen} />
       <FinanceStack.Screen name="WeeklyReview" component={WeeklyReviewScreen} />

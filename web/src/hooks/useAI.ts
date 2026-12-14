@@ -141,6 +141,8 @@ export function useAssistantParse() {
     mutationFn: async ({ transcript, context }: { transcript: string; context: AssistantContextPayload }) => {
       const { data, error } = await supabase.functions.invoke('ai-assistant', {
         body: { transcript, context },
+        // Never leave the assistant spinner hanging on a stalled request.
+        timeout: 20_000,
       })
       if (error) throw error
       return data as AssistantParseResult

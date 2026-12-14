@@ -461,7 +461,7 @@ export default function MainHomeScreen() {
       {/* The two-column grid: habits / sleep / due today */}
       <View style={styles.grid}>
         {/* Habits — the ring card, spanning both rows */}
-        <Rise index={1} variant="drop" style={styles.habitsCell}>
+        <Rise index={1} style={styles.habitsCell}>
           <TouchableOpacity
             activeOpacity={0.92}
             onPress={() => navigateToTabScreen('HomeTab', 'HabitTracker')}

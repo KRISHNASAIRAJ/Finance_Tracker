@@ -161,6 +161,9 @@ export default function AssistantScreen() {
   const navigation = useNavigation<any>();
   const { user } = useAuth();
   const scrollRef = useRef<ScrollView>(null);
+  // Immediate double-send guard. `phase` is a render value, so reading it
+  // inside the useCallback below would capture the first render forever.
+  const sendingRef = useRef(false);
 
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [phase, setPhase] = useState<Phase>('idle');
@@ -186,9 +189,7 @@ export default function AssistantScreen() {
 
   const pushMsg = useCallback((role: ChatMsg['role'], text: string) => {
     setMessages((m) => [...m, { id: ++msgSeq, role, text }]);
-  }, []);
-
-  useEffect(() => {
+  }, []);  useEffect(() => {
     const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
     return () => clearTimeout(t);
   }, [messages, phase, interim]);
@@ -236,7 +237,8 @@ export default function AssistantScreen() {
   const send = useCallback(
     async (rawText: string) => {
       const text = rawText.trim();
-      if (!text || phase === 'thinking') return;
+      if (!text || sendingRef.current) return;
+      sendingRef.current = true;
       setDone(null);
       setAmbiguous(null);
       pushMsg('user', text);
@@ -259,9 +261,12 @@ export default function AssistantScreen() {
         const message = e instanceof Error ? e.message : 'Something went wrong understanding that.';
         pushMsg('bot', message);
         setPhase('idle');
+      } finally {
+        sendingRef.current = false;
       }
     },
-    // send is referenced by the voice hook via ref-callbacks; phase guard inside.
+    // send is referenced by the voice hook via ref-callbacks; the sending
+    // guard is a ref, so this callback never needs to be recreated.
     [pushMsg, askNextMissing],
   );
 

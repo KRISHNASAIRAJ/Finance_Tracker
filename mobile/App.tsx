@@ -20,6 +20,7 @@ import { navigationTheme } from './src/shared/theme/colors';
 import { IS_LIGHT } from './src/shared/theme/themeMode';
 import RestorePrompt from './src/shared/components/RestorePrompt';
 import AuthGate from './src/shared/components/AuthGate';
+import { HoldConfirmHost, installHoldAlerts } from './src/shared/components/HoldConfirm';
 import { exportAllData, TASK_NAME, cleanOldBackups } from './src/services/backupService';
 import { scheduleNextBackup, registerBackupTask } from './src/services/backupScheduler';
 import { scheduleAllReminders, TASK_ACTION_COMPLETE, TASK_ACTION_SNOOZE } from './src/services/notificationService';
@@ -266,6 +267,9 @@ class RootErrorBoundary extends React.Component<
     return this.props.children;
   }
 }
+
+// Every destructive Alert in the app becomes the shared hold-to-delete sheet.
+installHoldAlerts();
 
 export default function App() {
   const appState = useRef<AppStateStatus>(AppState.currentState);
@@ -536,6 +540,7 @@ export default function App() {
         <LoadingBoundary>
           <LoadingScreen />
         </LoadingBoundary>
+        <HoldConfirmHost />
         <AuthGate>
           {/* initialWindowMetrics gives correct insets on the first frame
               (no content-under-status-bar flash before the provider measures). */}

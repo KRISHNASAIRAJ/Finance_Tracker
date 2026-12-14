@@ -6,9 +6,10 @@
  * wait here for one tap. An OTP with no following transaction alert becomes
  * a "did the payment go through?" question.
  */
-import React, { useCallback, useContext, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
+  AppState,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -24,7 +25,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 
 import { mc } from '../../../shared/theme/meridian';
-import { Card, Chip, Label, PressScale, Rise, Screen } from '../../../shared/components/meridian';
+import { Card, Label, PressScale, Rise, Screen } from '../../../shared/components/meridian';
 import { useAuth } from '../../../services/AuthProvider';
 import {
   drainSmsCapture,
@@ -35,6 +36,8 @@ import {
   type SmsCaptureStatus,
 } from '../../../services/smsCapture';
 import { OTP_ASK_AFTER_MS } from '../sms/otpFollowUp';
+import { entryTitle, formatPaise, formatWhen, kindColor, kindIcon } from '../sms/smsPresentation';
+import { SmsHistoryRow } from '../sms/SmsHistoryRow';
 import {
   autoSmsKind,
   learnedSmsKind,
@@ -59,48 +62,6 @@ const EMPTY_STATUS: SmsCaptureStatus = {
   pendingOtps: 0,
 };
 
-const formatPaise = (paise: number | null): string =>
-  paise == null ? '' : `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
-
-const formatWhen = (ms: number): string =>
-  new Date(ms).toLocaleString('en-IN', {
-    day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit',
-  });
-
-const kindIcon = (entry: SmsInboxEntry): keyof typeof Ionicons.glyphMap => {
-  switch (entry.parsed.kind) {
-    case 'payment': return 'arrow-down-circle-outline';
-    case 'otp': return 'key-outline';
-    case 'statement': return 'document-text-outline';
-    case 'declined': return 'close-circle-outline';
-    case 'balance': return 'wallet-outline';
-    default: return 'card-outline';
-  }
-};
-
-const kindColor = (entry: SmsInboxEntry): string => {
-  switch (entry.parsed.kind) {
-    case 'payment': return mc.mint;
-    case 'otp': return mc.amber;
-    case 'statement': return mc.violet;
-    case 'declined': return mc.red;
-    case 'balance': return mc.sky;
-    default: return mc.sky;
-  }
-};
-
-/**
- * The row headline. A balance alert is about the bank account, not a
- * merchant, so the sender/issuer and the masked A/c number are shown.
- */
-const entryTitle = (entry: SmsInboxEntry): string => {
-  const p = entry.parsed;
-  if (p.kind === 'balance') {
-    return `${p.issuer ?? 'Bank'}${p.accountLast4 ? ` •••• ${p.accountLast4}` : ''}`;
-  }
-  return p.merchant ?? p.issuer ?? 'Bank message';
-};
-
 export default function CardSmsInboxScreen() {
   const navigation = useNavigation<Nav>();
   const { user } = useAuth();
@@ -111,6 +72,8 @@ export default function CardSmsInboxScreen() {
   const receivables = useFinanceStore((s) => s.receivables);
   const smsKindHints = useFinanceStore((s) => s.smsKindHints);
   const learnSmsKind = useFinanceStore((s) => s.learnSmsKind);
+  const smsCardHints = useFinanceStore((s) => s.smsCardHints);
+  const rememberSmsCard = useFinanceStore((s) => s.rememberSmsCard);
   const applySmsEntry = useFinanceStore((s) => s.applySmsEntry);
   const undoSmsEntry = useFinanceStore((s) => s.undoSmsEntry);
   const answerOtpQuestion = useFinanceStore((s) => s.answerOtpQuestion);
@@ -150,6 +113,23 @@ export default function CardSmsInboxScreen() {
     }, [user?.id]),
   );
 
+  // Granting notification access happens in a system screen, so the app is
+  // never "focused" again when it returns: refresh on foreground instead.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      getSmsCaptureStatus().then(setStatus).catch(() => {});
+      drainSmsCapture()
+        .then(({ events, otpAnswers }) => {
+          if (events.length > 0 || otpAnswers.length > 0) {
+            useFinanceStore.getState().ingestCapturedSms(events, otpAnswers, user?.id);
+          }
+        })
+        .catch(() => {});
+    });
+    return () => sub.remove();
+  }, [user?.id]);
+
   const review = useMemo(
     () => [...smsInbox]
       .reverse()
@@ -160,7 +140,7 @@ export default function CardSmsInboxScreen() {
     () => [...smsInbox]
       .reverse()
       .filter((e) => e.parsed.kind !== 'otp' && (e.status === 'applied' || e.status === 'ignored'))
-      .slice(0, 40),
+      .slice(0, 3),
     [smsInbox],
   );
   const questions = useMemo(
@@ -208,7 +188,9 @@ export default function CardSmsInboxScreen() {
     const paise = p.kind === 'balance' ? (p.availableBalancePaise ?? p.amountPaise) : p.amountPaise;
     setAmountInput(paise != null ? String(paise / 100) : '');
     setMerchantInput(p.merchant ?? '');
-    setCardId(findCardForSms(cards, p)?.id);
+    const autoCard = findCardForSms(cards, p);
+    // No digits in the message → reuse the card picked last time for this bank.
+    setCardId(autoCard?.id ?? smsCardHints[p.bankKey ?? p.issuer ?? p.sender]);
     setAccountId(findAccountForSms(accounts, p)?.id);
     setPersonName(undefined);
     setReceivableId(undefined);
@@ -262,6 +244,10 @@ export default function CardSmsInboxScreen() {
       return;
     }
     rememberKind();
+    if (cardId) {
+      // Learn the manual mapping: the next alert from this bank preselects it.
+      rememberSmsCard(selected.parsed.bankKey ?? selected.parsed.issuer ?? selected.parsed.sender, cardId);
+    }
     applySmsEntry(selected.id, {
       kind,
       amountPaise,
@@ -303,10 +289,6 @@ export default function CardSmsInboxScreen() {
               <Text style={styles.summaryLabel}>APPLIED</Text>
             </View>
           </View>
-          <Text style={styles.privacyText}>
-            Bank messages are read on this phone. OTP codes, CVV, PIN, expiry and full
-            card numbers are dropped before anything is stored.
-          </Text>
         </Card>
       </Rise>
 
@@ -344,8 +326,7 @@ export default function CardSmsInboxScreen() {
               )}
             </View>
             <Text style={styles.setupHint}>
-              If a toggle is greyed out: Settings → Apps → Meridian → ⋮ → Allow restricted settings.
-              Install the APK with adb if Play Protect blocks it.
+              Greyed out? App info → ⋮ → Allow restricted settings.
             </Text>
           </Card>
         </Rise>
@@ -451,38 +432,18 @@ export default function CardSmsInboxScreen() {
 
       {history.length > 0 && (
         <Rise index={5}>
-          <Label style={styles.sectionTitle}>RECENT</Label>
+          <View style={styles.sectionRow}>
+            <Label>RECENT</Label>
+            <PressScale onPress={() => navigation.navigate('SmsHistory')}>
+              <Text style={styles.viewAll}>View all</Text>
+            </PressScale>
+          </View>
           {history.map((entry) => (
-            <View key={entry.id} style={styles.row}>
-              <View style={[styles.rowIcon, { backgroundColor: `${kindColor(entry)}1A` }]}>
-                <Ionicons name={kindIcon(entry)} size={17} color={kindColor(entry)} />
-              </View>
-              <View style={styles.rowMain}>
-                <Text style={styles.rowTitle} numberOfLines={1}>
-                  {entryTitle(entry)}
-                </Text>
-                <Text style={styles.rowSub} numberOfLines={1}>
-                  {[
-                    entry.parsed.accountLast4 ? `A/c •••• ${entry.parsed.accountLast4}` : null,
-                    entry.parsed.cardLast4 ? `•••• ${entry.parsed.cardLast4}` : null,
-                    formatWhen(entry.parsed.receivedAt),
-                  ].filter(Boolean).join(' · ')}
-                </Text>
-              </View>
-              <View style={styles.rowRight}>
-                <Chip
-                  size="sm"
-                  color={entry.status === 'applied' ? mc.mint : mc.textFaint}
-                >
-                  {entry.status === 'applied' ? 'Applied' : entry.note ?? 'Ignored'}
-                </Chip>
-                {entry.status === 'applied' && (
-                  <PressScale onPress={() => undoSmsEntry(entry.id, user?.id)}>
-                    <Text style={styles.undoText}>Undo</Text>
-                  </PressScale>
-                )}
-              </View>
-            </View>
+            <SmsHistoryRow
+              key={entry.id}
+              entry={entry}
+              onUndo={() => undoSmsEntry(entry.id, user?.id)}
+            />
           ))}
         </Rise>
       )}
@@ -512,7 +473,7 @@ export default function CardSmsInboxScreen() {
 
             <ScrollView
               style={[styles.sheetScroll, { maxHeight: sheetListMax }]}
-              contentContainerStyle={styles.sheetBody}
+              contentContainerStyle={[styles.sheetBody, { paddingBottom: 28 + (insets?.bottom ?? 0) }]}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
@@ -608,29 +569,35 @@ export default function CardSmsInboxScreen() {
                       No lent money outstanding. Add an entry under Finance → Lent / borrowed.
                     </Text>
                   ) : (
-                    <View style={styles.cardChips}>
-                      {lentPeople.map((p) => (
-                        <PressScale
-                          key={p.name}
-                          onPress={() => {
-                            setPersonName(p.name);
-                            // One open entry → no second choice to make.
-                            const open = receivables.filter(
-                              (r) => r.type === 'lent' && r.personName === p.name &&
-                                r.amount - (r.paidAmount || 0) > 0,
-                            );
-                            setReceivableId(open.length === 1 ? open[0].id : undefined);
-                          }}
-                          style={[styles.cardChip, personName === p.name && styles.cardChipActive]}
-                        >
-                          <Text
-                            style={[styles.cardChipText, personName === p.name && styles.cardChipTextActive]}
-                            numberOfLines={1}
+                    <View style={styles.peopleList}>
+                      {lentPeople.map((p) => {
+                        const active = personName === p.name;
+                        return (
+                          <PressScale
+                            key={p.name}
+                            onPress={() => {
+                              setPersonName(p.name);
+                              // One open entry → no second choice to make.
+                              const open = receivables.filter(
+                                (r) => r.type === 'lent' && r.personName === p.name &&
+                                  r.amount - (r.paidAmount || 0) > 0,
+                              );
+                              setReceivableId(open.length === 1 ? open[0].id : undefined);
+                            }}
+                            style={[styles.personRow, active && styles.personRowActive]}
                           >
-                            {p.name} · {formatPaise(p.remaining)}
-                          </Text>
-                        </PressScale>
-                      ))}
+                            <View style={[styles.personAvatar, active && styles.personAvatarActive]}>
+                              <Text style={[styles.personInitial, active && styles.personInitialActive]}>
+                                {p.name.trim().charAt(0).toUpperCase()}
+                              </Text>
+                            </View>
+                            <Text style={styles.personName} numberOfLines={1}>{p.name}</Text>
+                            <Text style={[styles.personAmount, active && styles.personAmountActive]}>
+                              {formatPaise(p.remaining)}
+                            </Text>
+                          </PressScale>
+                        );
+                      })}
                     </View>
                   )}
 
@@ -684,9 +651,6 @@ export default function CardSmsInboxScreen() {
                       ))}
                     </View>
                   )}
-                  <Text style={styles.sheetHint}>
-                    Sets that account's balance to the amount above (it replaces the old balance, it does not add to it).
-                  </Text>
                 </>
               ) : (
                 <>
@@ -722,16 +686,19 @@ export default function CardSmsInboxScreen() {
                   )}
                 </>
               )}
-            </ScrollView>
 
-            <View style={[styles.sheetButtons, { paddingBottom: 18 + (insets?.bottom ?? 0) }]}>
-              <PressScale style={[styles.sheetBtn, styles.sheetBtnCancel]} onPress={() => setSelected(null)}>
-                <Text style={styles.sheetBtnCancelText}>Cancel</Text>
-              </PressScale>
-              <PressScale style={[styles.sheetBtn, styles.sheetBtnSave]} onPress={saveSheet}>
-                <Text style={styles.sheetBtnSaveText}>{kind === 'received' ? 'Settle' : 'Save'}</Text>
-              </PressScale>
-            </View>
+              {/* Actions live in the scroll content: a pinned footer was
+                  ending up unreachable on some Android window layouts, and
+                  a confirm you cannot see is worse than one you scroll to. */}
+              <View style={styles.sheetActions}>
+                <PressScale style={styles.sheetBtnPrimary} onPress={saveSheet}>
+                  <Text style={styles.sheetBtnPrimaryText}>{kind === 'received' ? 'Settle' : 'Save'}</Text>
+                </PressScale>
+                <PressScale style={styles.sheetCancelLink} onPress={() => setSelected(null)}>
+                  <Text style={styles.sheetCancelLinkText}>Cancel</Text>
+                </PressScale>
+              </View>
+            </ScrollView>
           </KeyboardAvoidingView>
         </View>
       </Modal>

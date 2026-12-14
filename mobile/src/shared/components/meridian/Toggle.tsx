@@ -12,7 +12,7 @@
  * Copyright (c) 2026 guanmo-ai — MIT License (see ui-moments LICENSE).
  */
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet } from 'react-native';
 
 import { mc } from '../../theme/meridian';
 import { IS_LIGHT } from '../../theme/themeMode';
@@ -78,25 +78,25 @@ export default function Toggle({
       mass: 0.9,
       useNativeDriver: true,
     }).start();
-    // Squash-and-stretch (reference: scale 1 → 1.3/.84 → .94/1.06 → 1 over 520ms).
+    // Squash-and-stretch, compressed to the form-control band (180ms total).
     const leg = (sx: number, sy: number, duration: number) =>
       Animated.parallel([
         Animated.timing(knobSX, { toValue: sx, duration, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
         Animated.timing(knobSY, { toValue: sy, duration, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
       ]);
-    Animated.sequence([leg(1.3, 0.84, 166), leg(0.94, 1.06, 187), leg(1, 1, 167)]).start();
-    // Ink flood in/out.
+    Animated.sequence([leg(1.3, 0.84, 70), leg(0.94, 1.06, 70), leg(1, 1, 40)]).start();
+    // Ink flood in/out — a switch is a form control, so ease-out both ways.
     Animated.timing(fillScale, {
       toValue: value ? fillMax : 0,
-      duration: value ? 640 : 460,
-      easing: value ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
-    // Centre dot: vanishes when on (fast), returns when off (delayed).
+    // Centre dot: vanishes when on (fast), returns when off.
     Animated.timing(dotScale, {
       toValue: value ? 0 : 1,
-      duration: value ? 220 : 420,
-      delay: value ? 0 : 260,
+      duration: value ? 140 : 220,
+      delay: value ? 0 : 120,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
@@ -105,7 +105,7 @@ export default function Toggle({
         d.setValue(0);
         Animated.timing(d, {
           toValue: 1,
-          duration: 460,
+          duration: 240,
           delay: 40 + i * 30,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,

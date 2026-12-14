@@ -518,10 +518,10 @@ export default function FinanceHomeScreen() {
             <Card style={styles.insightCard}>
               <View style={styles.insightHead}>
                 <Ionicons name="sparkles-outline" size={17} color={mc.violet} />
-                <Label small>CARD ASSISTANT</Label>
+                <Label small>SMART CAPTURING</Label>
               </View>
-              <Text style={styles.insightTitle}>Card assistant</Text>
-              <Text style={styles.insightSub}>Ask about your cards &amp; bills</Text>
+              <Text style={styles.insightTitle}>Smart capturing</Text>
+              <Text style={styles.insightSub}>Bank messages &amp; card mapping</Text>
             </Card>
           </PressScale>
         </Rise>

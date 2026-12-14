@@ -40,6 +40,33 @@ export function buildAssistantContext() {
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+/** Hard cap on one parse call (the edge function answers in ~1s normally). */
+const PARSE_TIMEOUT_MS = 20_000;
+
+/**
+ * Best-effort message from a failed function invocation. The edge function
+ * returns `{ error }` JSON, so a 429 ("daily limit") or 500 can say what
+ * actually happened instead of a generic connectivity message.
+ */
+async function serverErrorMessage(error: unknown): Promise<string | null> {
+  const context = (
+    error as { context?: { clone?: () => { json: () => Promise<unknown> } } } | null
+  )?.context;
+  if (!context?.clone) return null;
+  try {
+    const body = (await context.clone().json()) as { error?: unknown } | null;
+    return typeof body?.error === 'string' ? body.error : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The client wraps an aborted fetch in FunctionsFetchError (context = cause). */
+function isAbortError(error: unknown): boolean {
+  const err = error as { name?: string; context?: { name?: string } } | null;
+  return err?.name === 'AbortError' || err?.context?.name === 'AbortError';
+}
+
 function canonicalEnum(value: any, options?: string[]): string | null {
   if (value == null) return null;
   const raw = String(value).trim().toLowerCase();
@@ -161,11 +188,31 @@ export async function parseUtterance(transcript: string): Promise<ParsedAction> 
   try {
     const res = await supabase.functions.invoke('ai-assistant', {
       body: { transcript: text, context: buildAssistantContext() },
+      // A stalled request must never leave the screen in "Thinking…" forever.
+      timeout: PARSE_TIMEOUT_MS,
     });
-    if (res.error) throw res.error;
+    if (res.error) {
+      // Prefer the function's own message (e.g. the daily limit) over a
+      // generic "could not reach" when the server answered with one.
+      const serverMsg = await serverErrorMessage(res.error);
+      throw new AssistantParseError(
+        'network',
+        serverMsg ??
+          (isAbortError(res.error)
+            ? 'The assistant took too long to answer. Check your connection and try again.'
+            : 'Could not reach the assistant service. Check your connection and try again.')
+      );
+    }
     data = res.data;
   } catch (e) {
-    throw new AssistantParseError('network', 'Could not reach the assistant service. Check your connection and try again.');
+    if (e instanceof AssistantParseError) throw e;
+    const aborted = e instanceof Error && (e.name === 'AbortError' || /abort/i.test(e.message));
+    throw new AssistantParseError(
+      'network',
+      aborted
+        ? 'The assistant took too long to answer. Check your connection and try again.'
+        : 'Could not reach the assistant service. Check your connection and try again.'
+    );
   }
 
   const intentId = typeof data?.intent === 'string' ? data.intent : 'unknown';

@@ -46,7 +46,7 @@ export default function ProgressBar({
       duration,
       delay: 120,
       easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
+      useNativeDriver: true,
     }).start();
   }, [pct, anim, reduced, duration]);
 
@@ -65,7 +65,7 @@ export default function ProgressBar({
             height,
             borderRadius: radius ?? height / 2,
             backgroundColor: color,
-            width: anim.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }),
+            transform: [{ scaleX: anim }],
           },
         ]}
       />
@@ -83,5 +83,7 @@ const styles = StyleSheet.create({
     left: 0,
     top: 0,
     bottom: 0,
+    width: '100%',
+    transformOrigin: 'left',
   },
 });

@@ -39,6 +39,7 @@ export default function Ring({
 }: RingProps) {
   const reduced = useReducedMotion();
   const anim = useRef(new Animated.Value(0)).current;
+  const firstDraw = useRef(true);
   const pct = clamp01(progress);
 
   useEffect(() => {
@@ -46,10 +47,13 @@ export default function Ring({
       anim.setValue(pct);
       return;
     }
+    // First draw sweeps in; later updates are short and start immediately,
+    // so ticking two habits never leaves the ring lagging its number.
+    const next = firstDraw.current ? duration : Math.min(duration, 400);
+    firstDraw.current = false;
     Animated.timing(anim, {
       toValue: pct,
-      duration,
-      delay: 100,
+      duration: next,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: false,
     }).start();
