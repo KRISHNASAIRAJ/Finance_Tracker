@@ -276,6 +276,7 @@ export function LentBorrowedPage() {
       >
         <div className="space-y-4">
           <Field.Input label="Person name" value={personName} onChange={(e) => setPersonName(e.target.value)} placeholder="e.g. Rahul" />
+          <Field.Input label="Transaction name" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Dinner split, Rent share" />
           <Field.Input label="Amount (₹)" type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
           {formCredit > 0 && (
             <p className="text-xs text-text-dim -mt-2">
@@ -295,7 +296,6 @@ export function LentBorrowedPage() {
             ]}
           />
           <Field.Input label="Due date" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-          <Field.Textarea label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Any notes..." />
         </div>
       </Modal>
 

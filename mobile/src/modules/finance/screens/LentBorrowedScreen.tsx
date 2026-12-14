@@ -339,7 +339,7 @@ export default function LentBorrowedScreen() {
       return;
     }
     if (!notes.trim()) {
-      alert('Please enter an expense name (e.g. CARD)');
+      alert('Please enter a transaction name (e.g. Dinner split)');
       return;
     }
 
@@ -918,6 +918,17 @@ export default function LentBorrowedScreen() {
             </View>
 
             <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>TRANSACTION NAME</Text>
+              <TextInput
+                style={styles.textInput}
+                placeholder="e.g. Dinner split, Rent share"
+                placeholderTextColor={mc.textFaint}
+                value={notes}
+                onChangeText={setNotes}
+              />
+            </View>
+
+            <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>AMOUNT (₹)</Text>
               <TextInput
                 style={[styles.textInput, styles.amountInput]}
@@ -1045,17 +1056,6 @@ export default function LentBorrowedScreen() {
                   {selectedDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                 </Text>
               </TouchableOpacity>
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>NOTES / EXTRA INFORMATION</Text>
-              <TextInput
-                style={styles.textInput}
-                placeholder="Optional notes"
-                placeholderTextColor={mc.textFaint}
-                value={notes}
-                onChangeText={setNotes}
-              />
             </View>
 
             <View style={styles.modalButtons}>
