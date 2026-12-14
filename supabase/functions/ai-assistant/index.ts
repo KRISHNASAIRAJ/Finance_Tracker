@@ -17,6 +17,7 @@
  */
 
 import { createGroqClient, FAST_MODEL } from "../_shared/groq.ts";
+import { corsHeaders } from "../_shared/cors.ts";
 
 const DAILY_LIMIT = 200;
 const RATE_LIMIT_KV: { date: string; count: number } = { date: "", count: 0 };
@@ -122,16 +123,6 @@ function extractJson(text: string): Record<string, unknown> | null {
   }
 }
 
-// CORS: browsers send an OPTIONS preflight (with Origin + Authorization)
-// before the POST; without these headers the browser blocks the request
-// before it ever reaches the handler ("could not be reached" on web,
-// while the mobile app — which sends no preflight — worked fine).
-const corsHeaders: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-
 async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") {
     return new Response("Method not allowed", { status: 405 });
@@ -225,11 +216,12 @@ async function handle(req: Request): Promise<Response> {
 }
 
 Deno.serve(async (req: Request) => {
+  const cors = corsHeaders(req);
   if (req.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: corsHeaders });
+    return new Response(null, { status: 204, headers: cors });
   }
   const res = await handle(req);
-  for (const [key, value] of Object.entries(corsHeaders)) {
+  for (const [key, value] of Object.entries(cors)) {
     res.headers.set(key, value);
   }
   return res;

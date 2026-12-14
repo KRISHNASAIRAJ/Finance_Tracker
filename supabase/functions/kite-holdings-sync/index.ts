@@ -63,8 +63,7 @@ Deno.serve(async (req: Request) => {
     );
   }
 
-  const apiKeyPreview = KITE_API_KEY.substring(0, 4) + "...";
-  console.info(`[kite-holdings-sync] Using Kite API key starting with: ${apiKeyPreview}`);
+  console.info('[kite-holdings-sync] Kite API credentials are configured');
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -82,21 +81,14 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    console.info(`[kite-holdings-sync] Querying kite_tokens for user_id: ${userId.substring(0, 12)}...`);
+    console.info('[kite-holdings-sync] Looking up the Kite session for the requesting user');
 
-    // List ALL rows in kite_tokens for diagnostic purposes
+    // Count rows for diagnostics without reading any credential material.
     const { data: allRows, error: countErr } = await supabase
       .from("kite_tokens")
-      .select("user_id, access_token")
+      .select("user_id")
       .limit(10);
-    console.info(`[kite-holdings-sync] Total kite_tokens rows in DB: ${allRows?.length ?? 0}`);
-    if (allRows && allRows.length > 0) {
-      for (const r of allRows) {
-        const uid = (r.user_id ?? "").substring(0, 12);
-        const tok = (r.access_token ?? "").substring(0, 4) + "..." + (r.access_token ?? "").slice(-4);
-        console.info(`[kite-holdings-sync]   DB row: user_id=${uid}, token=${tok}, len=${r.access_token?.length}`);
-      }
-    }
+    console.info(`[kite-holdings-sync] Kite session rows in DB: ${allRows?.length ?? 0}`);
 
     // Fetch access token — prefer matching user_id, fallback to first available (legacy tokens)
     let tokenValue: string | null = null;
@@ -107,12 +99,12 @@ Deno.serve(async (req: Request) => {
       .eq("user_id", userId);
 
     if (matchErr) {
-      console.error("kite_tokens lookup error:", matchErr.message);
+      console.error("Kite session lookup error:", matchErr.message);
     }
 
     if (matchedRows && matchedRows.length > 0) {
       tokenValue = matchedRows[0].access_token;
-      console.info(`[kite-holdings-sync] Token found by exact user_id match`);
+      console.info('[kite-holdings-sync] Session found by exact user match');
     } else {
       // Legacy fallback: old tokens stored with Kite internal ID as user_id
       const { data: legacyRows, error: legacyErr } = await supabase
@@ -130,13 +122,13 @@ Deno.serve(async (req: Request) => {
       tokenValue = legacyRows[0].access_token;
       // Migrate: update the legacy token's user_id to match the requesting user
       const legacyUserId = legacyRows[0].user_id;
-      console.info(`[kite-holdings-sync] Token found by LEGACY FALLBACK — stored user_id="${legacyUserId?.substring(0, 12)}...", request user_id="${userId.substring(0, 12)}..."`);
+      console.info('[kite-holdings-sync] Session found via legacy fallback');
       if (legacyUserId !== userId) {
         await supabase
           .from("kite_tokens")
           .update({ user_id: userId, updated_at: new Date().toISOString() })
           .eq("user_id", legacyUserId);
-        console.info(`Migrated kite_tokens user_id from "${legacyUserId}" to "${userId}"`);
+        console.info('[kite-holdings-sync] Migrated the Kite session to the requesting user');
       }
     }
 
@@ -156,7 +148,7 @@ Deno.serve(async (req: Request) => {
       });
       const profileData = await profileRes.json();
       if (profileData.status !== "success") {
-        console.error(`[kite-holdings-sync] Token verification FAILED — message: ${profileData.message || 'unknown'}, code: ${profileData.error_code || 'none'}`);
+        console.error(`[kite-holdings-sync] Session verification FAILED — message: ${profileData.message || 'unknown'}, code: ${profileData.error_code || 'none'}`);
         return new Response(
           JSON.stringify({
             error: `Kite token invalid — please tap "Connect Kite" to re-authenticate. (${profileData.message || 'token rejected'})`,
@@ -166,7 +158,7 @@ Deno.serve(async (req: Request) => {
           { status: 401, headers: { "Content-Type": "application/json" } }
         );
       }
-      console.info(`[kite-holdings-sync] Token verified — user: ${profileData.data?.user_name || 'unknown'}`);
+      console.info(`[kite-holdings-sync] Session verified — user: ${profileData.data?.user_name || 'unknown'}`);
     } catch (profileErr: any) {
       console.warn(`[kite-holdings-sync] Profile check network error: ${profileErr?.message ?? profileErr}`);
     }
