@@ -21,7 +21,7 @@ import { Modal } from '../../../shared/components/KeyboardModal';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 
-import { mc, mr } from '../../../shared/theme/meridian';
+import { mc } from '../../../shared/theme/meridian';
 import {
   Card,
   IconTile,
@@ -87,11 +87,39 @@ const WEATHER_FAILURE_TEXT: Record<WeatherFailure, string> = {
   'no-data': 'No reading yet. Enable location or add a city.',
 };
 
+/**
+ * Wallet loads / rent / SIP / investments are transfers, not spends.
+ * Shared by the money-note context and the Home budget chips so the two
+ * always talk about the same number.
+ */
+const EXCLUDED_SPEND_CATEGORIES = new Set([
+  'wallet loads',
+  'wallet load',
+  'rent',
+  'sip',
+  'investments',
+  'housing',
+]);
+
+const isSpendTransaction = (t: any) =>
+  ['expense', 'fuel_purchase', 'vehicle_service'].includes(t.type) &&
+  !EXCLUDED_SPEND_CATEGORIES.has((t.category || '').toLowerCase()) &&
+  !(
+    (t.notes || '').toLowerCase().includes('wallet load') ||
+    (t.notes || '').toLowerCase().includes('payzapp')
+  );
+
+/** ₹1,23,456 for a rupee amount. */
+const formatRupees = (rupees: number) =>
+  `₹${Math.round(rupees).toLocaleString('en-IN')}`;
+
+
 export default function MainHomeScreen() {
   const days = useHabitStore((s) => s.days);
   const sleepEntries = useSleepStore((s) => s.entries);
   const tasks = useTasksStore((s) => s.tasks);
   const transactions = useFinanceStore((s) => s.transactions);
+  const monthlyBudget = useFinanceStore((s) => s.monthlyBudget);
   const { user } = useAuth();
 
   // Live weather — the avatar is the app's temperature readout.
@@ -190,6 +218,17 @@ export default function MainHomeScreen() {
     };
   }, [tasks]);
 
+  // ---- This month's spend vs budget (the money-note chips) ----
+  const monthSpend = useMemo(() => {
+    const now = new Date();
+    const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const paise = transactions
+      .filter((t: any) => isSpendTransaction(t) && String(t.date).slice(0, 7) === monthKey)
+      .reduce((s: number, t: any) => s + t.amount, 0);
+    return Math.round(paise / 100);
+  }, [transactions]);
+  const budgetLeft = monthlyBudget > 0 ? monthlyBudget - monthSpend : 0;
+
   // ---- AI finance commentary ----
   const [financeComment, setFinanceComment] = useState<FinanceComment | null>(null);
   const [financeLoading, setFinanceLoading] = useState(false);
@@ -202,15 +241,13 @@ export default function MainHomeScreen() {
       : `${now.getFullYear()}-${String(now.getMonth()).padStart(2, '0')}`;
 
     // Wallet loads / rent / SIP / investments are transfers, not spends —
-    // exclude them so the note talks about REAL spending, not wallet top-ups.
-    const EXCLUDED = new Set(['wallet loads', 'wallet load', 'rent', 'sip', 'investments', 'housing']);
-    const isSpend = (t: any) =>
-      ['expense', 'fuel_purchase', 'vehicle_service'].includes(t.type) &&
-      !EXCLUDED.has((t.category || '').toLowerCase()) &&
-      !((t.notes || '').toLowerCase().includes('wallet load') || (t.notes || '').toLowerCase().includes('payzapp'));
-
-    const monthTxns = transactions.filter((t: any) => isSpend(t) && String(t.date).slice(0, 7) === monthKey);
-    const prevTxns = transactions.filter((t: any) => isSpend(t) && String(t.date).slice(0, 7) === prev);
+    // excluded so the note talks about REAL spending, not wallet top-ups.
+    const monthTxns = transactions.filter(
+      (t: any) => isSpendTransaction(t) && String(t.date).slice(0, 7) === monthKey,
+    );
+    const prevTxns = transactions.filter(
+      (t: any) => isSpendTransaction(t) && String(t.date).slice(0, 7) === prev,
+    );
 
     const byCat = new Map<string, { amount: number; count: number }>();
     for (const t of monthTxns) {
@@ -543,30 +580,24 @@ export default function MainHomeScreen() {
       {/* Daily manifestation & imagination — rotates each day; intentionally
           no notification/reminder attached, it simply greets you on Home. */}
       <Rise index={5}>
-        <Card>
-          <View style={styles.focusRow}>
+        <View style={styles.focusRow2}>
+          <Card tone="violet" style={styles.focusCard}>
             <IconTile icon="sparkles-outline" color={mc.violet} size={34} radius={11} />
-            <View style={styles.focusText}>
-              <Label small color={mc.violet}>MANIFESTATION</Label>
-              <Text style={styles.focusBody}>{manifestation}</Text>
-            </View>
-          </View>
-          <View style={styles.focusDivider} />
-          <View style={styles.focusRow}>
+            <Label small color={mc.violet} style={styles.focusLabel}>MANIFESTATION</Label>
+            <Text style={styles.focusBody}>{manifestation}</Text>
+          </Card>
+          <Card tone="amber" style={styles.focusCard}>
             <IconTile icon="bulb-outline" color={mc.amber} size={34} radius={11} />
-            <View style={styles.focusText}>
-              <Label small color={mc.amber}>IMAGINATION</Label>
-              <Text style={styles.focusBody}>{imagination}</Text>
-            </View>
-          </View>
-        </Card>
+            <Label small color={mc.amber} style={styles.focusLabel}>IMAGINATION</Label>
+            <Text style={styles.focusBody}>{imagination}</Text>
+          </Card>
+        </View>
       </Rise>
 
       {/* Money note (AI) */}
-      <Rise index={5}>
+      <Rise index={6}>
         <Card tone="mint" style={styles.noteCard}>
           <View style={styles.noteHead}>
-            <Ionicons name="sparkles" size={13} color={mc.mint} />
             <Label color={mc.mint} style={styles.noteLabel}>MONEY NOTE</Label>
             <TouchableOpacity
               onPress={() => fetchFinanceComment(true)}
@@ -591,25 +622,44 @@ export default function MainHomeScreen() {
               {financeComment?.comment ?? 'Log a few transactions and I\u2019ll comment on your spending.'}
             </Text>
           )}
+          {monthSpend > 0 || monthlyBudget > 0 ? (
+            <View style={styles.noteChips}>
+              <View style={styles.noteChip}>
+                <Text style={styles.noteChipText}>{formatRupees(monthSpend)} spent</Text>
+              </View>
+              {monthlyBudget > 0 ? (
+                <>
+                  <View style={styles.noteChip}>
+                    <Text style={styles.noteChipText}>{formatRupees(monthlyBudget)} budget</Text>
+                  </View>
+                  <View style={styles.noteChip}>
+                    <Text style={styles.noteChipText}>
+                      {budgetLeft < 0 ? '−' : ''}{formatRupees(Math.abs(budgetLeft))} left
+                    </Text>
+                  </View>
+                </>
+              ) : null}
+            </View>
+          ) : null}
         </Card>
       </Rise>
 
       {/* Stress release techniques */}
-      <Rise index={6}>
+      <Rise index={7}>
         <Label style={styles.sectionTitle}>STRESS RELEASE · {techniques.length} EASY TECHNIQUES</Label>
         <View style={styles.techRow}>
           {techniques.map((t) => (
-            <View key={t.name} style={styles.techCard}>
+            <Card key={t.name} style={styles.techCard}>
               <IconTile icon="leaf-outline" color={mc.mint} size={34} radius={11} />
               <Text style={styles.techName}>{t.name}</Text>
               <Text style={styles.techSteps}>{t.steps}</Text>
-            </View>
+            </Card>
           ))}
         </View>
       </Rise>
 
       {/* Growth principles — auto-rotating carousel */}
-      <Rise index={7}>
+      <Rise index={8}>
         <Label style={styles.sectionTitle}>GROWTH PRINCIPLES</Label>
         <View style={styles.carouselWrap}>
           <Animated.View
@@ -622,13 +672,13 @@ export default function MainHomeScreen() {
               ],
             }}
           >
-            <View style={styles.principleCard}>
+            <Card pad={18} style={styles.principleCard}>
               <IconTile icon={principleIcon} color={mc.violet} size={44} radius={15} />
               <View style={styles.principleText}>
                 <Text style={styles.principleTitle}>{principle.title}</Text>
                 <Text style={styles.principleBody}>{principle.body}</Text>
               </View>
-            </View>
+            </Card>
           </Animated.View>
           <View style={styles.carouselDots}>
             {PRINCIPLES.map((_, i) => (
@@ -958,24 +1008,22 @@ const styles = StyleSheet.create({
     color: mc.textDim,
     marginTop: 6,
   },
-  focusRow: {
+  focusRow2: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
+    gap: 10,
   },
-  focusText: {
+  focusCard: {
     flex: 1,
+    minWidth: 0,
+  },
+  focusLabel: {
+    marginTop: 10,
   },
   focusBody: {
-    fontSize: 14,
+    fontSize: 13,
     color: mc.text,
-    lineHeight: 20,
-    marginTop: 3,
-  },
-  focusDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: mc.line,
-    marginVertical: 12,
+    lineHeight: 19,
+    marginTop: 4,
   },
 
   noteCard: {
@@ -994,6 +1042,24 @@ const styles = StyleSheet.create({
     color: mc.mintText,
     lineHeight: 20,
     marginTop: 6,
+  },
+  noteChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 12,
+  },
+  noteChip: {
+    borderWidth: 1,
+    borderColor: 'rgba(62, 230, 176, 0.28)',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  noteChipText: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: mc.mint,
   },
   skeleton: {
     gap: 8,
@@ -1016,8 +1082,6 @@ const styles = StyleSheet.create({
   },
   techCard: {
     flex: 1,
-    backgroundColor: mc.card,
-    borderRadius: mr.card,
     padding: 14,
     gap: 8,
     alignItems: 'flex-start',
@@ -1039,8 +1103,6 @@ const styles = StyleSheet.create({
   principleCard: {
     flexDirection: 'row',
     gap: 14,
-    backgroundColor: mc.card,
-    borderRadius: mr.card,
     padding: 18,
     minHeight: 108,
     alignItems: 'center',
@@ -1084,13 +1146,13 @@ const weatherStyles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: mc.card,
+    backgroundColor: mc.glassStrong,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 20,
     paddingBottom: 28,
     borderTopWidth: 1,
-    borderColor: mc.lineSoft,
+    borderColor: mc.glassBorder,
   },
   handle: {
     width: 38,

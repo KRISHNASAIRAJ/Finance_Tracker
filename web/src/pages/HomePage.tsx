@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { ArrowDownLeft, ArrowUpRight, ChevronRight, Eye, Sparkles } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, ChevronRight, Lightbulb, Sparkles } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
 import { useTransactions } from '../hooks/data/useTransactions'
 import { useBankAccounts } from '../hooks/data/useBankAccounts'
@@ -15,6 +15,7 @@ import { useReceivables } from '../hooks/data/useReceivables'
 import { useHoldings } from '../hooks/data/useInvestments'
 import { useFuelFills } from '../hooks/data/useGarage'
 import { useHabitLogs, useSettingsContent, useSleepLogs } from '../hooks/data/usePersonal'
+import { useUserSettings } from '../hooks/data/useMisc'
 import { Card } from '../components/ui/Card'
 import { StatCard, Skeleton } from '../components/ui/Shared'
 import { TrendArea, GroupedBars, Donut } from '../components/charts/Charts'
@@ -65,6 +66,7 @@ export function HomePage() {
   const { data: fuelFills } = useFuelFills(userId)
   const { data: habitLogs } = useHabitLogs(userId)
   const { data: settings } = useSettingsContent(userId)
+  const { data: userSettings } = useUserSettings(userId)
   const { data: sleepLogs } = useSleepLogs(userId)
 
   // Daily quote + habits (Home hero)
@@ -242,6 +244,10 @@ export function HomePage() {
     }
     return total
   }, [txns, monthKey, fixed, fuelFills])
+  // Budget is stored in rupees on the settings row; the spend is in paise.
+  const monthlyBudget = (userSettings?.monthly_budget ?? 0) * 100
+  const budgetLeft = monthlyBudget > 0 ? monthlyBudget - monthSpend : 0
+  const hasMoneyChips = monthSpend > 0 || monthlyBudget > 0
   const monthIncome = monthTxns
     .filter((t) => t.type === 'income')
     .reduce((s, t) => s + t.amount, 0)
@@ -430,18 +436,24 @@ export function HomePage() {
 
       {/* Daily Manifestation + Imagination (phone parity — rotates daily, no reminders) */}
       <motion.div variants={riseItem} className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Card className="border-violet/25">
+        <Card className="border-violet/25 bg-gradient-to-br from-violet/10 to-transparent">
           <div className="space-y-2.5 px-5 py-5">
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-violet">
-              <Sparkles className="h-3.5 w-3.5" /> Manifestation
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-violet/15 text-violet">
+              <Sparkles className="h-4 w-4" />
+            </span>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-violet">
+              Manifestation
             </p>
             <p className="text-[15px] font-medium leading-relaxed text-white">“{manifestation}”</p>
           </div>
         </Card>
-        <Card className="border-amber/25">
+        <Card className="border-amber/25 bg-gradient-to-br from-amber/10 to-transparent">
           <div className="space-y-2.5 px-5 py-5">
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-amber">
-              <Eye className="h-3.5 w-3.5" /> Imagination
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-amber/15 text-amber">
+              <Lightbulb className="h-4 w-4" />
+            </span>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber">
+              Imagination
             </p>
             <p className="text-[15px] font-medium leading-relaxed text-white">“{imagination}”</p>
           </div>
@@ -450,7 +462,7 @@ export function HomePage() {
 
       {/* AI finance note + stress + principles carousel */}
       <motion.div variants={riseItem} className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:auto-rows-fr">
-        <Card className="lg:col-span-1 border-amber/20">
+        <Card className="lg:col-span-1 border-mint/25 bg-gradient-to-br from-mint/8 to-transparent">
           <div
             className="flex h-full cursor-pointer flex-col justify-between gap-4 px-5 py-5"
             role="button"
@@ -467,15 +479,15 @@ export function HomePage() {
           >
             <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-amber">
-                ✨ Money note · AI
+              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-mint">
+                Money note · AI
               </p>
               <button
                 onClick={(e) => {
                   e.stopPropagation()
                   fetchFinanceNote(true)
                 }}
-                className="text-white/30 hover:text-white"
+                className="text-mint/60 hover:text-mint"
                 aria-label="Refresh finance note"
               >
                 <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
@@ -494,6 +506,23 @@ export function HomePage() {
                 ? 'Reading your spends…'
                 : financeNote ?? 'Log a few transactions and AI will comment on your spending.'}
             </p>
+            {hasMoneyChips && (
+              <div className="flex flex-wrap gap-1.5">
+                <span className="rounded-full border border-mint/30 px-2.5 py-1 text-[10.5px] font-semibold text-mint">
+                  {paiseToRupees(monthSpend)} spent
+                </span>
+                {monthlyBudget > 0 && (
+                  <>
+                    <span className="rounded-full border border-mint/30 px-2.5 py-1 text-[10.5px] font-semibold text-mint">
+                      {paiseToRupees(monthlyBudget)} budget
+                    </span>
+                    <span className="rounded-full border border-mint/30 px-2.5 py-1 text-[10.5px] font-semibold text-mint">
+                      {budgetLeft < 0 ? '−' : ''}{paiseToRupees(Math.abs(budgetLeft))} left
+                    </span>
+                  </>
+                )}
+              </div>
+            )}
             </div>
           </div>
         </Card>

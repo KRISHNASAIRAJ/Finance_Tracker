@@ -45,6 +45,16 @@ const mcDark = {
   lineSoft: '#26262C',
   /** The drawer's dimmed page behind it. */
   overlay: 'rgba(0, 0, 0, 0.72)',
+
+  // Glass surfaces
+  /** A translucent veil over the canvas (the base glass fill). */
+  glass: 'rgba(255, 255, 255, 0.045)',
+  /** A darker translucent fill for floating bars and sheets. */
+  glassStrong: 'rgba(19, 19, 22, 0.82)',
+  /** The 1dp edge of a glass panel. */
+  glassBorder: 'rgba(255, 255, 255, 0.09)',
+  /** The bright sheen along a glass panel's top edge. */
+  glassHighlight: 'rgba(255, 255, 255, 0.16)',
   /** Border of an unchecked checkbox. */
   checkbox: '#3A3A42',
   /** Label on a filled red chip (day-of-week strip). */
@@ -129,6 +139,12 @@ const mcLightOverrides: { [K in keyof typeof mcDark]?: string } = {
   checkbox: '#C9C9C2',
   redLav: '#FFFFFF',
   mintText: '#D9380D',
+
+  // Glass surfaces on the pale page: white panes with an ink hairline.
+  glass: 'rgba(255, 255, 255, 0.72)',
+  glassStrong: 'rgba(255, 255, 255, 0.88)',
+  glassBorder: 'rgba(20, 19, 16, 0.08)',
+  glassHighlight: 'rgba(255, 255, 255, 0.95)',
 
   red: '#141310',
   redSoft: '#141310',
