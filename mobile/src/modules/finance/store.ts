@@ -13,6 +13,7 @@ import {
   type ParsedCardSms,
   type RawCardSms,
 } from './sms/cardSms';
+import type { SheetKind } from './sms/smsLearning';
 import {
   isTransactionOtp,
   makeOtpQuestion,
@@ -549,6 +550,10 @@ export interface SmsInboxEntry {
     previousCard?: SmsAppliedCardState;
     /** The account balance before the update, for exact undo. */
     previousAccountAmount?: number;
+    /** The lent entry settled by a received payment. */
+    receivableId?: string;
+    previousReceivablePaidAmount?: number;
+    previousReceivableStatus?: Receivable['status'];
   };
   note?: string;
 }
@@ -562,6 +567,8 @@ export interface SmsEntryPatch {
   merchant?: string | null;
   kind?: 'spend' | 'payment' | 'balance';
   eventDate?: string;
+  /** Settle this lent entry with the received amount (money coming back). */
+  receivableId?: string;
 }
 
 /** What applying one message would do to a card. */
@@ -774,6 +781,10 @@ interface FinanceState {
   smsInbox: SmsInboxEntry[];
   /** OTPs that may need a "did the payment go through?" answer. */
   otpQuestions: OtpQuestion[];
+  /** The user's corrections, keyed by the message's number-free template. */
+  smsKindHints: Record<string, SheetKind>;
+  /** Remember the type the user chose for one message template. */
+  learnSmsKind: (templateKey: string, kind: SheetKind) => void;
   /** Create any missing standard wallet rows (idempotent). */
   seedWallets: (userId?: string) => void;
   setWalletAmount: (id: string, amount: number, userId?: string) => void;
@@ -1252,6 +1263,11 @@ export const useFinanceStore = create<FinanceState>()(
       wallets: [],
       smsInbox: [],
       otpQuestions: [],
+      smsKindHints: {},
+      learnSmsKind: (templateKey, kind) =>
+        set((state) => ({
+          smsKindHints: { ...state.smsKindHints, [templateKey]: kind },
+        })),
       fixedExpenses: [],
       addTransaction: (tx, userId) => {
         const generatedId = Math.random().toString(36).substring(2, 9);
@@ -2014,6 +2030,11 @@ export const useFinanceStore = create<FinanceState>()(
         // it lands at the same instant: banks send the same "₹500 credited"
         // text three times for three payments.
         const isRepeatOf = (a: ParsedCardSms, b: ParsedCardSms) => {
+          // An explicit bank/UPI reference is the event's identity: the same
+          // ref is one event, different refs are different events (three
+          // identical ₹500 payments carry three refs), whatever the channel
+          // or the time.
+          if (a.refId && b.refId) return a.refId === b.refId;
           if (a.kind !== b.kind) return false;
           if ((a.amountPaise ?? null) !== (b.amountPaise ?? null)) return false;
           if ((a.cardLast4 ?? a.accountLast4 ?? null) !== (b.cardLast4 ?? b.accountLast4 ?? null)) {
@@ -2126,6 +2147,33 @@ export const useFinanceStore = create<FinanceState>()(
         const entry = get().smsInbox.find((e) => e.id === id);
         if (!entry || entry.status === 'applied' || entry.status === 'ignored') return;
 
+        // Money received back from someone: settle their lent entry instead
+        // of touching a card.
+        if (patch?.receivableId) {
+          const rec = get().receivables.find((r) => r.id === patch.receivableId);
+          if (!rec) return;
+          const amountPaise = patch.amountPaise ?? entry.parsed.amountPaise ?? 0;
+          if (amountPaise <= 0) return;
+          get().markReceivablePayment(rec.id, amountPaise, userId);
+          set((s) => ({
+            smsInbox: s.smsInbox.map((e) =>
+              e.id === id
+                ? {
+                    ...e,
+                    status: 'applied',
+                    note: `Settled · ${rec.personName}`,
+                    applied: {
+                      receivableId: rec.id,
+                      previousReceivablePaidAmount: rec.paidAmount,
+                      previousReceivableStatus: rec.status,
+                    },
+                  }
+                : e),
+            otpQuestions: resolveOtpDraft(s.otpQuestions, id),
+          }));
+          return;
+        }
+
         const merged: ParsedCardSms = {
           ...entry.parsed,
           amountPaise: patch?.amountPaise ?? entry.parsed.amountPaise,
@@ -2201,6 +2249,16 @@ export const useFinanceStore = create<FinanceState>()(
         if (entry.applied.accountId && entry.applied.previousAccountAmount != null) {
           get().editAccountBalance(entry.applied.accountId, entry.applied.previousAccountAmount, userId);
         }
+        if (entry.applied.receivableId && entry.applied.previousReceivablePaidAmount != null) {
+          get().editReceivable(
+            entry.applied.receivableId,
+            {
+              paidAmount: entry.applied.previousReceivablePaidAmount,
+              status: entry.applied.previousReceivableStatus,
+            },
+            userId,
+          );
+        }
         set((s) => ({
           smsInbox: s.smsInbox.map((e) =>
             e.id === id ? { ...e, status: 'ignored', applied: undefined, note: 'Undone' } : e),
@@ -2232,6 +2290,7 @@ export const useFinanceStore = create<FinanceState>()(
           accountLast4: null,
           kind: 'spend', amountPaise: null, merchant: null,
           eventDate: new Date(question.at).toISOString().slice(0, 10),
+          refId: null,
           availableLimitPaise: null, availableBalancePaise: null,
           billAmountPaise: null, minimumDuePaise: null, dueDate: null,
           isOtp: false, confidence: 'low', redactedBody: 'OTP confirmed by you',

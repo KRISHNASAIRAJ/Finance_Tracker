@@ -51,6 +51,8 @@ export interface ParsedCardSms {
   merchant: string | null;
   /** Transaction date as YYYY-MM-DD (falls back to the received date). */
   eventDate: string;
+  /** The bank/UPI reference from the message, when one is present. */
+  refId: string | null;
   availableLimitPaise: number | null;
   availableBalancePaise: number | null;
   billAmountPaise: number | null;
@@ -281,6 +283,25 @@ function firstCurrencyAmount(text: string): number | null {
   return m ? toPaise(m[1]) : null;
 }
 
+/**
+ * Reference numbers are the event's identity when present: the same UPI /
+ * RRN / txn ref is one event, different refs are different events (three
+ * identical ₹500 payments carry three refs).
+ */
+const REF_PATTERNS = [
+  /\bUPI\s*(?:ref(?:erence)?(?:\s*(?:no|id))?)?\s*[:#-]?\s*(\d{6,})\b(?!@)/i,
+  /\bRRN\s*[:#-]?\s*(\d{6,})\b/i,
+  /\b(?:ref(?:erence)?\s*(?:no|number|id)|txn\s*(?:id|no)|transaction\s*(?:id|no))\s*[:#-]?\s*([A-Z0-9]{6,})\b/i,
+];
+
+function extractRefId(text: string): string | null {
+  for (const re of REF_PATTERNS) {
+    const m = re.exec(text);
+    if (m?.[1]) return m[1].toUpperCase();
+  }
+  return null;
+}
+
 const AVAILABLE_LIMIT_RE =
   /(?:available|avl)\.?\s*limit\s*(?:is|:)?\s*(?:INR|Rs\.?|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i;
 const AVAILABLE_BALANCE_RE =
@@ -400,6 +421,7 @@ export function parseCardSms(raw: RawCardSms, now: Date = new Date()): ParsedCar
   // No date in the message → the IST day it arrived (the app is IST-first).
   const istDay = new Date(raw.receivedAt + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const eventDate = parseSmsDate(redactedBody, now) ?? istDay;
+  const refId = extractRefId(redactedBody);
 
   // A balance alert has no merchant; "subject to clearing" is boilerplate.
   const merchant = otp || kind === 'balance' ? null : extractMerchant(redactedBody);
@@ -429,6 +451,7 @@ export function parseCardSms(raw: RawCardSms, now: Date = new Date()): ParsedCar
     amountPaise,
     merchant,
     eventDate,
+    refId,
     availableLimitPaise,
     availableBalancePaise,
     billAmountPaise,

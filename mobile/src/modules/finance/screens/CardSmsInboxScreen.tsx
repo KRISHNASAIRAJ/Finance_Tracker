@@ -8,6 +8,7 @@
  */
 import React, { useCallback, useContext, useMemo, useState } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -34,6 +35,15 @@ import {
   type SmsCaptureStatus,
 } from '../../../services/smsCapture';
 import { OTP_ASK_AFTER_MS } from '../sms/otpFollowUp';
+import {
+  autoSmsKind,
+  learnedSmsKind,
+  sheetKindLabel,
+  smsKindOptions,
+  smsTemplateKey,
+  suggestedSmsKind,
+  type SheetKind,
+} from '../sms/smsLearning';
 import { findAccountForSms, findCardForSms, useFinanceStore, type SmsInboxEntry } from '../store';
 import type { FinanceStackParamList } from '../../../navigation/RootNavigator';
 import { sanitizeMoneyInput } from '../../../shared/moneyInput';
@@ -98,6 +108,9 @@ export default function CardSmsInboxScreen() {
   const otpQuestions = useFinanceStore((s) => s.otpQuestions);
   const cards = useFinanceStore((s) => s.cards);
   const accounts = useFinanceStore((s) => s.accounts);
+  const receivables = useFinanceStore((s) => s.receivables);
+  const smsKindHints = useFinanceStore((s) => s.smsKindHints);
+  const learnSmsKind = useFinanceStore((s) => s.learnSmsKind);
   const applySmsEntry = useFinanceStore((s) => s.applySmsEntry);
   const undoSmsEntry = useFinanceStore((s) => s.undoSmsEntry);
   const answerOtpQuestion = useFinanceStore((s) => s.answerOtpQuestion);
@@ -105,11 +118,14 @@ export default function CardSmsInboxScreen() {
   const supported = isSmsCaptureSupported();
   const [status, setStatus] = useState<SmsCaptureStatus>(EMPTY_STATUS);
   const [selected, setSelected] = useState<SmsInboxEntry | null>(null);
-  const [kind, setKind] = useState<'spend' | 'payment' | 'balance'>('spend');
+  const [kind, setKind] = useState<SheetKind>('spend');
+  const [flagged, setFlagged] = useState(false);
   const [amountInput, setAmountInput] = useState('');
   const [merchantInput, setMerchantInput] = useState('');
   const [cardId, setCardId] = useState<string | undefined>(undefined);
   const [accountId, setAccountId] = useState<string | undefined>(undefined);
+  const [personName, setPersonName] = useState<string | undefined>(undefined);
+  const [receivableId, setReceivableId] = useState<string | undefined>(undefined);
   const [now, setNow] = useState(Date.now());
   const { height: windowHeight } = useWindowDimensions();
   const insets = useContext(SafeAreaInsetsContext);
@@ -154,6 +170,24 @@ export default function CardSmsInboxScreen() {
     [otpQuestions],
   );
 
+  // People with lent money still outstanding, and their open entries.
+  const lentPeople = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const r of receivables) {
+      if (r.type !== 'lent') continue;
+      const remaining = r.amount - (r.paidAmount || 0);
+      if (remaining <= 0) continue;
+      totals.set(r.personName, (totals.get(r.personName) ?? 0) + remaining);
+    }
+    return [...totals.entries()].map(([name, remaining]) => ({ name, remaining }));
+  }, [receivables]);
+  const personEntries = useMemo(
+    () => receivables.filter(
+      (r) => r.type === 'lent' && r.personName === personName && r.amount - (r.paidAmount || 0) > 0,
+    ),
+    [receivables, personName],
+  );
+
   const grantSms = async () => {
     const granted = await requestSmsPermission();
     setStatus(await getSmsCaptureStatus());
@@ -167,13 +201,24 @@ export default function CardSmsInboxScreen() {
   const openSheet = (entry: SmsInboxEntry) => {
     const p = entry.parsed;
     setSelected(entry);
-    setKind(p.kind === 'payment' ? 'payment' : p.kind === 'balance' ? 'balance' : 'spend');
+    // The user's earlier correction for this template wins over the parser.
+    setKind(suggestedSmsKind(p, useFinanceStore.getState().smsKindHints));
+    setFlagged(false);
     // A balance alert carries the account balance, not a spend amount.
     const paise = p.kind === 'balance' ? (p.availableBalancePaise ?? p.amountPaise) : p.amountPaise;
     setAmountInput(paise != null ? String(paise / 100) : '');
     setMerchantInput(p.merchant ?? '');
     setCardId(findCardForSms(cards, p)?.id);
     setAccountId(findAccountForSms(accounts, p)?.id);
+    setPersonName(undefined);
+    setReceivableId(undefined);
+  };
+
+  /** A changed type is a correction: remember it for this message template. */
+  const rememberKind = () => {
+    if (!selected) return;
+    if (kind === autoSmsKind(selected.parsed)) return;
+    learnSmsKind(smsTemplateKey(selected.parsed.redactedBody), kind);
   };
 
   const saveSheet = () => {
@@ -183,19 +228,52 @@ export default function CardSmsInboxScreen() {
       alert('Enter a valid amount');
       return;
     }
+    const amountPaise = Math.round(amount * 100);
+
+    if (kind === 'received') {
+      const entry = receivables.find((r) => r.id === receivableId);
+      if (!entry) {
+        alert('Pick the person and the entry this amount settles');
+        return;
+      }
+      const remaining = Math.max(0, entry.amount - (entry.paidAmount || 0));
+      const apply = () => {
+        rememberKind();
+        applySmsEntry(selected.id, { receivableId: entry.id, amountPaise }, user?.id);
+        setSelected(null);
+      };
+      if (amountPaise > remaining) {
+        Alert.alert(
+          'Excess amount',
+          `${formatPaise(amountPaise - remaining)} is more than the ${formatPaise(remaining)} remaining. The extra is kept as advance credit for ${entry.personName}.`,
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Keep as credit', onPress: apply },
+          ],
+        );
+        return;
+      }
+      apply();
+      return;
+    }
+
     if (kind === 'balance' && !accountId) {
       alert('Pick the bank account this balance belongs to');
       return;
     }
+    rememberKind();
     applySmsEntry(selected.id, {
       kind,
-      amountPaise: Math.round(amount * 100),
+      amountPaise,
       merchant: merchantInput.trim() || null,
       cardId: kind === 'balance' ? undefined : cardId,
       accountId: kind === 'balance' ? accountId : undefined,
     }, user?.id);
     setSelected(null);
   };
+
+  const learnedKind = selected ? learnedSmsKind(selected.parsed, smsKindHints) : undefined;
+  const kindOptions = selected ? smsKindOptions(selected.parsed, learnedKind) : [];
 
   return (
     <Screen bottomInset={40}>
@@ -458,12 +536,27 @@ export default function CardSmsInboxScreen() {
                 </Text>
               </View>
 
+              <PressScale
+                onPress={() => setFlagged((v) => !v)}
+                style={[styles.flagRow, flagged && styles.flagRowActive]}
+                accessibilityLabel="Flag a wrong classification"
+              >
+                <Ionicons
+                  name={flagged ? 'flag' : 'flag-outline'}
+                  size={14}
+                  color={flagged ? mc.amber : mc.textDim}
+                />
+                <Text style={[styles.flagText, flagged && styles.flagTextActive]}>
+                  {flagged ? 'Pick the right type' : 'Wrong type?'}
+                </Text>
+                {learnedKind ? (
+                  <Text style={styles.learnedText}>Learned · {sheetKindLabel(learnedKind)}</Text>
+                ) : null}
+              </PressScale>
+
               <Text style={styles.sheetLabel}>TYPE</Text>
               <View style={styles.kindRow}>
-                {(selected?.parsed.kind === 'balance' || selected?.parsed.availableBalancePaise != null
-                  ? (['balance', 'spend', 'payment'] as const)
-                  : (['spend', 'payment'] as const)
-                ).map((k) => (
+                {kindOptions.map((k) => (
                   <PressScale
                     key={k}
                     onPress={() => setKind(k)}
@@ -474,22 +567,28 @@ export default function CardSmsInboxScreen() {
                       name={
                         k === 'balance'
                           ? 'wallet-outline'
-                          : k === 'spend'
-                            ? 'card-outline'
-                            : 'arrow-down-circle-outline'
+                          : k === 'received'
+                            ? 'cash-outline'
+                            : k === 'spend'
+                              ? 'card-outline'
+                              : 'arrow-down-circle-outline'
                       }
                       size={15}
                       color={kind === k ? mc.text : mc.textDim}
                     />
                     <Text style={[styles.kindText, kind === k && styles.kindTextActive]}>
-                      {k === 'balance' ? 'Balance' : k === 'spend' ? 'Spend' : 'Payment'}
+                      {sheetKindLabel(k)}
                     </Text>
                   </PressScale>
                 ))}
               </View>
 
               <Text style={styles.sheetLabel}>
-                {kind === 'balance' ? 'ACCOUNT BALANCE (₹)' : 'AMOUNT (₹)'}
+                {kind === 'balance'
+                  ? 'ACCOUNT BALANCE (₹)'
+                  : kind === 'received'
+                    ? 'AMOUNT RECEIVED (₹)'
+                    : 'AMOUNT (₹)'}
               </Text>
               <TextInput
                 style={styles.sheetInput}
@@ -501,7 +600,66 @@ export default function CardSmsInboxScreen() {
                 maxLength={12}
               />
 
-              {kind === 'balance' ? (
+              {kind === 'received' ? (
+                <>
+                  <Text style={styles.sheetLabel}>PERSON</Text>
+                  {lentPeople.length === 0 ? (
+                    <Text style={styles.sheetHint}>
+                      No lent money outstanding. Add an entry under Finance → Lent / borrowed.
+                    </Text>
+                  ) : (
+                    <View style={styles.cardChips}>
+                      {lentPeople.map((p) => (
+                        <PressScale
+                          key={p.name}
+                          onPress={() => {
+                            setPersonName(p.name);
+                            // One open entry → no second choice to make.
+                            const open = receivables.filter(
+                              (r) => r.type === 'lent' && r.personName === p.name &&
+                                r.amount - (r.paidAmount || 0) > 0,
+                            );
+                            setReceivableId(open.length === 1 ? open[0].id : undefined);
+                          }}
+                          style={[styles.cardChip, personName === p.name && styles.cardChipActive]}
+                        >
+                          <Text
+                            style={[styles.cardChipText, personName === p.name && styles.cardChipTextActive]}
+                            numberOfLines={1}
+                          >
+                            {p.name} · {formatPaise(p.remaining)}
+                          </Text>
+                        </PressScale>
+                      ))}
+                    </View>
+                  )}
+
+                  {personName ? (
+                    <>
+                      <Text style={styles.sheetLabel}>SETTLE</Text>
+                      {personEntries.map((r) => {
+                        const remaining = r.amount - (r.paidAmount || 0);
+                        const active = receivableId === r.id;
+                        return (
+                          <PressScale
+                            key={r.id}
+                            onPress={() => setReceivableId(r.id)}
+                            style={[styles.settleRow, active && styles.settleRowActive]}
+                          >
+                            <View style={styles.settleMain}>
+                              <Text style={styles.settleTitle} numberOfLines={1}>
+                                {r.note?.trim() || 'Lent entry'}
+                              </Text>
+                              <Text style={styles.settleSub}>Remaining {formatPaise(remaining)}</Text>
+                            </View>
+                            {active ? <Text style={styles.settleCheck}>✓</Text> : null}
+                          </PressScale>
+                        );
+                      })}
+                    </>
+                  ) : null}
+                </>
+              ) : kind === 'balance' ? (
                 <>
                   <Text style={styles.sheetLabel}>BANK ACCOUNT</Text>
                   {accounts.length === 0 ? (
@@ -571,7 +729,7 @@ export default function CardSmsInboxScreen() {
                 <Text style={styles.sheetBtnCancelText}>Cancel</Text>
               </PressScale>
               <PressScale style={[styles.sheetBtn, styles.sheetBtnSave]} onPress={saveSheet}>
-                <Text style={styles.sheetBtnSaveText}>Save</Text>
+                <Text style={styles.sheetBtnSaveText}>{kind === 'received' ? 'Settle' : 'Save'}</Text>
               </PressScale>
             </View>
           </KeyboardAvoidingView>

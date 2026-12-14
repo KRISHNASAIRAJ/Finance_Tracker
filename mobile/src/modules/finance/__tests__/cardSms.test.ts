@@ -168,6 +168,27 @@ describe('cardSms — statement', () => {
   });
 });
 
+describe('cardSms — reference identity', () => {
+  it('extracts the UPI reference number', () => {
+    const p = parseCardSms(
+      raw(
+        'Credit Alert! Rs.2000.00 credited to HDFC Bank A/c XX0955 on 14-12-26 from VPA *k939@axl (UPI 783370382468).',
+        'AX-HDFCBK-S',
+      ),
+      NOW,
+    );
+    expect(p.refId).toBe('783370382468');
+  });
+
+  it('does not mistake a phone-number VPA for a reference', () => {
+    const p = parseCardSms(
+      raw('Rs.500 credited to your account from 9876543210@ybl.', 'AX-HDFCBK-S'),
+      NOW,
+    );
+    expect(p.refId).toBeNull();
+  });
+});
+
 describe('cardSms — dedupe', () => {
   it('gives the same fingerprint to the SMS and the notification copy', () => {
     const a = parseCardSms(raw(SBI_SPEND, 'AX-SBICRD-S', 'a', AT), NOW);
