@@ -144,7 +144,7 @@ export async function runMarketSyncWatchdog(now: Date = new Date()): Promise<voi
 
     await scheduleImmediate(
       '\u{1F4C8} Market data not syncing',
-      `${reasons.join('. ')}. Open Meridian to refresh — you will not be warned again today.`,
+      `${reasons.join('. ')}. Open Meridian to refresh.`,
       'portfolio',
       { screen: 'InvestmentsDashboard', dedupKey: `market_sync_${todayKey}` }
     );
