@@ -1,26 +1,40 @@
 /**
  * Auth pages — Login, Signup, Forgot Password (Supabase email+password).
  */
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Field'
 import { SEO } from '../../components/SEO'
 import { MeridianLogo } from '../../components/ui/MeridianLogo'
+import { KeyTeethMeter, LoginKeyOverlay, type LoginKeyPhase } from '../../components/auth/LoginKeyMorph'
+import { remainingMorphMs } from '../../components/auth/loginKey'
 
-function AuthLayout({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
+interface AuthLayoutProps {
+  title: string
+  subtitle: string
+  children: ReactNode
+  /** Login key-morph phase; idle renders the plain layout unchanged. */
+  phase?: LoginKeyPhase
+  overlay?: ReactNode
+}
+
+function AuthLayout({ title, subtitle, children, phase = 'idle', overlay }: AuthLayoutProps) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas px-4">
-      <div className="w-full max-w-sm fade-up">
-        <div className="mb-8 flex flex-col items-center gap-4 text-center">
-          <MeridianLogo size={72} />
-          <div>
-            <h1 className="text-xl font-bold text-white">{title}</h1>
-            <p className="text-sm text-white/40">{subtitle}</p>
+      <div className="auth-stage relative w-full max-w-sm fade-up" data-phase={phase}>
+        <div className="auth-stage-inner">
+          <div className="mb-8 flex flex-col items-center gap-4 text-center">
+            <MeridianLogo size={72} />
+            <div>
+              <h1 className="text-xl font-bold text-white">{title}</h1>
+              <p className="text-sm text-white/40">{subtitle}</p>
+            </div>
           </div>
+          {children}
         </div>
-        {children}
+        {overlay}
       </div>
     </div>
   )
@@ -34,30 +48,81 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [phase, setPhase] = useState<LoginKeyPhase>('idle')
+  /* Guards state writes if the page unmounts mid-morph. */
+  const runRef = useRef(0)
+  useEffect(() => () => { runRef.current += 1 }, [])
+
+  const from = (location.state as { from?: string } | null)?.from ?? '/'
+  const goAfterSignIn = () => navigate(from, { replace: true })
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setError('')
-    setLoading(true)
-    const res = await signIn(email, password)
-    setLoading(false)
-    if (res.error) {
-      setError(res.error)
+    const run = ++runRef.current
+
+    /* Reduced motion: no morph at all — sign in straight through. */
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setLoading(true)
+      const res = await signIn(email, password)
+      if (run !== runRef.current) return
+      setLoading(false)
+      if (res.error) {
+        setError(res.error)
+        return
+      }
+      goAfterSignIn()
       return
     }
-    const from = (location.state as { from?: string } | null)?.from ?? '/'
-    navigate(from, { replace: true })
+
+    /* The key forms while Supabase answers; success is shown only after
+       it confirms, held to a minimum display so the morph can complete. */
+    setPhase('morph')
+    setLoading(true)
+    const started = Date.now()
+    const res = await signIn(email, password)
+    const owed = remainingMorphMs(Date.now() - started)
+    if (owed > 0) await new Promise((resolve) => setTimeout(resolve, owed))
+    if (run !== runRef.current) return
+
+    if (res.error) {
+      setPhase('wrong')
+      await new Promise((resolve) => setTimeout(resolve, 450))
+      if (run !== runRef.current) return
+      setPhase('idle')
+      setLoading(false)
+      setError(res.error)
+      setPassword('')
+      return
+    }
+    setPhase('ready')
   }
 
   return (
-    <AuthLayout title="Welcome back" subtitle="Sign in to your Meridian">
+    <AuthLayout
+      title="Welcome back"
+      subtitle="Sign in to your Meridian"
+      phase={phase}
+      overlay={(
+        <LoginKeyOverlay
+          phase={phase}
+          email={email.trim()}
+          onContinue={() => {
+            setLoading(false)
+            goAfterSignIn()
+          }}
+        />
+      )}
+    >
       <SEO
         title="Sign in"
         description="Sign in to Meridian — your personal life tracker for finance, habits, sleep, wealth, and notes."
         path="/login"
       />
       <form onSubmit={onSubmit} className="space-y-4">
+        <KeyTeethMeter passwordLength={password.length} />
         <Input
+          id="login-email"
           label="Email"
           type="email"
           value={email}
@@ -65,8 +130,10 @@ export function LoginPage() {
           placeholder="you@example.com"
           required
           autoComplete="email"
+          disabled={phase !== 'idle'}
         />
         <Input
+          id="login-password"
           label="Password"
           type="password"
           value={password}
@@ -74,6 +141,7 @@ export function LoginPage() {
           placeholder="••••••••"
           required
           autoComplete="current-password"
+          disabled={phase !== 'idle'}
         />
         {error && <p className="text-sm text-red-soft">{error}</p>}
         <Button type="submit" className="w-full" loading={loading}>
