@@ -4,9 +4,11 @@
  */
 import { parseCardSms, type RawCardSms } from '../sms/cardSms';
 import {
+  applySmsMerchantHint,
   autoSmsKind,
   learnedSmsKind,
   smsKindOptions,
+  smsMerchantKey,
   smsTemplateKey,
   suggestedSmsKind,
 } from '../sms/smsLearning';
@@ -56,5 +58,30 @@ describe('learned type', () => {
   it('falls back to the parser when nothing was learned', () => {
     expect(learnedSmsKind(parsed, {})).toBeUndefined();
     expect(suggestedSmsKind(parsed, {})).toBe('received');
+  });
+});
+
+describe('merchant learning', () => {
+  const PAID =
+    'Rs.20.00 spent on your SBI Credit Card ending 4432 at abc@ybl on 15/12/26.';
+  const parsed = parseCardSms(raw(PAID), NOW);
+
+  it('keys a payee by its UPI id, not the surrounding prose', () => {
+    expect(parsed.merchant).toBe('ABC@YBL');
+    expect(smsMerchantKey(parsed)).toBe('vpa:abc@ybl');
+  });
+
+  it('applies the user rename to the next message from that id', () => {
+    const hints = { 'vpa:abc@ybl': 'Panipuri' };
+    expect(applySmsMerchantHint(parsed, hints).merchant).toBe('Panipuri');
+    expect(applySmsMerchantHint(parsed, {}).merchant).toBe('ABC@YBL');
+  });
+
+  it('falls back to the merchant name when there is no UPI id', () => {
+    const shop = parseCardSms(
+      raw('Rs.350.00 spent on your SBI Credit Card ending 4432 at RELIANCE FRESH on 15/12/26.'),
+      NOW,
+    );
+    expect(smsMerchantKey(shop)).toBe('merchant:reliance fresh');
   });
 });

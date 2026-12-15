@@ -110,7 +110,12 @@ export type FinanceStackParamList = {
   EditTransaction: { transactionId: string };
   BankAccounts: undefined;
   RecurringExpenses: undefined;
-  LentBorrowed: undefined;
+  LentBorrowed: {
+    prefillAmountPaise?: number;
+    prefillNote?: string;
+    /** Captured SMS to dismiss once the new entry is saved. */
+    smsEntryId?: string;
+  } | undefined;
   ExpenseConfirmation: { transactionId: string };
   TransactionAttribution: { transactionId: string };
   MonthlySpend: undefined;

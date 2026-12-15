@@ -241,6 +241,7 @@ export function extractCardLast4(text: string): string | null {
   const patterns: RegExp[] = [
     /ending\s*(?:with|in)?\s*(\d{4})\b/i,
     /\bXX+(\d{4})\b/i,
+    /\b[Xx*•]{2,}[\s-]+(\d{4})\b/,
     /\b[*•xX]{2,}\s*(\d{4})\b/,
     /card\s*(?:no\.?|number)?\s*[:-]?\s*(?:xx+|\*+)?\s*(\d{4})\b/i,
   ];
@@ -258,7 +259,7 @@ export function extractAccountLast4(text: string): string | null {
   return m ? m[1] : null;
 }
 
-/** First currency-marked amount that is not a balance/limit figure. */
+/** First currency-marked amount, preferring the usual amount-then-currency order. */
 export function extractTransactionAmount(text: string): number | null {
   const re = /(?:₹|INR|Rs\.?)\s*([\d,]+(?:\.\d{1,2})?)/gi;
   let m: RegExpExecArray | null;
@@ -268,6 +269,15 @@ export function extractTransactionAmount(text: string): number | null {
     if (/(outstanding|total\s+due|amount\s+due|minimum\s+due)\s*(is|:)?\s*$/.test(before)) continue;
     const paise = toPaise(m[1]);
     if (paise != null && paise > 0) return paise;
+  }
+  // Some banks put the unit after the number ("500.00 INR debited").
+  const tail = /([\d,]+(?:\.\d{1,2})?)\s*(?:INR|Rs\.?)\b/i.exec(text);
+  if (tail) {
+    const before = text.slice(Math.max(0, tail.index - 45), tail.index).toLowerCase();
+    if (!/(available|avl\.?|outstanding|total\s+due|amount\s+due|minimum\s+due)/.test(before)) {
+      const paise = toPaise(tail[1]);
+      if (paise != null && paise > 0) return paise;
+    }
   }
   return null;
 }
@@ -307,7 +317,7 @@ const AVAILABLE_LIMIT_RE =
 const AVAILABLE_BALANCE_RE =
   /(?:available|avl)\.?\s*(?:bal(?:ance)?)\s*(?:is|:)?\s*(?:INR|Rs\.?|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i;
 const BILL_AMOUNT_RE =
-  /(?:total\s+amount\s+due|total\s+due|amount\s+due)\s*(?:is|:)?\s*(?:INR|Rs\.?|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i;
+  /(?:total\s+amount\s+due|total\s+due|amount\s+due|due\s+amount)\s*(?:is|:)?\s*(?:INR|Rs\.?|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i;
 const MIN_DUE_RE =
   /(?:minimum\s+(?:amount\s+)?due|min\.?\s+due)\s*(?:is|:)?\s*(?:INR|Rs\.?|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i;
 const DUE_DATE_RE =
@@ -319,6 +329,14 @@ export function detectKind(text: string, otp: boolean): CardSmsKind {
   if (/\b(declined|failed|not\s+processed|insufficient|unable\s+to\s+process|transaction\s+could\s+not)\b/i.test(text)) {
     return 'declined';
   }
+  // Bill-payment reminders ("due today", "avoid late charges") are notices,
+  // not money movement. Checked before the payment verbs so "bill payment"
+  // in a reminder does not read as a completed payment.
+  const billReminder =
+    /\b(?:bill\s+(?:payment\s+)?reminder|due\s+(?:today|tomorrow|amount)|avoid\s+late|pay\s+on\s+time)\b/i.test(text);
+  if (billReminder && !/\b(?:received|successful|success|credited|paid|thank\s+you\s+for\s+paying)\b/i.test(text)) {
+    return 'statement';
+  }
   if (/\b(total\s+amount\s+due|minimum\s+(?:amount\s+)?due|payment\s+due\s+date|statement\s+(?:is|for|has|generated|of))\b/i.test(text)) {
     return 'statement';
   }
@@ -328,7 +346,14 @@ export function detectKind(text: string, otp: boolean): CardSmsKind {
   if (/\b(refund|reversed|cashback\s+credited|chargeback)\b/i.test(text)) {
     return 'refund';
   }
-  if (/\b(spent|debited|deducted|charged|purchase|paid\s+at|txn\s+of|transaction\s+of|withdrawn|swiped|used\s+(?:at|for|on))\b/i.test(text)) {
+  // Amount + Dr/Cr suffix without a verb ("Rs 500.00 Dr").
+  if (/(?:₹|INR|Rs\.?)\s*[\d,]+(?:\.\d{1,2})?\s*(?:dr|debit)\b/i.test(text)) {
+    return 'spend';
+  }
+  if (/(?:₹|INR|Rs\.?)\s*[\d,]+(?:\.\d{1,2})?\s*(?:cr|credit)\b/i.test(text)) {
+    return 'credit';
+  }
+  if (/\b(spent|debited|deducted|charged|purchase|paid\s+at|txn\s+of|transaction\s+of|withdrawn|swiped|used\s+(?:at|for|on)|emi|instal?lment)\b/i.test(text)) {
     return 'spend';
   }
   // "Thank you for using HSBC Debit Card … for INR 883.00" carries no
@@ -353,6 +378,12 @@ export function detectKind(text: string, otp: boolean): CardSmsKind {
 
 const MERCHANT_STOP_WORDS = /^(your|the|a|an|account|card|credit|debit|bank|sbi|hdfc|icici|axis|kotak|hsbc|clearing|cheque)\b/i;
 
+/** The UPI id after at/to/from-VPA, when the message names one. */
+export function extractVpa(text: string): string | null {
+  const m = /\b(?:at|to|towards|from\s+vpa|paid\s+to|pay\s+to)\s+\*?([a-z0-9][a-z0-9._-]*@[a-z]{2,})\b/i.exec(text);
+  return m ? m[1] : null;
+}
+
 /** Merchant / payee name after "at", "to" or "towards". */
 export function extractMerchant(text: string): string | null {
   const cleaned = text
@@ -361,6 +392,11 @@ export function extractMerchant(text: string): string | null {
     .replace(/\bfor\s+more[\s\S]*$/i, ' ')
     // Bank boilerplate that follows the real content.
     .replace(/\b(?:cheques?|subject\s+to|clearing)\b[\s\S]*$/i, ' ');
+  // A UPI id is the real payee name; VPA forms ("paid to abc@ybl") win over
+  // the prose around them, and the user's rename of it is learned later.
+  const vpa = extractVpa(cleaned);
+  if (vpa) return vpa.toUpperCase();
+
   const patterns: RegExp[] = [
     /\bat\s+([A-Za-z0-9][A-Za-z0-9&*.'_\- ]{1,42}?)(?:\s+on\s|\s*,|\s*\.|$)/i,
     /\btowards\s+([A-Za-z0-9][A-Za-z0-9&*.'_\- ]{1,42}?)(?:\s+on\s|\s*,|\s*\.|$)/i,
@@ -375,6 +411,9 @@ export function extractMerchant(text: string): string | null {
       .trim();
     if (name.length < 2 || MERCHANT_STOP_WORDS.test(name)) continue;
     if (/credit card|debit card|card ending|bank a\/c|your card|thank you/i.test(name)) continue;
+    // Boilerplate that follows the real content ("to avoid late charges",
+    // "reply STOP to unsubscribe") is never a merchant.
+    if (/\b(?:avoid|late\s+charges|pay\s+on\s+time|unsubscribe|reply\s+stop|view\s+bill|click|http|customer\s+care|due\s+amount)\b/i.test(name)) continue;
     return name.toUpperCase();
   }
   return null;
@@ -416,10 +455,15 @@ export function parseCardSms(raw: RawCardSms, now: Date = new Date()): ParsedCar
   const billAmountPaise = extractMoneyNear(redactedBody, BILL_AMOUNT_RE);
   const minimumDuePaise = extractMoneyNear(redactedBody, MIN_DUE_RE);
   const dueDateMatch = DUE_DATE_RE.exec(redactedBody);
-  const dueDate = dueDateMatch ? parseSmsDate(dueDateMatch[1], now) : null;
-
   // No date in the message → the IST day it arrived (the app is IST-first).
   const istDay = new Date(raw.receivedAt + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const dueDate = dueDateMatch
+    ? parseSmsDate(dueDateMatch[1], now)
+    : /\bdue\s+today\b/i.test(redactedBody)
+      ? istDay
+      : /\bdue\s+tomorrow\b/i.test(redactedBody)
+        ? new Date(new Date(istDay + 'T00:00:00Z').getTime() + 86_400_000).toISOString().slice(0, 10)
+        : null;
   const eventDate = parseSmsDate(redactedBody, now) ?? istDay;
   const refId = extractRefId(redactedBody);
 

@@ -7,6 +7,7 @@
  * guess is never destroyed.
  */
 import type { ParsedCardSms } from './cardSms';
+import { extractVpa } from './cardSms';
 
 /** The types the confirm sheet can apply. */
 export type SheetKind = 'spend' | 'payment' | 'balance' | 'received';
@@ -63,6 +64,27 @@ export function smsKindOptions(parsed: ParsedCardSms, learned?: SheetKind): Shee
         ? ['received', 'spend', 'payment']
         : ['spend', 'payment'];
   return learned && !base.includes(learned) ? [learned, ...base] : base;
+}
+
+/**
+ * The learned-name key for a captured payee: the UPI id when the message has
+ * one (abc@ybl stays abc@ybl whatever the prose), else the merchant text.
+ */
+export function smsMerchantKey(parsed: ParsedCardSms): string | null {
+  const vpa = extractVpa(parsed.redactedBody);
+  if (vpa) return `vpa:${vpa.toLowerCase()}`;
+  const name = (parsed.merchant || '').trim().toLowerCase();
+  return name ? `merchant:${name}` : null;
+}
+
+/** Replace the parser's payee name with the user's earlier rename. */
+export function applySmsMerchantHint(
+  parsed: ParsedCardSms,
+  hints: Record<string, string>,
+): ParsedCardSms {
+  const key = smsMerchantKey(parsed);
+  const name = key ? hints[key] : undefined;
+  return name && name !== parsed.merchant ? { ...parsed, merchant: name } : parsed;
 }
 
 /** A short label for a type. */

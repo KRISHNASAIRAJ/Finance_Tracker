@@ -168,6 +168,62 @@ describe('cardSms — statement', () => {
   });
 });
 
+describe('cardSms — bill payment reminder', () => {
+  it('reads a due-today reminder as a bill, not a payment, with no merchant', () => {
+    const p = parseCardSms(
+      raw(
+        'POP UPI ⚠️ Reminder: Your SBI credit card bill payment for XXXX-4432 is due TODAY ⚠️ Due amount: ₹30110 Pay on time to avoid late charges. 😊 Reply STOP to unsubscribe',
+        'com.whatsapp',
+        'n1',
+        Date.parse('2026-12-15T03:40:00.000Z'),
+      ),
+      new Date('2026-12-15T09:40:00+05:30'),
+    );
+    expect(p.kind).toBe('statement');
+    expect(p.merchant).toBeNull();
+    expect(p.cardLast4).toBe('4432');
+    expect(p.billAmountPaise).toBe(3011000);
+    expect(p.dueDate).toBe('2026-12-15');
+  });
+});
+
+describe('cardSms — payee and amount edges', () => {
+  it('keeps the full UPI id as the payee', () => {
+    const p = parseCardSms(
+      raw('Rs.20.00 spent on your SBI Credit Card ending 4432 at abc@ybl on 15/12/26.'),
+      NOW,
+    );
+    expect(p.kind).toBe('spend');
+    expect(p.merchant).toBe('ABC@YBL');
+  });
+
+  it('reads an amount written before the currency unit', () => {
+    const p = parseCardSms(
+      raw('Your SBI Credit Card 4432 was debited for 500.00 INR on 13/12/26.'),
+      NOW,
+    );
+    expect(p.amountPaise).toBe(50000);
+  });
+
+  it('treats a Dr-suffixed amount as a spend', () => {
+    const p = parseCardSms(
+      raw('Rs 500.00 Dr on your SBI Credit Card ending 4432.'),
+      NOW,
+    );
+    expect(p.kind).toBe('spend');
+    expect(p.amountPaise).toBe(50000);
+  });
+
+  it('counts an EMI debit as a spend', () => {
+    const p = parseCardSms(
+      raw('EMI of Rs.1,200.00 debited to your SBI Credit Card ending 4432.'),
+      NOW,
+    );
+    expect(p.kind).toBe('spend');
+    expect(p.amountPaise).toBe(120000);
+  });
+});
+
 describe('cardSms — reference identity', () => {
   it('extracts the UPI reference number', () => {
     const p = parseCardSms(

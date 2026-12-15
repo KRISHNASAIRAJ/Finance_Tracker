@@ -259,6 +259,19 @@ export const mm = {
   drawer: 300,
 } as const;
 
+/**
+ * OxygenOS language tokens: OnePlus red on true black, independent of the
+ * light/dark palette (the brand accent does not invert).
+ */
+export const ox = {
+  red: '#EB0028',
+  redDim: 'rgba(235, 0, 40, 0.16)',
+  black: '#000000',
+  surface: '#101010',
+  field: '#191919',
+  white: '#FFFFFF',
+} as const;
+
 /** ─── Helpers ─────────────────────────────────────────────────────────── */
 
 /** A translucent version of a hex colour (e.g. `alpha('#EB0028', 0.2)`). */

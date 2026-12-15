@@ -30,6 +30,7 @@ import { tc, ts, tr, card, labelMuted, progressTrack, macroDot } from '../../../
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import DraggableFab from '../../../shared/components/DraggableFab';
 import Toggle from '../../../shared/components/meridian/Toggle';
+import { ox } from '../../../shared/theme/meridian';
 import Entrance from '../../../shared/components/Entrance';
 import { IS_LIGHT } from '../../../shared/theme/themeMode';
 import { MEAL_META, MEAL_TYPES, MealHeader, MealTypeSelector, MacroBar, type MealType } from '../components/MealUI';
@@ -309,6 +310,7 @@ export default function MealLoggerScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <MealHeader
+        large
         title="Nutrition"
         subtitle={dateIsToday ? 'Today' : formatDateFull(selectedDate)}
         right={
@@ -341,7 +343,7 @@ export default function MealLoggerScreen() {
       {/* Meal reminder toggle */}
       <View style={styles.remindersRow}>
         <View style={styles.remindersIconWrap}>
-          <Ionicons name="notifications-outline" size={15} color={tc.protein} />
+          <Ionicons name="notifications-outline" size={20} color={ox.red} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.remindersTitle}>Meal reminders</Text>
@@ -352,6 +354,7 @@ export default function MealLoggerScreen() {
         <Toggle
           value={mealRemindersEnabled}
           onChange={handleToggleMealReminders}
+          accent={ox.red}
           accessibilityLabel="Meal reminders"
         />
       </View>
@@ -361,7 +364,7 @@ export default function MealLoggerScreen() {
         <Entrance index={0}>
         <View style={styles.heroCard}>
           <View style={styles.heroTopRow}>
-            <Text style={styles.heroLabel}>ENERGY INTAKE</Text>
+            <Text style={styles.heroLabel}>Energy intake</Text>
             <Text style={styles.heroPct}>{calPercent.toFixed(0)}%</Text>
           </View>
           <View style={styles.targetBlockValues}>
@@ -373,7 +376,7 @@ export default function MealLoggerScreen() {
               style={{
                 height: progressTrack.height,
                 width: `${calPercent}%` as `${number}%`,
-                backgroundColor: IS_LIGHT ? tc.signal : tc.calories,
+                backgroundColor: ox.red,
                 borderRadius: progressTrack.height / 2,
               }}
             />
@@ -406,7 +409,7 @@ export default function MealLoggerScreen() {
               </Text>
             </View>
           ) : (
-            <Text style={styles.heroHint}>Tap the sliders icon to set your daily targets.</Text>
+            <Text style={styles.heroHint}>Set daily targets.</Text>
           )}
           {selectedDateEntries.length > 0 && remainingCal > 0 && dailyCalorieTarget > 0 ? (
             <Text style={styles.heroHint}>Build around lean protein for your next meal.</Text>
@@ -417,14 +420,14 @@ export default function MealLoggerScreen() {
         {/* LOG MEAL */}
         <TouchableOpacity style={styles.logMealBtn} onPress={() => setShowLogOptions(true)} activeOpacity={0.9}>
           <Ionicons name="add-circle" size={22} color={tc.onAction} />
-          <Text style={styles.logMealBtnText}>LOG MEAL</Text>
+          <Text style={styles.logMealBtnText}>Log meal</Text>
         </TouchableOpacity>
 
         {/* Nutrition Graph */}
         <Entrance index={1}>
         <View style={styles.graphCard}>
           <View style={styles.graphHeader}>
-            <Text style={labelMuted}>Nutrition Trend</Text>
+            <Text style={labelMuted}>Nutrition trend</Text>
             <View style={styles.graphToggle}>
               <TouchableOpacity
                 style={[styles.toggleChip, graphMode === 'week' && styles.toggleChipActive]}
@@ -716,16 +719,16 @@ export default function MealLoggerScreen() {
           <View style={styles.sheet}>
             <View style={styles.sheetHandle} />
             <View style={styles.sheetTitleRow}>
-              <Text style={styles.sheetTitle}>Log Meal</Text>
+              <Text style={styles.sheetTitle}>Log meal</Text>
               <TouchableOpacity onPress={() => setShowLogOptions(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                 <Ionicons name="close" size={20} color={tc.textSecondary} />
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.sheetSectionLabel}>MEAL TYPE</Text>
+            <Text style={styles.sheetSectionLabel}>Meal type</Text>
             <MealTypeSelector value={logMealType} onChange={setLogMealType} style={{ marginBottom: 14 }} />
 
-            <Text style={[styles.sheetSectionLabel, { marginTop: 4 }]}>HOW WOULD YOU LIKE TO LOG IT?</Text>
+            <Text style={[styles.sheetSectionLabel, { marginTop: 4 }]}>How would you like to log it?</Text>
             <View style={styles.sheetGrid}>
               <TouchableOpacity style={styles.sheetTile} onPress={handleTakePhoto} activeOpacity={0.7}>
                 <View style={[styles.sheetTileIcon, { backgroundColor: tc.proteinBg }]}>
@@ -790,7 +793,7 @@ export default function MealLoggerScreen() {
       <Modal visible={showTargets} transparent animationType="none" onRequestClose={() => setShowTargets(false)}>
         <View style={styles.modalCenter}>
           <View style={styles.targetModalCard}>
-            <Text style={styles.modalTitle}>Daily Targets</Text>
+            <Text style={styles.modalTitle}>Daily targets</Text>
             {([
               ['Calorie Target', targetCal, setTargetCal, 'number-pad'],
               ['Protein (g)', targetProt, setTargetProt, 'number-pad'],
@@ -810,7 +813,7 @@ export default function MealLoggerScreen() {
               </View>
             ))}
             <TouchableOpacity style={styles.saveBtn} onPress={handleSaveTargets}>
-              <Text style={styles.saveBtnText}>Save Targets</Text>
+              <Text style={styles.saveBtnText}>Save targets</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.sheetCancel} onPress={() => setShowTargets(false)}>
               <Text style={styles.sheetCancelText}>Cancel</Text>
@@ -861,13 +864,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: ts.gutter,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: tc.border,
+    paddingVertical: 12,
   },
   dateText: {
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '600',
     color: tc.textSecondary,
   },
   dateArrow: { padding: 6 },
@@ -876,44 +877,40 @@ const styles = StyleSheet.create({
   remindersRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 13,
     marginHorizontal: ts.gutter,
-    marginTop: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: tr.md,
-    backgroundColor: tc.surfaceContainerLow,
-    borderWidth: 1,
-    borderColor: tc.border,
+    marginTop: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 22,
+    backgroundColor: tc.surface,
   },
   remindersIconWrap: {
-    width: 28,
-    height: 28,
-    borderRadius: 9,
+    width: 44,
+    height: 44,
+    borderRadius: 16,
     backgroundColor: tc.actionDim,
     alignItems: 'center',
     justifyContent: 'center',
   },
   remindersTitle: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 14.5,
+    fontWeight: '600',
     color: tc.textPrimary,
   },
   remindersSub: {
-    fontSize: 11,
+    fontSize: 11.5,
     color: tc.textMuted,
-    marginTop: 1,
+    marginTop: 2,
   },
 
   scroll: { padding: ts.gutter, gap: 14, paddingBottom: 50 },
 
   headerWellBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: tr.DEFAULT,
-    backgroundColor: wellBg(0.05),
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: tc.border,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: tc.surfaceRaised,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -921,8 +918,8 @@ const styles = StyleSheet.create({
   // ── Hero (energy intake) ──
   heroCard: {
     backgroundColor: IS_LIGHT ? tc.cardBlack : tc.surface,
-    borderRadius: tr.xl,
-    padding: 18,
+    borderRadius: 30,
+    padding: 20,
     gap: 14,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: IS_LIGHT ? tc.cardBlack : tc.border,
@@ -938,24 +935,24 @@ const styles = StyleSheet.create({
   },
   heroTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   heroLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.8,
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.4,
     color: IS_LIGHT ? 'rgba(255,255,255,0.6)' : tc.textMuted,
   },
   heroPct: {
-    fontSize: 13,
-    fontWeight: '800',
+    fontSize: 12,
+    fontWeight: '600',
     color: IS_LIGHT ? '#FFFFFF' : tc.textPrimary,
   },
   heroBigVal: {
-    fontSize: 34,
-    fontWeight: '800',
-    letterSpacing: -0.5,
+    fontSize: 46,
+    fontWeight: '700',
+    letterSpacing: -2,
     color: IS_LIGHT ? '#FFFFFF' : tc.textPrimary,
   },
   heroUnit: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '500',
     color: IS_LIGHT ? 'rgba(255,255,255,0.55)' : tc.textMuted,
   },
@@ -1173,20 +1170,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: tc.action,
-    paddingVertical: 15,
-    borderRadius: tr.lg,
-    shadowColor: tc.action,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 16,
-    elevation: 8,
+    backgroundColor: ox.red,
+    height: 52,
+    borderRadius: 999,
   },
   logMealBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: tc.onAction,
-    letterSpacing: 1,
+    fontSize: 15,
+    fontWeight: '600',
+    color: ox.white,
   },
 
   // ── Graph ──
@@ -1209,21 +1200,19 @@ const styles = StyleSheet.create({
   },
   toggleChip: {
     paddingHorizontal: 12,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: tr.full,
   },
   toggleChipActive: {
-    backgroundColor: tc.actionDim,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: tc.borderFocus,
+    backgroundColor: ox.red,
   },
   toggleChipText: {
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: '600',
     color: tc.textMuted,
   },
   toggleChipTextActive: {
-    color: tc.action,
+    color: ox.white,
   },
   monthNavRow: {
     flexDirection: 'row',
@@ -1368,12 +1357,10 @@ const styles = StyleSheet.create({
   },
   sheet: {
     backgroundColor: tc.surfaceRaised,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    padding: 18,
     paddingBottom: Platform.OS === 'ios' ? 36 : 24,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: tc.border,
   },
   sheetHandle: {
     width: 36,
@@ -1390,15 +1377,16 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   sheetTitle: {
-    fontSize: 17,
+    fontSize: 26,
     fontWeight: '700',
+    letterSpacing: -0.6,
     color: tc.textPrimary,
   },
   sheetSectionLabel: {
-    fontSize: 9,
-    fontWeight: '700',
+    fontSize: 12,
+    fontWeight: '600',
     color: tc.textMuted,
-    letterSpacing: 0.8,
+    letterSpacing: 0.2,
     marginBottom: 8,
   },
   mealTypeLogRow: {
@@ -1427,11 +1415,9 @@ const styles = StyleSheet.create({
   sheetTile: {
     width: '48.5%',
     backgroundColor: tc.surface,
-    borderRadius: tr.lg,
-    padding: 14,
-    gap: 6,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: tc.border,
+    borderRadius: 24,
+    padding: 15,
+    gap: 7,
   },
   sheetTileIcon: {
     width: 40,
@@ -1471,8 +1457,9 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   modalTitle: {
-    fontSize: 17,
+    fontSize: 22,
     fontWeight: '700',
+    letterSpacing: -0.4,
     color: tc.textPrimary,
     textAlign: 'center',
     marginBottom: 18,
@@ -1480,42 +1467,39 @@ const styles = StyleSheet.create({
   // ── Targets Modal ──
   targetModalCard: {
     backgroundColor: tc.surface,
-    borderRadius: tr.lg,
-    padding: 24,
+    borderRadius: 30,
+    padding: 22,
     width: '100%',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: tc.border,
   },
-  targetField: { gap: 5, marginBottom: 12 },
+  targetField: { gap: 6, marginBottom: 12 },
   targetFieldLabel: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '600',
     color: tc.textMuted,
-    letterSpacing: 0.5,
+    letterSpacing: 0.2,
   },
   targetFieldInput: {
-    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(244,247,251,0.04)'),
-    borderRadius: tr.DEFAULT,
-    height: 44,
-    paddingHorizontal: 14,
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(244,247,251,0.06)'),
+    borderRadius: 18,
+    height: 50,
+    paddingHorizontal: 16,
     color: tc.textPrimary,
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
     textAlign: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: tc.border,
   },
   saveBtn: {
-    backgroundColor: tc.action,
-    paddingVertical: 14,
-    borderRadius: tr.DEFAULT,
+    backgroundColor: ox.red,
+    height: 52,
+    borderRadius: 26,
     alignItems: 'center',
+    justifyContent: 'center',
     marginTop: 8,
   },
   saveBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: tc.onAction,
+    fontSize: 15,
+    fontWeight: '600',
+    color: ox.white,
   },
 
   // ── Report ──

@@ -7,7 +7,7 @@
  * the optional-income panel. Every action (add, edit, receive, group
  * receive, receive log, share, delete) still works.
  */
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import {
   StyleSheet,
   Text,
@@ -20,7 +20,8 @@ import {
 } from 'react-native';
 import { Modal } from '../../../shared/components/KeyboardModal';
 import * as Clipboard from 'expo-clipboard';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
+import type { RouteProp } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { mc, mr } from '../../../shared/theme/meridian';
@@ -39,13 +40,18 @@ import { useFinanceStore, Receivable, ExpectedIncome, personAdvanceCreditPaise, 
 import { useAuth } from '../../../services/AuthProvider';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import { sanitizeMoneyInput } from '../../../shared/moneyInput';
+import type { FinanceStackParamList } from '../../../navigation/RootNavigator';
 
 const toPaise = (rupees: number) => Math.round(rupees * 100);
 
 export default function LentBorrowedScreen() {
   const navigation = useNavigation();
+  const route = useRoute<RouteProp<FinanceStackParamList, 'LentBorrowed'>>();
   const { receivables, addReceivable, editReceivable, markReceivablePayment, deleteReceivable, receiveForPerson, expectedIncomes, addExpectedIncome, editExpectedIncome, deleteExpectedIncome, receiveLog } = useFinanceStore();
+  const ignoreSmsEntry = useFinanceStore((s) => s.ignoreSmsEntry);
   const { user } = useAuth();
+  /** Captured message to dismiss once the prefilled entry is saved. */
+  const prefillSmsId = useRef<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<'lent' | 'borrowed'>('lent');
   const [modalVisible, setModalVisible] = useState(false);
@@ -95,6 +101,38 @@ export default function LentBorrowedScreen() {
   const [incomeNotes, setIncomeNotes] = useState('');
   const [incomeDate, setIncomeDate] = useState(new Date());
   const [incomeDatePickerVisible, setIncomeDatePickerVisible] = useState(false);
+
+  // Arriving from a captured bank message with "New person": open the add
+  // form with the amount and merchant filled; the person name stays empty.
+  useEffect(() => {
+    const p = route.params;
+    if (!p || (p.prefillAmountPaise == null && !p.prefillNote && !p.smsEntryId)) return;
+    prefillSmsId.current = p.smsEntryId ?? null;
+    setSelectedItem(null);
+    setPersonName('');
+    setAmount(p.prefillAmountPaise != null ? String(p.prefillAmountPaise / 100) : '');
+    setQuickAmount('');
+    setCashbackAmount('');
+    setCustomPercent('');
+    setCustomPercentVisible(false);
+    setNotes(p.prefillNote ?? '');
+    setSelectedDate(new Date());
+    setEntryType('lent');
+    setActiveTab('lent');
+    setModalVisible(true);
+    // Consume the params so returning to this screen doesn't reopen the form.
+    (navigation as any).setParams({
+      prefillAmountPaise: undefined,
+      prefillNote: undefined,
+      smsEntryId: undefined,
+    });
+  }, [route.params, navigation]);
+
+  /** Closing without saving leaves the captured message in the review queue. */
+  const closeAddModal = () => {
+    prefillSmsId.current = null;
+    setModalVisible(false);
+  };
 
   const filteredItems = receivables.filter((r) => r.type === activeTab);
   const totalLent = receivables
@@ -368,6 +406,11 @@ export default function LentBorrowedScreen() {
         dueDate: selectedDate.toISOString(),
         type: entryType,
       }, user?.id);
+      // The captured message that prefilled this form is handled now.
+      if (prefillSmsId.current) {
+        ignoreSmsEntry(prefillSmsId.current);
+        prefillSmsId.current = null;
+      }
       setModalVisible(false);
       if (result.appliedCredit > 0) {
         Alert.alert(
@@ -877,7 +920,7 @@ export default function LentBorrowedScreen() {
         visible={modalVisible}
         transparent
         animationType="none"
-        onRequestClose={() => setModalVisible(false)}
+        onRequestClose={closeAddModal}
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
@@ -1069,7 +1112,7 @@ export default function LentBorrowedScreen() {
               )}
               <TouchableOpacity
                 style={[styles.modalBtn, styles.modalBtnCancel]}
-                onPress={() => setModalVisible(false)}
+                onPress={closeAddModal}
               >
                 <Text style={styles.modalBtnTextCancel}>Cancel</Text>
               </TouchableOpacity>

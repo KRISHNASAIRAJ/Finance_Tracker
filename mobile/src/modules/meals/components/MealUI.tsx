@@ -19,7 +19,7 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { tc, ts, tr, progressTrack } from '../../../shared/theme/tracend';
-import { IS_LIGHT } from '../../../shared/theme/themeMode';
+import { ox } from '../../../shared/theme/meridian';
 import { wellBg } from '../mealTheme';
 
 export type MealType = 'breakfast' | 'lunch' | 'snack' | 'dinner';
@@ -47,13 +47,36 @@ export function MealHeader({
   subtitle,
   right,
   onBack,
+  large,
 }: {
   title: string;
   subtitle?: string;
   right?: React.ReactNode;
   onBack?: () => void;
+  /** OxygenOS layout: action row, then an oversized left title. */
+  large?: boolean;
 }) {
   const navigation = useNavigation();
+  if (large) {
+    return (
+      <View style={styles.headerLarge}>
+        <View style={styles.headerLargeTop}>
+          <TouchableOpacity
+            style={styles.headerCircle}
+            onPress={onBack ?? (() => navigation.goBack())}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityLabel="Go back"
+          >
+            <Ionicons name="chevron-back" size={20} color={tc.textPrimary} />
+          </TouchableOpacity>
+          <View style={{ flex: 1 }} />
+          {right}
+        </View>
+        <Text style={styles.headerLargeTitle} numberOfLines={1}>{title}</Text>
+        {subtitle ? <Text style={styles.headerLargeSubtitle} numberOfLines={1}>{subtitle}</Text> : null}
+      </View>
+    );
+  }
   return (
     <View style={styles.header}>
       <TouchableOpacity
@@ -93,7 +116,7 @@ export function MealTypeSelector({
             key={type}
             style={[
               styles.typeChip,
-              selected && (IS_LIGHT ? styles.typeChipLightOn : { backgroundColor: m.bg, borderColor: m.color }),
+              selected && { backgroundColor: ox.red, borderColor: ox.red },
             ]}
             onPress={() => onChange(type)}
             activeOpacity={0.75}
@@ -102,12 +125,12 @@ export function MealTypeSelector({
             <Ionicons
               name={m.icon as any}
               size={14}
-              color={selected ? (IS_LIGHT ? '#FFFFFF' : m.color) : tc.textMuted}
+              color={selected ? ox.white : tc.textMuted}
             />
             <Text
               style={[
                 styles.typeChipText,
-                selected && (IS_LIGHT ? styles.typeChipTextLightOn : { color: m.color }),
+                selected && { color: ox.white },
               ]}
               numberOfLines={1}
             >
@@ -246,6 +269,24 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 17, fontWeight: '700', color: tc.textPrimary, letterSpacing: -0.3 },
   headerSubtitle: { fontSize: 11, color: tc.textMuted, marginTop: 1 },
   headerRight: { width: 40, alignItems: 'flex-end' },
+  headerLarge: { paddingHorizontal: ts.gutter, paddingTop: 6, paddingBottom: 10 },
+  headerLargeTop: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
+  headerCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: tc.surfaceRaised,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerLargeTitle: {
+    fontSize: 29,
+    fontWeight: '700',
+    letterSpacing: -0.7,
+    color: tc.textPrimary,
+    marginTop: 12,
+  },
+  headerLargeSubtitle: { fontSize: 12.5, color: tc.textMuted, marginTop: 4 },
 
   typeRow: { flexDirection: 'row', gap: 6 },
   typeChip: {

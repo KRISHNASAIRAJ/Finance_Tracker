@@ -13,7 +13,7 @@ import {
   type ParsedCardSms,
   type RawCardSms,
 } from './sms/cardSms';
-import type { SheetKind } from './sms/smsLearning';
+import { applySmsMerchantHint, type SheetKind } from './sms/smsLearning';
 import {
   isTransactionOtp,
   makeOtpQuestion,
@@ -789,6 +789,10 @@ interface FinanceState {
   smsCardHints: Record<string, string>;
   /** Remember the card chosen for one bank/sender. */
   rememberSmsCard: (hintKey: string, cardId: string) => void;
+  /** The user's renames for a UPI id / merchant, keyed by smsMerchantKey. */
+  smsMerchantHints: Record<string, string>;
+  /** Remember a friendlier name for one payee. */
+  learnSmsMerchant: (hintKey: string, name: string) => void;
   /** Create any missing standard wallet rows (idempotent). */
   seedWallets: (userId?: string) => void;
   setWalletAmount: (id: string, amount: number, userId?: string) => void;
@@ -1276,6 +1280,11 @@ export const useFinanceStore = create<FinanceState>()(
       rememberSmsCard: (hintKey, cardId) =>
         set((state) => ({
           smsCardHints: { ...state.smsCardHints, [hintKey]: cardId },
+        })),
+      smsMerchantHints: {},
+      learnSmsMerchant: (hintKey, name) =>
+        set((state) => ({
+          smsMerchantHints: { ...state.smsMerchantHints, [hintKey]: name },
         })),
       fixedExpenses: [],
       addTransaction: (tx, userId) => {
@@ -2030,7 +2039,7 @@ export const useFinanceStore = create<FinanceState>()(
       ingestCapturedSms: (messages, otpAnswers = [], userId) => {
         const state = get();
         const parsed = messages
-          .map((m) => parseCardSms(m))
+          .map((m) => applySmsMerchantHint(parseCardSms(m), state.smsMerchantHints))
           .sort((a, b) => a.receivedAt - b.receivedAt);
 
         // Two copies of ONE event can arrive minutes apart across channels
@@ -2056,10 +2065,22 @@ export const useFinanceStore = create<FinanceState>()(
 
         // Each existing copy absorbs at most one incoming copy, so a batch of
         // three identical messages against one known entry keeps two.
+        // Exception: a repeated bill reminder is the SAME bill (banks send
+        // several before the due date) and never becomes a second row.
+        const sameBill = (a: ParsedCardSms, b: ParsedCardSms) =>
+          a.kind === 'statement' &&
+          b.kind === 'statement' &&
+          (a.cardLast4 ?? a.accountLast4) != null &&
+          (a.cardLast4 ?? a.accountLast4) === (b.cardLast4 ?? b.accountLast4) &&
+          a.dueDate != null &&
+          a.dueDate === b.dueDate &&
+          a.billAmountPaise != null &&
+          a.billAmountPaise === b.billAmountPaise;
         const known = state.smsInbox.map((e) => e.parsed);
         const fresh: ParsedCardSms[] = [];
         const freshEntries: SmsInboxEntry[] = [];
         for (const p of parsed) {
+          if (known.some((e) => sameBill(e, p))) continue;
           const match = known.findIndex((e) => isRepeatOf(e, p));
           if (match >= 0) {
             known.splice(match, 1);
@@ -2125,9 +2146,22 @@ export const useFinanceStore = create<FinanceState>()(
           });
         }
 
+        // Pending entries are never dropped by the cap below: the inbox is a
+        // review log, and silently losing an un-reviewed message is worse
+        // than a longer queue.
+        const merged = [...state.smsInbox, ...freshEntries];
+        let inbox = merged;
+        if (merged.length > 400) {
+          let excess = merged.length - 400;
+          inbox = merged.filter((e) => {
+            if (excess <= 0) return true;
+            if (e.status === 'pending' || e.status === 'needs_review') return true;
+            excess -= 1;
+            return false;
+          });
+        }
         set({
-          // Capped: the inbox is a review log, not an archive.
-          smsInbox: [...state.smsInbox, ...freshEntries].slice(-400),
+          smsInbox: inbox,
           otpQuestions: questions,
         });
 
@@ -2140,11 +2174,13 @@ export const useFinanceStore = create<FinanceState>()(
         }
 
         // Confident messages apply themselves; the rest wait in the inbox.
+        // A statement/reminder is never money movement, so it never applies
+        // itself (it would otherwise create a spend for the bill amount).
         for (const entry of freshEntries) {
           const kind = entry.parsed.kind;
           if (
             entry.parsed.confidence === 'high' &&
-            kind !== 'otp' && kind !== 'declined' && kind !== 'unknown'
+            kind !== 'otp' && kind !== 'declined' && kind !== 'unknown' && kind !== 'statement'
           ) {
             get().applySmsEntry(entry.id, undefined, userId);
           }

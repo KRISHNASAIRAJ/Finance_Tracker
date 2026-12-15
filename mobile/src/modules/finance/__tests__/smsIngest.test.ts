@@ -1,0 +1,131 @@
+/**
+ * Captured-SMS ingestion: bill reminders never auto-apply or duplicate, the
+ * inbox cap never drops un-reviewed entries, and payee renames are learned.
+ */
+jest.mock('../../../services/supabaseClient', () => {
+  const chainable = (): any => {
+    const fn: any = async () => ({ data: [], error: null });
+    fn.then = (cb: any) => Promise.resolve({ data: [], error: null }).then(cb);
+    fn.finally = (cb: any) => Promise.resolve({ data: [], error: null }).finally(cb);
+    [
+      'select', 'order', 'eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'or',
+      'ilike', 'like', 'match', 'insert', 'upsert', 'update', 'delete',
+      'single', 'maybeSingle', 'limit', 'returns', 'textSearch', 'not', 'is',
+    ].forEach((m) => { fn[m] = chainable; });
+    return fn;
+  };
+  return {
+    supabase: {
+      auth: {
+        getSession: jest.fn(async () => ({ data: { session: null }, error: null })),
+        onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })),
+      },
+      from: jest.fn(() => chainable()),
+      channel: jest.fn(() => ({
+        on: jest.fn(() => ({ subscribe: jest.fn(() => ({ unsubscribe: jest.fn() })) })),
+      })),
+    },
+  };
+});
+
+jest.mock('../../../services/syncQueue', () => ({
+  enqueue: jest.fn(async () => {}),
+  processSyncQueue: jest.fn(async () => {}),
+  getQueueLength: jest.fn(() => 0),
+}));
+
+import { useFinanceStore } from '../store';
+import type { SmsInboxEntry } from '../store';
+
+const AT = Date.parse('2026-12-15T03:40:00.000Z');
+const BILL =
+  'POP UPI ⚠️ Reminder: Your SBI credit card bill payment for XXXX-4432 is due TODAY ⚠️ Due amount: ₹30110 Pay on time to avoid late charges. 😊 Reply STOP to unsubscribe';
+const SPEND =
+  'Rs.20.00 spent on your SBI Credit Card ending 4432 at abc@ybl on 15/12/26.';
+
+const raw = (id: string, body: string, at = AT, sender = 'com.whatsapp') => ({
+  id,
+  sender,
+  body,
+  receivedAt: at,
+  source: 'notification' as const,
+});
+
+/** A resolved inbox row, only what the cap logic reads. */
+const resolved = (id: string): SmsInboxEntry => ({
+  id,
+  fingerprint: id,
+  status: 'applied',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  parsed: {
+    id,
+    source: 'sms',
+    sender: 'X',
+    receivedAt: 0,
+    issuer: null,
+    bankKey: null,
+    cardLast4: null,
+    accountLast4: null,
+    kind: 'spend',
+    amountPaise: 100,
+    merchant: null,
+    eventDate: '2026-01-01',
+    refId: null,
+    availableLimitPaise: null,
+    availableBalancePaise: null,
+    billAmountPaise: null,
+    minimumDuePaise: null,
+    dueDate: null,
+    isOtp: false,
+    confidence: 'low',
+    redactedBody: 'x',
+  },
+});
+
+beforeEach(() => {
+  useFinanceStore.setState({
+    smsInbox: [],
+    otpQuestions: [],
+    smsKindHints: {},
+    smsMerchantHints: {},
+    receivables: [],
+    transactions: [],
+  });
+});
+
+describe('SMS ingestion', () => {
+  it('keeps a bill reminder out of auto-apply', () => {
+    useFinanceStore.getState().ingestCapturedSms([raw('bill-1', BILL)], [], 'u1');
+    const entry = useFinanceStore.getState().smsInbox.find((e) => e.parsed.id === 'bill-1');
+    expect(entry).toBeDefined();
+    expect(entry!.parsed.kind).toBe('statement');
+    expect(entry!.status).toBe('pending');
+    expect(useFinanceStore.getState().transactions).toHaveLength(0);
+  });
+
+  it('collapses repeated reminders for the same bill', () => {
+    useFinanceStore.getState().ingestCapturedSms([raw('bill-1', BILL)], [], 'u1');
+    // Same bill, second nudge two hours later (same due date).
+    useFinanceStore.getState().ingestCapturedSms([raw('bill-2', BILL, AT + 7_200_000)], [], 'u1');
+    expect(useFinanceStore.getState().smsInbox).toHaveLength(1);
+  });
+
+  it('never drops pending entries at the 400 cap', () => {
+    useFinanceStore.setState({
+      smsInbox: Array.from({ length: 400 }, (_, i) => resolved(`h${i}`)),
+    });
+    useFinanceStore.getState().ingestCapturedSms([raw('fresh', SPEND, AT, 'AX-SBICRD-S')], [], 'u1');
+    const inbox = useFinanceStore.getState().smsInbox;
+    expect(inbox).toHaveLength(400);
+    expect(inbox.some((e) => e.id === 'fresh')).toBe(true);
+    // The oldest resolved row made room; pending rows never do.
+    expect(inbox.some((e) => e.id === 'h0')).toBe(false);
+  });
+
+  it('applies a learned payee name on ingest', () => {
+    useFinanceStore.getState().learnSmsMerchant('vpa:abc@ybl', 'Panipuri');
+    useFinanceStore.getState().ingestCapturedSms([raw('m1', SPEND, AT, 'AX-SBICRD-S')], [], 'u1');
+    const entry = useFinanceStore.getState().smsInbox.find((e) => e.parsed.id === 'm1');
+    expect(entry!.parsed.merchant).toBe('Panipuri');
+  });
+});

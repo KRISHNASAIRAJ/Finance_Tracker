@@ -32,6 +32,7 @@ import {
   ConversationTurn,
 } from '../../../services/aiServices';
 import { tc, ts, tr, card } from '../../../shared/theme/tracend';
+import { ox } from '../../../shared/theme/meridian';
 import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 import { KeyboardRisingComposer } from '../../../shared/components/KeyboardRisingComposer';
 import VoiceMicButton from '../../../shared/components/VoiceMicButton';
@@ -449,7 +450,7 @@ Estimate realistic nutrition values for this specific item.`;
 
           {items.length > 0 ? (
             <>
-              <Text style={styles.sectionLabel}>DETECTED ITEMS — EDIT ANYTHING</Text>
+              <Text style={styles.sectionLabel}>Detected items</Text>
               {items.map((item, i) => (
                 <View key={i} style={styles.itemCard}>
                   <View style={styles.itemNameRow}>
@@ -519,7 +520,7 @@ Estimate realistic nutrition values for this specific item.`;
               </TouchableOpacity>
 
               <View style={styles.summaryCard}>
-                <Text style={styles.sectionLabel}>MEAL TOTALS</Text>
+                <Text style={styles.sectionLabel}>Meal totals</Text>
                 {totals.map((t) => (
                   <MacroBar key={t.label} label={t.label.toUpperCase()} value={t.value} unit={t.unit} target={t.target} color={t.color} />
                 ))}
@@ -601,62 +602,57 @@ const styles = StyleSheet.create({
 
   describeCard: {
     ...card,
-    padding: 16,
+    borderRadius: 26,
+    padding: 18,
     gap: 12,
   },
-  describeHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  describeHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   describeIconWell: {
-    width: 38,
-    height: 38,
-    borderRadius: tr.DEFAULT,
+    width: 44,
+    height: 44,
+    borderRadius: 16,
     backgroundColor: tc.amberDim,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  describeTitle: { fontSize: 15, fontWeight: '700', color: tc.textPrimary },
-  describeSub: { fontSize: 11, color: tc.textMuted, marginTop: 2, lineHeight: 15 },
+  describeTitle: { fontSize: 17, fontWeight: '600', letterSpacing: -0.2, color: tc.textPrimary },
+  describeSub: { fontSize: 12, color: tc.textMuted, marginTop: 3, lineHeight: 16 },
   describeInput: {
     backgroundColor: wellBg(0.05),
-    borderRadius: tr.lg,
-    padding: 14,
+    borderRadius: 18,
+    padding: 16,
     color: tc.textPrimary,
     fontSize: 14,
-    minHeight: 96,
+    minHeight: 104,
     lineHeight: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: tc.border,
   },
-  exampleRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  exampleRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   exampleChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: tr.full,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
     backgroundColor: wellBg(0.05),
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: tc.border,
   },
-  exampleChipText: { fontSize: 11, color: tc.textSecondary, fontWeight: '500' },
+  exampleChipText: { fontSize: 11.5, color: tc.textSecondary, fontWeight: '500' },
   describeSubmitBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: tc.action,
-    paddingVertical: 14,
-    borderRadius: tr.lg,
+    backgroundColor: ox.red,
+    height: 52,
+    borderRadius: 999,
   },
-  describeSubmitText: { fontSize: 14, fontWeight: '700', color: tc.onAction },
+  describeSubmitText: { fontSize: 15, fontWeight: '600', color: ox.white },
   describeInputWrap: { position: 'relative' },
   describeInputPad: { paddingRight: 56 },
   describeMic: { position: 'absolute', right: 8, bottom: 8 },
   voiceHint: { fontSize: 12, color: tc.attention, lineHeight: 16 },
   prevMealCard: {
     backgroundColor: tc.amberDim,
-    borderRadius: tr.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: tc.border,
-    padding: 12,
-    gap: 4,
+    borderRadius: 22,
+    padding: 14,
+    gap: 5,
   },
   prevMealHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   prevMealLabel: {
@@ -704,11 +700,10 @@ const styles = StyleSheet.create({
   aiText: { flex: 1, fontSize: 13, color: tc.textPrimary, lineHeight: 19 },
 
   sectionLabel: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontSize: 12,
+    fontWeight: '600',
     color: tc.textMuted,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
+    letterSpacing: 0.2,
   },
 
   itemCard: {
@@ -822,7 +817,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: tc.action,
+    backgroundColor: ox.red,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -832,29 +827,26 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: ts.gutter,
     paddingVertical: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: tc.border,
     backgroundColor: tc.canvas,
   },
   cancelBtn: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 14,
-    borderRadius: tr.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: tc.border,
+    height: 52,
+    borderRadius: 999,
+    backgroundColor: tc.surface,
   },
-  cancelText: { fontSize: 14, fontWeight: '600', color: tc.textSecondary },
+  cancelText: { fontSize: 15, fontWeight: '600', color: tc.textSecondary },
   confirmBtn: {
     flex: 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 14,
-    borderRadius: tr.lg,
-    backgroundColor: tc.action,
+    height: 52,
+    borderRadius: 999,
+    backgroundColor: ox.red,
   },
-  confirmText: { fontSize: 14, fontWeight: '700', color: tc.onAction },
+  confirmText: { fontSize: 15, fontWeight: '600', color: ox.white },
 });

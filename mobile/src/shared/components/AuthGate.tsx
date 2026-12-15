@@ -123,14 +123,14 @@ export default function AuthGate({ children }: Props) {
     return null;
   }
 
-  // One-time permission step before sign-in (and before the app for an
-  // already signed-in user). It resolves itself instantly after the first
-  // answer, so this only renders on a fresh install / cleared data.
-  if (!permissionsDone) {
-    return <PermissionGate onDone={handlePermissionsDone} />;
-  }
-
+  // One-time permission step AFTER the rider is in (signed in or skipped):
+  // every request then lives in one place instead of splitting the flow into
+  // before-login and after-login parts. It resolves itself instantly after the
+  // first answer, so this only renders on a fresh install / cleared data.
   if (user || skipped) {
+    if (!permissionsDone) {
+      return <PermissionGate onDone={handlePermissionsDone} />;
+    }
     return <>{children}</>;
   }
 
