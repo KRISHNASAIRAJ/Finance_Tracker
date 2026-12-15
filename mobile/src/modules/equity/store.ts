@@ -100,6 +100,17 @@ export interface PortfolioSnapshot {
   allocation: Record<string, number>;
 }
 
+/** A symbol the user follows without owning it. Quotes refresh on demand. */
+export interface WatchlistItem {
+  id: string;
+  symbol: string;
+  name?: string;
+  /** Last quote in paise. */
+  price?: number;
+  prevClose?: number;
+  updatedAt?: string;
+}
+
 export interface Loan {
   id: string;
   name: string;
@@ -120,6 +131,12 @@ interface InvestmentsState {
   loans: Loan[];
   fds: FixedDeposit[];
   snapshots: PortfolioSnapshot[];
+  /** Symbols followed without owning them. */
+  watchlist: WatchlistItem[];
+  addToWatchlist: (symbol: string, name?: string) => void;
+  removeFromWatchlist: (id: string) => void;
+  /** Apply fresh quotes (paise) returned by refresh-portfolio-prices. */
+  setWatchlistQuotes: (quotes: Array<{ symbol: string; price: number; prevClose: number }>) => void;
   /** Closed trades with realized P&L (Trendlyne import; read-only in-app). */
   realizedTrades: RealizedTrade[];
   chatHistory: ChatMessage[];
@@ -273,6 +290,7 @@ export const useInvestmentsStore = create<InvestmentsState>()(
       lastEquitySyncedAt: null,
       setLastEquitySyncedAt: (iso) => set({ lastEquitySyncedAt: iso }),
       holdings: [],
+      watchlist: [],
       goals: [],
       snapshots: [],
       realizedTrades: [],
@@ -416,6 +434,38 @@ export const useInvestmentsStore = create<InvestmentsState>()(
         enqFlush('fixed_deposits', 'delete', { id, user_id: userId || null });
       },
       setSnapshots: (snapshots) => set({ snapshots }),
+      addToWatchlist: (symbol, name) =>
+        set((state) => {
+          const clean = symbol.trim().toUpperCase();
+          if (!clean || state.watchlist.some((w) => w.symbol === clean)) return state;
+          return {
+            watchlist: [
+              ...state.watchlist,
+              {
+                id: Math.random().toString(36).substring(2, 9),
+                symbol: clean,
+                name: name?.trim() || undefined,
+              },
+            ],
+          };
+        }),
+      removeFromWatchlist: (id) =>
+        set((state) => ({ watchlist: state.watchlist.filter((w) => w.id !== id) })),
+      setWatchlistQuotes: (quotes) =>
+        set((state) => ({
+          watchlist: state.watchlist.map((w) => {
+            // The quote comes back with the exchange suffix (TCS.NS); the
+            // watchlist keeps the plain symbol the user typed.
+            const q = quotes.find(
+              (x) =>
+                x.symbol.toUpperCase() === w.symbol ||
+                x.symbol.split('.')[0].toUpperCase() === w.symbol,
+            );
+            return q
+              ? { ...w, price: q.price, prevClose: q.prevClose, updatedAt: new Date().toISOString() }
+              : w;
+          }),
+        })),
       setRealizedTrades: (trades) => set({ realizedTrades: trades }),
       deleteSnapshot: (date) => set((state) => ({
         snapshots: state.snapshots.filter((s) => s.date !== date),

@@ -178,13 +178,27 @@ Deno.serve(async (req: Request) => {
     const supabase = createClient(supabaseUrl, serviceKey);
 
     let targetUserId: string | null = null;
+    let watchSymbols: string[] = [];
     try {
       const body = await req.json();
       targetUserId = body?.user_id || null;
+      // Symbols the user follows without owning: quoted, never stored.
+      if (Array.isArray(body?.symbols)) {
+        watchSymbols = body.symbols.filter((s: unknown) => typeof s === "string").slice(0, 30);
+      }
     } catch (e) {
       // no body — refresh everyone
       console.warn('[index] suppressed error', e);
     }
+
+    const quoteWatchlist = async () => {
+      const quotes: Array<{ symbol: string; price: number; prevClose: number }> = [];
+      for (const symbol of watchSymbols) {
+        const q = await fetchYahooPrice(normalizeSymbol(symbol));
+        if (q) quotes.push({ symbol, ...q });
+      }
+      return quotes;
+    };
 
     let query = supabase
       .from("holdings")
@@ -197,7 +211,12 @@ Deno.serve(async (req: Request) => {
     const { data: holdings, error: holdingsErr } = await query;
     if (holdingsErr || !holdings || holdings.length === 0) {
       return new Response(
-        JSON.stringify({ ok: true, message: "No holdings to refresh", updated: 0 }),
+        JSON.stringify({
+          ok: true,
+          message: "No holdings to refresh",
+          updated: 0,
+          watchlist: await quoteWatchlist(),
+        }),
         { status: 200, headers: { "Content-Type": "application/json" } }
       );
     }
@@ -268,6 +287,7 @@ Deno.serve(async (req: Request) => {
         failed,
         failures,
         details,
+        watchlist: await quoteWatchlist(),
         at: now,
       }),
       { status: 200, headers: { "Content-Type": "application/json" } }

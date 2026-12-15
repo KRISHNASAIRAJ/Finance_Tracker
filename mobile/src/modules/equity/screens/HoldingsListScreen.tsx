@@ -11,6 +11,7 @@ import {
   SafeAreaView,
   ScrollView,
   TouchableOpacity,
+  useWindowDimensions,
 } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -18,8 +19,10 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { colors } from '../../../shared/theme/colors';
 import { spacing, rounded } from '../../../shared/theme/spacing';
-import { useInvestmentsStore, holdingDisplayName } from '../store';
+import { useInvestmentsStore, holdingDisplayName, allocationCategoryOf } from '../store';
 import HoldingLogo from '../../../shared/components/HoldingLogo';
+import LineChart from '../../../shared/components/meridian/LineChart';
+import { equityHoldingTrend } from '../holdingTrend';
 import { InvestmentsStackParamList } from '../../../navigation/RootNavigator';
 import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
@@ -36,7 +39,8 @@ export default function HoldingsListScreen() {
   const navigation = useNavigation<NavigationProp>();
   const route = useRoute<RouteProps>();
   const tab = route.params?.tab ?? 'equity';
-  const { holdings } = useInvestmentsStore();
+  const { holdings, snapshots } = useInvestmentsStore();
+  const { width } = useWindowDimensions();
 
   const isMF = tab === 'mf';
   const filtered = holdings.filter((h) =>
@@ -44,6 +48,15 @@ export default function HoldingsListScreen() {
   );
 
   const totalValue = filtered.reduce((s, h) => s + h.quantity * h.currentPrice, 0);
+
+  // Equity bucket value over time: the stored daily snapshots plus today's
+  // live value, so the chart ends at "now".
+  const liveEquityValue = holdings
+    .filter((h) => allocationCategoryOf(h) === 'Equity')
+    .reduce((s, h) => s + h.quantity * h.currentPrice, 0);
+  const istToday = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
+  const trend = equityHoldingTrend(snapshots, liveEquityValue, istToday);
+  const chartWidth = Math.max(180, width - spacing.containerPadding * 2 - 40);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -54,9 +67,18 @@ export default function HoldingsListScreen() {
         <Text style={styles.logoText}>
           {isMF ? 'Mutual Funds' : 'Equity Holdings'}
         </Text>
-        <TouchableOpacity onPress={() => navigation.navigate('AddEditHolding', {})}>
-          <Ionicons name="add-circle" size={24} color={colors.primary} />
-        </TouchableOpacity>
+        <View style={styles.appBarActions}>
+          <TouchableOpacity
+            style={styles.iconButton}
+            onPress={() => navigation.navigate('Watchlist')}
+            accessibilityLabel="Watchlist"
+          >
+            <Ionicons name="star-outline" size={22} color={colors.primary} />
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => navigation.navigate('AddEditHolding', {})}>
+            <Ionicons name="add-circle" size={24} color={colors.primary} />
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -65,6 +87,27 @@ export default function HoldingsListScreen() {
           <Text style={styles.heroValue}>{formatCurrency(totalValue)}</Text>
           <Text style={styles.heroSub}>{filtered.length} holding{filtered.length !== 1 ? 's' : ''}</Text>
         </View>
+
+        {trend.length >= 2 ? (
+          <View style={styles.chartCard}>
+            <View style={styles.chartHead}>
+              <Text style={styles.heroLabel}>EQUITY TREND</Text>
+              <Text style={styles.chartValue}>{formatCurrency(trend[trend.length - 1].value)}</Text>
+            </View>
+            <LineChart
+              data={trend.map((p) => p.value)}
+              width={chartWidth}
+              height={110}
+              color={colors.success}
+              area
+              endDot
+            />
+            <View style={styles.chartFoot}>
+              <Text style={styles.chartFootText}>{trend[0].date}</Text>
+              <Text style={styles.chartFootText}>{trend[trend.length - 1].date}</Text>
+            </View>
+          </View>
+        ) : null}
 
         {filtered.length === 0 ? (
           <View style={styles.emptyState}>
@@ -143,6 +186,7 @@ const styles = StyleSheet.create({
     padding: 8,
     borderRadius: rounded.full,
   },
+  appBarActions: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   logoText: {
     fontSize: 18,
     fontWeight: '700',
@@ -177,12 +221,37 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.onSurfaceVariant,
   },
+  chartCard: {
+    backgroundColor: colors.surface,
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.09)' : 'rgba(155,165,255,0.08)'),
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: rounded.xl,
+    padding: 20,
+    gap: 8,
+  },
+  chartHead: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+  },
+  chartValue: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.onSurface,
+  },
+  chartFoot: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  chartFootText: {
+    fontSize: 10.5,
+    color: colors.outline,
+  },
   emptyState: {
     padding: 40,
     alignItems: 'center',
     gap: 8,
-  },
-  emptyText: {
+  },  emptyText: {
     fontSize: 14,
     color: colors.onSurfaceVariant,
   },

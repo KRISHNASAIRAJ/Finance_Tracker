@@ -63,6 +63,7 @@ import AIRecommendationsScreen from '../modules/equity/screens/AIRecommendations
 import AddEditHoldingScreen from '../modules/equity/screens/AddEditHoldingScreen';
 import AddEditGoalScreen from '../modules/equity/screens/AddEditGoalScreen';
 import HoldingsListScreen from '../modules/equity/screens/HoldingsListScreen';
+import WatchlistScreen from '../modules/equity/screens/WatchlistScreen';
 import AllocationDetailScreen from '../modules/equity/screens/AllocationDetailScreen';
 import LoansManagerScreen from '../modules/equity/screens/LoansManagerScreen';
 import IpoTrackerScreen from '../modules/ipos/screens/IpoTrackerScreen';
@@ -158,6 +159,7 @@ export type InvestmentsStackParamList = {
   SnapshotDates: undefined;
   AIRecommendations: undefined;
   HoldingsList: { tab?: 'equity' | 'mf' } | undefined;
+  Watchlist: undefined;
   AddEditHolding: { holdingId?: string } | undefined;
   AddEditGoal: { goalId?: string } | undefined;
   AllocationDetail: undefined;
@@ -338,6 +340,7 @@ function InvestmentsStackNavigator() {
       <InvestmentsStack.Screen name="AddEditHolding" component={AddEditHoldingScreen} />
       <InvestmentsStack.Screen name="AddEditGoal" component={AddEditGoalScreen} />
       <InvestmentsStack.Screen name="HoldingsList" component={HoldingsListScreen} />
+      <InvestmentsStack.Screen name="Watchlist" component={WatchlistScreen} />
       <InvestmentsStack.Screen name="AllocationDetail" component={AllocationDetailScreen} />
       <InvestmentsStack.Screen name="LoansManager" component={LoansManagerScreen} />
       <InvestmentsStack.Screen name="IpoTracker" component={IpoTrackerScreen} />
