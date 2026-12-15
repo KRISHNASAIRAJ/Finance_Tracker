@@ -2,6 +2,7 @@
  * GoalsTrackerScreen — 2026 personal goals list with add, toggle, and delete.
  */
 
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useState } from 'react';
 import {
   StyleSheet,
@@ -12,7 +13,6 @@ import {
   TextInput,
   TouchableOpacity,
   Platform,
-  StatusBar,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,6 +23,7 @@ import { usePersonalStore } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { queueGoalSync } from '../hooks/usePersonalSync';
 import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 export default function GoalsTrackerScreen() {
   const navigation = useNavigation();
@@ -138,7 +139,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   appBar: {
     flexDirection: 'row',
@@ -183,7 +184,7 @@ const styles = StyleSheet.create({
   },
   progressBarBg: {
     height: 8,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.05)' : 'rgba(255,255,255,0.05)'),
     borderRadius: rounded.full,
     overflow: 'hidden',
   },

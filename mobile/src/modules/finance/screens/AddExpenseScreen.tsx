@@ -19,6 +19,9 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
+  Alert,
+  ActivityIndicator,
+  Image,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -31,6 +34,7 @@ import {
   PressScale,
   Rise,
   Screen,
+  Toggle,
   TopBar,
 } from '../../../shared/components/meridian';
 import { useFinanceStore } from '../store';
@@ -39,13 +43,20 @@ import {
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
   autoDetectCategory,
+  getCategoryColor,
   rankCategoriesByUsage,
 } from '../../../shared/categoryMap';
+import { learnedCategory, suggestForName } from '../categoryLearning';
 import { FinanceStackParamList } from '../../../navigation/RootNavigator';
 import DateTimePicker from '../../../shared/components/DateTimePicker';
 import CategoryIcon from '../../../shared/CategoryIcon';
 import SlideToUnlock from '../../../shared/components/SlideToUnlock';
 import useReducedMotion from '../../../shared/components/meridian/useReducedMotion';
+import * as ImagePicker from 'expo-image-picker';
+import { scanReceiptImage, mapScanToFormPatch, type ReceiptFormPatch } from '../receiptScan';
+import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 type NavigationProp = NativeStackNavigationProp<FinanceStackParamList, 'AddExpense'>;
 
@@ -59,6 +70,10 @@ export default function AddExpenseScreen() {
   const addTransaction = useFinanceStore((state) => state.addTransaction);
   const accounts = useFinanceStore((state) => state.accounts);
   const cards = useFinanceStore((state) => state.cards);
+  const wallets = useFinanceStore((state) => state.wallets);
+  const editAccountBalance = useFinanceStore((state) => state.editAccountBalance);
+  const editCard = useFinanceStore((state) => state.editCard);
+  const setWalletAmount = useFinanceStore((state) => state.setWalletAmount);
   const categoryBudgets = useFinanceStore((state) => state.categoryBudgets);
   const transactions = useFinanceStore((state) => state.transactions);
   const { user } = useAuth();
@@ -71,13 +86,24 @@ export default function AddExpenseScreen() {
   const [isManualCategory, setIsManualCategory] = useState(false);
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [showDateTimePicker, setShowDateTimePicker] = useState(false);
-  const [paymentMode, setPaymentMode] = useState<'upi' | 'card'>('card');
+  const [paymentMode, setPaymentMode] = useState<'upi' | 'card' | 'wallet'>('card');
   const [selectedPaymentAccount, setSelectedPaymentAccount] = useState<string>('');
+  const [selectedWalletId, setSelectedWalletId] = useState<string>('');
+  // Off by default: saving a transaction never moves money unless asked.
+  const [deductFromBalance, setDeductFromBalance] = useState(false);
   const [showPaymentDropdown, setShowPaymentDropdown] = useState(false);
   const [categoriesExpanded, setCategoriesExpanded] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [scannedInfo, setScannedInfo] = useState<{ uri?: string; merchant: string } | null>(null);
 
   const reduced = useReducedMotion();
   const caretBlink = useRef(new Animated.Value(1)).current;
+  // Keep the focused field above the keyboard (this screen owns its
+  // ScrollView inside a non-scrolling Screen, so it needs the hook).
+  const { scrollRef: kbScrollRef, onScroll: kbOnScroll, onFocus: kbOnFocus } = useKeyboardScrollIntoView();
+  const amountRef = useRef<TextInput>(null);
+  const nameRef = useRef<TextInput>(null);
+  const notesRef = useRef<TextInput>(null);
 
   useEffect(() => {
     if (reduced) return;
@@ -106,6 +132,7 @@ export default function AddExpenseScreen() {
     : null;
   const primaryAccount =
     accounts.find((a) => a.id === selectedPaymentAccount) ?? accounts[0];
+  const selectedWallet = wallets.find((w) => w.id === selectedWalletId);
 
   // Most-used categories first (ranked from the user's own history), so the
   // six visible chips are always the ones they reach for most.
@@ -119,7 +146,10 @@ export default function AddExpenseScreen() {
   const handleNameChange = (name: string) => {
     setExpenseName(name);
     if (!isManualCategory) {
-      setSelectedCategory(autoDetectCategory(name, transactionType));
+      // What the user chose last time for this name beats the keyword rules.
+      setSelectedCategory(
+        learnedCategory(name, transactions, transactionType) ?? autoDetectCategory(name, transactionType),
+      );
     }
   };
 
@@ -127,7 +157,11 @@ export default function AddExpenseScreen() {
     setTransactionType(type);
     setIsManualCategory(false);
     const cats = rankCategoriesByUsage(type === 'expense' ? EXPENSE_CATEGORIES : INCOME_CATEGORIES, transactions, type);
-    setSelectedCategory(expenseName ? autoDetectCategory(expenseName, type) : cats[0].name);
+    setSelectedCategory(
+      expenseName
+        ? (learnedCategory(expenseName, transactions, type) ?? autoDetectCategory(expenseName, type))
+        : cats[0].name,
+    );
   };
 
   const handleCategorySelect = (cat: string) => {
@@ -139,6 +173,74 @@ export default function AddExpenseScreen() {
     const cur = parseFloat(amount);
     const next = (isNaN(cur) ? 0 : cur) + add;
     setAmount(String(Number(next.toFixed(2))));
+  };
+
+  // Receipt scan: photo → AI-read fields → pre-filled form the user can
+  // edit freely (SAFETY.md Use Case F). Nothing saves until submit.
+  const applyScanPatch = (patch: ReceiptFormPatch, uri?: string) => {
+    if (!isExpense) handleTypeChange('expense');
+    setAmount(patch.amount);
+    if (patch.name) setExpenseName(patch.name);
+    setNotes(patch.notes);
+    setSelectedCategory(patch.category);
+    setIsManualCategory(true);
+    if (patch.date) setSelectedDate(patch.date);
+    if (patch.paymentMode) setPaymentMode(patch.paymentMode);
+    setScannedInfo({ uri, merchant: patch.name });
+  };
+
+  const runReceiptScan = async (asset: ImagePicker.ImagePickerAsset) => {
+    if (!asset.base64) return;
+    setScanning(true);
+    try {
+      const raw = await scanReceiptImage(asset.base64);
+      const patch = mapScanToFormPatch(raw);
+      if (!patch) {
+        Alert.alert(
+          "Couldn't read that receipt",
+          'No clear total was found in that photo. Try a sharper, straighter photo — or just type the expense below.',
+        );
+        return;
+      }
+      applyScanPatch(patch, asset.uri);
+    } catch (e) {
+      Alert.alert("Couldn't scan the receipt", e instanceof Error ? e.message : 'Please try again or enter the expense manually.');
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const pickFromCamera = async () => {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Camera permission needed', 'Allow camera access in Settings to scan a receipt photo.');
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({ quality: 0.5, base64: true });
+    if (!result.canceled && result.assets[0]) void runReceiptScan(result.assets[0]);
+  };
+
+  const pickFromGallery = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Photo permission needed', 'Allow photo access in Settings to pick a receipt image.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({ quality: 0.5, base64: true });
+    if (!result.canceled && result.assets[0]) void runReceiptScan(result.assets[0]);
+  };
+
+  const handleScanPress = () => {
+    if (scanning) return;
+    Alert.alert(
+      'Scan receipt',
+      'Take a photo of the bill or pick one from your gallery. Meridian reads the total, shop and date — then you check and edit everything before saving.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Camera', onPress: () => void pickFromCamera() },
+        { text: 'Gallery', onPress: () => void pickFromGallery() },
+      ],
+    );
   };
 
   // Recent names — the three most-used expense names, newest as tiebreak.
@@ -160,15 +262,24 @@ export default function AddExpenseScreen() {
       .map(([name]) => name);
   }, [transactions]);
 
+  // What the last transaction with this name looked like: price, category and
+  // note. Tapping a chip fills just that field; the date always stays today.
+  const nameSuggestion = useMemo(
+    () => suggestForName(expenseName, transactions, transactionType),
+    [expenseName, transactions, transactionType],
+  );
+
   const handleSubmit = () => {
     const rawVal = parseFloat(amount);
     if (isNaN(rawVal) || rawVal <= 0) { alert('Please enter a valid amount'); return; }
     if (!expenseName.trim()) { alert('Please enter an expense/income name'); return; }
 
     const amountInPaise = Math.round(rawVal * 100);
-    const accountName = paymentMode === 'upi'
-      ? (accounts.find(a => a.id === selectedPaymentAccount)?.title || 'UPI')
-      : (cards.find(c => c.id === effectiveCardId)?.name || 'Card');
+    const paymentTarget = paymentMode === 'upi'
+      ? (accounts.find((a) => a.id === selectedPaymentAccount)?.title || 'UPI')
+      : paymentMode === 'wallet'
+        ? (selectedWallet?.name || 'Wallet')
+        : (cards.find((c) => c.id === effectiveCardId)?.name || 'Card');
     const newId = addTransaction({
       type: transactionType,
       amount: amountInPaise,
@@ -177,8 +288,29 @@ export default function AddExpenseScreen() {
       notes: expenseName.trim() + (notes.trim() ? ` — ${notes.trim()}` : ''),
       source: 'manual',
       date: selectedDate.toISOString(),
-      paymentMode: paymentMode === 'upi' ? `upi:${accountName}` : `card:${accountName}`,
+      paymentMode: `${paymentMode}:${paymentTarget}`,
     }, user?.id);
+
+    // Optional balance update from the same save: the toggle decides whether
+    // this transaction moves money, and the remaining amount is recomputed
+    // from the current balance.
+    if (isExpense && deductFromBalance) {
+      if (paymentMode === 'upi' && selectedPaymentAccount) {
+        const acc = accounts.find((a) => a.id === selectedPaymentAccount);
+        if (acc) editAccountBalance(acc.id, Math.max(0, acc.amount - amountInPaise), user?.id);
+      } else if (paymentMode === 'card' && effectiveCardId) {
+        const card = cards.find((c) => c.id === effectiveCardId);
+        if (card) {
+          editCard(card.id, {
+            balance: card.balance + amountInPaise,
+            currentOutstanding: (card.currentOutstanding ?? card.balance) + amountInPaise,
+          }, user?.id);
+        }
+      } else if (paymentMode === 'wallet' && selectedWalletId) {
+        const w = wallets.find((x) => x.id === selectedWalletId);
+        if (w) setWalletAmount(w.id, Math.max(0, w.amount - amountInPaise), user?.id);
+      }
+    }
 
     navigation.replace('ExpenseConfirmation', { transactionId: newId });
   };
@@ -229,6 +361,9 @@ export default function AddExpenseScreen() {
         />
 
         <ScrollView
+          ref={kbScrollRef}
+          onScroll={kbOnScroll}
+          scrollEventThrottle={16}
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -265,18 +400,67 @@ export default function AddExpenseScreen() {
             </View>
           </Rise>
 
+          {/* Scan a receipt photo — fills the form for review/edit */}
+          <PressScale
+            onPress={handleScanPress}
+            disabled={scanning}
+            scale={0.98}
+            style={[styles.scanButton, scanning && styles.scanButtonBusy]}
+            accessibilityLabel="Scan a receipt photo"
+          >
+            {scanning ? (
+              <ActivityIndicator size="small" color={mc.redSoft} />
+            ) : (
+              <Ionicons name="scan-outline" size={18} color={mc.redSoft} />
+            )}
+            <Text style={styles.scanButtonText}>
+              {scanning ? 'Reading receipt…' : 'Scan receipt photo'}
+            </Text>
+            <Ionicons name="chevron-forward" size={15} color={mc.textGhost} />
+          </PressScale>
+
+          {scannedInfo && (
+            <View style={styles.scanBanner}>
+              {scannedInfo.uri ? (
+                <Image source={{ uri: scannedInfo.uri }} style={styles.scanThumb} />
+              ) : (
+                <View style={[styles.scanThumb, styles.scanThumbFallback]}>
+                  <Ionicons name="receipt-outline" size={18} color={mc.mint} />
+                </View>
+              )}
+              <View style={styles.scanBannerText}>
+                <Text style={styles.scanBannerTitle}>Filled from your receipt photo</Text>
+                <Text style={styles.scanBannerSub}>
+                  AI-read — check the amount and details, edit anything, then slide to save.
+                </Text>
+              </View>
+              <PressScale
+                onPress={() => setScannedInfo(null)}
+                scale={0.9}
+                accessibilityLabel="Dismiss scan notice"
+              >
+                <Ionicons name="close" size={16} color={mc.textDim} />
+              </PressScale>
+            </View>
+          )}
+
           {/* Amount — 48sp, ₹ prefix, blinking caret */}
           <Rise index={1}>
             <View style={styles.amountBlock}>
               <View style={styles.amountRow}>
                 <Text style={[styles.rupee, { color: isExpense ? mc.text : mc.mint }]}>₹</Text>
                 <TextInput
+                  ref={amountRef}
                   style={styles.amountInput}
                   placeholder="0.00"
                   placeholderTextColor={mc.textGhost}
                   keyboardType="decimal-pad"
                   value={amount}
-                  onChangeText={setAmount}
+                  onChangeText={(t) => setAmount(sanitizeMoneyInput(t))}
+                  maxLength={12}
+                  returnKeyType="next"
+                  onSubmitEditing={() => nameRef.current?.focus()}
+                  onFocus={kbOnFocus}
                   autoFocus={false}
                   accessibilityLabel="Amount"
                 />
@@ -303,11 +487,15 @@ export default function AddExpenseScreen() {
             <View style={styles.formSection}>
               <Label style={styles.fieldLabel}>{isExpense ? 'EXPENSE NAME' : 'INCOME NAME'}</Label>
               <TextInput
+                ref={nameRef}
                 style={styles.textInput}
                 placeholder={isExpense ? 'e.g. Swiggy, Rent, Petrol' : 'e.g. Salary, Cashback, Refund'}
                 placeholderTextColor={mc.textGhost}
                 value={expenseName}
                 onChangeText={handleNameChange}
+                returnKeyType="next"
+                onSubmitEditing={() => notesRef.current?.focus()}
+                onFocus={kbOnFocus}
                 accessibilityLabel={isExpense ? 'Expense name' : 'Income name'}
               />
               {isExpense && recentNames.length > 0 && (
@@ -323,6 +511,54 @@ export default function AddExpenseScreen() {
                       <Text style={styles.recentChipText}>{name}</Text>
                     </PressScale>
                   ))}
+                </View>
+              )}
+              {nameSuggestion && (
+                <View style={styles.suggestCard}>
+                  <Text style={styles.suggestTitle}>
+                    Last time{nameSuggestion.count > 1 ? ` · ${nameSuggestion.count} entries` : ''}
+                  </Text>
+                  <View style={styles.suggestRow}>
+                    <PressScale
+                      scale={0.95}
+                      style={styles.suggestChip}
+                      onPress={() => setAmount(String(nameSuggestion.amountPaise / 100))}
+                      accessibilityLabel={`Use last amount ${nameSuggestion.amountPaise / 100} rupees`}
+                    >
+                      <Text style={styles.suggestChipText}>
+                        ₹{(nameSuggestion.amountPaise / 100).toLocaleString('en-IN')}
+                      </Text>
+                    </PressScale>
+                    <PressScale
+                      scale={0.95}
+                      style={styles.suggestChip}
+                      onPress={() => {
+                        setSelectedCategory(nameSuggestion.category);
+                        setIsManualCategory(true);
+                      }}
+                      accessibilityLabel={`Use last category ${nameSuggestion.category}`}
+                    >
+                      <CategoryIcon
+                        category={nameSuggestion.category}
+                        size={12}
+                        color={getCategoryColor(nameSuggestion.category, transactionType === 'income')}
+                      />
+                      <Text style={styles.suggestChipText}>{nameSuggestion.category}</Text>
+                    </PressScale>
+                    {nameSuggestion.note !== '' && (
+                      <PressScale
+                        scale={0.95}
+                        style={styles.suggestChip}
+                        onPress={() => setNotes(nameSuggestion.note)}
+                        accessibilityLabel="Use last note"
+                      >
+                        <Ionicons name="document-text-outline" size={12} color={mc.textDim} />
+                        <Text style={styles.suggestChipText} numberOfLines={1}>
+                          {nameSuggestion.note}
+                        </Text>
+                      </PressScale>
+                    )}
+                  </View>
                 </View>
               )}
             </View>
@@ -366,9 +602,18 @@ export default function AddExpenseScreen() {
             <View style={styles.formSection}>
               {isExpense ? (
                 <>
+                  <View style={styles.deductRow}>
+                    <Ionicons name="wallet-outline" size={17} color={mc.textDim} />
+                    <Text style={styles.deductTitle}>Deduct from balance</Text>
+                    <Toggle
+                      value={deductFromBalance}
+                      onChange={setDeductFromBalance}
+                      accessibilityLabel="Deduct from balance"
+                    />
+                  </View>
                   <Label style={styles.fieldLabel}>PAYMENT MODE</Label>
                   <View style={styles.segmented}>
-                    {(['upi', 'card'] as const).map((m) => {
+                    {(['upi', 'card', 'wallet'] as const).map((m) => {
                       const active = paymentMode === m;
                       return (
                         <PressScale
@@ -377,10 +622,12 @@ export default function AddExpenseScreen() {
                           scale={0.97}
                           wrapStyle={{ flex: 1 }}
                           style={[styles.segment, active && styles.segmentActive]}
-                          accessibilityLabel={m === 'upi' ? 'Pay with UPI' : 'Pay with card'}
+                          accessibilityLabel={
+                            m === 'upi' ? 'Pay with UPI' : m === 'card' ? 'Pay with card' : 'Pay with wallet'
+                          }
                         >
                           <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                            {m === 'upi' ? 'UPI' : 'Card'}
+                            {m === 'upi' ? 'UPI' : m === 'card' ? 'Card' : 'Wallet'}
                           </Text>
                         </PressScale>
                       );
@@ -417,6 +664,23 @@ export default function AddExpenseScreen() {
                           <Text style={styles.accountSub}>
                             •••• {selectedCard.endingWith}
                             {daysUntilDue !== null ? ` · due in ${daysUntilDue} day${daysUntilDue === 1 ? '' : 's'}` : ''}
+                          </Text>
+                        ) : null}
+                      </View>
+                      <Ionicons name={showPaymentDropdown ? 'chevron-up' : 'chevron-down'} size={17} color={mc.textDim} />
+                    </PressScale>
+                  )}
+
+                  {paymentMode === 'wallet' && (
+                    <PressScale style={styles.accountRow} scale={0.99} onPress={() => setShowPaymentDropdown((v) => !v)} accessibilityLabel="Choose wallet">
+                      <IconTile icon="wallet-outline" color={mc.mint} background={mc.mintDim} size={38} />
+                      <View style={styles.accountMain}>
+                        <Text style={styles.accountName} numberOfLines={1}>
+                          {selectedWallet?.name ?? 'Select wallet'}
+                        </Text>
+                        {selectedWallet ? (
+                          <Text style={styles.accountSub}>
+                            Balance ₹{(selectedWallet.amount / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                           </Text>
                         ) : null}
                       </View>
@@ -488,6 +752,26 @@ export default function AddExpenseScreen() {
                       >
                         <Text style={[styles.dropdownText, active && { color: mc.redSoft }]}>
                           {c.name} (•• {c.endingWith})
+                        </Text>
+                      </PressScale>
+                    );
+                  })}
+                </View>
+              )}
+              {showPaymentDropdown && isExpense && paymentMode === 'wallet' && (
+                <View style={styles.dropdown}>
+                  {wallets.map((w) => {
+                    const active = selectedWalletId === w.id;
+                    return (
+                      <PressScale
+                        key={w.id}
+                        style={[styles.dropdownRow, active && styles.dropdownRowActive]}
+                        onPress={() => { setSelectedWalletId(w.id); setShowPaymentDropdown(false); }}
+                        scale={0.99}
+                      >
+                        <Text style={[styles.dropdownText, active && { color: mc.redSoft }]}>{w.name}</Text>
+                        <Text style={styles.dropdownMeta}>
+                          ₹{(w.amount / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                         </Text>
                       </PressScale>
                     );
@@ -584,11 +868,14 @@ export default function AddExpenseScreen() {
             <View style={styles.formSection}>
               <Label style={styles.fieldLabel}>NOTES</Label>
               <TextInput
+                ref={notesRef}
                 style={styles.textInput}
                 placeholder="Add an optional note"
                 placeholderTextColor={mc.textGhost}
                 value={notes}
                 onChangeText={setNotes}
+                onFocus={kbOnFocus}
+                returnKeyType="done"
               />
             </View>
           </Rise>
@@ -743,6 +1030,51 @@ const styles = StyleSheet.create({
     color: mc.text,
   },
 
+  // Last-time suggestion (price / category / note)
+  suggestCard: {
+    gap: 8,
+  },
+  suggestTitle: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.4,
+    color: mc.textDim,
+    textTransform: 'uppercase',
+  },
+  suggestRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  suggestChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: mc.card,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.06)',
+  },
+  suggestChipText: {
+    fontSize: 13,
+    color: mc.text,
+    maxWidth: 180,
+  },
+
+  // Deduct-from-balance toggle
+  deductRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: mc.card,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  deductTitle: { flex: 1, fontSize: 14, fontWeight: '500', color: mc.text },
+
   // Date & time
   dateTimeRow: {
     flexDirection: 'row',
@@ -838,7 +1170,7 @@ const styles = StyleSheet.create({
   },
   categoryText: {
     fontSize: 13,
-    color: '#C8C8CE',
+    color: (IS_LIGHT ? '#8B8B88' : '#C8C8CE'),
   },
   categoryExpandChip: {
     flexDirection: 'row',
@@ -900,5 +1232,62 @@ const styles = StyleSheet.create({
   cancelButtonText: {
     fontSize: 14,
     color: mc.textDim,
+  },
+
+  // Receipt scan
+  scanButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: mc.line,
+    borderRadius: 14,
+    backgroundColor: mc.raised,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginTop: 4,
+  },
+  scanButtonBusy: {
+    opacity: 0.75,
+  },
+  scanButtonText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '500',
+    color: mc.text,
+  },
+  scanBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: mc.line,
+    borderRadius: 14,
+    backgroundColor: mc.raised,
+    padding: 10,
+  },
+  scanThumb: {
+    width: 44,
+    height: 44,
+    borderRadius: 8,
+  },
+  scanThumbFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: mc.canvas,
+  },
+  scanBannerText: {
+    flex: 1,
+  },
+  scanBannerTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: mc.text,
+  },
+  scanBannerSub: {
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: mc.textDim,
+    marginTop: 2,
   },
 });

@@ -12,6 +12,8 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
+import { IS_LIGHT } from '../theme/themeMode';
+
 interface EKGLoaderProps {
   size?: number;
   color?: string;
@@ -40,7 +42,7 @@ function ekgPath(w: number, h: number): string {
   ].join(' ');
 }
 
-export default function EKGLoader({ size = 120, color = '#59D6C7', strokeWidth = 2 }: EKGLoaderProps) {
+export default function EKGLoader({ size = 120, color = IS_LIGHT ? '#FF4B1F' : '#59D6C7', strokeWidth = 2 }: EKGLoaderProps) {
   const svgW = size;
   const svgH = size * 0.5;
   const pathRef = useRef<any>(null);

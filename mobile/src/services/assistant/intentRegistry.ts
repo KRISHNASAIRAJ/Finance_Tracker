@@ -730,7 +730,7 @@ const habitCheckin: ActionDef = {
       summary: already
         ? `${hit.label} was already ticked today — unticked it instead.`
         : `${hit.label} ticked for today. ${hit.emoji}`,
-      view: { kind: 'more', target: 'HabitTracker' },
+      view: { kind: 'tab', target: 'HomeTab', screen: 'HabitTracker' },
       undo: () => {
         useHabitStore.getState().toggleHabit(day, hit.key, ctx.userId);
       },
@@ -1069,8 +1069,6 @@ const MORE_STACK_TARGETS = new Set([
   'People',
   'CareerTracker',
   'MealLogger',
-  'SleepTracker',
-  'HabitTracker',
   'WeeklyDiary',
   'WeightTracker',
 ]);

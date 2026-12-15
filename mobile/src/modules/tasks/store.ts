@@ -70,11 +70,57 @@ function getNextDueDate(currentDue: string, recurrence: RecurrenceType): string 
   return d.toISOString();
 }
 
-function makeTaskPayload(id: string, userId: string | undefined | null, name: string, description: string | undefined | null, priority: string, dueDate: string, isCompleted: boolean, subtasks: Subtask[], recurrence: string) {
+/**
+ * Stable id for the next occurrence of a recurring task. MUST match web's
+ * `recurringInstanceId` (web/src/lib/taskSync.ts) exactly: `rec_<id>_<date>`.
+ * Phone and web completing the same occurrence must upsert the SAME row —
+ * mobile previously used a random id, so complete → uncomplete → complete
+ * (or completing on both devices) spawned duplicate next tasks.
+ */
+export function recurringInstanceId(sourceId: string, nextDue: string): string {
+  return `rec_${sourceId}_${nextDue.slice(0, 10)}`;
+}
+
+/**
+ * Collapse duplicate occurrences left behind by the old random-id spawns:
+ * open recurring tasks with identical name/priority/description/recurrence
+ * and due-date day are the same occurrence. Keeps the deterministic rec_
+ * row when one exists.
+ */
+export function dedupeRecurringOccurrences(tasks: Task[]): { tasks: Task[]; droppedIds: string[] } {
+  const seen = new Map<string, Task>();
+  const keep = new Set<Task>();
+  const droppedIds: string[] = [];
+  for (const t of tasks) {
+    if (t.completed || t.recurrence === 'none') {
+      keep.add(t);
+      continue;
+    }
+    const key = [t.name, t.priority, t.description ?? '', t.recurrence, t.dueDate.slice(0, 10)].join('|');
+    const prev = seen.get(key);
+    if (!prev) {
+      seen.set(key, t);
+      keep.add(t);
+      continue;
+    }
+    if (!prev.id.startsWith('rec_') && t.id.startsWith('rec_')) {
+      keep.delete(prev);
+      droppedIds.push(prev.id);
+      seen.set(key, t);
+      keep.add(t);
+    } else {
+      droppedIds.push(t.id);
+    }
+  }
+  return { tasks: tasks.filter((t) => keep.has(t)), droppedIds };
+}
+
+function makeTaskPayload(id: string, userId: string | undefined | null, name: string, description: string | undefined | null, priority: string, dueDate: string, isCompleted: boolean, subtasks: Subtask[], recurrence: string, completedAt: string | null = null) {
   return {
     id, user_id: userId || null, title: name,
     description: description ?? null, priority,
     due_date: dueDate, is_completed: isCompleted,
+    completed_at: completedAt,
     subtasks: JSON.stringify(subtasks), recurrence,
   };
 }
@@ -84,7 +130,7 @@ function findTaskById(tasks: Task[], id: string): Task | undefined {
 }
 
 function syncTask(task: Task, userId?: string): void {
-  enqueueThenFlush('tasks', 'create', makeTaskPayload(task.id, userId, task.name, task.description, task.priority, task.dueDate, task.completed, task.subtasks, task.recurrence));
+  enqueueThenFlush('tasks', 'create', makeTaskPayload(task.id, userId, task.name, task.description, task.priority, task.dueDate, task.completed, task.subtasks, task.recurrence, task.completedAt));
   syncTaskReminder(task);
 }
 
@@ -121,7 +167,7 @@ export const useTasksStore = create<TasksState>()(
           recurrence: newTaskData.recurrence ?? 'none',
         };
         set((state) => ({ tasks: [newTask, ...state.tasks] }));
-        enqueueThenFlush('tasks', 'create', makeTaskPayload(newTask.id, userId, newTask.name, newTask.description, newTask.priority, newTask.dueDate, false, subtasks, newTask.recurrence));
+        enqueueThenFlush('tasks', 'create', makeTaskPayload(newTask.id, userId, newTask.name, newTask.description, newTask.priority, newTask.dueDate, false, subtasks, newTask.recurrence, null));
         syncTaskReminder(newTask);
       },
       updateTask: (id, updatedFields, userId) => {
@@ -157,8 +203,10 @@ export const useTasksStore = create<TasksState>()(
         if (newCompleted && task.recurrence !== 'none') {
           const nextDate = getNextDueDate(task.dueDate, task.recurrence);
           const resetSubtasks = task.subtasks.map((st) => ({ ...st, completed: false }));
+          const nextId = recurringInstanceId(task.id, nextDate);
+          const alreadySpawned = get().tasks.some((t) => t.id === nextId);
           const nextTask: Task = {
-            id: Math.random().toString(36).substring(2, 9),
+            id: nextId,
             name: task.name,
             description: task.description,
             priority: task.priority,
@@ -168,18 +216,26 @@ export const useTasksStore = create<TasksState>()(
             subtasks: resetSubtasks,
             recurrence: task.recurrence,
           };
-          set((state) => ({
-            tasks: [
-              nextTask,
-              ...state.tasks.map((t) => (t.id === id ? { ...t, completed: newCompleted, completedAt } : t)),
-            ],
-          }));
-          enqueueThenFlush('tasks', 'create', makeTaskPayload(nextTask.id, userId, nextTask.name, nextTask.description, nextTask.priority, nextTask.dueDate, false, resetSubtasks, nextTask.recurrence));
-          syncTaskReminder(nextTask);
+          // Insert (unless this occurrence was already spawned) and collapse
+          // any legacy random-id duplicates of the same occurrence.
+          const candidate = alreadySpawned ? get().tasks : [nextTask, ...get().tasks];
+          const completedCandidate = candidate.map((t) =>
+            t.id === id ? { ...t, completed: newCompleted, completedAt } : t
+          );
+          const { tasks: dedupedTasks, droppedIds } = dedupeRecurringOccurrences(completedCandidate);
+          set({ tasks: dedupedTasks });
+          for (const dropId of droppedIds) {
+            enqueueThenFlush('tasks', 'delete', { id: dropId, user_id: userId || null });
+            syncTaskReminder(get().tasks.find((t) => t.id === dropId), true);
+          }
+          if (!alreadySpawned) {
+            enqueueThenFlush('tasks', 'create', makeTaskPayload(nextTask.id, userId, nextTask.name, nextTask.description, nextTask.priority, nextTask.dueDate, false, resetSubtasks, nextTask.recurrence, null));
+            syncTaskReminder(nextTask);
+          }
         } else {
           set((state) => ({ tasks: state.tasks.map((t) => (t.id === id ? { ...t, completed: newCompleted, completedAt } : t)) }));
         }
-        enqueueThenFlush('tasks', 'create', makeTaskPayload(id, userId, task.name, task.description, task.priority, task.dueDate, newCompleted, task.subtasks, task.recurrence));
+        enqueueThenFlush('tasks', 'create', makeTaskPayload(id, userId, task.name, task.description, task.priority, task.dueDate, newCompleted, task.subtasks, task.recurrence, completedAt));
         // Completed → cancel the pending due-time reminder; re-opened → reschedule.
         syncTaskReminder({ ...task, completed: newCompleted });
       },
@@ -199,17 +255,25 @@ export const useTasksStore = create<TasksState>()(
         }));
         const task = get().tasks.find((t) => t.id === taskId);
         if (task) {
-          enqueueThenFlush('tasks', 'create', makeTaskPayload(task.id, userId, task.name, task.description, task.priority, task.dueDate, task.completed, task.subtasks, task.recurrence));
+          enqueueThenFlush('tasks', 'create', makeTaskPayload(task.id, userId, task.name, task.description, task.priority, task.dueDate, task.completed, task.subtasks, task.recurrence, task.completedAt));
         }
       },
       purgeOldCompletedTasks: () => {
         const cutoff = Date.now() - 7 * 86400000;
+        const purged = get().tasks.filter(
+          (t) => t.completed && t.completedAt && new Date(t.completedAt).getTime() <= cutoff,
+        );
         set((state) => ({
           tasks: state.tasks.filter((t) => {
             if (!t.completed || !t.completedAt) return true;
             return new Date(t.completedAt).getTime() > cutoff;
           }),
         }));
+        // Enqueue cloud deletes too, otherwise the next pull resurrects them.
+        for (const t of purged) {
+          enqueueThenFlush('tasks', 'delete', { id: t.id, user_id: null });
+          syncTaskReminder(t, true);
+        }
       },
     }),
     {

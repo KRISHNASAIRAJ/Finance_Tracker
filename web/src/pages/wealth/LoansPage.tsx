@@ -27,7 +27,7 @@ export function LoansPage() {
   const { user } = useAuth()
   const userId = user?.id ?? ''
   const { data: loans, isLoading } = useLoans(userId)
-  const { data: fds } = useFDs(userId)
+  const { data: fds, isLoading: fdsLoading } = useFDs(userId)
   const deleteLoan = useDeleteLoan(userId)
   const deleteFD = useDeleteFD(userId)
 
@@ -80,11 +80,11 @@ export function LoansPage() {
               {isFD ? '+' : '−'}
               {paiseToRupees(entry.amount)}
             </p>
-            <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+            <div className="flex gap-1 opacity-100 lg:opacity-0 transition-opacity lg:group-hover:opacity-100 focus-within:opacity-100">
               {!isFD && (
                 <button
                   onClick={() => setAdjusting(entry as Loan)}
-                  className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-[#9B8CFF]"
+                  className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-violet"
                   title="Adjust outstanding"
                 >
                   <Calculator className="h-3.5 w-3.5" />
@@ -98,7 +98,7 @@ export function LoansPage() {
               </button>
               <button
                 onClick={() => setDeleting(entry)}
-                className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-[#FF4D66]"
+                className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-red-soft"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
@@ -132,7 +132,7 @@ export function LoansPage() {
 
       {/* Loans section */}
       <div className="flex items-center gap-2 pt-1">
-        <Wallet className="h-4 w-4 text-[#FF4D66]" />
+        <Wallet className="h-4 w-4 text-red-soft" />
         <h2 className="text-xs font-semibold uppercase tracking-widest text-white/40">Loans</h2>
       </div>
       {isLoading ? (
@@ -150,10 +150,12 @@ export function LoansPage() {
 
       {/* FDs section */}
       <div className="flex items-center gap-2 pt-3">
-        <Lock className="h-4 w-4 text-[#3EE6B0]" />
+        <Lock className="h-4 w-4 text-mint" />
         <h2 className="text-xs font-semibold uppercase tracking-widest text-white/40">Fixed Deposits</h2>
       </div>
-      {(fds ?? []).length === 0 ? (
+      {fdsLoading ? (
+        <Skeleton className="h-20 w-full" />
+      ) : (fds ?? []).length === 0 ? (
         <p className="rounded-2xl border border-white/5 bg-white/[0.03] px-4 py-6 text-center text-sm text-white/35">
           No FDs tracked. FD amounts add to your net wealth.
         </p>
@@ -236,7 +238,7 @@ function AdjustLoanModal({ loan, onClose }: { loan: Loan | null; onClose: () => 
             onClick={() => setSign('minus')}
             className={`rounded-xl border px-3 py-2.5 text-sm font-semibold transition-colors ${
               sign === 'minus'
-                ? 'border-[#FF4D66] bg-[#FF4D66]/10 text-white'
+                ? 'border-red-soft bg-red-soft/10 text-white'
                 : 'border-white/10 text-white/50 hover:bg-white/5'
             }`}
           >
@@ -247,7 +249,7 @@ function AdjustLoanModal({ loan, onClose }: { loan: Loan | null; onClose: () => 
             onClick={() => setSign('plus')}
             className={`rounded-xl border px-3 py-2.5 text-sm font-semibold transition-colors ${
               sign === 'plus'
-                ? 'border-[#3EE6B0] bg-[#3EE6B0]/10 text-white'
+                ? 'border-mint bg-mint/10 text-white'
                 : 'border-white/10 text-white/50 hover:bg-white/5'
             }`}
           >
@@ -369,7 +371,7 @@ function EntryModal({
         />
         <p className="text-xs text-white/35">
           Net wealth on the{' '}
-          <Link to="/wealth" className="text-[#9B8CFF] hover:underline">
+          <Link to="/wealth" className="text-violet hover:underline">
             Wealth dashboard
           </Link>{' '}
           is calculated as Investments + FDs − Loans.

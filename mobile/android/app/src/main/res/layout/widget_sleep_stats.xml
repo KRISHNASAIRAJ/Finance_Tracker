@@ -61,10 +61,11 @@
                 android:includeFontPadding="false"
                 android:text="DEEP"
                 android:textColor="#B4A8FF"
-                android:textSize="5sp" />
+                android:textSize="6sp" />
 
             <RelativeLayout
                 android:id="@+id/sleep_stats_deep_track"
+                android:background="@drawable/widget_sleep_stats_track_bg"
                 android:layout_width="0dp"
                 android:layout_height="5dp"
                 android:layout_marginStart="2dp"
@@ -113,6 +114,86 @@
                     android:max="100"
                     android:progress="0"
                     android:progressDrawable="@drawable/widget_sleep_stats_deep_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_deep_5"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_deep_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_deep_6"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_deep_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_deep_7"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_deep_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_deep_8"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_deep_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_deep_9"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_deep_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_deep_10"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_deep_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_deep_11"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_deep_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_deep_12"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_deep_bar" />
             </RelativeLayout>
         </LinearLayout>
 
@@ -131,10 +212,11 @@
                 android:includeFontPadding="false"
                 android:text="LIGHT"
                 android:textColor="#D9D2FF"
-                android:textSize="5sp" />
+                android:textSize="6sp" />
 
             <RelativeLayout
                 android:id="@+id/sleep_stats_light_track"
+                android:background="@drawable/widget_sleep_stats_track_bg"
                 android:layout_width="0dp"
                 android:layout_height="5dp"
                 android:layout_marginStart="2dp"
@@ -183,6 +265,86 @@
                     android:max="100"
                     android:progress="0"
                     android:progressDrawable="@drawable/widget_sleep_stats_light_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_light_5"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_light_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_light_6"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_light_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_light_7"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_light_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_light_8"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_light_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_light_9"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_light_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_light_10"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_light_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_light_11"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_light_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_light_12"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_light_bar" />
             </RelativeLayout>
         </LinearLayout>
 
@@ -201,10 +363,11 @@
                 android:includeFontPadding="false"
                 android:text="AWAKE"
                 android:textColor="#FF8B96"
-                android:textSize="5sp" />
+                android:textSize="6sp" />
 
             <RelativeLayout
                 android:id="@+id/sleep_stats_awake_track"
+                android:background="@drawable/widget_sleep_stats_track_bg"
                 android:layout_width="0dp"
                 android:layout_height="5dp"
                 android:layout_marginStart="2dp"
@@ -245,6 +408,86 @@
 
                 <ProgressBar
                     android:id="@+id/sleep_stats_awake_4"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_awake_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_awake_5"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_awake_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_awake_6"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_awake_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_awake_7"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_awake_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_awake_8"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_awake_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_awake_9"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_awake_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_awake_10"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_awake_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_awake_11"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="5dp"
+                    android:layout_alignParentTop="true"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_sleep_stats_awake_bar" />
+                <ProgressBar
+                    android:id="@+id/sleep_stats_awake_12"
                     style="@android:style/Widget.ProgressBar.Horizontal"
                     android:layout_width="match_parent"
                     android:layout_height="5dp"

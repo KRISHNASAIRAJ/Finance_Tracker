@@ -9,6 +9,7 @@
  */
 
 import { createGroqClient } from "../_shared/groq.ts";
+import { corsHeaders } from "../_shared/cors.ts";
 
 const SYSTEM_PROMPT = `You are a portfolio advisor for Indian retail investors. The user provides current holdings (stocks, MF, ETFs, gold, real estate) and goals. Give concise rebalancing advice. Always:
 1. Flag concentration risk if any single holding > 20%
@@ -61,13 +62,17 @@ When asking the risk-preference question, list both options (low-risk/stable vs 
 At the end, include this disclaimer: "For informational purposes only. This is not investment advice. Consult a SEBI-registered advisor."`;
 
 Deno.serve(async (req: Request) => {
+  const cors = corsHeaders(req);
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: cors });
+  }
   if (req.method !== "POST") {
     return new Response("Method not allowed", { status: 405 });
   }
 
   const headers = {
     "Content-Type": "application/json",
-    "Access-Control-Allow-Origin": "*",
+    ...cors,
   };
 
   try {

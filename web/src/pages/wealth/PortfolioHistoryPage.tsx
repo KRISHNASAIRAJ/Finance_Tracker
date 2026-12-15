@@ -92,7 +92,7 @@ export function PortfolioHistoryPage() {
                     <p className="text-sm text-white/80">{formatDate(s.date)}</p>
                     <p className="text-xs text-white/35">
                       {s.day_change != null && (
-                        <span className={s.day_change >= 0 ? 'text-[#3EE6B0]' : 'text-[#FF4D66]'}>
+                        <span className={s.day_change >= 0 ? 'text-mint' : 'text-red-soft'}>
                           {s.day_change >= 0 ? '+' : '−'}{paiseToRupees(Math.abs(s.day_change))}
                         </span>
                       )}
@@ -102,7 +102,7 @@ export function PortfolioHistoryPage() {
                   <p className="text-sm font-semibold text-white tnum">{paiseToRupees(s.total_value)}</p>
                   <button
                     onClick={() => setDeleting(s.date)}
-                    className="rounded-lg p-1.5 text-white/30 opacity-0 transition-opacity hover:bg-white/10 hover:text-[#FF4D66] group-hover:opacity-100"
+                    className="rounded-lg p-1.5 text-white/30 opacity-0 transition-opacity hover:bg-white/10 hover:text-red-soft group-hover:opacity-100"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

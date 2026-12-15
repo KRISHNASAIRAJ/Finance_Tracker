@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { mc } from '../../theme/meridian';
 import PressScale from './PressScale';
+import { IS_LIGHT } from '../../theme/themeMode';
 
 interface FabProps {
   icon: keyof typeof Ionicons.glyphMap;
@@ -24,7 +25,7 @@ export default function Fab({
   icon,
   onPress,
   size = 40,
-  color = mc.red,
+  color = IS_LIGHT ? mc.signal : mc.red,
   iconColor = mc.white,
   style,
   accessibilityLabel,

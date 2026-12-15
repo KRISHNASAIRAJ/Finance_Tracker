@@ -34,10 +34,10 @@ function dueLabel(person: Person): { text: string; tone: 'overdue' | 'today' | '
 }
 
 const TONE_CLS: Record<string, string> = {
-  overdue: 'bg-[#EB0028]/15 text-[#FF4D66]',
-  today: 'bg-[#FFB547]/15 text-[#FFB547]',
-  soon: 'bg-raised text-[#8E8E96]',
-  later: 'bg-raised text-[#8E8E96]',
+  overdue: 'bg-red/15 text-red-soft',
+  today: 'bg-amber/15 text-amber',
+  soon: 'bg-raised text-text-dim',
+  later: 'bg-raised text-text-dim',
 }
 
 const CADENCE_OPTIONS = [
@@ -189,43 +189,43 @@ export function PeoplePage() {
             return (
               <Card key={person.id} className="group px-4 py-3.5">
                 <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#4DA3FF]/12 text-sm font-semibold text-[#4DA3FF]">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sky/12 text-sm font-semibold text-sky">
                     {person.name.charAt(0).toUpperCase()}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-sm font-semibold text-[#F2F2F4]">{person.name}</p>
+                      <p className="text-sm font-semibold text-text">{person.name}</p>
                       <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', TONE_CLS[due.tone])}>
                         {due.text}
                       </span>
-                      <span className="text-[11px] text-[#6E6E76]">
+                      <span className="text-[11px] text-text-faint">
                         every {cadenceDays(person.cadence, person.interval_days)}d
                         {person.last_contacted_at ? ` · last ${formatDate(person.last_contacted_at)}` : ''}
                       </span>
                     </div>
-                    {person.notes && <p className="mt-0.5 truncate text-xs text-[#8E8E96]">{person.notes}</p>}
+                    {person.notes && <p className="mt-0.5 truncate text-xs text-text-dim">{person.notes}</p>}
                   </div>
                   {person.phone && (
-                    <a href={`tel:${person.phone}`} className="rounded-lg p-2 text-[#8E8E96] transition-colors hover:bg-raised hover:text-[#3EE6B0]" aria-label={`Call ${person.name}`}>
+                    <a href={`tel:${person.phone}`} className="rounded-lg p-2 text-text-dim transition-colors hover:bg-raised hover:text-mint" aria-label={`Call ${person.name}`}>
                       <Phone className="h-4 w-4" />
                     </a>
                   )}
                   {person.email && (
-                    <a href={`mailto:${person.email}`} className="rounded-lg p-2 text-[#8E8E96] transition-colors hover:bg-raised hover:text-[#4DA3FF]" aria-label={`Email ${person.name}`}>
+                    <a href={`mailto:${person.email}`} className="rounded-lg p-2 text-text-dim transition-colors hover:bg-raised hover:text-sky" aria-label={`Email ${person.name}`}>
                       <Mail className="h-4 w-4" />
                     </a>
                   )}
                   <button
                     onClick={() => void markContacted(person)}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#3EE6B0]/12 px-2.5 py-1.5 text-[11px] font-semibold text-[#3EE6B0] transition-colors hover:bg-[#3EE6B0]/20"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-mint/12 px-2.5 py-1.5 text-[11px] font-semibold text-mint transition-colors hover:bg-mint/20"
                   >
                     <Check className="h-3.5 w-3.5" strokeWidth={2.5} /> Contacted
                   </button>
-                  <span className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                    <button onClick={() => openEdit(person)} className="rounded-lg p-1.5 text-[#6E6E76] hover:bg-raised hover:text-[#F2F2F4]" aria-label="Edit person">
+                  <span className="flex shrink-0 gap-1 opacity-100 lg:opacity-0 transition-opacity lg:group-hover:opacity-100 focus-within:opacity-100">
+                    <button onClick={() => openEdit(person)} className="rounded-lg p-1.5 text-text-faint hover:bg-raised hover:text-text" aria-label="Edit person">
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
-                    <button onClick={() => setDeleting(person.id)} className="rounded-lg p-1.5 text-[#6E6E76] hover:bg-raised hover:text-[#FF4D66]" aria-label="Delete person">
+                    <button onClick={() => setDeleting(person.id)} className="rounded-lg p-1.5 text-text-faint hover:bg-raised hover:text-red-soft" aria-label="Delete person">
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </span>

@@ -30,7 +30,7 @@ Send the minimum data necessary to Groq for each use case. Aggressively strip or
 
 ## 2. Permitted AI Use Cases & Prompting Rules
 
-Shared Groq client: `supabase/functions/_shared/groq.ts` — text models `openai/gpt-oss-120b` (default) / `openai/gpt-oss-20b` (fast), vision model `qwen/qwen3.6-27b`.
+Shared Groq client: `supabase/functions/_shared/groq.ts` — text models `openai/gpt-oss-120b` (default) / `openai/gpt-oss-20b` (fast), vision model `qwen/qwen3.8-27b` (3.6 was shut down by Groq on 2026-09-14; check https://console.groq.com/docs/deprecations if vision calls start 404ing).
 
 ### 2.1 Use Case A: Card T&C Q&A (RAG) — `ai-tnc-query`
 
@@ -133,6 +133,26 @@ Shared Groq client: `supabase/functions/_shared/groq.ts` — text models `openai
 - No writes happen server-side — the function never touches the DB
 - The client re-validates every field (enums, ranges, ISO dates) and requires preview confirmation before any write; failures surface honest errors, never fabricated success
 - Daily cap: 200 calls/day (in-memory edge-function counter)
+
+### 2.6 Use Case F: Receipt Scan — `ai-expense-scan`
+
+**What it does**: Reads a user-taken photo of a bill/receipt (or payment screenshot) with the Groq vision model and returns structured expense fields (total in paise, merchant, description, bill date, category from the user's list, payment-method hint, confidence). The mobile client pre-fills the Add Expense form; the user reviews/edits and saves through the normal store path. The function never writes to the DB.
+
+**Allowed inputs**:
+- The receipt photo itself (user-volunteered, quality-compressed base64, ≤ ~3MB)
+- The user's capped category name list (≤40 names ≤40 chars, sanitized server-side)
+- Today's IST date (server-computed) for date sanity
+
+**Prohibited inputs/outputs**:
+- Account numbers, card numbers, CVV/PIN, PAN/Aadhaar, UPI IDs, phone numbers, GSTIN — the system prompt forbids echoing them and the function additionally scrubs long digit runs from every text field before responding
+- Any payload beyond the photo + category names + date
+
+**Rules**:
+- Structured JSON only (temperature 0.1, JSON mode); amounts as integer paise, clamped server-side; category whitelisted against the supplied list with "Others" fallback; payment hint only from visible method words, never numbers
+- Client re-validates every field (amount range, enum, ISO date plausibility) and nothing is saved without explicit user confirmation in the editable form — scan failures surface honest errors, never fabricated totals
+- Disclaimer shown in the form banner: "AI-read from your photo — please check the amount and details before saving." (also returned in the response payload)
+- Daily cap: 50 calls/day (in-memory edge-function counter); monetary amounts and photo content are never logged (§7)
+- Max tokens: 700 output per call
 
 ---
 

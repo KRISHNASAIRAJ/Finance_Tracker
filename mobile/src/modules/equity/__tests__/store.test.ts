@@ -25,10 +25,31 @@ const reset = () =>
     loans: [],
     fds: [],
     snapshots: [],
+    watchlist: [],
     chatHistory: [],
     portfolioActionPlan: '',
     lastEquitySyncedAt: null,
   });
+
+describe('watchlist', () => {
+  it('adds once, ignores duplicates, removes and applies quotes', () => {
+    reset();
+    const store = useInvestmentsStore.getState();
+    store.addToWatchlist('tcs');
+    store.addToWatchlist('TCS');
+    expect(useInvestmentsStore.getState().watchlist).toHaveLength(1);
+    const item = useInvestmentsStore.getState().watchlist[0];
+    expect(item.symbol).toBe('TCS');
+
+    useInvestmentsStore.getState().setWatchlistQuotes([
+      { symbol: 'TCS.NS', price: 350000, prevClose: 345000 },
+    ]);
+    expect(useInvestmentsStore.getState().watchlist[0].price).toBe(350000);
+
+    useInvestmentsStore.getState().removeFromWatchlist(item.id);
+    expect(useInvestmentsStore.getState().watchlist).toHaveLength(0);
+  });
+});
 
 const holding = (over: Partial<Holding> = {}): Holding =>
   ({

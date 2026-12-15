@@ -59,7 +59,7 @@ export default function TimePicker({ visible, selected, onSelect, onClose }: Tim
   const hourLabel = String(hour12From24(hours24) === 0 ? 12 : hour12From24(hours24));
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
       <View style={styles.overlay}>
         {/* The backdrop */}
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />

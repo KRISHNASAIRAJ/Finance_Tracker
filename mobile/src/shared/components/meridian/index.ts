@@ -5,6 +5,7 @@
  * Label, the TopBar, the charts, the small controls and the motion helpers.
  * No screen should hand-roll this markup again.
  */
+export { default as AuroraBackdrop } from './AuroraBackdrop';
 export { default as BarChart } from './BarChart';
 export { default as Card, type CardTone } from './Card';
 export { default as Chip } from './Chip';
@@ -23,6 +24,7 @@ export { default as Rise } from './Rise';
 export { default as Screen } from './Screen';
 export { default as SegmentedControl, type SegmentOption } from './SegmentedControl';
 export { default as SemicircleGauge } from './SemicircleGauge';
+export { default as Slider } from './Slider';
 export { default as Sparkline } from './Sparkline';
 export { default as StackedShareBar, type ShareSegment } from './StackedShareBar';
 export { default as StatTile } from './StatTile';

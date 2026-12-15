@@ -152,9 +152,9 @@ export function MedicationsPage() {
         }
       />
 
-      <div className="flex items-start gap-2.5 rounded-2xl bg-[#9B8CFF]/10 px-3.5 py-3">
-        <Bell className="mt-0.5 h-4 w-4 shrink-0 text-[#9B8CFF]" />
-        <p className="text-[13px] leading-relaxed text-[#9B8CFF]">
+      <div className="flex items-start gap-2.5 rounded-2xl bg-violet/10 px-3.5 py-3">
+        <Bell className="mt-0.5 h-4 w-4 shrink-0 text-violet" />
+        <p className="text-[13px] leading-relaxed text-violet">
           Reminders are scheduled on the phone (they must survive the browser closing). Everything
           here edits the same list the phone uses — changes sync instantly.
         </p>
@@ -166,17 +166,17 @@ export function MedicationsPage() {
           <div className="mt-3 space-y-2">
             {todayDoses.map((dose, i) => (
               <div key={`${dose.name}-${dose.time}-${i}`} className="flex items-center gap-3 text-sm">
-                <span className={cn('w-20 shrink-0 font-semibold tnum', dose.taken ? 'text-[#6E6E76] line-through' : 'text-[#F2F2F4]')}>
+                <span className={cn('w-20 shrink-0 font-semibold tnum', dose.taken ? 'text-text-faint line-through' : 'text-text')}>
                   {fmtTime(dose.time)}
                 </span>
-                <span className={cn('flex-1 truncate', dose.taken ? 'text-[#6E6E76]' : 'text-[#F2F2F4]')}>
+                <span className={cn('flex-1 truncate', dose.taken ? 'text-text-faint' : 'text-text')}>
                   {dose.name}
-                  {dose.dosage ? <span className="text-[#8E8E96]"> · {dose.dosage}</span> : null}
+                  {dose.dosage ? <span className="text-text-dim"> · {dose.dosage}</span> : null}
                 </span>
                 {dose.taken ? (
-                  <span className="rounded-full bg-[#0E2A22] px-2 py-0.5 text-[11px] font-medium text-[#3EE6B0]">earlier</span>
+                  <span className="rounded-full bg-[#0E2A22] px-2 py-0.5 text-[11px] font-medium text-mint">earlier</span>
                 ) : (
-                  <span className="rounded-full bg-[#FFB547]/15 px-2 py-0.5 text-[11px] font-medium text-[#FFB547]">upcoming</span>
+                  <span className="rounded-full bg-amber/15 px-2 py-0.5 text-[11px] font-medium text-amber">upcoming</span>
                 )}
               </div>
             ))}
@@ -202,28 +202,28 @@ export function MedicationsPage() {
           {(meds ?? []).map((med) => (
             <Card key={med.id} className={cn('group p-4', !med.active && 'opacity-60')}>
               <div className="flex items-start gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-tile bg-[#FF4D66]/12 text-[#FF4D66]">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-tile bg-red-soft/12 text-red-soft">
                   <Pill className="h-5 w-5" strokeWidth={1.75} />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-[#F2F2F4]">
+                  <p className="truncate text-sm font-semibold text-text">
                     {med.name}
-                    {med.dosage ? <span className="font-normal text-[#8E8E96]"> · {med.dosage}</span> : null}
+                    {med.dosage ? <span className="font-normal text-text-dim"> · {med.dosage}</span> : null}
                   </p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {(med.times ?? []).map((t) => (
-                      <span key={t} className="rounded-full bg-raised px-2 py-0.5 text-[11px] font-medium text-[#F2F2F4] tnum">
+                      <span key={t} className="rounded-full bg-raised px-2 py-0.5 text-[11px] font-medium text-text tnum">
                         {fmtTime(t)}
                       </span>
                     ))}
                   </div>
-                  {med.notes && <p className="mt-2 text-xs text-[#8E8E96]">{med.notes}</p>}
+                  {med.notes && <p className="mt-2 text-xs text-text-dim">{med.notes}</p>}
                 </div>
-                <span className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                  <button onClick={() => openEdit(med)} className="rounded-lg p-1.5 text-[#6E6E76] hover:bg-raised hover:text-[#F2F2F4]" aria-label="Edit medication">
+                <span className="flex shrink-0 gap-1 opacity-100 lg:opacity-0 transition-opacity lg:group-hover:opacity-100 focus-within:opacity-100">
+                  <button onClick={() => openEdit(med)} className="rounded-lg p-1.5 text-text-faint hover:bg-raised hover:text-text" aria-label="Edit medication">
                     <Pencil className="h-3.5 w-3.5" />
                   </button>
-                  <button onClick={() => setDeleting(med.id)} className="rounded-lg p-1.5 text-[#6E6E76] hover:bg-raised hover:text-[#FF4D66]" aria-label="Delete medication">
+                  <button onClick={() => setDeleting(med.id)} className="rounded-lg p-1.5 text-text-faint hover:bg-raised hover:text-red-soft" aria-label="Delete medication">
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </span>
@@ -233,13 +233,13 @@ export function MedicationsPage() {
                   onClick={() => void toggleActive(med)}
                   className={cn(
                     'inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors',
-                    med.active ? 'bg-[#3EE6B0]/12 text-[#3EE6B0]' : 'bg-raised text-[#8E8E96]',
+                    med.active ? 'bg-mint/12 text-mint' : 'bg-raised text-text-dim',
                   )}
                 >
-                  <span className={cn('h-1.5 w-1.5 rounded-full', med.active ? 'bg-[#3EE6B0]' : 'bg-[#55555C]')} />
+                  <span className={cn('h-1.5 w-1.5 rounded-full', med.active ? 'bg-mint' : 'bg-text-ghost')} />
                   {med.active ? 'Reminders on' : 'Paused'}
                 </button>
-                <button onClick={() => openEdit(med)} className="text-xs font-medium text-[#8E8E96] hover:text-[#F2F2F4]">
+                <button onClick={() => openEdit(med)} className="text-xs font-medium text-text-dim hover:text-text">
                   Edit schedule
                 </button>
               </div>

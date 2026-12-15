@@ -5,6 +5,7 @@
 import {
   UtensilsCrossed,
   ShoppingBag,
+  CookingPot,
   Fuel,
   Plane,
   Receipt,
@@ -37,6 +38,7 @@ export interface Category {
 export const EXPENSE_CATEGORIES: Category[] = [
   { name: 'Food & Dining', icon: UtensilsCrossed, color: '#FF4D66' },
   { name: 'Grocery', icon: ShoppingBag, color: '#4DA3FF' },
+  { name: 'Kitchen', icon: CookingPot, color: '#FBBF24' },
   { name: 'Fuel', icon: Fuel, color: '#FF4D66' },
   { name: 'Vehicle Maintenance', icon: Wrench, color: '#3EE6B0' },
   { name: 'Travel', icon: Plane, color: '#9B8CFF' },

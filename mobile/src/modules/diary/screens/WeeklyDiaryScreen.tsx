@@ -2,6 +2,7 @@
  * WeeklyDiaryScreen — Weekly reflection diary with week navigation and autosave.
  */
 
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useState, useMemo, useCallback } from 'react';
 import {
   StyleSheet,
@@ -12,7 +13,6 @@ import {
   TextInput,
   TouchableOpacity,
   Platform,
-  StatusBar,
   KeyboardAvoidingView,
 } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -21,6 +21,7 @@ import { colors } from '../../../shared/theme/colors';
 import { spacing, rounded } from '../../../shared/theme/spacing';
 import { useDiaryStore } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
+import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 
 function getWeekNumber(d: Date): number {
   const start = new Date(d.getFullYear(), 0, 1);
@@ -42,6 +43,7 @@ export default function WeeklyDiaryScreen() {
   const navigation = useNavigation();
   const { user } = useAuth();
   const { entries, addEntry, updateEntry, deleteEntry } = useDiaryStore();
+  const { scrollRef: kbScrollRef, onScroll: kbOnScroll, onFocus: kbOnFocus } = useKeyboardScrollIntoView();
 
   const now = new Date();
   const currentWeekYear = now.getFullYear();
@@ -140,11 +142,6 @@ export default function WeeklyDiaryScreen() {
         </TouchableOpacity>
         <Text style={styles.logoText}>Weekly Diary</Text>
         <View style={styles.appBarRight}>
-          {hasEntry && !isEditing && (
-            <TouchableOpacity style={styles.iconButton} onPress={handleEdit}>
-              <Ionicons name="create-outline" size={22} color={colors.primary} />
-            </TouchableOpacity>
-          )}
           {isEditing && hasEntry && (
             <TouchableOpacity style={styles.iconButton} onPress={handleDelete}>
               <Ionicons name="trash-outline" size={22} color={colors.error} />
@@ -157,7 +154,7 @@ export default function WeeklyDiaryScreen() {
         style={styles.keyboardView}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <ScrollView ref={kbScrollRef} onScroll={kbOnScroll} scrollEventThrottle={16} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
           <View style={styles.weekNav}>
             <TouchableOpacity onPress={goToPrevWeek} style={styles.weekNavBtn}>
               <Ionicons name="chevron-back" size={20} color={colors.primary} />
@@ -202,6 +199,7 @@ export default function WeeklyDiaryScreen() {
                 textAlignVertical="top"
                 value={content}
                 onChangeText={setContent}
+                onFocus={kbOnFocus}
                 autoFocus
               />
               <View style={styles.editButtons}>
@@ -221,12 +219,12 @@ export default function WeeklyDiaryScreen() {
               </View>
             </>
           ) : hasEntry ? (
-            <View style={styles.contentCard}>
+            <TouchableOpacity style={styles.contentCard} activeOpacity={0.85} onPress={handleEdit}>
               <Text style={styles.contentText}>{currentEntry?.content}</Text>
               <Text style={styles.updatedText}>
                 Last updated: {currentEntry?.updatedAt ? new Date(currentEntry.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Unknown'}
               </Text>
-            </View>
+            </TouchableOpacity>
           ) : (
             <View style={styles.emptyState}>
               <Ionicons name="journal-outline" size={48} color={colors.outline} />
@@ -289,7 +287,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   appBar: {
     flexDirection: 'row',

@@ -17,6 +17,7 @@ import { useOffersSync } from '../modules/offers/hooks/useOffersSync';
 import { usePeopleSync } from '../modules/people/hooks/usePeopleSync';
 import { useMedicationsSync } from '../modules/medications/hooks/useMedicationsSync';
 import useUniversalSync from '../hooks/useUniversalSync';
+import { useRealtimeSync } from './useRealtimeSync';
 
 export default function AppSyncInitializer() {
   const { user } = useAuth();
@@ -37,5 +38,7 @@ export default function AppSyncInitializer() {
   usePeopleSync();
   useMedicationsSync();
   useUniversalSync();
+  // Instant cross-device sync: web edits land on the phone as they happen.
+  useRealtimeSync();
   return null;
 }

@@ -201,9 +201,27 @@ class ClockSleepWidget : AppWidgetProvider() {
     /** A minimal widget that only shows the clock (used when rendering fails). */
     private fun fallbackViews(context: Context): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_clock_sleep)
-        // The SLEEP block stays blank (no bitmap pushed — the ImageView draws
-        // nothing); the date and the clock still render.
+        // The SLEEP block still gets its skeleton bitmap (red shape, SLEEP
+        // caption, empty lanes) so a render failure elsewhere can never
+        // leave the block invisible/blank.
         views.setTextViewText(R.id.clock_sleep_date, dateText())
+        try {
+            val block = SleepBlockRenderer.render(
+                320,
+                SleepBlockData(
+                    duration = NO_VALUE,
+                    score = -1,
+                    bed = "",
+                    wake = "",
+                    deep = emptyList(),
+                    light = emptyList(),
+                    awake = emptyList()
+                )
+            )
+            views.setImageViewBitmap(R.id.clock_sleep_block, block)
+        } catch (_: Exception) {
+            // truly best-effort — a blank block beats a crashed launcher
+        }
         return views
     }
 
@@ -389,7 +407,13 @@ class ClockSleepWidget : AppWidgetProvider() {
         val options = mgr.getAppWidgetOptions(widgetId)
         val widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110)
         val density = context.resources.displayMetrics.density
-        return (widthDp * density * 0.94f).toInt().coerceAtLeast(80)
+        // Cap the bitmap: RemoteViews cross Binder with a ~1 MB parcel
+        // limit, and on large/high-density placements the uncapped size
+        // (~950x430 ARGB ≈ 1.6 MB) made updateAppWidget throw
+        // TransactionTooLargeException — silently swallowed, leaving the
+        // SLEEP block permanently blank. 560px (~570 KB) stays safely
+        // under the limit; the ImageView scales it to fit either way.
+        return (widthDp * density * 0.94f).toInt().coerceIn(80, 560)
     }
     /** The next system alarm, formatted for the ALARM cell; null when none. */
     private fun nextAlarmLabel(context: Context): String? {

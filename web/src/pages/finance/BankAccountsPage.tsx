@@ -29,7 +29,7 @@ export function BankAccountsPage() {
   const createAccount = useCreateAccount(userId)
   const updateAccount = useUpdateAccount(userId)
   const deleteAccount = useDeleteAccount(userId)
-  const { data: wallets } = useWallets(userId)
+  const { data: wallets, isLoading: walletsLoading } = useWallets(userId)
   const upsertWallet = useUpsertWallet(userId)
 
   const [modalOpen, setModalOpen] = useState(false)
@@ -64,9 +64,16 @@ export function BankAccountsPage() {
       toast.error('Account name required')
       return
     }
+    // Balance must be an explicit, non-negative number — never silently
+    // save ₹0 (empty) or a negative balance.
+    const balRupees = parseRupees(balance)
+    if (balance.trim() === '' || !Number.isFinite(balRupees) || balRupees < 0) {
+      toast.error('Enter a valid current balance (0 if none)')
+      return
+    }
     setSaving(true)
     try {
-      const row = { title: title.trim(), amount: rupeesToPaise(parseRupees(balance)) }
+      const row = { title: title.trim(), amount: rupeesToPaise(balRupees) }
       if (editing) {
         await updateAccount.mutateAsync({ id: editing, row })
         toast.success('Account updated')
@@ -88,13 +95,18 @@ export function BankAccountsPage() {
       toast.error('Wallet name required')
       return
     }
+    const amtRupees = parseRupees(walletAmount)
+    if (walletAmount.trim() === '' || !Number.isFinite(amtRupees) || amtRupees < 0) {
+      toast.error('Enter a valid wallet amount (0 if none)')
+      return
+    }
     setSavingWallet(true)
     try {
       const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'wallet'
       await upsertWallet.mutateAsync({
         id: `custom_${slug}_${Date.now().toString(36)}`,
         name,
-        amount: rupeesToPaise(parseRupees(walletAmount)),
+        amount: rupeesToPaise(amtRupees),
       })
       toast.success('Wallet added')
       setWalletModalOpen(false)
@@ -155,15 +167,15 @@ export function BankAccountsPage() {
                 <div className="flex min-w-0 items-center gap-3">
                   <BrandMark name={a.title} kind="bank" size="lg" />
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-white/70">{a.title}</p>
+                    <p className="truncate text-sm font-medium text-white/70" title={a.title}>{a.title}</p>
                     <p className="mt-1 text-2xl font-bold text-white tnum">{paiseToRupees(a.amount)}</p>
                   </div>
                 </div>
-                <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex gap-1 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                   <button onClick={() => openEdit(a.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-white">
                     <Pencil className="h-3.5 w-3.5" />
                   </button>
-                  <button onClick={() => setDeleting(a.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-[#FF4D66]">
+                  <button onClick={() => setDeleting(a.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-red-soft">
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
@@ -177,7 +189,7 @@ export function BankAccountsPage() {
       <Card className="p-5">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Wallet className="h-4 w-4 text-[#3EE6B0]" />
+            <Wallet className="h-4 w-4 text-mint" />
             <p className="text-sm font-semibold text-white">Wallets</p>
           </div>
           <div className="flex items-center gap-3">
@@ -187,6 +199,9 @@ export function BankAccountsPage() {
             </Button>
           </div>
         </div>
+        {walletsLoading ? (
+          <Skeleton className="h-24 w-full" />
+        ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {(wallets ?? []).length === 0 && (
             <p className="text-sm text-white/30 py-2 text-center sm:col-span-2 lg:col-span-3">No wallets</p>
@@ -195,17 +210,30 @@ export function BankAccountsPage() {
             <div key={w.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 px-4 py-3">
               <div className="flex min-w-0 items-center gap-2.5">
                 <BrandMark id={w.id} name={w.name} kind="wallet" size="sm" />
-                <p className="truncate text-sm text-white/80">{w.name}</p>
+                <p className="truncate text-sm text-white/80" title={w.name}>{w.name}</p>
               </div>
               <input
+                key={`${w.id}-${w.amount}`}
                 type="number"
                 min={0}
                 step="0.01"
                 defaultValue={(w.amount / 100).toString()}
-                onBlur={(e) => {
-                  const rupees = parseFloat(e.target.value)
-                  const amount = Number.isFinite(rupees) ? Math.round(rupees * 100) : 0
-                  if (amount !== w.amount) upsertWallet.mutate({ id: w.id, name: w.name, amount })
+                onBlur={async (e) => {
+                  const raw = e.target.value.trim()
+                  const rupees = parseFloat(raw)
+                  if (raw === '' || !Number.isFinite(rupees) || rupees < 0) {
+                    toast.error('Enter a valid amount (0 clears it deliberately)')
+                    e.target.value = (w.amount / 100).toString()
+                    return
+                  }
+                  const amount = Math.round(rupees * 100)
+                  if (amount === w.amount) return
+                  try {
+                    await upsertWallet.mutateAsync({ id: w.id, name: w.name, amount })
+                  } catch {
+                    toast.error('Failed to save wallet balance')
+                    e.target.value = (w.amount / 100).toString()
+                  }
                 }}
                 className="h-9 w-24 rounded-lg border border-white/10 bg-white/5 px-2 text-right text-sm text-white/80"
               />
@@ -221,6 +249,7 @@ export function BankAccountsPage() {
             </button>
           ))}
         </div>
+        )}
       </Card>
 
       <Modal

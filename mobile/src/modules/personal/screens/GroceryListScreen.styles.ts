@@ -1,4 +1,5 @@
-import { Platform, StatusBar, StyleSheet } from 'react-native';
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
+import { StyleSheet } from 'react-native';
 import { colors } from '../../../shared/theme/colors';
 import { spacing } from '../../../shared/theme/spacing';
 
@@ -6,7 +7,7 @@ export const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   appBar: {
     flexDirection: 'row',

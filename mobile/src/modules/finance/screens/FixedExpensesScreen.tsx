@@ -82,13 +82,20 @@ export default function FixedExpensesScreen() {
     return rank(a.name) - rank(b.name);
   });
 
-  const pendingExpenses = orderedExpenses.filter((item) => item.lastPaidMonth !== currentMonthStr);
+  // Not-yet-started expenses (startsOn in the future) are January's
+  // obligations, not this month's pending — excluded from every total here.
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const isUpcoming = (item: (typeof orderedExpenses)[number]) =>
+    !!item.startsOn && todayKey < item.startsOn.slice(0, 10);
+  const activeExpenses = orderedExpenses.filter((item) => !isUpcoming(item));
+
+  const pendingExpenses = activeExpenses.filter((item) => item.lastPaidMonth !== currentMonthStr);
   const totalPending = pendingExpenses.reduce((sum, item) => sum + item.amount, 0);
-  const paidCount = orderedExpenses.length - pendingExpenses.length;
-  const totalMonthly = orderedExpenses.reduce((sum, item) => sum + item.amount, 0);
+  const paidCount = activeExpenses.length - pendingExpenses.length;
+  const totalMonthly = activeExpenses.reduce((sum, item) => sum + item.amount, 0);
 
   // The split of the monthly total by bucket — real data, real totals.
-  const buckets = orderedExpenses.reduce(
+  const buckets = activeExpenses.reduce(
     (acc, item) => {
       const b = bucketOf(item.name, item.category);
       acc[b] += item.amount;
@@ -201,13 +208,24 @@ export default function FixedExpensesScreen() {
             </View>
           ) : (
             orderedExpenses.map((item, idx) => {
-              const isPaid = item.lastPaidMonth === currentMonthStr;
+              const upcoming = isUpcoming(item);
+              const isPaid = !upcoming && item.lastPaidMonth === currentMonthStr;
               const variable = isVariable(item.name);
               const inputKey = `amt_${item.id}`;
               const inputVal = amountInputs[inputKey] ?? (item.amount / 100).toString();
               const bucket = bucketOf(item.name, item.category);
               const accent =
                 bucket === 'sips' ? mc.violet : bucket === 'bills' ? mc.sky : mc.amber;
+              let subtitle: string;
+              if (upcoming) {
+                subtitle = `Starts ${new Date(item.startsOn!).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} · then monthly`;
+              } else if (isPaid) {
+                subtitle = `Paid · Next due ${new Date(item.dueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`;
+              } else if (item.billingDay === 31) {
+                subtitle = 'Due on the last day of every month';
+              } else {
+                subtitle = `Due on ${ordinal(item.billingDay)} of every month`;
+              }
 
               return (
                 <View key={item.id} style={[styles.rowItem, idx > 0 && styles.rowItemDivider]}>
@@ -216,19 +234,14 @@ export default function FixedExpensesScreen() {
                     <Text style={styles.itemTitle} numberOfLines={1}>
                       {item.name}
                     </Text>
-                    <Text style={styles.itemSubtitle}>
-                      {isPaid
-                        ? `Paid · Next due ${new Date(item.dueDate).toLocaleDateString('en-IN', {
-                            day: 'numeric',
-                            month: 'short',
-                          })}`
-                        : item.billingDay === 31
-                          ? 'Due on the last day of every month'
-                          : `Due on ${ordinal(item.billingDay)} of every month`}
-                    </Text>
+                    <Text style={styles.itemSubtitle}>{subtitle}</Text>
                   </View>
                   <View style={styles.itemRight}>
-                    {variable && !isPaid ? (
+                    {upcoming ? (
+                      <Chip size="sm" variant="soft" color={mc.amber} icon="calendar-outline">
+                        Upcoming
+                      </Chip>
+                    ) : variable && !isPaid ? (
                       <View style={styles.variableWrap}>
                         <TextInput
                           style={styles.amountInput}

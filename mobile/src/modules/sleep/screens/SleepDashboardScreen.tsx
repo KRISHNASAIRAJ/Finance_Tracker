@@ -16,6 +16,7 @@ import {
   TextInput,
   Alert,
   Switch,
+  ScrollView,
 } from 'react-native';
 import { Modal } from '../../../shared/components/KeyboardModal';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -41,7 +42,10 @@ import {
   setMotionConfig,
   getMotionStatus,
   getMotionBuckets,
+  wakeWindowLengthMin,
+  wakeWindowStartForLength,
   type SleepMotionStatus,
+  type SleepMotionConfig,
   type MotionBucket,
   type SleepSensitivity,
   type SleepAlarmMode,
@@ -54,6 +58,7 @@ import {
   LONG_WAKEUP_MIN,
   type InferredSleep,
 } from '../sleepInference';
+import { segmentsByLane } from '../sleepStages';
 import { isSameNight } from '../sleepNights';
 import { isSleepNightRangeDeleted } from '../deletedNights';
 import {
@@ -63,8 +68,9 @@ import {
 } from '../dismissedDetections';
 import { scheduleAllReminders } from '../../../services/notificationService';
 import { supabase } from '../../../services/supabaseClient';
-import { MoreStackParamList } from '../../../navigation/RootNavigator';
+import { HomeStackParamList, MoreStackParamList } from '../../../navigation/RootNavigator';
 import { toLocalInput, parseLocalInput } from './sleepTime';
+import DateTimePicker from '../../../shared/components/DateTimePicker';
 import { mc } from '../../../shared/theme/meridian';
 import {
   BarChart,
@@ -78,13 +84,35 @@ import {
   Sparkline,
   Toggle,
 } from '../../../shared/components/meridian';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
-type Nav = NativeStackNavigationProp<MoreStackParamList>;
+// This screen is registered in BOTH the MoreStack (from the More menu) and
+// the HomeStack (from the Home sleep card, drawer, notifications and the
+// assistant). The navigation prop is untyped for the union; the only
+// onward navigation is to SleepHistory, which exists in both stacks.
+type Nav = NativeStackNavigationProp<HomeStackParamList & MoreStackParamList>;
 
 const STORAGE_KEY = 'meridian_sleep_pending_bedtime';
 
 /** A sleep session shorter than this is never accepted as sleep. */
 const MIN_SESSION_MIN = 120;
+
+/** Inferred ambiguous wake → the persisted entry shape (ISO strings). */
+function toEntryAmbiguousWake(inferred: InferredSleep) {
+  if (!inferred.ambiguousWake) return undefined;
+  return {
+    gapStartIso: new Date(inferred.ambiguousWake.gapStartMs).toISOString(),
+    gapMinutes: inferred.ambiguousWake.gapMinutes,
+    stillEndIso: new Date(inferred.ambiguousWake.stillEndMs).toISOString(),
+  };
+}
+
+/** "2:14 AM" from an ISO timestamp, for the morning question card. */
+function fmtIsoClock(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+}
 
 /** "22:30" → "10:30 PM" */
 function fmtClock(minutesFromMidnight: number): string {
@@ -119,6 +147,13 @@ export default function SleepDashboardScreen() {
   const [showLog, setShowLog] = useState(false);
   const [editing, setEditing] = useState<SleepEntry | null>(null);
   const [form, setForm] = useState({ bed: '', wake: '', quality: '', interruptions: '', notes: '' });
+  const [pickerTarget, setPickerTarget] = useState<'bed' | 'wake' | null>(null);
+
+  const formatPicked = (v: string) => {
+    const d = parseLocalInput(v);
+    if (!d) return v || 'Tap to pick';
+    return `${d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })} · ${d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })}`;
+  };
   const reminderTime = useSleepStore((s) => s.reminderTime);
   const setReminderTime = useSleepStore((s) => s.setReminderTime);
   const [insight, setInsight] = useState<string | null>(null);
@@ -139,6 +174,8 @@ export default function SleepDashboardScreen() {
   const [timePicker, setTimePicker] = useState<
     { kind: 'nightStart' | 'nightEnd' | 'wakeStart' | 'wakeEnd'; value: number } | null
   >(null);
+  const [customWakeLen, setCustomWakeLen] = useState('');
+  const [customWakeLenVisible, setCustomWakeLenVisible] = useState(false);
   const autoAvailable = isSleepMotionAvailable();
 
   const fetchInsight = async () => {
@@ -295,6 +332,13 @@ export default function SleepDashboardScreen() {
           sleepMinutes: inferred.sleepMinutes,
           unknownMinutes: inferred.unknownMinutes,
           cutoffUsed: inferred.cutoffUsed,
+          stageSegments: segmentsByLane(
+            buckets,
+            Math.floor(inferred.bedTime / 60000),
+            Math.floor(inferred.wakeTime / 60000),
+            autoConfig.sensitivity
+          ),
+          ambiguousWake: toEntryAmbiguousWake(inferred),
           notes: 'Detected automatically (motion sensor)',
           source: 'auto-motion',
         },
@@ -372,6 +416,34 @@ export default function SleepDashboardScreen() {
     await setMotionConfig(next);
   };
 
+  const changeAlarmTiming = async (patch: Partial<SleepMotionConfig>) => {
+    const next = { ...autoConfig, ...patch };
+    setAutoConfig(next);
+    await setMotionConfig(next);
+  };
+
+  // Current wake-window length in minutes (wakeEnd − wakeStart, day-wrapped).
+  const currentWakeLen = wakeWindowLengthMin(autoConfig.wakeStartMin, autoConfig.wakeEndMin);
+
+  // Set the window length ending at wakeEnd (the target wake time). The
+  // custom option feeds this from a typed minute value.
+  const applyWakeWindowLength = (lenMin: number) => {
+    void changeAlarmTiming({
+      wakeStartMin: wakeWindowStartForLength(autoConfig.wakeEndMin, lenMin),
+    });
+  };
+
+  const applyCustomWakeLength = () => {
+    const len = parseInt(customWakeLen, 10);
+    if (isNaN(len) || len < 1 || len > 240) {
+      Alert.alert('Enter the window length in minutes (1-240)');
+      return;
+    }
+    applyWakeWindowLength(len);
+    setCustomWakeLen('');
+    setCustomWakeLenVisible(false);
+  };
+
   const toggleMorningBanner = async (enabled: boolean) => {
     const next = { ...autoConfig, morningBanner: enabled };
     setAutoConfig(next);
@@ -408,6 +480,13 @@ export default function SleepDashboardScreen() {
         sleepMinutes: detected.sleepMinutes,
         unknownMinutes: detected.unknownMinutes,
         cutoffUsed: detected.cutoffUsed,
+        stageSegments: segmentsByLane(
+          autoBuckets,
+          Math.floor(detected.bedTime / 60000),
+          Math.floor(detected.wakeTime / 60000),
+          autoConfig.sensitivity
+        ),
+        ambiguousWake: toEntryAmbiguousWake(detected),
         notes: 'Detected automatically (motion sensor)',
         source: 'auto-motion',
       },
@@ -442,6 +521,40 @@ export default function SleepDashboardScreen() {
     : null;
   const latest = sorted[0] ?? null;
   const lastAvg = avgHours ? formatSleepDuration(avgHours) : null;
+
+  // --- one-time morning question for an ambiguous phone-use wake -----------
+  // Shown once per night, only on the latest night, only within 36 h — and
+  // only until answered. Answering persists on the entry, so it can never
+  // nag twice for the same night.
+  const ambiguousPrompt =
+    latest &&
+    latest.ambiguousWake &&
+    !latest.wakePromptAnswered &&
+    Date.now() - new Date(latest.endTime).getTime() < 36 * 3600 * 1000
+      ? latest
+      : null;
+
+  const answerAmbiguousWake = (sleptAfter: boolean) => {
+    if (!ambiguousPrompt?.ambiguousWake) return;
+    const amb = ambiguousPrompt.ambiguousWake;
+    if (!sleptAfter) {
+      editEntry(ambiguousPrompt.id, { wakePromptAnswered: true }, user?.id);
+      return;
+    }
+    // Merge: sleep continued until the stillness ended. Recompute the lane
+    // segments over the extended span while the buckets still exist.
+    const bedMin = Math.floor(new Date(ambiguousPrompt.startTime).getTime() / 60000);
+    const stillEndMin = Math.floor(new Date(amb.stillEndIso).getTime() / 60000);
+    editEntry(
+      ambiguousPrompt.id,
+      {
+        endTime: amb.stillEndIso,
+        wakePromptAnswered: true,
+        stageSegments: segmentsByLane(autoBuckets, bedMin, stillEndMin, autoConfig.sensitivity),
+      },
+      user?.id
+    );
+  };
 
   // --- automatic tracking status -------------------------------------------
   const autoStatusText = useMemo(() => {
@@ -598,7 +711,10 @@ export default function SleepDashboardScreen() {
       startTime: bed.toISOString(),
       endTime: wake.toISOString(),
       quality,
-      mood: null,
+      // Preserve the existing mood — this form has no mood field, and
+      // hard-coding null silently wiped it on every dashboard edit
+      // (and synced the wipe to the cloud).
+      mood: editing?.mood ?? null,
       interruptions,
       notes: form.notes,
       source: editing?.source ?? 'manual',
@@ -730,6 +846,32 @@ export default function SleepDashboardScreen() {
         </Rise>
       )}
 
+      {/* One-time morning question: phone-use wake with stillness after it */}
+      {ambiguousPrompt?.ambiguousWake && (
+        <Rise index={3}>
+          <Card>
+            <View style={styles.detectHead}>
+              <Ionicons name="help-circle-outline" size={17} color={mc.amber} />
+              <Text style={styles.detectTitle}>Quick check — last night</Text>
+            </View>
+            <Text style={styles.gapText}>
+              Phone was used {fmtIsoClock(ambiguousPrompt.ambiguousWake.gapStartIso)} for{' '}
+              {ambiguousPrompt.ambiguousWake.gapMinutes} min, then still again until{' '}
+              {fmtIsoClock(ambiguousPrompt.ambiguousWake.stillEndIso)}. Did you wake up for good
+              then, or sleep after?
+            </Text>
+            <View style={styles.detectActions}>
+              <PressScale onPress={() => answerAmbiguousWake(false)} scale={0.95} style={styles.detectDismiss}>
+                <Text style={styles.detectDismissText}>I woke up</Text>
+              </PressScale>
+              <PressScale onPress={() => answerAmbiguousWake(true)} scale={0.95} style={styles.detectAccept}>
+                <Text style={styles.detectAcceptText}>I slept after</Text>
+              </PressScale>
+            </View>
+          </Card>
+        </Rise>
+      )}
+
       {/* Last 7 nights */}
       {last7.length > 1 && (
         <Rise index={4}>
@@ -810,12 +952,6 @@ export default function SleepDashboardScreen() {
                   accent={mc.violet}
                   activeText={mc.ink}
                 />
-                {autoConfig.sensitivity === 'travel' && (
-                  <Text style={styles.autoSub}>
-                    For sleeping in a car, train or bus — vehicle vibration is ignored; picking the phone up (screen on) still counts as awake.
-                  </Text>
-                )}
-
                 <Text style={styles.autoFieldLabel}>NIGHT WINDOW</Text>
                 <View style={styles.chipRow}>
                   <PressScale
@@ -837,7 +973,6 @@ export default function SleepDashboardScreen() {
                 <View style={styles.autoAlarmRow}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.autoTitle}>Smart alarm</Text>
-                    <Text style={styles.autoSub}>Rings inside the wake window with Stop / Snooze</Text>
                   </View>
                   <Toggle
                     value={autoConfig.alarmEnabled}
@@ -881,13 +1016,108 @@ export default function SleepDashboardScreen() {
                         </Text>
                       </PressScale>
                     </View>
+
+                    <Text style={styles.autoFieldLabel}>WINDOW LENGTH</Text>
+                    <View style={styles.chipRow}>
+                      {[15, 30, 45, 60].map((len) => {
+                        const active = currentWakeLen === len;
+                        return (
+                          <PressScale
+                            key={len}
+                            onPress={() => applyWakeWindowLength(len)}
+                            scale={0.95}
+                            style={[styles.chip, active && styles.chipActive]}
+                            accessibilityLabel={`Wake window ${len} minutes`}
+                          >
+                            <Text style={[styles.chipText, active && styles.chipTextActive]}>{len}m</Text>
+                          </PressScale>
+                        );
+                      })}
+                      <PressScale
+                        onPress={() => setCustomWakeLenVisible((v) => !v)}
+                        scale={0.95}
+                        style={[styles.chip, customWakeLenVisible && styles.chipActive]}
+                        accessibilityLabel="Custom wake window length"
+                      >
+                        <Text style={[styles.chipText, customWakeLenVisible && styles.chipTextActive]}>Custom</Text>
+                      </PressScale>
+                    </View>
+
+                    {customWakeLenVisible ? (
+                      <View style={styles.customLenRow}>
+                        <View style={styles.customLenInputWrap}>
+                          <TextInput
+                            style={styles.customLenInput}
+                            placeholder="Minutes"
+                            placeholderTextColor={mc.textFaint}
+                            keyboardType="number-pad"
+                            maxLength={3}
+                            value={customWakeLen}
+                            onChangeText={(t) => setCustomWakeLen(t.replace(/[^0-9]/g, '').slice(0, 3))}
+                          />
+                          <Text style={styles.customLenSuffix}>min</Text>
+                        </View>
+                        <TouchableOpacity
+                          style={styles.customLenApply}
+                          onPress={applyCustomWakeLength}
+                          accessibilityLabel="Apply custom window length"
+                        >
+                          <Text style={styles.customLenApplyText}>Apply</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ) : null}
+
+                    <View style={styles.alarmTimingRow}>
+                      <Text style={styles.alarmTimingLabel}>Ring for</Text>
+                      <View style={styles.stepper}>
+                        <TouchableOpacity
+                          style={styles.stepperBtn}
+                          onPress={() => void changeAlarmTiming({ alarmDurationMin: Math.max(1, autoConfig.alarmDurationMin - 1) })}
+                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          accessibilityLabel="Ring duration less"
+                        >
+                          <Ionicons name="remove" size={16} color={mc.text} />
+                        </TouchableOpacity>
+                        <Text style={styles.stepperVal}>{autoConfig.alarmDurationMin}m</Text>
+                        <TouchableOpacity
+                          style={styles.stepperBtn}
+                          onPress={() => void changeAlarmTiming({ alarmDurationMin: Math.min(10, autoConfig.alarmDurationMin + 1) })}
+                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          accessibilityLabel="Ring duration more"
+                        >
+                          <Ionicons name="add" size={16} color={mc.text} />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+
+                    <View style={styles.alarmTimingRow}>
+                      <Text style={styles.alarmTimingLabel}>Snooze</Text>
+                      <View style={styles.stepper}>
+                        <TouchableOpacity
+                          style={styles.stepperBtn}
+                          onPress={() => void changeAlarmTiming({ snoozeMin: Math.max(1, autoConfig.snoozeMin - 1) })}
+                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          accessibilityLabel="Snooze less"
+                        >
+                          <Ionicons name="remove" size={16} color={mc.text} />
+                        </TouchableOpacity>
+                        <Text style={styles.stepperVal}>{autoConfig.snoozeMin}m</Text>
+                        <TouchableOpacity
+                          style={styles.stepperBtn}
+                          onPress={() => void changeAlarmTiming({ snoozeMin: Math.min(30, autoConfig.snoozeMin + 1) })}
+                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          accessibilityLabel="Snooze more"
+                        >
+                          <Ionicons name="add" size={16} color={mc.text} />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
                   </>
                 )}
 
                 <View style={styles.autoAlarmRow}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.autoTitle}>Morning banner</Text>
-                    <Text style={styles.autoSub}>Silent "you slept X" summary in the shade · off by default</Text>
                   </View>
                   <Toggle
                     value={autoConfig.morningBanner}
@@ -908,7 +1138,6 @@ export default function SleepDashboardScreen() {
             <Ionicons name="moon" size={22} color={mc.ink} />
             <View style={styles.bedBtnTextWrap}>
               <Text style={styles.bedBtnTitle}>Going to bed</Text>
-              <Text style={styles.bedBtnSub}>Tap when you are off to sleep</Text>
             </View>
           </PressScale>
         </Rise>
@@ -926,7 +1155,6 @@ export default function SleepDashboardScreen() {
               <Ionicons name="sunny" size={22} color={mc.ink} />
               <View style={styles.bedBtnTextWrap}>
                 <Text style={styles.bedBtnTitle}>Good morning</Text>
-                <Text style={styles.bedBtnSub}>Tap when you wake up</Text>
               </View>
             </PressScale>
             <PressScale onPress={finishManualNight} scale={0.96} style={styles.cancelBed}>
@@ -1002,11 +1230,7 @@ export default function SleepDashboardScreen() {
           )}
         </View>
         {sorted.length === 0 ? (
-          <EmptyState
-            icon="moon-outline"
-            title="No sleep logs yet"
-            subtitle="Tap &quot;Going to bed&quot; tonight to start"
-          />
+          <EmptyState icon="moon-outline" title="No sleep logs yet" />
         ) : (
           sorted.slice(0, 5).map((e) => {
             const d = sleepDurationHours(e);
@@ -1041,25 +1265,20 @@ export default function SleepDashboardScreen() {
       <Modal visible={showLog} transparent animationType="slide" onRequestClose={() => setShowLog(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalScrollContent}>
             <Text style={styles.modalTitle}>{editing ? 'Edit Sleep' : 'Log Sleep Manually'}</Text>
 
-            <Text style={styles.fieldLabel}>Bed time (YYYY-MM-DD HH:MM)</Text>
-            <TextInput
-              style={styles.fieldInput}
-              value={form.bed}
-              onChangeText={(t) => setForm((f) => ({ ...f, bed: t }))}
-              placeholder="e.g. 2026-09-12 23:30"
-              placeholderTextColor={mc.textDim}
-            />
+            <Text style={styles.fieldLabel}>Bed time</Text>
+            <TouchableOpacity style={[styles.fieldInput, styles.pickerField]} onPress={() => setPickerTarget('bed')} activeOpacity={0.7}>
+              <Text style={styles.pickerFieldText}>{formatPicked(form.bed)}</Text>
+              <Ionicons name="calendar-outline" size={17} color={mc.textDim} />
+            </TouchableOpacity>
 
-            <Text style={styles.fieldLabel}>Wake time (YYYY-MM-DD HH:MM)</Text>
-            <TextInput
-              style={styles.fieldInput}
-              value={form.wake}
-              onChangeText={(t) => setForm((f) => ({ ...f, wake: t }))}
-              placeholder="e.g. 2026-09-13 07:15"
-              placeholderTextColor={mc.textDim}
-            />
+            <Text style={styles.fieldLabel}>Wake time</Text>
+            <TouchableOpacity style={[styles.fieldInput, styles.pickerField]} onPress={() => setPickerTarget('wake')} activeOpacity={0.7}>
+              <Text style={styles.pickerFieldText}>{formatPicked(form.wake)}</Text>
+              <Ionicons name="calendar-outline" size={17} color={mc.textDim} />
+            </TouchableOpacity>
 
             <Text style={styles.fieldLabel}>Quality (1–5, optional)</Text>
             <View style={styles.qualityRow}>
@@ -1131,9 +1350,20 @@ export default function SleepDashboardScreen() {
             <TouchableOpacity style={styles.cancelBtn} onPress={() => setShowLog(false)}>
               <Text style={styles.cancelBtnText}>Cancel</Text>
             </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>
+
+      {/* Manual log date+time picker */}
+      <DateTimePicker
+        visible={pickerTarget !== null}
+        selected={(pickerTarget ? parseLocalInput(form[pickerTarget]) : null) ?? new Date()}
+        onSelect={(d) => {
+          if (pickerTarget) setForm((f) => ({ ...f, [pickerTarget]: toLocalInput(d) }));
+        }}
+        onClose={() => setPickerTarget(null)}
+      />
 
       {/* Night window / wake window picker */}
       <TimePicker
@@ -1209,7 +1439,7 @@ const styles = StyleSheet.create({
     gap: 28,
     marginTop: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(155,140,255,0.25)',
+    borderTopColor: (IS_LIGHT ? 'rgba(20,19,16,0.12)' : 'rgba(155,140,255,0.25)'),
     paddingTop: 10,
   },
   heroMetaItem: {
@@ -1382,6 +1612,77 @@ const styles = StyleSheet.create({
     gap: 12,
     marginTop: 14,
   },
+  customLenRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 10,
+    alignItems: 'stretch',
+  },
+  customLenInputWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: mc.raised,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    height: 48,
+  },
+  customLenInput: {
+    flex: 1,
+    color: mc.text,
+    fontSize: 15,
+    paddingVertical: 0,
+  },
+  customLenSuffix: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: mc.textDim,
+    marginLeft: 6,
+  },
+  customLenApply: {
+    paddingHorizontal: 18,
+    borderRadius: 18,
+    backgroundColor: mc.violetDim,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  customLenApplyText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: mc.violet,
+  },
+  alarmTimingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 14,
+  },
+  alarmTimingLabel: {
+    fontSize: 13,
+    color: mc.textDim,
+  },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: mc.raised,
+    borderRadius: 18,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+  },
+  stepperBtn: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepperVal: {
+    minWidth: 34,
+    textAlign: 'center',
+    fontSize: 14,
+    fontWeight: '600',
+    color: mc.text,
+  },
 
   bedBtn: {
     flexDirection: 'row',
@@ -1539,6 +1840,9 @@ const styles = StyleSheet.create({
     backgroundColor: mc.card,
     borderRadius: 26,
     padding: 20,
+    maxHeight: '92%',
+  },
+  modalScrollContent: {
     gap: 10,
   },
   modalTitle: {
@@ -1557,6 +1861,16 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     color: mc.text,
     fontSize: 14,
+  },
+  pickerField: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  pickerFieldText: {
+    color: mc.text,
+    fontSize: 14,
+    fontWeight: '500',
   },
   qualityRow: {
     flexDirection: 'row',

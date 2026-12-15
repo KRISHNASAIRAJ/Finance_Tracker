@@ -11,16 +11,8 @@ import { useOffers } from '../../hooks/data/useOffers'
 import { PageHeader, EmptyState, Skeleton } from '../../components/ui/Shared'
 import { Button } from '../../components/ui/Button'
 import { cn } from '../../lib/utils'
-import { formatDate, paiseToRupees } from '../../lib/format'
+import { formatDate } from '../../lib/format'
 
-interface Notice {
-  id: string
-  kind: 'Task' | 'Bill' | 'Card' | 'Essential' | 'Offer' | 'Person' | 'Medicine'
-  title: string
-  detail: string
-  when: string // ISO date/time
-  href: string
-}
 
 const KIND_COLORS: Record<Notice['kind'], string> = {
   Task: '#FF4D66',
@@ -33,22 +25,17 @@ const KIND_COLORS: Record<Notice['kind'], string> = {
 }
 
 import { loadReadIds, saveReadIds } from '../../lib/notificationsRead'
-
-function istDayOffset(days: number): Date {
-  const d = new Date(Date.now() + days * 86400000)
-  d.setHours(23, 59, 59, 999)
-  return d
-}
+import { buildNotices, type Notice } from '../../lib/notifications'
 
 export function NotificationsPage() {
   const { user } = useAuth()
   const userId = user?.id ?? ''
   const { data: tasks, isLoading: t1 } = useTasks(userId)
-  const { data: fixed } = useFixedExpenses(userId)
-  const { data: cards } = useCreditCards(userId)
-  const { data: essentials } = useEssentials(userId)
-  const { data: people } = usePeople(userId)
-  const { data: offers } = useOffers(userId)
+  const { data: fixed, isLoading: t2 } = useFixedExpenses(userId)
+  const { data: cards, isLoading: t3 } = useCreditCards(userId)
+  const { data: essentials, isLoading: t4 } = useEssentials(userId)
+  const { data: people, isLoading: t5 } = usePeople(userId)
+  const { data: offers, isLoading: t6 } = useOffers(userId)
 
   const [readIds, setReadIds] = useState<Set<string>>(loadReadIds)
 
@@ -57,106 +44,10 @@ export function NotificationsPage() {
     saveReadIds(next)
   }
 
-  const notices = useMemo<Notice[]>(() => {
-    const out: Notice[] = []
-    const now = Date.now()
-    const in7d = istDayOffset(7).getTime()
-
-    for (const t of tasks ?? []) {
-      if (t.is_completed || !t.due_date) continue
-      const due = new Date(t.due_date).getTime()
-      if (due <= in7d) {
-        out.push({
-          id: `task-${t.id}`,
-          kind: 'Task',
-          title: t.title,
-          detail: due < now ? 'Overdue' : 'Due soon',
-          when: t.due_date,
-          href: `/tasks/${t.id}`,
-        })
-      }
-    }
-
-    const nowDate = new Date()
-    for (const f of fixed ?? []) {
-      if (f.last_paid_month) {
-        const [y, m] = f.last_paid_month.split('-').map(Number)
-        const paidThisMonth = y === nowDate.getFullYear() && m === nowDate.getMonth() + 1
-        if (paidThisMonth) continue
-      }
-      const due = new Date(nowDate.getFullYear(), nowDate.getMonth(), Math.min(f.billing_day, 28))
-      if (due.getTime() <= in7d) {
-        out.push({
-          id: `fixed-${f.id}`,
-          kind: 'Bill',
-          title: f.name,
-          detail: `${paiseToRupees(f.amount)} · due day ${f.billing_day}`,
-          when: due.toISOString(),
-          href: '/finance/fixed',
-        })
-      }
-    }
-
-    for (const c of cards ?? []) {
-      const outstanding = c.balance ?? c.current_outstanding ?? 0
-      if (!c.due_date || outstanding <= 0) continue
-      const due = new Date(c.due_date).getTime()
-      if (due <= in7d) {
-        out.push({
-          id: `card-${c.id}`,
-          kind: 'Card',
-          title: `${c.name} bill`,
-          detail: `${paiseToRupees(outstanding)} outstanding`,
-          when: c.due_date,
-          href: `/finance/cards/${c.id}`,
-        })
-      }
-    }
-
-    for (const e of essentials ?? []) {
-      if (!e.reminder_date || e.status === 'Finished') continue
-      if (e.reminder_date <= nowDate.toISOString().slice(0, 10)) {
-        out.push({
-          id: `essential-${e.id}`,
-          kind: 'Essential',
-          title: e.name,
-          detail: e.status === 'Low stock' || e.status === 'Need to buy' ? e.status : 'Refill reminder',
-          when: `${e.reminder_date}T${e.reminder_time ?? '09:00'}:00`,
-          href: '/more/essentials',
-        })
-      }
-    }
-
-    for (const p of people ?? []) {
-      const due = new Date(p.next_due_at).getTime()
-      if (due <= now) {
-        out.push({
-          id: `person-${p.id}`,
-          kind: 'Person',
-          title: `Say hello to ${p.name}`,
-          detail: 'Keep-in-touch cadence due',
-          when: p.next_due_at,
-          href: '/more/people',
-        })
-      }
-    }
-
-    for (const o of offers ?? []) {
-      const exp = new Date(`${o.expires_on}T23:59:59`).getTime()
-      if (exp >= now && exp <= now + 3 * 86400000) {
-        out.push({
-          id: `offer-${o.id}`,
-          kind: 'Offer',
-          title: o.title,
-          detail: `Expires ${formatDate(o.expires_on)}`,
-          when: `${o.expires_on}T23:59:59`,
-          href: '/more/offers',
-        })
-      }
-    }
-
-    return out.sort((a, b) => new Date(a.when).getTime() - new Date(b.when).getTime())
-  }, [tasks, fixed, cards, essentials, people, offers])
+  const notices = useMemo<Notice[]>(
+    () => buildNotices({ tasks, fixed, cards, essentials, people, offers }),
+    [tasks, fixed, cards, essentials, people, offers],
+  )
 
   const unread = notices.filter((n) => !readIds.has(n.id))
   const todayCutoff = new Date()
@@ -188,21 +79,21 @@ export function NotificationsPage() {
           {n.kind.slice(0, 2).toUpperCase()}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-[#F2F2F4]">{n.title}</p>
-          <p className="truncate text-xs text-[#8E8E96]">
+          <p className="truncate text-sm font-medium text-text" title={n.title}>{n.title}</p>
+          <p className="truncate text-xs text-text-dim" title={n.detail}>
             {n.detail} · {formatDate(n.when)}
           </p>
         </div>
         {isRead ? (
-          <CheckCheck className="h-4 w-4 shrink-0 text-[#3EE6B0]" />
+          <CheckCheck className="h-4 w-4 shrink-0 text-mint" />
         ) : (
-          <ChevronRight className="h-4 w-4 shrink-0 text-[#55555C] transition-transform group-hover:translate-x-0.5" />
+          <ChevronRight className="h-4 w-4 shrink-0 text-text-ghost transition-transform group-hover:translate-x-0.5" />
         )}
       </Link>
     )
   }
 
-  const isLoading = t1
+  const isLoading = t1 || t2 || t3 || t4 || t5 || t6
 
   return (
     <div className="fade-up space-y-5">
@@ -233,7 +124,7 @@ export function NotificationsPage() {
       ) : (
         <div className="space-y-6">
           {unread.length === 0 && (
-            <p className="flex items-center gap-2 rounded-2xl border border-[#3EE6B0]/25 bg-[#3EE6B0]/8 px-4 py-3 text-sm text-[#3EE6B0]">
+            <p className="flex items-center gap-2 rounded-2xl border border-mint/25 bg-mint/8 px-4 py-3 text-sm text-mint">
               <CheckCheck className="h-4 w-4 shrink-0" /> All caught up — everything below is read.
             </p>
           )}

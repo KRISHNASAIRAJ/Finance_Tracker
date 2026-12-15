@@ -34,7 +34,8 @@ interface EnterProps {
   style?: StyleProp<ViewStyle>;
 }
 
-/** One-shot fade + lift on mount. */
+/** One-shot lift on mount (transform only — opacity fades caused the
+ *  reported blank-blink on screen entry, so this never animates opacity). */
 export function ScreenEnter({ children, index = 0, disabled = false, style }: EnterProps) {
   const reduced = useReducedMotion();
   const progress = useSharedValue(0);
@@ -54,7 +55,6 @@ export function ScreenEnter({ children, index = 0, disabled = false, style }: En
   }, [progress, index, reduced, disabled]);
 
   const animatedStyle = useAnimatedStyle(() => ({
-    opacity: progress.value,
     transform: [
       {
         translateY: (1 - progress.value) * (reduced || disabled ? 0 : motion.travel),

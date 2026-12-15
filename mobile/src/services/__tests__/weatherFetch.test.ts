@@ -2,29 +2,32 @@
  * weather — the live fetch path (GPS, permission, cache and failures).
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Location } from 'expo-location';
+import * as ExpoLocation from 'expo-location';
 
 import {
   clearWeatherCache,
   getLastWeatherFailure,
   getWeather,
   fetchWeatherForCity,
+  requestLocationOnFirstLaunch,
   type WeatherNow,
 } from '../weather';
 
+// expo-location v19 has NO `Location` namespace export — everything is a
+// top-level named export. The mock mirrors that real shape so a regression
+// to `const { Location } = require('expo-location')` (undefined → silently
+// swallowed → prompt never appears) fails here loudly.
 jest.mock('expo-location', () => ({
-  Location: {
-    getForegroundPermissionsAsync: jest.fn(),
-    requestForegroundPermissionsAsync: jest.fn(),
-    getProviderStatusAsync: jest.fn(),
-    getLastKnownPositionAsync: jest.fn(),
-    getCurrentPositionAsync: jest.fn(),
-    reverseGeocodeAsync: jest.fn(async () => []),
-    Accuracy: { Balanced: 3 },
-  },
+  getForegroundPermissionsAsync: jest.fn(),
+  requestForegroundPermissionsAsync: jest.fn(),
+  getProviderStatusAsync: jest.fn(),
+  getLastKnownPositionAsync: jest.fn(),
+  getCurrentPositionAsync: jest.fn(),
+  reverseGeocodeAsync: jest.fn(async () => []),
+  Accuracy: { Balanced: 3 },
 }));
 
-const loc = Location as unknown as {
+const loc = ExpoLocation as unknown as {
   getForegroundPermissionsAsync: jest.Mock;
   requestForegroundPermissionsAsync: jest.Mock;
   getProviderStatusAsync: jest.Mock;
@@ -167,6 +170,26 @@ describe('getWeather', () => {
     expect(result?.tempC).toBe(28.4);
     const cached = await AsyncStorage.getItem('meridian_weather_cache');
     expect(JSON.parse(cached!).tempC).toBe(28.4);
+  });
+
+  it('requestLocationOnFirstLaunch asks once, then never again', async () => {
+    // Stateful OS mock: undetermined at install; granting flips the status.
+    let status = 'undetermined';
+    loc.getForegroundPermissionsAsync.mockImplementation(async () => ({ status, canAskAgain: true }));
+    loc.requestForegroundPermissionsAsync.mockImplementation(async () => {
+      status = 'granted';
+      return { status: 'granted' };
+    });
+    mockFetchForecast(forecast());
+
+    const first = await requestLocationOnFirstLaunch();
+    expect(first).toBe(true);
+    expect(loc.requestForegroundPermissionsAsync).toHaveBeenCalledTimes(1);
+    expect(await AsyncStorage.getItem('meridian-location-first-ask-v1')).toBe('1');
+
+    const second = await requestLocationOnFirstLaunch();
+    expect(second).toBe(false);
+    expect(loc.requestForegroundPermissionsAsync).toHaveBeenCalledTimes(1);
   });
 
   it('clearWeatherCache removes the stored reading', async () => {

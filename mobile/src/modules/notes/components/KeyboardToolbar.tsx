@@ -27,7 +27,8 @@ export default function KeyboardToolbar({
       <Tool onPress={onUndo} icon="arrow-undo-outline" disabled={!canUndo} accessibilityLabel="Undo" />
       <Tool onPress={onRedo} icon="arrow-redo-outline" disabled={!canRedo} accessibilityLabel="Redo" />
       <Tool onPress={() => onFormat('checklist')} icon="checkbox-outline" accessibilityLabel="Checklist" accent />
-      <Tool onPress={() => onFormat('heading')} icon="text-outline" accessibilityLabel="Heading" />
+      <Tool onPress={() => onFormat('bullet')} icon="list-outline" accessibilityLabel="Bullet list" />
+      <Tool onPress={() => onFormat('numbered')} icon="reorder-four-outline" accessibilityLabel="Numbered list" />
       <Tool onPress={onOpenActions} icon="ellipsis-horizontal" accessibilityLabel="Note actions" />
     </View>
   );

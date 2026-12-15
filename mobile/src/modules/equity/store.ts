@@ -38,6 +38,32 @@ function baseRowData(id: string, userId?: string | null): Record<string, unknown
   return { id, user_id: userId || null };
 }
 
+/** Full holdings row (snake_case) — used for both create and update so a
+ *  missing-cloud-row fallback can never insert a partial skeleton. */
+function holdingRowData(h: Holding, userId?: string | null): Record<string, unknown> {
+  return {
+    id: h.id,
+    user_id: userId || null,
+    symbol: h.symbol,
+    fund_name: h.name,
+    type: h.type,
+    quantity: h.quantity,
+    avg_buy_price: h.avgPrice,
+    current_price: h.currentPrice,
+    current_value: h.quantity * h.currentPrice,
+    prev_close: h.prevClose ?? null,
+    source: h.source,
+    folio_number: h.folio ?? null,
+    amc: h.amc ?? null,
+    scheme_code: h.schemeCode ?? null,
+    isin: h.isin ?? null,
+    sip_amount: h.sipAmount ?? null,
+    sip_day: h.sipDay ?? null,
+    allocation_category: h.allocation ?? null,
+    updated_at: new Date().toISOString(),
+  };
+}
+
 /**
  * Display name for a holding — mutual funds carry a "SIP" suffix so the
  * recurring nature is visible wherever a holding is listed (holdings list,
@@ -74,6 +100,17 @@ export interface PortfolioSnapshot {
   allocation: Record<string, number>;
 }
 
+/** A symbol the user follows without owning it. Quotes refresh on demand. */
+export interface WatchlistItem {
+  id: string;
+  symbol: string;
+  name?: string;
+  /** Last quote in paise. */
+  price?: number;
+  prevClose?: number;
+  updatedAt?: string;
+}
+
 export interface Loan {
   id: string;
   name: string;
@@ -94,15 +131,21 @@ interface InvestmentsState {
   loans: Loan[];
   fds: FixedDeposit[];
   snapshots: PortfolioSnapshot[];
+  /** Symbols followed without owning them. */
+  watchlist: WatchlistItem[];
+  addToWatchlist: (symbol: string, name?: string) => void;
+  removeFromWatchlist: (id: string) => void;
+  /** Apply fresh quotes (paise) returned by refresh-portfolio-prices. */
+  setWatchlistQuotes: (quotes: Array<{ symbol: string; price: number; prevClose: number }>) => void;
   /** Closed trades with realized P&L (Trendlyne import; read-only in-app). */
   realizedTrades: RealizedTrade[];
   chatHistory: ChatMessage[];
   portfolioActionPlan: string;
   setPortfolioActionPlan: (content: string) => void;
-  addHolding: (holding: Omit<Holding, 'id'>) => string;
+  addHolding: (holding: Omit<Holding, 'id'>, userId?: string) => string;
   updateHolding: (id: string, updates: Partial<Holding>, userId?: string) => void;
   deleteHolding: (id: string, userId?: string) => void;
-  addGoal: (goal: Omit<InvestmentGoal, 'id'>) => string;
+  addGoal: (goal: Omit<InvestmentGoal, 'id'>, userId?: string) => string;
   updateGoal: (id: string, updates: Partial<InvestmentGoal>, userId?: string) => void;
   deleteGoal: (id: string, userId?: string) => void;
   addLoan: (loan: Omit<Loan, 'id'>, userId?: string) => string;
@@ -247,6 +290,7 @@ export const useInvestmentsStore = create<InvestmentsState>()(
       lastEquitySyncedAt: null,
       setLastEquitySyncedAt: (iso) => set({ lastEquitySyncedAt: iso }),
       holdings: [],
+      watchlist: [],
       goals: [],
       snapshots: [],
       realizedTrades: [],
@@ -254,11 +298,17 @@ export const useInvestmentsStore = create<InvestmentsState>()(
       portfolioActionPlan: '',
       loans: [],
       fds: [],
-      addHolding: (holding) => {
+      addHolding: (holding, userId) => {
         const id = uid();
+        const row: Holding = { ...holding, id } as Holding;
         set((state) => ({
-          holdings: [...state.holdings, { ...holding, id } as Holding],
+          holdings: [...state.holdings, row],
         }));
+        // Enqueue here (not only via screen helpers) so no caller can
+        // silently lose a holding while signed out / offline.
+        try {
+          enqFlush('holdings', 'create', holdingRowData(row, userId));
+        } catch (e) { console.warn('[EquityStore] sync enqueue failed:', e); }
         return id;
       },
       updateHolding: (id, updates, userId) => {
@@ -268,16 +318,7 @@ export const useInvestmentsStore = create<InvestmentsState>()(
         try {
           const holding = get().holdings.find((h) => h.id === id);
           if (holding) {
-            const data = baseRowData(id, userId);
-            if (holding.symbol !== undefined) data.symbol = holding.symbol;
-            if (holding.name !== undefined) data.fund_name = holding.name;
-            if (holding.type !== undefined) data.type = holding.type;
-            if (holding.quantity !== undefined) data.quantity = holding.quantity;
-            if (holding.avgPrice !== undefined) data.avg_buy_price = holding.avgPrice;
-            if (holding.currentPrice !== undefined) { data.current_price = holding.currentPrice; data.current_value = holding.quantity * holding.currentPrice; }
-            if (holding.source !== undefined) data.source = holding.source;
-            data.updated_at = new Date().toISOString();
-            enqFlush('holdings', 'update', data);
+            enqFlush('holdings', 'update', holdingRowData(holding, userId));
           }
         } catch (e) { console.warn('[EquityStore] sync enqueue failed:', e); }
       },
@@ -289,11 +330,18 @@ export const useInvestmentsStore = create<InvestmentsState>()(
           enqFlush('holdings', 'delete', { id, user_id: userId || null });
         } catch (e) { console.warn('[EquityStore] sync enqueue failed:', e); }
       },
-      addGoal: (goal) => {
+      addGoal: (goal, userId) => {
         const id = uid();
         set((state) => ({
           goals: [...state.goals, { ...goal, id } as InvestmentGoal],
         }));
+        try {
+          enqFlush('investment_goals', 'create', {
+            id, user_id: userId || null, goal_name: goal.name, target_amount: goal.target,
+            current_progress: goal.current, target_date: goal.dueDate, priority: goal.priority,
+            updated_at: new Date().toISOString(),
+          });
+        } catch (e) { console.warn('[EquityStore] sync enqueue failed:', e); }
         return id;
       },
       updateGoal: (id, updates, userId) => {
@@ -386,6 +434,38 @@ export const useInvestmentsStore = create<InvestmentsState>()(
         enqFlush('fixed_deposits', 'delete', { id, user_id: userId || null });
       },
       setSnapshots: (snapshots) => set({ snapshots }),
+      addToWatchlist: (symbol, name) =>
+        set((state) => {
+          const clean = symbol.trim().toUpperCase();
+          if (!clean || state.watchlist.some((w) => w.symbol === clean)) return state;
+          return {
+            watchlist: [
+              ...state.watchlist,
+              {
+                id: Math.random().toString(36).substring(2, 9),
+                symbol: clean,
+                name: name?.trim() || undefined,
+              },
+            ],
+          };
+        }),
+      removeFromWatchlist: (id) =>
+        set((state) => ({ watchlist: state.watchlist.filter((w) => w.id !== id) })),
+      setWatchlistQuotes: (quotes) =>
+        set((state) => ({
+          watchlist: state.watchlist.map((w) => {
+            // The quote comes back with the exchange suffix (TCS.NS); the
+            // watchlist keeps the plain symbol the user typed.
+            const q = quotes.find(
+              (x) =>
+                x.symbol.toUpperCase() === w.symbol ||
+                x.symbol.split('.')[0].toUpperCase() === w.symbol,
+            );
+            return q
+              ? { ...w, price: q.price, prevClose: q.prevClose, updatedAt: new Date().toISOString() }
+              : w;
+          }),
+        })),
       setRealizedTrades: (trades) => set({ realizedTrades: trades }),
       deleteSnapshot: (date) => set((state) => ({
         snapshots: state.snapshots.filter((s) => s.date !== date),

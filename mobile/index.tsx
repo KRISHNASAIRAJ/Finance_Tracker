@@ -2,7 +2,8 @@
  * index — Expo root registration with boot error capture for crash visibility.
  */
 import { registerRootComponent } from 'expo';
-import React, { useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { useEffect, useState } from 'react';
 import {
   SafeAreaView,
   ScrollView,
@@ -28,12 +29,32 @@ if (typeof ErrorUtils !== 'undefined' && ErrorUtils.setGlobalHandler) {
 }
 
 let AppModule: React.ComponentType<any> | null = null;
-try {
-  AppModule = require('./App').default;
-} catch (e) {
-  captureError(e);
-  AppModule = null;
-}
+
+/**
+ * Theme bootstrap — resolve the persisted appearance BEFORE the app module
+ * (and therefore every screen's StyleSheet.create) evaluates, so the theme
+ * tokens freeze with the right palette for this launch. Dark is the
+ * default and the fallback on any read failure/timeout; the native splash
+ * stays up meanwhile (preventAutoHideAsync below, hidden by AuthGate).
+ */
+const appReady: Promise<void> = (async () => {
+  try {
+    const stored = await Promise.race([
+      AsyncStorage.getItem('meridian-theme-mode'),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
+    ]);
+    const g = globalThis as unknown as Record<string, unknown>;
+    g.__MERIDIAN_THEME_MODE__ = stored === 'light' ? 'light' : 'dark';
+  } catch (e) {
+    __DEV__ && console.warn('[index] theme mode read failed, defaulting dark', e);
+  }
+  try {
+    AppModule = require('./App').default;
+  } catch (e) {
+    captureError(e);
+    AppModule = null;
+  }
+})();
 
 function BootErrorScreen({ error }: { error: Error }) {
   useEffect(() => {
@@ -79,6 +100,20 @@ class BootErrorBoundary extends React.Component<
 }
 
 function Root() {
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    appReady.then(() => {
+      if (alive) setLoaded(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Still resolving the theme / loading the app: render nothing — the
+  // native splash (held below) covers this brief moment.
+  if (!loaded) return null;
   if (bootError || !AppModule) {
     return <BootErrorScreen error={bootError ?? new Error('App failed to load')} />;
   }

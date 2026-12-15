@@ -2,6 +2,7 @@
  * CategoryBudgetsScreen — manage monthly spend limits per expense category.
  * Shows spent-vs-limit progress for the current month; supports add/edit/delete.
  */
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useMemo, useState } from 'react';
 import {
   StyleSheet,
@@ -11,8 +12,6 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  Platform,
-  StatusBar,
 } from 'react-native';
 import { Modal } from '../../../shared/components/KeyboardModal';
 import { useNavigation } from '@react-navigation/native';
@@ -25,6 +24,7 @@ import { EXPENSE_CATEGORIES, getCategoryColor } from '../../../shared/categoryMa
 import CategoryIcon from '../../../shared/CategoryIcon';
 import { useAuth } from '../../../services/AuthProvider';
 import { useGarageStore } from '../../garage/store';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 const formatCurrency = (paise: number) =>
   `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0, minimumFractionDigits: 0 })}`;
@@ -126,7 +126,7 @@ export default function CategoryBudgetsScreen() {
               const catColor = getCategoryColor(budget.category, false);
 
               return (
-                <View key={budget.category} style={styles.rowItem}>
+                <TouchableOpacity key={budget.category} style={styles.rowItem} activeOpacity={0.85} onPress={() => openEdit(budget.category)}>
                   <View style={styles.itemLeft}>
                     <View style={[styles.iconWrapper, { backgroundColor: `${catColor}15` }]}>
                       <CategoryIcon category={budget.category} size={17} color={catColor} />
@@ -135,7 +135,7 @@ export default function CategoryBudgetsScreen() {
                       <Text style={styles.itemTitle} numberOfLines={1} ellipsizeMode="tail">{budget.category}</Text>
                       <Text style={[styles.itemSubtitle, over && { color: colors.error }]}>
                         {formatCurrency(spent)}{' '}
-                        <Text style={{ color: 'rgba(255,255,255,0.35)' }}>/</Text>
+                        <Text style={{ color: (IS_LIGHT ? 'rgba(20,19,16,0.35)' : 'rgba(255,255,255,0.35)') }}>/</Text>
                         {' '}{formatCurrency(budget.amountPaise)}
                         {over ? ' · over limit' : ''}
                       </Text>
@@ -154,9 +154,6 @@ export default function CategoryBudgetsScreen() {
                     </View>
                   </View>
                   <View style={styles.itemRight}>
-                    <TouchableOpacity style={styles.editButton} onPress={() => openEdit(budget.category)} activeOpacity={0.8}>
-                      <Ionicons name="pencil" size={14} color={colors.primary} />
-                    </TouchableOpacity>
                     <TouchableOpacity
                       style={styles.deleteButton}
                       onPress={() => deleteCategoryBudget(budget.category, user?.id)}
@@ -165,7 +162,7 @@ export default function CategoryBudgetsScreen() {
                       <Ionicons name="trash-outline" size={14} color={colors.error} />
                     </TouchableOpacity>
                   </View>
-                </View>
+                </TouchableOpacity>
               );
             })}
           </View>
@@ -227,7 +224,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   appBar: {
     flexDirection: 'row',

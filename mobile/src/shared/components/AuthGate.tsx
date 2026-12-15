@@ -1,7 +1,8 @@
 /**
  * AuthGate — Login/skip gate wrapping the app; shows auth screen if unauthenticated.
  */
-import React, { useEffect, useState } from 'react';
+import { STATUS_BAR_TOP_INSET } from '../theme/statusBarInset';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   StyleSheet,
   Text,
@@ -10,14 +11,12 @@ import {
   TouchableOpacity,
   SafeAreaView,
   Platform,
-  StatusBar,
   KeyboardAvoidingView,
   AppState,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../theme/colors';
-import { rounded } from '../theme/spacing';
 import { useAuth } from '../../services/AuthProvider';
+import { rounded } from '../theme/spacing';
+import { colors } from '../theme/colors';
 import { useFinanceStore } from '../../modules/finance/store';
 import { useInvestmentsStore } from '../../modules/equity/store';
 import { useHabitStore } from '../../modules/habits/store';
@@ -26,6 +25,10 @@ import { useTasksStore } from '../../modules/tasks/store';
 import { useGarageStore } from '../../modules/garage/store';
 import { usePersonalStore } from '../../modules/personal/store';
 import EKGLoader from './EKGLoader';
+import MeridianMark from './MeridianMark';
+import PermissionGate from './PermissionGate';
+import { IS_LIGHT } from '../theme/themeMode';
+import { hideNativeSplash } from '../splash';
 
 interface Props {
   children: React.ReactNode;
@@ -76,15 +79,6 @@ function useCoreStoresHydrated(): boolean {
   return ready;
 }
 
-function hideSplash(): void {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    require('expo-splash-screen').hideAsync?.().catch(() => {});
-  } catch (e) {
-    __DEV__ && console.warn('[AuthGate] suppressed error', e);
-  }
-}
-
 export default function AuthGate({ children }: Props) {
   const { user, loading, signIn } = useAuth();
   const [skipped, setSkipped] = useState(false);
@@ -94,6 +88,8 @@ export default function AuthGate({ children }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [authTimedOut, setAuthTimedOut] = useState(false);
+  const [permissionsDone, setPermissionsDone] = useState(false);
+  const handlePermissionsDone = useCallback(() => setPermissionsDone(true), []);
 
   // Never leave a permanent blank screen if the auth session lookup stalls
   // after a task resume. Show the gate so the user can continue offline.
@@ -110,13 +106,13 @@ export default function AuthGate({ children }: Props) {
   // Hide the held native splash once the first real UI (app children or
   // this gate) is ready to show — hiding it earlier caused blank flashes.
   useEffect(() => {
-    if (appReady) hideSplash();
+    if (appReady) hideNativeSplash();
   }, [appReady]);
 
   // Activity recreations (returning from Recents) can reshow the splash.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
-      if (next === 'active' && appReady) hideSplash();
+      if (next === 'active' && appReady) hideNativeSplash();
     });
     return () => sub.remove();
   }, [appReady]);
@@ -127,7 +123,14 @@ export default function AuthGate({ children }: Props) {
     return null;
   }
 
+  // One-time permission step AFTER the rider is in (signed in or skipped):
+  // every request then lives in one place instead of splitting the flow into
+  // before-login and after-login parts. It resolves itself instantly after the
+  // first answer, so this only renders on a fresh install / cleared data.
   if (user || skipped) {
+    if (!permissionsDone) {
+      return <PermissionGate onDone={handlePermissionsDone} />;
+    }
     return <>{children}</>;
   }
 
@@ -135,7 +138,7 @@ export default function AuthGate({ children }: Props) {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.center}>
-          <Ionicons name="cloud-outline" size={64} color={colors.primary} style={{ marginBottom: 20 }} />
+          <MeridianMark width={120} height={96} />
           <Text style={styles.title}>Welcome to Meridian</Text>
           <Text style={styles.subtitle}>
             Sign in to sync your data across devices and enable cloud backup.
@@ -163,7 +166,7 @@ export default function AuthGate({ children }: Props) {
     <SafeAreaView style={styles.container}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <View style={styles.center}>
-          <Ionicons name="person-circle-outline" size={64} color={colors.primary} style={{ marginBottom: 20 }} />
+          <MeridianMark width={96} height={77} />
           <Text style={styles.title}>Sign In</Text>
           <Text style={styles.subtitle}>Enter your Supabase credentials</Text>
 
@@ -231,7 +234,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   center: {
     flex: 1,
@@ -262,7 +265,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceContainer,
     borderRadius: rounded.DEFAULT,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.06)' : 'rgba(255,255,255,0.06)'),
     height: 48,
     paddingHorizontal: 14,
     color: colors.onSurface,
@@ -270,7 +273,7 @@ const styles = StyleSheet.create({
   },
   primaryBtn: {
     width: '100%',
-    backgroundColor: colors.primaryContainer,
+    backgroundColor: IS_LIGHT ? '#101010' : colors.primaryContainer,
     borderRadius: rounded.DEFAULT,
     paddingVertical: 14,
     alignItems: 'center',

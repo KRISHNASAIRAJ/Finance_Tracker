@@ -13,6 +13,7 @@ import type { Ipo, IpoStatus } from '../../../services/ipoFeed';
 import type { IpoMarket } from '../../../services/ipoMarket';
 import { formatIpoDay, formatIpoRupees } from '../reminders';
 import type { IpoDecision, IpoDecisionStatus } from '../store';
+import type { StrategyVerdict } from '../rulebook';
 
 interface IpoCardProps {
   ipo: Ipo;
@@ -20,6 +21,7 @@ interface IpoCardProps {
   today: string;
   decision?: IpoDecision;
   market?: IpoMarket;
+  strategy?: StrategyVerdict;
   onOpen: () => void;
   onDecide: (status: IpoDecisionStatus) => void;
   onClear: () => void;
@@ -85,11 +87,12 @@ function statusLabel(status: IpoStatus, closesToday: boolean): { text: string; h
   return { text: 'LISTED', hot: false };
 }
 
-export default function IpoCard({ ipo, status, today, decision, market, onOpen, onDecide, onClear }: IpoCardProps) {
+export default function IpoCard({ ipo, status, today, decision, market, strategy, onOpen, onDecide, onClear }: IpoCardProps) {
   const badge = statusLabel(status, status === 'open' && ipo.closeDate === today);
   const oneLot = ipo.minInvestmentPaise !== null ? formatIpoRupees(ipo.minInvestmentPaise) : '—';
   const showOutcome = decision?.status === 'applied' && !!ipo.allotmentDate && today >= ipo.allotmentDate;
   const showMarket = status !== 'listed' && !!market && (market.gmp !== null || market.subscription?.total != null);
+  const verdict = strategy?.chip ? strategy : null;
 
   return (
     <Card style={styles.card}>
@@ -130,6 +133,39 @@ export default function IpoCard({ ipo, status, today, decision, market, onOpen, 
           Allotment {ipo.allotmentDate ? formatIpoDay(ipo.allotmentDate) : 'TBA'}
         </Text>
       </View>
+
+      {verdict ? (
+        <View
+          style={[
+            styles.verdict,
+            verdict.level === 'apply' && styles.verdictApply,
+            verdict.level === 'skip' && styles.verdictSkip,
+          ]}
+        >
+          <Ionicons
+            name={
+              verdict.level === 'apply'
+                ? 'checkmark-circle'
+                : verdict.level === 'skip'
+                  ? 'close-circle'
+                  : 'hourglass-outline'
+            }
+            size={12}
+            color={
+              verdict.level === 'apply' ? mc.mint : verdict.level === 'skip' ? mc.redSoft : mc.textDim
+            }
+          />
+          <Text
+            style={[
+              styles.verdictText,
+              verdict.level === 'apply' && { color: mc.mint },
+              verdict.level === 'skip' && { color: mc.redSoft },
+            ]}
+          >
+            {verdict.chip}
+          </Text>
+        </View>
+      ) : null}
 
       {showMarket ? (
         <View style={styles.marketRow}>
@@ -285,6 +321,28 @@ const styles = StyleSheet.create({
   dateSep: {
     fontSize: 11,
     color: mc.textGhost,
+  },
+  verdict: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: mr.tag,
+    backgroundColor: mc.raised,
+  },
+  verdictApply: {
+    backgroundColor: mc.mintDim,
+  },
+  verdictSkip: {
+    backgroundColor: mc.redDim,
+  },
+  verdictText: {
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    color: mc.textDim,
   },
   pressed: {
     opacity: 0.7,

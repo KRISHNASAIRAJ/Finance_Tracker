@@ -129,10 +129,10 @@ describe('screen 2 — gallery', () => {
 });
 
 describe('screen 3 — folders', () => {
-  it('renders the Apple-Notes-style library, tags and Recently deleted', () => {
+  it('renders the notes library, tags and Trash', () => {
     const all = renderScreen(NotesFoldersScreen).join(' ');
     const compact = all.replace(/\s+/g, '');
-    ['Notes', 'All notes', 'Personal', 'Recently deleted', 'New folder'].forEach((label) => {
+    ['Notes', 'All notes', 'Personal', 'Trash', 'New folder'].forEach((label) => {
       expect(all).toContain(label);
     });
     expect(compact).toContain('#money');

@@ -1,50 +1,29 @@
-import { Platform, StatusBar, StyleSheet } from 'react-native';
-import { colors } from '../../../shared/theme/colors';
-import { rounded, spacing } from '../../../shared/theme/spacing';
-import { tc } from '../../../shared/theme/tracend';
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
+import { StyleSheet } from 'react-native';
+import { tc, ts, tr, card } from '../../../shared/theme/tracend';
+import { wellBg } from '../mealTheme';
+
+const ACCENT = tc.protein;
 
 export const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
-  },
-  appBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.containerPadding,
-    paddingVertical: 8,
-    gap: 8,
-  },
-  appBarTitle: {
-    flex: 1,
-    textAlign: 'center',
-    fontSize: 17,
-    fontWeight: '700',
-    color: colors.onSurface,
-  },
-  appBarSide: { width: 40, height: 40 },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: tc.canvas,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   scrollContent: {
-    padding: spacing.containerPadding,
-    gap: spacing.stackGapMd,
+    padding: ts.gutter,
+    gap: 14,
     paddingBottom: 100,
   },
   aiCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: 'rgba(79,219,204,0.12)',
+    backgroundColor: tc.proteinBg,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(79,219,204,0.35)',
-    borderRadius: rounded.xl,
+    borderColor: `${ACCENT}59`,
+    borderRadius: tr.xl,
     padding: 16,
   },
   aiTitle: {
@@ -58,16 +37,13 @@ export const styles = StyleSheet.create({
     marginTop: 2,
   },
   dayCard: {
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.12)',
-    borderRadius: rounded.xl,
+    ...card,
     padding: 16,
     gap: 12,
   },
   dayCardToday: {
-    borderColor: 'rgba(139,149,255,0.45)',
-    backgroundColor: 'rgba(139,149,255,0.07)',
+    borderColor: ACCENT,
+    backgroundColor: tc.proteinBg,
   },
   dayHeadRow: { flexDirection: 'row', alignItems: 'center' },
   dayTitle: {
@@ -75,7 +51,7 @@ export const styles = StyleSheet.create({
     fontWeight: '800',
     color: tc.textPrimary,
   },
-  dayTitleToday: { color: '#8b95ff' },
+  dayTitleToday: { color: ACCENT },
   daySub: {
     fontSize: 11,
     color: tc.textMuted,
@@ -88,13 +64,13 @@ export const styles = StyleSheet.create({
     gap: 10,
     paddingVertical: 8,
     paddingHorizontal: 8,
-    borderRadius: rounded.md,
+    borderRadius: tr.md,
   },
   slotEmoji: { fontSize: 15 },
   slotLabel: {
     fontSize: 9,
     fontWeight: '800',
-    color: 'rgba(255,255,255,0.35)',
+    color: tc.textMuted,
     letterSpacing: 1.5,
   },
   slotValue: {
@@ -106,25 +82,24 @@ export const styles = StyleSheet.create({
   slotValueDone: {
     color: tc.textMuted,
     textDecorationLine: 'line-through',
-    textDecorationColor: 'rgba(79,219,204,0.6)',
+    textDecorationColor: ACCENT,
   },
   slotEmpty: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.25)',
-    marginTop: 1,
+    color: tc.textMuted,
   },
   eatBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: 'rgba(79,219,204,0.6)',
+    borderColor: ACCENT,
     alignItems: 'center',
     justifyContent: 'center',
   },
   eatBtnDone: {
-    backgroundColor: '#4fdbcc',
-    borderColor: '#4fdbcc',
+    backgroundColor: ACCENT,
+    borderColor: ACCENT,
   },
   modalOverlay: {
     flex: 1,
@@ -136,23 +111,23 @@ export const styles = StyleSheet.create({
   modalCard: {
     width: '100%',
     maxHeight: '80%',
-    backgroundColor: '#14141F',
-    borderRadius: rounded.xl,
+    backgroundColor: tc.surfaceRaised,
+    borderRadius: tr.xl,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: tc.border,
     padding: 20,
     gap: 12,
   },
   modalTitle: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#FFFFFF',
+    color: tc.textPrimary,
   },
   modalSearch: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: wellBg(0.06),
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.14)',
-    borderRadius: rounded.md,
+    borderColor: tc.border,
+    borderRadius: tr.md,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
@@ -166,7 +141,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 4,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(255,255,255,0.06)',
+    borderBottomColor: tc.border,
   },
   recipeTitle: {
     fontSize: 13.5,
@@ -191,24 +166,24 @@ export const styles = StyleSheet.create({
   },
   customInput: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: wellBg(0.06),
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.14)',
-    borderRadius: rounded.md,
+    borderColor: tc.border,
+    borderRadius: tr.md,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
     color: tc.textPrimary,
   },
   customBtn: {
-    backgroundColor: '#4fdbcc',
-    borderRadius: rounded.md,
+    backgroundColor: ACCENT,
+    borderRadius: tr.md,
     paddingHorizontal: 18,
     paddingVertical: 10,
   },
   customBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0A0A10',
+    color: tc.onAction,
   },
 });

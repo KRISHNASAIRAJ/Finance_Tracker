@@ -16,6 +16,9 @@ const LINKS = [
   { label: 'Accounts', to: '/finance/accounts', match: '/finance/accounts' },
   { label: 'Cards', to: '/finance/cards', match: '/finance/cards' },
   { label: 'Lent / Borrowed', to: '/finance/lent', match: '/finance/lent' },
+  { label: 'Recurring', to: '/finance/recurring', match: '/finance/recurring' },
+  { label: 'Payzapp', to: '/finance/payzapp', match: '/finance/payzapp' },
+  { label: 'Balance', to: '/finance/balance', match: '/finance/balance' },
 ] as const
 
 export function FinanceQuickActions() {
@@ -37,16 +40,16 @@ export function FinanceQuickActions() {
               className={cn(
                 'relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium transition-colors active:scale-95',
                 primary
-                  ? 'bg-[#EDEEF2] text-[#0A0B0E]'
+                  ? 'bg-text text-ink'
                   : active
-                    ? 'text-[#0A0B0E]'
-                    : 'bg-raised text-[#EDEEF2] hover:bg-chip',
+                    ? 'text-ink'
+                    : 'bg-raised text-text hover:bg-chip',
               )}
             >
               {showPill && (
                 <motion.span
                   layoutId="finance-folder-tab"
-                  className="absolute inset-0 rounded-full bg-[#EDEEF2]"
+                  className="absolute inset-0 rounded-full bg-text"
                   transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                   aria-hidden
                 />

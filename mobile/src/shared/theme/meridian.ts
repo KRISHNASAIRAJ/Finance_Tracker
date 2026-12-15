@@ -16,8 +16,12 @@
  * system "reduce motion" setting (see `useReducedMotion`).
  */
 
+import { initialThemeMode } from './themeMode';
+
 /** ─── Palette ─────────────────────────────────────────────────────────── */
-export const mc = {
+// Dual palette (see themeMode.ts): `mcDark` is the shipped design and the
+// default; light mode overrides values at load so dark stays identical.
+const mcDark = {
   // Canvas & surfaces
   /** The page behind everything. */
   canvas: '#0A0A0C',
@@ -41,6 +45,16 @@ export const mc = {
   lineSoft: '#26262C',
   /** The drawer's dimmed page behind it. */
   overlay: 'rgba(0, 0, 0, 0.72)',
+
+  // Glass surfaces
+  /** A translucent veil over the canvas (the base glass fill). */
+  glass: 'rgba(255, 255, 255, 0.045)',
+  /** A darker translucent fill for floating bars and sheets. */
+  glassStrong: 'rgba(19, 19, 22, 0.82)',
+  /** The 1dp edge of a glass panel. */
+  glassBorder: 'rgba(255, 255, 255, 0.09)',
+  /** The bright sheen along a glass panel's top edge. */
+  glassHighlight: 'rgba(255, 255, 255, 0.16)',
   /** Border of an unchecked checkbox. */
   checkbox: '#3A3A42',
   /** Label on a filled red chip (day-of-week strip). */
@@ -93,7 +107,76 @@ export const mc = {
   ink: '#0A0A0C',
   /** Pure white (only for brand marks and network logos). */
   white: '#FFFFFF',
+
+  // ── Guanmo light-design anchors (unused by the dark design) ──
+  /** The one accent of the light design. */
+  signal: '#FF4B1F',
+  /** Pure black widget card. */
+  cardBlack: '#101010',
+  /** Light page behind the cards. */
+  page: '#EDEDE8',
 } as const;
+
+/**
+ * Light-mode overrides (guanmo widget-grid system): `#EDEDE8` page, white
+ * cards, ink type, ONE signal-orange accent. Semantic keys keep their
+ * names — gains (`mint`) and highlights (`violet`/`amber`) become signal;
+ * attention/loss (`red`) becomes ink so the sign carries the meaning;
+ * bank (`sky`) becomes ink with a pale tint.
+ */
+const mcLightOverrides: { [K in keyof typeof mcDark]?: string } = {
+  canvas: '#EDEDE8',
+  void: '#EDEDE8',
+  card: '#FFFFFF',
+  cardAlt: '#F7F7F4',
+  raised: '#F2F2EE',
+  chip: '#F2F2EE',
+  track: '#EBEBE8',
+  barDim: '#D8D8D2',
+  line: 'rgba(20, 19, 16, 0.07)',
+  lineSoft: 'rgba(20, 19, 16, 0.10)',
+  overlay: 'rgba(20, 19, 16, 0.45)',
+  checkbox: '#C9C9C2',
+  redLav: '#FFFFFF',
+  mintText: '#D9380D',
+
+  // Glass surfaces on the pale page: white panes with an ink hairline.
+  glass: 'rgba(255, 255, 255, 0.72)',
+  glassStrong: 'rgba(255, 255, 255, 0.88)',
+  glassBorder: 'rgba(20, 19, 16, 0.08)',
+  glassHighlight: 'rgba(255, 255, 255, 0.95)',
+
+  red: '#141310',
+  redSoft: '#141310',
+  redDim: 'rgba(20, 19, 16, 0.06)',
+  redTint: '#F2F2EE',
+
+  mint: '#FF4B1F',
+  mintDim: 'rgba(255, 75, 31, 0.10)',
+
+  sky: '#141310',
+  skyDim: 'rgba(20, 19, 16, 0.06)',
+
+  amber: '#FF4B1F',
+  amberDim: 'rgba(255, 75, 31, 0.10)',
+
+  violet: '#FF4B1F',
+  violetDim: 'rgba(255, 75, 31, 0.10)',
+  violetTint: '#FFF1EA',
+
+  text: '#141310',
+  textDim: '#8B8B88',
+  textFaint: '#9A9A95',
+  textGhost: '#B5B5AE',
+  ink: '#FFFFFF',
+  white: '#FFFFFF',
+};
+
+/** The active palette for this launch (dark by default, unchanged). */
+export const mc = {
+  ...mcDark,
+  ...(initialThemeMode === 'light' ? mcLightOverrides : {}),
+};
 
 /**
  * Semantic aliases — prefer these over raw accents so the meaning stays
@@ -111,10 +194,10 @@ export const mv = {
 
 /** ─── Radii ──────────────────────────────────────────────────────────── */
 export const mr = {
-  /** A card. */
-  card: 26,
+  /** A card. (Light deepens the squircle to the reference's 28.) */
+  card: initialThemeMode === 'light' ? 28 : 26,
   /** A list row / small panel. */
-  row: 22,
+  row: initialThemeMode === 'light' ? 24 : 22,
   /** A chip / segmented pill. */
   chip: 22,
   /** A small tag. */
@@ -174,6 +257,19 @@ export const mm = {
   press: 140,
   /** Drawer slide. */
   drawer: 300,
+} as const;
+
+/**
+ * OxygenOS language tokens: OnePlus red on true black, independent of the
+ * light/dark palette (the brand accent does not invert).
+ */
+export const ox = {
+  red: '#EB0028',
+  redDim: 'rgba(235, 0, 40, 0.16)',
+  black: '#000000',
+  surface: '#101010',
+  field: '#191919',
+  white: '#FFFFFF',
 } as const;
 
 /** ─── Helpers ─────────────────────────────────────────────────────────── */

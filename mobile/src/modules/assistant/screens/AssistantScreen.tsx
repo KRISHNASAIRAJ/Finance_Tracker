@@ -9,13 +9,14 @@
  * Voice uses on-device speech recognition (expo-speech-recognition);
  * audio never leaves the phone. Text input always works as fallback.
  */
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -24,9 +25,11 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 
 import { alpha, mc, mr } from '../../../shared/theme/meridian';
 import { PressScale } from '../../../shared/components/meridian';
+import { KeyboardRisingComposer } from '../../../shared/components/KeyboardRisingComposer';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import TimePicker from '../../../shared/components/TimePicker';
 import { useAuth } from '../../../services/AuthProvider';
@@ -36,6 +39,7 @@ import { executeIntent, getActionDef } from '../../../services/assistant/intentR
 import type { FieldDef, ViewTarget } from '../../../services/assistant/assistantTypes';
 import { navigateToMoreScreen, navigateToTabScreen } from '../../../navigation/deepNavigate';
 import { toLocalISODate } from '../../personal/routineUtils';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 interface ChatMsg {
   id: number;
@@ -159,6 +163,9 @@ export default function AssistantScreen() {
   const navigation = useNavigation<any>();
   const { user } = useAuth();
   const scrollRef = useRef<ScrollView>(null);
+  // Immediate double-send guard. `phase` is a render value, so reading it
+  // inside the useCallback below would capture the first render forever.
+  const sendingRef = useRef(false);
 
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [phase, setPhase] = useState<Phase>('idle');
@@ -174,6 +181,10 @@ export default function AssistantScreen() {
   } | null>(null);
   const [done, setDone] = useState<{ summary: string; view?: ViewTarget; undo?: () => void | Promise<void>; answer?: { amountPaise: number; budgetPaise?: number; detail?: string } } | null>(null);
   const [voiceHint, setVoiceHint] = useState('');
+  /** Last image reading(s) kept for follow-ups ("add that as lunch"). */
+  const memoryRef = useRef<string[]>([]);
+  /** Image attached to the next send, as a data URL for the edge function. */
+  const [image, setImage] = useState<{ uri: string; base64: string } | null>(null);
   /** Preview starts as static rows (design); Edit reveals the controls. */
   const [editingPreview, setEditingPreview] = useState(false);
 
@@ -186,12 +197,30 @@ export default function AssistantScreen() {
     setMessages((m) => [...m, { id: ++msgSeq, role, text }]);
   }, []);
 
-  useEffect(() => {
+  /** Pick an image from the gallery (no new permission: Android's picker). */
+  const pickImage = useCallback(async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({ quality: 0.5, base64: true });
+      const asset = !result.canceled ? result.assets?.[0] : undefined;
+      if (!asset?.base64) return;
+      const mime = asset.mimeType || 'image/jpeg';
+      setImage({ uri: asset.uri, base64: `data:${mime};base64,${asset.base64}` });
+    } catch {
+      pushMsg('bot', 'Could not open the gallery.');
+    }
+  }, [pushMsg]);  useEffect(() => {
     const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
     return () => clearTimeout(t);
   }, [messages, phase, interim]);
 
   const voice = useVoiceInput({
+    // Same recognizer setup as the working meal dictation: the Google
+    // on-device engine, Indian English with Hinglish switching when the
+    // offline packs exist, and formatted transcripts.
+    lang: 'en-IN',
+    languageSwitch: ['en-IN', 'hi-IN'],
+    preferGoogleService: true,
+    addsPunctuation: true,
     onFinal: (text) => {
       setInterim('');
       void send(text);
@@ -225,16 +254,28 @@ export default function AssistantScreen() {
   );
 
   const send = useCallback(
-    async (rawText: string) => {
+    async (rawText: string, attachedImage?: { uri: string; base64: string } | null) => {
       const text = rawText.trim();
-      if (!text || phase === 'thinking') return;
+      const img = attachedImage?.base64;
+      if ((!text && !img) || sendingRef.current) return;
+      sendingRef.current = true;
       setDone(null);
       setAmbiguous(null);
-      pushMsg('user', text);
+      pushMsg('user', text || 'Image');
       setInput('');
+      setImage(null);
       setPhase('thinking');
       try {
-        const parsed = await parseUtterance(text);
+        const parsed = await parseUtterance(text, {
+          image: img,
+          memory: memoryRef.current,
+        });
+        // Keep what the assistant read (an image's nutrients, a payee) so the
+        // next "add that as lunch" still refers to it.
+        if (parsed.memory) {
+          memoryRef.current = [...memoryRef.current, parsed.memory].slice(-3);
+          pushMsg('bot', parsed.memory);
+        }
         setIntentId(parsed.intentId);
         setFields({ ...parsed.fields });
         if (parsed.missing.length) {
@@ -250,9 +291,12 @@ export default function AssistantScreen() {
         const message = e instanceof Error ? e.message : 'Something went wrong understanding that.';
         pushMsg('bot', message);
         setPhase('idle');
+      } finally {
+        sendingRef.current = false;
       }
     },
-    // send is referenced by the voice hook via ref-callbacks; phase guard inside.
+    // send is referenced by the voice hook via ref-callbacks; the sending
+    // guard is a ref, so this callback never needs to be recreated.
     [pushMsg, askNextMissing],
   );
 
@@ -615,12 +659,17 @@ export default function AssistantScreen() {
         ) : null}
 
         <View style={styles.previewActions}>
-          <PressScale onPress={confirmPreview} style={[styles.footerBtn, styles.footerBtnPrimary]}>
-            <Text style={styles.footerBtnPrimaryText}>{primaryLabel}</Text>
+          <PressScale
+            onPress={confirmPreview}
+            wrapStyle={{ flex: 1 }}
+            style={[styles.footerBtn, styles.footerBtnPrimary]}
+          >
+            <Text style={styles.footerBtnPrimaryText} numberOfLines={1}>{primaryLabel}</Text>
           </PressScale>
           {!editingPreview ? (
             <PressScale
               onPress={() => setEditingPreview(true)}
+              wrapStyle={{ flex: 1 }}
               style={[styles.footerBtn, styles.footerBtnSecondary]}
             >
               <Text style={styles.footerBtnSecondaryText}>Edit</Text>
@@ -688,7 +737,11 @@ export default function AssistantScreen() {
         ) : null}
         <View style={styles.doneActions}>
           {done.undo ? (
-            <PressScale onPress={handleUndo} style={[styles.footerBtn, styles.footerBtnSecondary]}>
+            <PressScale
+              onPress={handleUndo}
+              wrapStyle={{ flex: 1 }}
+              style={[styles.footerBtn, styles.footerBtnSecondary]}
+            >
               <Text style={styles.footerBtnSecondaryText}>Undo</Text>
             </PressScale>
           ) : null}
@@ -700,6 +753,7 @@ export default function AssistantScreen() {
               setEditingPreview(false);
               setPhase('idle');
             }}
+            wrapStyle={{ flex: 1 }}
             style={[styles.footerBtn, done.undo ? styles.footerBtnSecondary : styles.footerBtnPrimary]}
           >
             <Text style={done.undo ? styles.footerBtnSecondaryText : styles.footerBtnPrimaryText}>Done</Text>
@@ -734,11 +788,15 @@ export default function AssistantScreen() {
         </View>
       </View>
 
-      {/* behavior="padding" on BOTH platforms: this screen is a modal
-          (dialog) window, which does not resize with the keyboard like
-          normal stack screens — without padding the input bar hides
-          behind the keyboard on Android. */}
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      {/* This screen is a modal (dialog) window, which does not resize
+          with the keyboard like normal stack screens. On Android the chat
+          area shrinks via KeyboardAvoidingView (height) so the composer
+          stays above the keys; on iOS KeyboardRisingComposer glides it
+          with the keyboard instead. */}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'android' ? 'height' : undefined}
+      >
         <ScrollView
           ref={scrollRef}
           contentContainerStyle={styles.chatScroll}
@@ -765,17 +823,24 @@ export default function AssistantScreen() {
                       styles.orbCore,
                       {
                         backgroundColor: alpha(
-                          voice.listening ? mc.redSoft : mc.violet,
+                          voice.listening
+                            ? IS_LIGHT
+                              ? mc.signal
+                              : mc.redSoft
+                            : mc.violet,
                           voice.listening ? 0.28 : 0.2
                         ),
-                        borderColor: alpha(voice.listening ? mc.redSoft : mc.violet, 0.55),
+                        borderColor: alpha(
+                          voice.listening ? (IS_LIGHT ? mc.signal : mc.redSoft) : mc.violet,
+                          0.55
+                        ),
                       },
                     ]}
                   >
                     <Ionicons
                       name={voice.listening ? 'stop' : 'mic-outline'}
                       size={30}
-                      color={voice.listening ? mc.redSoft : mc.violet}
+                      color={voice.listening ? (IS_LIGHT ? mc.signal : mc.redSoft) : mc.violet}
                     />
                   </View>
                 </View>
@@ -837,7 +902,16 @@ export default function AssistantScreen() {
           {voiceHint && phase === 'idle' ? <Text style={styles.voiceHint}>{voiceHint}</Text> : null}
         </ScrollView>
 
-        <View style={styles.inputBar}>
+        {image ? (
+          <View style={styles.imageChip}>
+            <Image source={{ uri: image.uri }} style={styles.imageThumb} />
+            <Text style={styles.imageChipText}>Image attached</Text>
+            <PressScale onPress={() => setImage(null)} accessibilityLabel="Remove image">
+              <Ionicons name="close" size={16} color={mc.textDim} />
+            </PressScale>
+          </View>
+        ) : null}
+        <KeyboardRisingComposer style={styles.inputBar}>
           <TextInput
             style={styles.input}
             value={input}
@@ -846,10 +920,17 @@ export default function AssistantScreen() {
             placeholderTextColor={mc.textGhost}
             multiline
             maxLength={500}
-            onSubmitEditing={() => void send(input)}
+            onSubmitEditing={() => void send(input, image)}
             returnKeyType="send"
             editable={!thinking}
           />
+          <PressScale
+            onPress={() => void pickImage()}
+            accessibilityLabel="Attach an image"
+            style={styles.attachBtn}
+          >
+            <Ionicons name="image-outline" size={21} color={mc.text} />
+          </PressScale>
           {voice.supported ? (
             <PressScale
               onPress={voice.listening ? () => void voice.stop() : () => void voice.start()}
@@ -860,13 +941,13 @@ export default function AssistantScreen() {
             </PressScale>
           ) : null}
           <PressScale
-            onPress={() => void send(input)}
+            onPress={() => void send(input, image)}
             accessibilityLabel="Send"
-            style={[styles.sendBtn, (!input.trim() || thinking) && styles.btnDisabled]}
+            style={[styles.sendBtn, ((!input.trim() && !image) || thinking) && styles.btnDisabled]}
           >
             <Ionicons name="arrow-up" size={20} color={mc.ink} />
           </PressScale>
-        </View>
+        </KeyboardRisingComposer>
         {voice.listening ? (
           <Text style={styles.listeningHint}>Listening… tap the mic again to stop.</Text>
         ) : null}
@@ -925,7 +1006,7 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: mc.canvas,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 6 },
   circleBtn: {
@@ -1206,6 +1287,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  attachBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: mc.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  imageChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginHorizontal: 12,
+    marginBottom: 6,
+    padding: 6,
+    borderRadius: 16,
+    backgroundColor: mc.card,
+    borderWidth: 1,
+    borderColor: mc.lineSoft,
+  },
+  imageThumb: { width: 40, height: 40, borderRadius: 12 },
+  imageChipText: { flex: 1, fontSize: 12, fontWeight: '500', color: mc.textDim },
   micBtnActive: { backgroundColor: mc.red },
   sendBtn: {
     width: 48,

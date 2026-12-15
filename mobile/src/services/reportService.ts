@@ -51,8 +51,11 @@ export async function generateMonthlyReport(userName?: string): Promise<string |
   });
 
   const receivables = financeStore.receivables || [];
-  const totalLent = receivables.filter((r: any) => r.type === 'lent').reduce((s: number, r: any) => s + r.amount, 0);
-  const totalBorrowed = receivables.filter((r: any) => r.type === 'borrowed').reduce((s: number, r: any) => s + r.amount, 0);
+  // Net outstanding (amount − paid): partial payments count and advance
+  // credit (excess received) nets off as a negative balance.
+  const netOf = (r: any) => (r.amount || 0) - (r.paidAmount || 0);
+  const totalLent = receivables.filter((r: any) => r.type === 'lent').reduce((s: number, r: any) => s + netOf(r), 0);
+  const totalBorrowed = receivables.filter((r: any) => r.type === 'borrowed').reduce((s: number, r: any) => s + netOf(r), 0);
 
   const fuelExpense = monthExpenses.filter((t: any) => t.type === 'fuel_purchase').reduce((s: number, t: any) => s + t.amount, 0);
 

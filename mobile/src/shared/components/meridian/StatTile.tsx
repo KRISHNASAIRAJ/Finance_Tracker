@@ -48,16 +48,19 @@ const styles = StyleSheet.create({
     borderRadius: 26,
     padding: 12,
     gap: 6,
+    alignItems: 'center',
   },
   value: {
     fontSize: 16,
     fontWeight: '500',
     color: mc.text,
+    textAlign: 'center',
   },
   label: {
     fontSize: 11,
     letterSpacing: 1.2,
     color: mc.textDim,
     fontWeight: '500',
+    textAlign: 'center',
   },
 });

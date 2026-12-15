@@ -31,6 +31,7 @@ import { useCareerGoalsStore } from '../careerGoalsStore';
 import { useAuth } from '../../../services/AuthProvider';
 import { MoreStackParamList } from '../../../navigation/RootNavigator';
 import { styles } from './CareerGoalsScreen.styles';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 type Nav = NativeStackNavigationProp<MoreStackParamList>;
 
@@ -134,7 +135,7 @@ export default function CareerGoalsScreen() {
           <Entrance index={0}>
             <View style={styles.activeBanner}>
               <LinearGradient
-                colors={['rgba(139,149,255,0.16)', 'rgba(79,219,204,0.08)', 'rgba(0,0,0,0)']}
+                colors={[(IS_LIGHT ? 'rgba(255,75,31,0.16)' : 'rgba(139,149,255,0.16)'), (IS_LIGHT ? 'rgba(255,75,31,0.08)' : 'rgba(79,219,204,0.08)'), 'rgba(0,0,0,0)']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={StyleSheet.absoluteFill}
@@ -203,7 +204,7 @@ export default function CareerGoalsScreen() {
       </ScrollView>
 
       {/* Edit goal item */}
-      <Modal visible={!!itemEdit} transparent animationType="fade" onRequestClose={() => setItemEdit(null)}>
+      <Modal visible={!!itemEdit} transparent animationType="none" onRequestClose={() => setItemEdit(null)}>
         <TouchableOpacity style={styles.modalOverlay} onPress={() => setItemEdit(null)} activeOpacity={1}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>Edit goal</Text>
@@ -235,7 +236,7 @@ export default function CareerGoalsScreen() {
       </Modal>
 
       {/* Edit year meta */}
-      <Modal visible={!!yearEdit} transparent animationType="fade" onRequestClose={() => setYearEdit(null)}>
+      <Modal visible={!!yearEdit} transparent animationType="none" onRequestClose={() => setYearEdit(null)}>
         <TouchableOpacity style={styles.modalOverlay} onPress={() => setYearEdit(null)} activeOpacity={1}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>Edit {yearEdit?.year}</Text>
@@ -269,7 +270,7 @@ export default function CareerGoalsScreen() {
       </Modal>
 
       {/* Add goal */}
-      <Modal visible={!!adding} transparent animationType="fade" onRequestClose={() => setAdding(null)}>
+      <Modal visible={!!adding} transparent animationType="none" onRequestClose={() => setAdding(null)}>
         <TouchableOpacity style={styles.modalOverlay} onPress={() => setAdding(null)} activeOpacity={1}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>Add goal for {adding?.year}</Text>

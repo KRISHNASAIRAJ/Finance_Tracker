@@ -83,11 +83,11 @@ export function CareerTrackerPage() {
                     <p className="mt-1 text-xs text-white/40">{formatDate(e.date)}</p>
                     {e.notes && <p className="mt-1.5 text-xs text-white/50">{e.notes}</p>}
                   </div>
-                  <div className="flex shrink-0 gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex shrink-0 gap-1 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                     <Link to={`/career/${e.id}/edit`} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-white">
                       <Pencil className="h-3.5 w-3.5" />
                     </Link>
-                    <button onClick={() => setDeleting(e.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-[#FF4D66]">
+                    <button onClick={() => setDeleting(e.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-red-soft">
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
@@ -109,11 +109,47 @@ export function CareerEventFormPage() {
   const userId = user?.id ?? ''
   const navigate = useNavigate()
 
-  const { data: events } = useCareerEvents(userId)
+  const { data: events, isLoading } = useCareerEvents(userId)
   const upsert = useUpsertCareerEvent(userId)
 
   const existing = id ? (events ?? []).find((e) => e.id === id) : undefined
 
+  if (id && isLoading) return <Skeleton className="h-96 w-full" />
+
+  if (id && !existing) {
+    return (
+      <EmptyState
+        icon={Minus}
+        title="Event not found"
+        subtitle="It may have been deleted, or the sync has not caught up yet."
+        action={
+          <Link to="/career">
+            <Button size="sm">Back to career</Button>
+          </Link>
+        }
+      />
+    )
+  }
+
+  return (
+    <CareerEventFields
+      key={existing?.id ?? 'new'}
+      existing={existing}
+      upsert={upsert}
+      navigate={navigate}
+    />
+  )
+}
+
+function CareerEventFields({
+  existing,
+  upsert,
+  navigate,
+}: {
+  existing?: { id: string; name: string; date: string; type: CareerEventType; notes?: string | null }
+  upsert: ReturnType<typeof useUpsertCareerEvent>
+  navigate: ReturnType<typeof useNavigate>
+}) {
   const [name, setName] = useState(existing?.name ?? '')
   const [date, setDate] = useState(existing ? toInputDate(existing.date) : toInputDate(new Date().toISOString()))
   const [type, setType] = useState<CareerEventType>(existing?.type ?? 'balance')

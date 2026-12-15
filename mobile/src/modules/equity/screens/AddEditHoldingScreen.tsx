@@ -2,6 +2,7 @@
  * AddEditHoldingScreen — form to create or edit a holding (equity/MF/ETF/other)
  * with fields for quantity, price, source, SIP, and allocation category.
  */
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useState } from 'react';
 import {
   StyleSheet,
@@ -11,8 +12,6 @@ import {
   ScrollView,
   TextInput,
   TouchableOpacity,
-  Platform,
-  StatusBar,
   Alert,
 } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
@@ -24,6 +23,7 @@ import { useInvestmentsStore, Holding } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { queueHoldingSync } from '../hooks/useEquitySync';
 import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 
 type RouteParams = {
   AddEditHolding: { holdingId?: string } | undefined;
@@ -198,8 +198,9 @@ export default function AddEditHoldingScreen() {
         <TextInput
           style={styles.input}
           value={quantity}
-          onChangeText={setQuantity}
+          onChangeText={(t) => setQuantity(sanitizeMoneyInput(t))}
           keyboardType="decimal-pad"
+                  maxLength={12}
           placeholder="0"
           placeholderTextColor={colors.outline}
         />
@@ -209,8 +210,9 @@ export default function AddEditHoldingScreen() {
         <TextInput
           style={styles.input}
           value={avgPrice}
-          onChangeText={setAvgPrice}
+          onChangeText={(t) => setAvgPrice(sanitizeMoneyInput(t))}
           keyboardType="decimal-pad"
+                  maxLength={12}
           placeholder="0.00"
           placeholderTextColor={colors.outline}
         />
@@ -220,8 +222,9 @@ export default function AddEditHoldingScreen() {
         <TextInput
           style={styles.input}
           value={currentPrice}
-          onChangeText={setCurrentPrice}
+          onChangeText={(t) => setCurrentPrice(sanitizeMoneyInput(t))}
           keyboardType="decimal-pad"
+                  maxLength={12}
           placeholder="Same as buy price"
           placeholderTextColor={colors.outline}
         />
@@ -281,8 +284,9 @@ export default function AddEditHoldingScreen() {
             <TextInput
               style={styles.input}
               value={sipAmount}
-              onChangeText={setSipAmount}
+              onChangeText={(t) => setSipAmount(sanitizeMoneyInput(t))}
               keyboardType="decimal-pad"
+                  maxLength={12}
               placeholder="0.00"
               placeholderTextColor={colors.outline}
             />
@@ -321,7 +325,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   scrollContent: {
     padding: spacing.containerPadding,

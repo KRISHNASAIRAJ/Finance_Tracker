@@ -135,7 +135,11 @@ describe('inferSleepSession', () => {
 
   it('detects a normal night (phone put down at 22:05, picked up at 06:35)', () => {
     // 22:00 → 08:00, movement while putting the phone down and picking it up.
-    const buckets = buildBuckets(at(22, 0), 600, [0, 1, 2, 3, 4, 5, 515, 516, 517, 518, 519]);
+    // The dawn pickup is a 20-minute gap (06:35–06:54) — long enough to end
+    // the night under the 20-minute rule; the stillness after it makes the
+    // wake ambiguous (one morning question).
+    const dawnGap = Array.from({ length: 20 }, (_, i) => 515 + i);
+    const buckets = buildBuckets(at(22, 0), 600, [0, 1, 2, 3, 4, 5, ...dawnGap]);
     const result = runInference(buckets);
     expect(result).not.toBeNull();
     expect(result!.bedTime).toBe(at(22, 5).getTime());
@@ -143,6 +147,7 @@ describe('inferSleepSession', () => {
     expect(result!.durationMin).toBe(8 * 60 + 30);
     expect(result!.interruptions).toBe(0);
     expect(result!.confidence).toBeGreaterThan(0.5);
+    expect(result!.ambiguousWake?.gapMinutes).toBe(20);
   });
 
   it('ignores a daytime nap', () => {
@@ -152,10 +157,11 @@ describe('inferSleepSession', () => {
 
   it('counts a night wake-up but keeps the bedtime', () => {
     // A five minute break at 02:00 in the middle of the night.
+    const dawnGap = Array.from({ length: 20 }, (_, i) => 515 + i);
     const buckets = buildBuckets(at(22, 0), 600, [
       0, 1, 2, 3, 4, 5,
       240, 241, 242, 243, 244,
-      515, 516, 517, 518, 519,
+      ...dawnGap,
     ]);
     const result = runInference(buckets);
     expect(result).not.toBeNull();
@@ -193,11 +199,38 @@ describe('inferSleepSession', () => {
   });
 
   it('keeps the wake time at the end of the main sleep stretch', () => {
-    // The phone is picked up at 06:35 but then lies still on the bed.
+    // The phone is picked up for 2 minutes at 06:35, then lies still again.
+    // Under the 20-minute rule that is a short check, not the wake-up: the
+    // night continues to the end of the wake window, with no morning
+    // question (the gap is under 5 minutes).
     const buckets = buildBuckets(at(22, 0), 600, [0, 1, 2, 3, 4, 5, 515, 516]);
     const result = runInference(buckets);
     expect(result).not.toBeNull();
+    expectWakeTime(result, 7, 0, 1);
+    expect(result!.ambiguousWake).toBeUndefined();
+  });
+
+  it('does not end the night for a 10-minute dawn phone check, but flags it', () => {
+    // 06:35–06:44 on the phone, then still again until 08:00.
+    const dawnCheck = Array.from({ length: 10 }, (_, i) => 515 + i);
+    const buckets = buildBuckets(at(22, 0), 600, [0, 1, 2, 3, 4, 5, ...dawnCheck]);
+    const result = runInference(buckets);
+    expect(result).not.toBeNull();
+    // Night continues past the check to the wake-window end…
+    expectWakeTime(result, 7, 0, 1);
+    // …and the one-time morning question is armed with the merge target.
+    expect(result!.ambiguousWake?.gapMinutes).toBe(10);
+    expect(result!.ambiguousWake?.gapStartMs).toBe(at(6, 35, 1).getTime());
+    expect(result!.ambiguousWake?.stillEndMs).toBe(at(8, 0, 1).getTime());
+  });
+
+  it('ends the night for a 25-minute dawn phone use and flags the stillness after', () => {
+    const dawnUse = Array.from({ length: 25 }, (_, i) => 515 + i);
+    const buckets = buildBuckets(at(22, 0), 600, [0, 1, 2, 3, 4, 5, ...dawnUse]);
+    const result = runInference(buckets);
+    expect(result).not.toBeNull();
     expectWakeTime(result, 6, 35, 1);
+    expect(result!.ambiguousWake?.gapMinutes).toBe(25);
   });
 
   // --- pillow friendly (the sustained-movement counter) --------------------

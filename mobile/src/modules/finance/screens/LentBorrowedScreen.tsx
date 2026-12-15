@@ -7,7 +7,7 @@
  * the optional-income panel. Every action (add, edit, receive, group
  * receive, receive log, share, delete) still works.
  */
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import {
   StyleSheet,
   Text,
@@ -20,7 +20,8 @@ import {
 } from 'react-native';
 import { Modal } from '../../../shared/components/KeyboardModal';
 import * as Clipboard from 'expo-clipboard';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
+import type { RouteProp } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { mc, mr } from '../../../shared/theme/meridian';
@@ -35,16 +36,22 @@ import {
   SegmentedControl,
   StackedShareBar,
 } from '../../../shared/components/meridian';
-import { useFinanceStore, Receivable, ExpectedIncome, ReceiveLogEntry } from '../store';
+import { useFinanceStore, Receivable, ExpectedIncome, personAdvanceCreditPaise, receivablePersonKey, applyPercentDiscountPaise, buildLentGroupShareMessage } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
+import type { FinanceStackParamList } from '../../../navigation/RootNavigator';
 
 const toPaise = (rupees: number) => Math.round(rupees * 100);
 
 export default function LentBorrowedScreen() {
   const navigation = useNavigation();
-  const { receivables, addReceivable, editReceivable, markReceivablePayment, deleteReceivable, expectedIncomes, addExpectedIncome, editExpectedIncome, deleteExpectedIncome, receiveLog, addReceiveLog } = useFinanceStore();
+  const route = useRoute<RouteProp<FinanceStackParamList, 'LentBorrowed'>>();
+  const { receivables, addReceivable, editReceivable, markReceivablePayment, deleteReceivable, receiveForPerson, expectedIncomes, addExpectedIncome, editExpectedIncome, deleteExpectedIncome, receiveLog } = useFinanceStore();
+  const ignoreSmsEntry = useFinanceStore((s) => s.ignoreSmsEntry);
   const { user } = useAuth();
+  /** Captured message to dismiss once the prefilled entry is saved. */
+  const prefillSmsId = useRef<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<'lent' | 'borrowed'>('lent');
   const [modalVisible, setModalVisible] = useState(false);
@@ -54,6 +61,11 @@ export default function LentBorrowedScreen() {
   const [personName, setPersonName] = useState('');
   const [amount, setAmount] = useState('');
   const [quickAmount, setQuickAmount] = useState('');
+  // Cashback deducted via −% actions (paise on save). Informational only:
+  // not part of the amount/total and never written to the receive log.
+  const [cashbackAmount, setCashbackAmount] = useState('');
+  const [customPercent, setCustomPercent] = useState('');
+  const [customPercentVisible, setCustomPercentVisible] = useState(false);
   const [notes, setNotes] = useState('');
   const [entryType, setEntryType] = useState<'lent' | 'borrowed'>('lent');
   
@@ -72,6 +84,16 @@ export default function LentBorrowedScreen() {
   const [receiveGroup, setReceiveGroup] = useState<{ personName: string; type: 'lent' | 'borrowed'; items: Receivable[] } | null>(null);
   const [receiveAmount, setReceiveAmount] = useState('');
   const [receiveLogVisible, setReceiveLogVisible] = useState(false);
+  // The receive log is scoped to the person it was opened from (their
+  // amounts only); "All people" in the log turns the scope off. Entries
+  // themselves are never deleted — scoping is view-only.
+  const [logPerson, setLogPerson] = useState<{ personName: string; type: 'lent' | 'borrowed' } | null>(null);
+  const [logShowAll, setLogShowAll] = useState(false);
+  const openReceiveLog = (scope: { personName: string; type: 'lent' | 'borrowed' }) => {
+    setLogPerson(scope);
+    setLogShowAll(false);
+    setReceiveLogVisible(true);
+  };
   const [incomeModalVisible, setIncomeModalVisible] = useState(false);
   const [incomeEditItem, setIncomeEditItem] = useState<ExpectedIncome | null>(null);
   const [incomeName, setIncomeName] = useState('');
@@ -79,6 +101,38 @@ export default function LentBorrowedScreen() {
   const [incomeNotes, setIncomeNotes] = useState('');
   const [incomeDate, setIncomeDate] = useState(new Date());
   const [incomeDatePickerVisible, setIncomeDatePickerVisible] = useState(false);
+
+  // Arriving from a captured bank message with "New person": open the add
+  // form with the amount and merchant filled; the person name stays empty.
+  useEffect(() => {
+    const p = route.params;
+    if (!p || (p.prefillAmountPaise == null && !p.prefillNote && !p.smsEntryId)) return;
+    prefillSmsId.current = p.smsEntryId ?? null;
+    setSelectedItem(null);
+    setPersonName('');
+    setAmount(p.prefillAmountPaise != null ? String(p.prefillAmountPaise / 100) : '');
+    setQuickAmount('');
+    setCashbackAmount('');
+    setCustomPercent('');
+    setCustomPercentVisible(false);
+    setNotes(p.prefillNote ?? '');
+    setSelectedDate(new Date());
+    setEntryType('lent');
+    setActiveTab('lent');
+    setModalVisible(true);
+    // Consume the params so returning to this screen doesn't reopen the form.
+    (navigation as any).setParams({
+      prefillAmountPaise: undefined,
+      prefillNote: undefined,
+      smsEntryId: undefined,
+    });
+  }, [route.params, navigation]);
+
+  /** Closing without saving leaves the captured message in the review queue. */
+  const closeAddModal = () => {
+    prefillSmsId.current = null;
+    setModalVisible(false);
+  };
 
   const filteredItems = receivables.filter((r) => r.type === activeTab);
   const totalLent = receivables
@@ -100,7 +154,17 @@ export default function LentBorrowedScreen() {
       if (d < groups[key].latestDue) groups[key].latestDue = d;
       groups[key].items.push(item);
     }
-    return Object.values(groups).sort((a, b) => a.latestDue.getTime() - b.latestDue.getTime());
+    // The due date comes from genuinely outstanding entries only — a credit
+    // row's receive date must not masquerade as a due date.
+    return Object.values(groups)
+      .map((g) => {
+        const positive = g.items.filter((i) => i.amount - (i.paidAmount || 0) > 0);
+        const latestDue = positive.length
+          ? new Date(Math.min(...positive.map((i) => new Date(i.dueDate).getTime())))
+          : g.latestDue;
+        return { ...g, latestDue };
+      })
+      .sort((a, b) => a.latestDue.getTime() - b.latestDue.getTime());
   }, [filteredItems]);
 
   const formatCurrency = (paise: number) => {
@@ -110,82 +174,155 @@ export default function LentBorrowedScreen() {
     })}`;
   };
 
-  const remainingFor = (items: Receivable[]) =>
-    items.reduce((sum, item) => sum + ((item.amount || 0) - (item.paidAmount || 0)), 0);
+  // Net totals can go negative when an excess receive is held as advance
+  // credit; render that as "-₹500" instead of "+₹-500".
+  const formatNet = (paise: number) =>
+    paise < 0 ? `-${formatCurrency(-paise)}` : formatCurrency(paise);
+
+  const activeTotal = activeTab === 'lent' ? totalLent : totalBorrowed;
+
+  // Advance credit available for the entry being added (same person + type):
+  // shown in the add modal and consumed automatically on save.
+  const formCredit =
+    !selectedItem && personName.trim()
+      ? personAdvanceCreditPaise(receivables, personName, entryType)
+      : 0;
+  const formCreditAppliedPreview = Math.min(
+    formCredit,
+    Math.max(0, Math.round((parseFloat(amount) || 0) * 100)),
+  );
+
+  // Live excess warnings in the receive modals: anything typed beyond the
+  // outstanding becomes advance credit (negative balance), never dropped.
+  const paymentTypedPaise = Math.round((parseFloat(paymentAmount) || 0) * 100);
+  const paymentRemaining = paymentItem
+    ? Math.max(0, paymentItem.amount - (paymentItem.paidAmount || 0))
+    : 0;
+  const paymentExcess =
+    paymentItem && paymentTypedPaise > paymentRemaining
+      ? paymentTypedPaise - paymentRemaining
+      : 0;
+  const receiveTypedPaise = Math.round((parseFloat(receiveAmount) || 0) * 100);
+  const receivePositiveOutstanding = receiveGroup
+    ? receiveGroup.items.reduce(
+        (s, i) => s + Math.max(0, i.amount - (i.paidAmount || 0)),
+        0,
+      )
+    : 0;
+  const receiveExcess =
+    receiveGroup && receiveTypedPaise > receivePositiveOutstanding
+      ? receiveTypedPaise - receivePositiveOutstanding
+      : 0;
 
   const outstandingOf = (item: Receivable) => item.amount - (item.paidAmount || 0);
 
-  const applyQuickMath = (mode: 'plus' | 'minus' | 'minus5', target: 'amount' | 'quick' = 'quick') => {
-    if (selectedItem) {
-      const typed = parseFloat(quickAmount);
-      if (isNaN(typed) || typed <= 0) {
-        Alert.alert('Enter the new amount first');
-        return;
-      }
-      const typedPaise = Math.round(typed * 100);
-      const current = parseFloat(amount || '0');
-      const base = isNaN(current) ? 0 : Math.round(current * 100);
-      let result: number;
-      if (mode === 'plus') result = base + typedPaise;
-      else if (mode === 'minus') result = Math.max(0, base - typedPaise);
-      else result = base + Math.round(typedPaise * 0.95);
-      setAmount((result / 100).toString());
-      setQuickAmount('');
-      return;
-    }
-
+  const amountPaiseNow = () => {
     const current = parseFloat(amount || '0');
-    const base = isNaN(current) ? 0 : Math.round(current * 100);
+    return isNaN(current) ? 0 : Math.round(current * 100);
+  };
 
-    if (target === 'amount') {
-      if (mode === 'minus5') {
-        if (base <= 0) {
-          Alert.alert('Enter the initial amount first');
-          return;
-        }
-        setAmount((Math.round(base * 0.95) / 100).toString());
-        return;
-      }
-      const typed = parseFloat(quickAmount);
-      if (isNaN(typed) || typed <= 0) {
-        Alert.alert('Enter the quick amount first');
-        return;
-      }
-      const typedPaise = Math.round(typed * 100);
-      const result = mode === 'plus' ? base + typedPaise : Math.max(0, base - typedPaise);
-      setAmount((result / 100).toString());
-      setQuickAmount('');
-      return;
-    }
-
+  const quickPaiseNow = () => {
     const typed = parseFloat(quickAmount);
-    if (isNaN(typed) || typed <= 0) {
+    return isNaN(typed) || typed <= 0 ? 0 : Math.round(typed * 100);
+  };
+
+  const addCashbackPaise = (deductedPaise: number) => {
+    if (deductedPaise <= 0) return;
+    const current = parseFloat(cashbackAmount || '0');
+    const currentPaise = isNaN(current) ? 0 : Math.round(current * 100);
+    setCashbackAmount(((currentPaise + deductedPaise) / 100).toString());
+  };
+
+  // + / − : apply the quick amount to the entry amount.
+  const applyPlusMinus = (sign: 1 | -1) => {
+    const quickPaise = quickPaiseNow();
+    if (quickPaise <= 0) {
       Alert.alert('Enter the quick amount first');
       return;
     }
-    const typedPaise = Math.round(typed * 100);
-    let result: number;
-    if (mode === 'plus') result = base + typedPaise;
-    else if (mode === 'minus') result = Math.max(0, base - typedPaise);
-    else result = base + Math.round(typedPaise * 0.95);
+    const base = amountPaiseNow();
+    const result = sign > 0 ? base + quickPaise : Math.max(0, base - quickPaise);
     setAmount((result / 100).toString());
     setQuickAmount('');
   };
 
+  // −% : deduct a percentage and record the exact deducted paise as
+  // cashback. Acts on the quick amount when one is typed (add it back
+  // discounted), otherwise on the amount itself.
+  const applyPercent = (pct: number) => {
+    const base = amountPaiseNow();
+    const quickPaise = quickPaiseNow();
+    if (quickPaise > 0) {
+      const discounted = applyPercentDiscountPaise(quickPaise, pct);
+      setAmount(((base + discounted.amountPaise) / 100).toString());
+      addCashbackPaise(discounted.deductedPaise);
+      setQuickAmount('');
+      return;
+    }
+    if (base <= 0) {
+      Alert.alert('Enter the amount first');
+      return;
+    }
+    const discounted = applyPercentDiscountPaise(base, pct);
+    setAmount((discounted.amountPaise / 100).toString());
+    addCashbackPaise(discounted.deductedPaise);
+  };
+
+  const applyCustomPercent = () => {
+    const pct = parseFloat(customPercent);
+    if (isNaN(pct) || pct <= 0 || pct > 100) {
+      Alert.alert('Enter a percentage between 1 and 100');
+      return;
+    }
+    applyPercent(pct);
+    setCustomPercent('');
+    setCustomPercentVisible(false);
+  };
+
+  // One calculator strip for both add and edit: + / − apply the quick
+  // amount, −5% deducts 5% as cashback, % opens the custom-percentage row.
+  const calcRow = (
+    <View style={styles.calcRow}>
+      <TouchableOpacity
+        style={styles.calcBtn}
+        onPress={() => applyPlusMinus(1)}
+        accessibilityLabel="Add quick amount"
+        accessibilityRole="button"
+      >
+        <Ionicons name="add" size={20} color={mc.mint} />
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={styles.calcBtn}
+        onPress={() => applyPlusMinus(-1)}
+        accessibilityLabel="Subtract quick amount"
+        accessibilityRole="button"
+      >
+        <Ionicons name="remove" size={20} color={mc.redSoft} />
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={styles.calcBtn}
+        onPress={() => applyPercent(5)}
+        accessibilityLabel="Deduct 5 percent as cashback"
+        accessibilityRole="button"
+      >
+        <Text style={[styles.calcBtnText, { color: mc.amber }]}>−5%</Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={[styles.calcBtn, customPercentVisible && styles.calcBtnActive]}
+        onPress={() => setCustomPercentVisible((v) => !v)}
+        accessibilityLabel="Custom percentage"
+        accessibilityRole="button"
+        accessibilityState={{ selected: customPercentVisible }}
+      >
+        <Text style={[styles.calcBtnText, { color: mc.amber }]}>%</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
   const copyGroupDetails = async (group: { personName: string; items: Receivable[] }) => {
-    const sorted = [...group.items].sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
-    const lines = sorted.map((item) => {
-      const d = new Date(item.dueDate);
-      const month = d.toLocaleDateString('en-US', { month: 'long' }).toUpperCase();
-      const day = d.getDate();
-      const suffix = day % 10 === 1 && day !== 11 ? 'ST' : day % 10 === 2 && day !== 12 ? 'ND' : day % 10 === 3 && day !== 13 ? 'RD' : 'TH';
-      const outstanding = (item.amount || 0) - (item.paidAmount || 0);
-      const amountLabel = Math.round(outstanding / 100).toLocaleString('en-IN');
-      const noteLabel = item.note && item.note.trim() ? item.note.trim() : 'CARD';
-      return `${noteLabel} -> ${amountLabel} ${month} ${day}${suffix}`;
-    });
-    const total = remainingFor(sorted);
-    const text = `${lines.join('\n')}\n\nTOTAL ${Math.round(total / 100).toLocaleString('en-IN')}`;
+    // Shared builder: lines + TOTAL + (when deducted) a CASHBACK line marked
+    // "NOT INCLUDED IN TOTAL" right under the total.
+    const text = buildLentGroupShareMessage(group.items);
     // Native share sheet (WhatsApp, Instagram, Telegram, ...) with a
     // clipboard fallback only when sharing genuinely fails — dismissing
     // the sheet must NOT copy.
@@ -203,6 +340,9 @@ export default function LentBorrowedScreen() {
     setPersonName('');
     setAmount('');
     setQuickAmount('');
+    setCashbackAmount('');
+    setCustomPercent('');
+    setCustomPercentVisible(false);
     setNotes('');
     setSelectedDate(new Date());
     setEntryType(activeTab);
@@ -214,6 +354,9 @@ export default function LentBorrowedScreen() {
     setPersonName(item.personName);
     setAmount((item.amount / 100).toString());
     setQuickAmount('');
+    setCashbackAmount(item.cashback ? (item.cashback / 100).toString() : '');
+    setCustomPercent('');
+    setCustomPercentVisible(false);
     setNotes(item.note || '');
     setEntryType(item.type);
     
@@ -234,29 +377,51 @@ export default function LentBorrowedScreen() {
       return;
     }
     if (!notes.trim()) {
-      alert('Please enter an expense name (e.g. CARD)');
+      alert('Please enter a transaction name (e.g. Dinner split)');
       return;
     }
 
     const paiseAmount = toPaise(rawAmount);
+    const cashbackPaise = Math.max(
+      0,
+      Math.round((parseFloat(cashbackAmount) || 0) * 100),
+    );
 
     if (selectedItem) {
       editReceivable(selectedItem.id, {
         personName: personName.trim(),
         amount: paiseAmount,
+        cashback: cashbackPaise,
         note: notes.trim(),
         dueDate: selectedDate.toISOString(),
         type: entryType,
       }, user?.id);
     } else {
-      addReceivable({
+      const result = addReceivable({
         personName: personName.trim(),
         amount: paiseAmount,
+        cashback: cashbackPaise,
         paidAmount: 0,
         note: notes.trim(),
         dueDate: selectedDate.toISOString(),
         type: entryType,
       }, user?.id);
+      // The captured message that prefilled this form is handled now.
+      if (prefillSmsId.current) {
+        ignoreSmsEntry(prefillSmsId.current);
+        prefillSmsId.current = null;
+      }
+      setModalVisible(false);
+      if (result.appliedCredit > 0) {
+        Alert.alert(
+          'Adjusted against advance credit',
+          `${formatCurrency(result.appliedCredit)} of this entry was adjusted from the advance credit held for ${personName.trim()}. ` +
+            (result.remainingCredit > 0
+              ? `Remaining credit: ${formatCurrency(result.remainingCredit)}.`
+              : 'The credit is now fully used.'),
+        );
+      }
+      return;
     }
 
     setModalVisible(false);
@@ -277,8 +442,29 @@ export default function LentBorrowedScreen() {
       return;
     }
     const paiseAmount = toPaise(rawAmount);
-    markReceivablePayment(paymentItem.id, paiseAmount, user?.id);
-    setPaymentModalVisible(false);
+    const remaining = Math.max(
+      0,
+      paymentItem.amount - (paymentItem.paidAmount || 0),
+    );
+    const doMark = () => {
+      markReceivablePayment(paymentItem.id, paiseAmount, user?.id);
+      setPaymentModalVisible(false);
+    };
+    if (paiseAmount > remaining) {
+      // Excess is kept as advance credit (negative balance) for this person,
+      // not dropped — the next expense added for them adjusts against it.
+      Alert.alert(
+        'Excess amount received',
+        `${formatCurrency(paiseAmount - remaining)} is more than the ${formatCurrency(remaining)} outstanding. ` +
+          `It will be kept as advance credit (a negative balance) for ${paymentItem.personName} and automatically adjusted when you add the next ${paymentItem.type} expense for them.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Keep as credit', onPress: doMark },
+        ],
+      );
+      return;
+    }
+    doMark();
   };
 
   const openPaymentModal = (item: Receivable) => {
@@ -300,41 +486,35 @@ export default function LentBorrowedScreen() {
       return;
     }
     const requested = Math.round(raw * 100);
-    let pool = requested;
-    const outstanding = receiveGroup.items
-      .filter((item) => item.amount - (item.paidAmount || 0) > 0)
-      .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
-    const breakdown: ReceiveLogEntry['breakdown'] = [];
-    for (const item of outstanding) {
-      if (pool <= 0) break;
-      const remaining = item.amount - (item.paidAmount || 0);
-      const applied = Math.min(pool, remaining);
-      if (applied >= remaining) {
-        // Fully covered — the entry is removed entirely.
-        deleteReceivable(item.id, user?.id);
-      } else {
-        // Partially covered — reduce it by what was applied.
-        markReceivablePayment(item.id, applied, user?.id);
-      }
-      breakdown.push({
-        label: item.note?.trim() || 'Entry',
-        date: item.dueDate,
-        applied,
-      });
-      pool -= applied;
-    }
-    addReceiveLog({
-      personName: receiveGroup.personName,
-      type: receiveGroup.type,
-      amount: requested,
-      unapplied: pool,
-      breakdown,
-    });
+    const personName = receiveGroup.personName;
+    const type = receiveGroup.type;
+    // Store action applies the amount oldest-first and keeps any excess as
+    // advance credit (negative balance) — never dropped.
+    const result = receiveForPerson(personName, type, requested, user?.id);
     setReceiveAmount('');
     setReceiveGroup(null);
+    if (result.creditPaise > 0) {
+      Alert.alert(
+        'Advance credit saved',
+        `${formatCurrency(result.creditPaise)} received extra from ${personName} has been stored as a negative balance. ` +
+          `It will automatically adjust the next ${type} expense you add for ${personName}. ` +
+          `Total credit held: ${formatCurrency(result.remainingCredit)}.`,
+      );
+    }
   };
 
   const expectedTotal = expectedIncomes.reduce((sum, ei) => sum + ei.amount, 0);
+
+  // Entries shown in the receive log: just this person's (same type) unless
+  // the All-people toggle is on.
+  const visibleReceiveLog =
+    !logPerson || logShowAll
+      ? receiveLog
+      : receiveLog.filter(
+          (e) =>
+            e.type === logPerson.type &&
+            receivablePersonKey(e.personName) === receivablePersonKey(logPerson.personName),
+        );
 
   const openAddIncome = () => {
     setIncomeEditItem(null);
@@ -402,8 +582,8 @@ export default function LentBorrowedScreen() {
       <Rise index={1}>
         <SegmentedControl
           options={[
-            { key: 'lent', label: `Lent ${formatCurrency(totalLent)}` },
-            { key: 'borrowed', label: `Borrowed ${formatCurrency(totalBorrowed)}` },
+            { key: 'lent', label: `Lent ${formatNet(totalLent)}` },
+            { key: 'borrowed', label: `Borrowed ${formatNet(totalBorrowed)}` },
           ]}
           value={activeTab}
           onChange={(k) => setActiveTab(k as 'lent' | 'borrowed')}
@@ -413,25 +593,42 @@ export default function LentBorrowedScreen() {
       {/* Money to receive / pay */}
       <Rise index={2}>
         <Card>
-          <Label>{activeTab === 'lent' ? 'MONEY TO RECEIVE' : 'MONEY TO PAY'}</Label>
+          <Label>
+            {activeTotal < 0
+              ? 'ADVANCE CREDIT (NEGATIVE BALANCE)'
+              : activeTab === 'lent'
+                ? 'MONEY TO RECEIVE'
+                : 'MONEY TO PAY'}
+          </Label>
           <Text style={[styles.moneyValue, { color: activeTab === 'lent' ? mc.mint : mc.redSoft }]}>
-            {activeTab === 'lent' ? '+' : '-'}
-            {formatCurrency(activeTab === 'lent' ? totalLent : totalBorrowed)}
+            {activeTotal < 0
+              ? formatCurrency(-activeTotal)
+              : `${activeTab === 'lent' ? '+' : '-'}${formatCurrency(activeTotal)}`}
           </Text>
-          {(activeTab === 'lent' ? totalLent : totalBorrowed) > 0 ? (
+          {activeTotal < 0 ? (
+            <Text style={styles.sectionSub}>
+              Received extra is held here and will automatically adjust the
+              next expense you add for the same person.
+            </Text>
+          ) : activeTotal > 0 ? (
             <>
               <StackedShareBar
-                segments={groupedItems.map((g, i) => ({
-                  key: `${g.personName}-${i}`,
-                  value: g.total,
-                  color: [mc.red, mc.amber, mc.sky, mc.violet, mc.mint][i % 5],
-                  minWidth: 6,
-                }))}
+                segments={groupedItems
+                  .filter((g) => g.total > 0)
+                  .map((g, i) => ({
+                    key: `${g.personName}-${i}`,
+                    value: g.total,
+                    color: [mc.red, mc.amber, mc.sky, mc.violet, mc.mint][i % 5],
+                    minWidth: 6,
+                  }))}
                 height={12}
                 style={styles.shareBar}
               />
               <View style={styles.legendRow}>
-                {groupedItems.slice(0, 4).map((g, i) => (
+                {groupedItems
+                  .filter((g) => g.total > 0)
+                  .slice(0, 4)
+                  .map((g, i) => (
                   <View key={`${g.personName}-${i}`} style={styles.legendItem}>
                     <View
                       style={[
@@ -505,12 +702,18 @@ export default function LentBorrowedScreen() {
                           {group.items.length} txns · {pendingCount} pending
                         </Text>
                         <View style={styles.dueChip}>
-                          <Text style={[styles.dueChipText, { color: dueColor }]}>
-                            Due{' '}
-                            {group.latestDue.toLocaleDateString('en-IN', {
-                              day: 'numeric',
-                              month: 'short',
-                            })}
+                          <Text style={[styles.dueChipText, { color: group.total < 0 ? mc.amber : dueColor }]}>
+                            {group.total < 0 ? (
+                              <>Credit {formatCurrency(-group.total)}</>
+                            ) : (
+                              <>
+                                Due{' '}
+                                {group.latestDue.toLocaleDateString('en-IN', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                })}
+                              </>
+                            )}
                           </Text>
                         </View>
                       </View>
@@ -522,8 +725,9 @@ export default function LentBorrowedScreen() {
                           { color: group.type === 'lent' ? mc.mint : mc.redSoft },
                         ]}
                       >
-                        {group.type === 'lent' ? '+' : '-'}
-                        {formatCurrency(group.total)}
+                        {group.total < 0
+                          ? `Credit ${formatCurrency(-group.total)}`
+                          : `${group.type === 'lent' ? '+' : '-'}${formatCurrency(group.total)}`}
                       </Text>
                       <PressScale
                         onPress={(e: any) => {
@@ -566,7 +770,10 @@ export default function LentBorrowedScreen() {
                         <PressScale
                           onPress={(e: any) => {
                             e?.stopPropagation?.();
-                            setReceiveLogVisible(true);
+                            openReceiveLog({
+                              personName: group.personName,
+                              type: group.type as 'lent' | 'borrowed',
+                            });
                           }}
                           scale={0.95}
                           style={styles.logBtn}
@@ -587,12 +794,16 @@ export default function LentBorrowedScreen() {
                           >
                             <View style={styles.subItemLeft}>
                               <Text style={styles.subItemAmount}>
-                                {item.type === 'lent' ? '+' : '-'}
-                                {formatCurrency(item.amount)}
+                                {remaining < 0 && (item.amount || 0) === 0
+                                  ? `Advance credit ${formatCurrency(remaining)}`
+                                  : `${item.type === 'lent' ? '+' : '-'}${formatCurrency(item.amount)}`}
                               </Text>
-                              {(item.paidAmount || 0) > 0 ? (
+                              {(item.paidAmount || 0) > 0 &&
+                              !(remaining < 0 && (item.amount || 0) === 0) ? (
                                 <Text style={styles.subItemRemaining}>
-                                  Rem: {formatCurrency(remaining)}
+                                  {remaining < 0
+                                    ? `Excess held as advance credit: ${formatCurrency(-remaining)} — adjusts the next expense`
+                                    : `Rem: ${formatCurrency(remaining)}`}
                                 </Text>
                               ) : null}
                               <Text style={styles.subItemDate}>
@@ -708,11 +919,12 @@ export default function LentBorrowedScreen() {
       <Modal
         visible={modalVisible}
         transparent
-        animationType="fade"
-        onRequestClose={() => setModalVisible(false)}
+        animationType="none"
+        onRequestClose={closeAddModal}
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalScrollContent}>
             <Text style={styles.modalTitle}>
               {selectedItem ? 'Edit entry' : 'Add lent or borrowed'}
             </Text>
@@ -749,72 +961,55 @@ export default function LentBorrowedScreen() {
             </View>
 
             <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>TRANSACTION NAME</Text>
+              <TextInput
+                style={styles.textInput}
+                placeholder="e.g. Dinner split, Rent share"
+                placeholderTextColor={mc.textFaint}
+                value={notes}
+                onChangeText={setNotes}
+              />
+            </View>
+
+            <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>AMOUNT (₹)</Text>
               <TextInput
                 style={[styles.textInput, styles.amountInput]}
                 placeholder="0.00"
                 placeholderTextColor={mc.textGhost}
-                keyboardType="numeric"
+                keyboardType="decimal-pad"
+                  maxLength={12}
                 value={amount}
-                onChangeText={setAmount}
+                onChangeText={(t) => setAmount(sanitizeMoneyInput(t))}
               />
             </View>
 
+            {formCredit > 0 ? (
+              <Text style={styles.creditHint}>
+                {formatCurrency(formCredit)} advance credit is held for{' '}
+                {personName.trim()} —{' '}
+                {formCreditAppliedPreview > 0
+                  ? `${formatCurrency(formCreditAppliedPreview)} of this entry will be adjusted against it automatically on save.`
+                  : 'it will automatically adjust this expense on save.'}
+              </Text>
+            ) : null}
+
             {!selectedItem && (
               <>
-                <View style={styles.quickMathRow}>
-                  <TouchableOpacity
-                    style={[styles.quickMathBtn, { borderColor: mc.mint }]}
-                    onPress={() => applyQuickMath('plus', 'amount')}
-                  >
-                    <Text style={[styles.quickMathBtnText, { color: mc.mint }]}>+</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.quickMathBtn, { borderColor: mc.redSoft }]}
-                    onPress={() => applyQuickMath('minus', 'amount')}
-                  >
-                    <Text style={[styles.quickMathBtnText, { color: mc.redSoft }]}>−</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.quickMathBtn, { borderColor: mc.amber }]}
-                    onPress={() => applyQuickMath('minus5', 'amount')}
-                  >
-                    <Text style={[styles.quickMathBtnText, { color: mc.amber }]}>−5%</Text>
-                  </TouchableOpacity>
-                </View>
-
                 <View style={styles.inputGroup}>
                   <Text style={styles.inputLabel}>QUICK AMOUNT (₹)</Text>
                   <TextInput
                     style={styles.textInput}
                     placeholder="0.00"
                     placeholderTextColor={mc.textFaint}
-                    keyboardType="numeric"
+                    keyboardType="decimal-pad"
+                    maxLength={12}
                     value={quickAmount}
-                    onChangeText={setQuickAmount}
+                    onChangeText={(t) => setQuickAmount(sanitizeMoneyInput(t))}
                   />
                 </View>
 
-                <View style={styles.quickMathRow}>
-                  <TouchableOpacity
-                    style={[styles.quickMathBtn, { borderColor: mc.mint }]}
-                    onPress={() => applyQuickMath('plus', 'quick')}
-                  >
-                    <Text style={[styles.quickMathBtnText, { color: mc.mint }]}>+</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.quickMathBtn, { borderColor: mc.redSoft }]}
-                    onPress={() => applyQuickMath('minus', 'quick')}
-                  >
-                    <Text style={[styles.quickMathBtnText, { color: mc.redSoft }]}>−</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.quickMathBtn, { borderColor: mc.amber }]}
-                    onPress={() => applyQuickMath('minus5', 'quick')}
-                  >
-                    <Text style={[styles.quickMathBtnText, { color: mc.amber }]}>−5%</Text>
-                  </TouchableOpacity>
-                </View>
+                {calcRow}
               </>
             )}
 
@@ -823,39 +1018,73 @@ export default function LentBorrowedScreen() {
                 <Text style={styles.paymentInfo}>
                   Existing outstanding: {formatCurrency(outstandingOf(selectedItem))}
                 </Text>
+                {outstandingOf(selectedItem) < 0 ? (
+                  <Text style={styles.creditHint}>
+                    This is advance credit (excess received earlier). It will
+                    automatically adjust the next expense added for{' '}
+                    {selectedItem.personName}
+                    {selectedItem.type === 'lent' ? ' (lent)' : ' (borrowed)'}.
+                    Delete this row only if you want to discard the credit.
+                  </Text>
+                ) : null}
                 <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>QUICK AMOUNT (₹)</Text>
-                <TextInput
-                  style={styles.textInput}
-                  placeholder="0.00"
-                  placeholderTextColor={mc.textFaint}
-                  keyboardType="numeric"
-                  value={quickAmount}
-                  onChangeText={setQuickAmount}
-                />
-              </View>
-              <View style={styles.quickMathRow}>
-                <TouchableOpacity
-                  style={[styles.quickMathBtn, { borderColor: mc.mint }]}
-                  onPress={() => applyQuickMath('plus')}
-                >
-                  <Text style={[styles.quickMathBtnText, { color: mc.mint }]}>+</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.quickMathBtn, { borderColor: mc.redSoft }]}
-                  onPress={() => applyQuickMath('minus')}
-                >
-                  <Text style={[styles.quickMathBtnText, { color: mc.redSoft }]}>−</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.quickMathBtn, { borderColor: mc.amber }]}
-                  onPress={() => applyQuickMath('minus5')}
-                >
-<Text style={[styles.quickMathBtnText, { color: mc.amber }]}>−5%</Text>
-                  </TouchableOpacity>
+                  <Text style={styles.inputLabel}>QUICK AMOUNT (₹)</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="0.00"
+                    placeholderTextColor={mc.textFaint}
+                    keyboardType="decimal-pad"
+                    maxLength={12}
+                    value={quickAmount}
+                    onChangeText={(t) => setQuickAmount(sanitizeMoneyInput(t))}
+                  />
                 </View>
+                {calcRow}
               </View>
             )}
+
+            {customPercentVisible ? (
+              <View style={styles.customPctRow}>
+                <View style={styles.customPctInputWrap}>
+                  <TextInput
+                    style={styles.customPctInput}
+                    placeholder="Percentage"
+                    placeholderTextColor={mc.textFaint}
+                    keyboardType="decimal-pad"
+                    maxLength={6}
+                    value={customPercent}
+                    onChangeText={(t) =>
+                      setCustomPercent(t.replace(/[^0-9.]/g, '').slice(0, 6))
+                    }
+                  />
+                  <Text style={styles.customPctSuffix}>%</Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.customPctApply}
+                  onPress={applyCustomPercent}
+                  accessibilityLabel="Apply custom percentage"
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.customPctApplyText}>Apply</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+
+            <View style={styles.inputGroup}>
+              <View style={styles.labelRow}>
+                <Text style={styles.inputLabel}>CASHBACK (₹)</Text>
+                <Text style={styles.labelHint}>NOT INCLUDED IN TOTAL</Text>
+              </View>
+              <TextInput
+                style={styles.textInput}
+                placeholder="0.00"
+                placeholderTextColor={mc.textFaint}
+                keyboardType="decimal-pad"
+                maxLength={12}
+                value={cashbackAmount}
+                onChangeText={(t) => setCashbackAmount(sanitizeMoneyInput(t))}
+              />
+            </View>
 
             {/* Date Picker trigger */}
             <View style={styles.inputGroup}>
@@ -872,17 +1101,6 @@ export default function LentBorrowedScreen() {
               </TouchableOpacity>
             </View>
 
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>NOTES / EXTRA INFORMATION</Text>
-              <TextInput
-                style={styles.textInput}
-                placeholder="Optional notes"
-                placeholderTextColor={mc.textFaint}
-                value={notes}
-                onChangeText={setNotes}
-              />
-            </View>
-
             <View style={styles.modalButtons}>
               {selectedItem && (
                 <TouchableOpacity
@@ -894,7 +1112,7 @@ export default function LentBorrowedScreen() {
               )}
               <TouchableOpacity
                 style={[styles.modalBtn, styles.modalBtnCancel]}
-                onPress={() => setModalVisible(false)}
+                onPress={closeAddModal}
               >
                 <Text style={styles.modalBtnTextCancel}>Cancel</Text>
               </TouchableOpacity>
@@ -905,6 +1123,7 @@ export default function LentBorrowedScreen() {
                 <Text style={styles.modalBtnTextSave}>Save</Text>
               </TouchableOpacity>
             </View>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -918,7 +1137,7 @@ export default function LentBorrowedScreen() {
       />
 
       {/* Expected Income Modal */}
-      <Modal visible={incomeModalVisible} transparent animationType="fade" onRequestClose={() => setIncomeModalVisible(false)}>
+      <Modal visible={incomeModalVisible} transparent animationType="none" onRequestClose={() => setIncomeModalVisible(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>{incomeEditItem ? 'Edit Expected Income' : 'Add Expected Income'}</Text>
@@ -930,7 +1149,8 @@ export default function LentBorrowedScreen() {
 
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>AMOUNT (₹)</Text>
-              <TextInput style={styles.textInput} placeholder="0.00" placeholderTextColor={mc.textFaint} keyboardType="numeric" value={incomeAmount} onChangeText={setIncomeAmount} />
+              <TextInput style={styles.textInput} placeholder="0.00" placeholderTextColor={mc.textFaint} keyboardType="decimal-pad"
+                  maxLength={12} value={incomeAmount} onChangeText={(t) => setIncomeAmount(sanitizeMoneyInput(t))} />
             </View>
 
             <View style={styles.inputGroup}>
@@ -973,7 +1193,7 @@ export default function LentBorrowedScreen() {
       />
 
       {/* Mark Payment Modal */}
-      <Modal visible={paymentModalVisible} transparent animationType="fade" onRequestClose={() => setPaymentModalVisible(false)}>
+      <Modal visible={paymentModalVisible} transparent animationType="none" onRequestClose={() => setPaymentModalVisible(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Mark Payment</Text>
@@ -993,12 +1213,21 @@ export default function LentBorrowedScreen() {
                     style={styles.textInput}
                     placeholder="0.00"
                     placeholderTextColor={mc.textFaint}
-                    keyboardType="numeric"
+                    keyboardType="decimal-pad"
+                  maxLength={12}
                     value={paymentAmount}
-                    onChangeText={setPaymentAmount}
+                    onChangeText={(t) => setPaymentAmount(sanitizeMoneyInput(t))}
                     autoFocus
                   />
                 </View>
+                {paymentExcess > 0 ? (
+                  <Text style={styles.creditHint}>
+                    {formatCurrency(paymentExcess)} is more than the{' '}
+                    {formatCurrency(paymentRemaining)} outstanding — the excess
+                    will be kept as advance credit (negative balance) for{' '}
+                    {paymentItem?.personName} and adjusted on the next expense.
+                  </Text>
+                ) : null}
                 <View style={styles.modalButtons}>
                   <TouchableOpacity style={[styles.modalBtn, styles.modalBtnCancel]} onPress={() => setPaymentModalVisible(false)}>
                     <Text style={styles.modalBtnTextCancel}>Cancel</Text>
@@ -1012,7 +1241,7 @@ export default function LentBorrowedScreen() {
           </View>
         </View>
       </Modal>
-      <Modal visible={!!receiveGroup} transparent animationType="fade" onRequestClose={() => setReceiveGroup(null)}>
+      <Modal visible={!!receiveGroup} transparent animationType="none" onRequestClose={() => setReceiveGroup(null)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>
@@ -1020,7 +1249,9 @@ export default function LentBorrowedScreen() {
             </Text>
             <Text style={styles.paymentInfo}>
               Applied oldest-first: fully covered entries are removed, a
-              partially covered entry is reduced by the remainder.
+              partially covered entry is reduced by the remainder. Anything
+              extra is kept as advance credit (negative balance) and adjusts
+              the next expense for this person.
             </Text>
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>
@@ -1030,12 +1261,21 @@ export default function LentBorrowedScreen() {
                 style={styles.textInput}
                 placeholder="0.00"
                 placeholderTextColor={mc.textFaint}
-                keyboardType="numeric"
+                keyboardType="decimal-pad"
+                  maxLength={12}
                 value={receiveAmount}
-                onChangeText={setReceiveAmount}
+                onChangeText={(t) => setReceiveAmount(sanitizeMoneyInput(t))}
                 autoFocus
               />
             </View>
+            {receiveExcess > 0 ? (
+              <Text style={styles.creditHint}>
+                {formatCurrency(receiveExcess)} is more than the{' '}
+                {formatCurrency(receivePositiveOutstanding)} outstanding — the
+                excess will be stored as advance credit (negative balance) for{' '}
+                {receiveGroup?.personName} and adjusted on the next expense.
+              </Text>
+            ) : null}
             <View style={styles.modalButtons}>
               <TouchableOpacity style={[styles.modalBtn, styles.modalBtnCancel]} onPress={() => setReceiveGroup(null)}>
                 <Text style={styles.modalBtnTextCancel}>Cancel</Text>
@@ -1044,7 +1284,14 @@ export default function LentBorrowedScreen() {
                 <Text style={styles.modalBtnTextSave}>Confirm</Text>
               </TouchableOpacity>
             </View>
-            <TouchableOpacity style={styles.logLink} onPress={() => setReceiveLogVisible(true)}>
+            <TouchableOpacity
+              style={styles.logLink}
+              onPress={() => {
+                if (receiveGroup) {
+                  openReceiveLog({ personName: receiveGroup.personName, type: receiveGroup.type });
+                }
+              }}
+            >
               <Ionicons name="receipt-outline" size={12} color={mc.text} />
               <Text style={styles.logLinkText}>Receive log</Text>
             </TouchableOpacity>
@@ -1052,15 +1299,33 @@ export default function LentBorrowedScreen() {
         </View>
       </Modal>
 
-      <Modal visible={receiveLogVisible} transparent animationType="fade" onRequestClose={() => setReceiveLogVisible(false)}>
+      <Modal visible={receiveLogVisible} transparent animationType="none" onRequestClose={() => setReceiveLogVisible(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Receive Log</Text>
+            <Text style={styles.modalTitle}>
+              {logPerson && !logShowAll ? `Receive Log — ${logPerson.personName}` : 'Receive Log'}
+            </Text>
+            {logPerson ? (
+              <View style={styles.logToggleWrap}>
+                <SegmentedControl
+                  options={[
+                    { key: 'person', label: 'This person' },
+                    { key: 'all', label: 'All people' },
+                  ]}
+                  value={logShowAll ? 'all' : 'person'}
+                  onChange={(k) => setLogShowAll(k === 'all')}
+                />
+              </View>
+            ) : null}
             <ScrollView style={styles.logScroll} showsVerticalScrollIndicator={false}>
-              {receiveLog.length === 0 ? (
-                <Text style={styles.logEmpty}>No receive activity yet.</Text>
+              {visibleReceiveLog.length === 0 ? (
+                <Text style={styles.logEmpty}>
+                  {logPerson && !logShowAll
+                    ? `No receive activity for ${logPerson.personName} yet.`
+                    : 'No receive activity yet.'}
+                </Text>
               ) : (
-                receiveLog.map((entry) => (
+                visibleReceiveLog.map((entry) => (
                   <View key={entry.id} style={styles.logEntry}>
                     <View style={styles.logEntryHeader}>
                       <Text style={styles.logEntryName}>
@@ -1077,7 +1342,9 @@ export default function LentBorrowedScreen() {
                       </Text>
                     ))}
                     {entry.unapplied > 0 && (
-                      <Text style={styles.logUnapplied}>Unapplied: {formatCurrency(entry.unapplied)}</Text>
+                      <Text style={styles.logUnapplied}>
+                        Advance credit held (negative balance): {formatCurrency(entry.unapplied)} — adjusts the next expense
+                      </Text>
                     )}
                   </View>
                 ))
@@ -1353,11 +1620,16 @@ const styles = StyleSheet.create({
     paddingTop: 14,
     paddingBottom: 18,
     gap: 12,
+    maxHeight: '92%',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -10 },
     shadowOpacity: 0.5,
     shadowRadius: 30,
     elevation: 24,
+  },
+  modalScrollContent: {
+    gap: 12,
+    paddingBottom: 4,
   },
   modalTitle: {
     fontSize: 20,
@@ -1398,16 +1670,17 @@ const styles = StyleSheet.create({
     backgroundColor: mc.raised,
     borderRadius: 18,
     paddingHorizontal: 14,
+    height: 48,
   },
   textInputInner: {
     flex: 1,
-    paddingVertical: 14,
+    paddingVertical: 0,
     color: mc.text,
     fontSize: 15,
   },
   amountInput: {
     fontSize: 20,
-    paddingVertical: 15,
+    paddingVertical: 10,
   },
   inputGroup: {
     gap: 6,
@@ -1422,29 +1695,89 @@ const styles = StyleSheet.create({
     backgroundColor: mc.raised,
     borderRadius: 18,
     paddingHorizontal: 14,
-    paddingVertical: 14,
+    height: 48,
+    paddingVertical: 12,
     color: mc.text,
     fontSize: 15,
   },
   quickMathGroup: {
-    gap: 8,
-  },
-  quickMathRow: {
-    flexDirection: 'row',
     gap: 10,
   },
-  quickMathBtn: {
-    width: 44,
-    height: 40,
-    borderRadius: 12,
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
+  },
+  labelHint: {
+    fontSize: 9,
+    letterSpacing: 1,
+    fontWeight: '600',
+    color: mc.amber,
+  },
+  calcRow: {
+    flexDirection: 'row',
+    gap: 8,
     backgroundColor: mc.raised,
+    borderRadius: 18,
+    padding: 8,
+  },
+  calcBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: mc.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: mc.lineSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  quickMathBtnText: {
-    fontSize: 20,
-    fontWeight: '600',
+  calcBtnActive: {
+    borderColor: mc.amber,
+    backgroundColor: mc.amberDim,
+  },
+  calcBtnText: {
+    fontSize: 16,
+    fontWeight: '700',
     color: mc.text,
+  },
+  customPctRow: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'stretch',
+  },
+  customPctInputWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: mc.raised,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    height: 48,
+  },
+  customPctInput: {
+    flex: 1,
+    color: mc.text,
+    fontSize: 15,
+    paddingVertical: 0,
+  },
+  customPctSuffix: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: mc.amber,
+    marginLeft: 6,
+  },
+  customPctApply: {
+    paddingHorizontal: 18,
+    borderRadius: 18,
+    backgroundColor: mc.amberDim,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  customPctApplyText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: mc.amber,
   },
   datePickerTrigger: {
     flexDirection: 'row',
@@ -1453,7 +1786,7 @@ const styles = StyleSheet.create({
     backgroundColor: mc.raised,
     borderRadius: 18,
     paddingHorizontal: 14,
-    paddingVertical: 13,
+    height: 48,
   },
   datePickerText: {
     fontSize: 15,
@@ -1502,6 +1835,12 @@ const styles = StyleSheet.create({
     color: mc.textDim,
     marginTop: -2,
   },
+  creditHint: {
+    fontSize: 12,
+    color: mc.amber,
+    lineHeight: 16,
+    marginTop: 2,
+  },
   logLink: {
     paddingVertical: 8,
   },
@@ -1509,6 +1848,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: mc.sky,
     fontWeight: '600',
+  },
+  logToggleWrap: {
+    marginBottom: 10,
   },
   logScroll: {
     maxHeight: 320,

@@ -507,3 +507,39 @@ const cardShadow = {
   elevation: 8,  // Android
 };
 ```
+
+---
+
+## External design references (user-saved, 2026-12-10)
+
+Kombai Selects posts the user flagged as direction for future work:
+
+- **Live activity widgets** by @abu_uiuxdesign — use as the reference style for widgets: https://x.com/kombaiselects/status/2126662402460774531
+- App animations by @slavakornilov (aurora gradients, spring cards, draw-in rings, counting numbers): https://x.com/kombaiselects/status/2105885491954360718 — implemented via `Rise` variants + `AuroraBackdrop` (mobile) and `dropItem`/`blurItem`/`AuroraBackdrop` (`web/src/components/motion/shared.tsx`)
+- Year wrapped with 3D physics by @azhassan_ (drop-in bounce): https://x.com/kombaiselects/status/2130286280806121598 — `Rise variant="drop"`
+- Onboarding flows by @heysatya_: https://x.com/kombaiselects/status/2129682299226595810
+- Personal widgets by @shokhnur: https://x.com/kombaiselects/status/2129440701783970005
+- Non-conversational agent UI by @rakshaa_: https://x.com/kombaiselects/status/2129319902213284160
+- Clean app UI by @MarceloDesignX: https://x.com/kombaiselects/status/2128957521708593648
+- Payment receipt by @uxwithrakibul: https://x.com/kombaiselects/status/2127145580300525941 — implemented in `ExpenseConfirmationScreen` / `ExpenseConfirmationPage`
+- Scanning a receipt by @Anuar_DesignX: https://x.com/kombaiselects/status/2126300014234501442 — implemented as `ai-expense-scan` + scan button in Add Expense (ADR-009)
+
+---
+
+## Dual theme â€” Dark (original) / Light (guanmo widget design)
+
+Meridian ships **two complete designs**, switchable in **More â†’ Appearance** (mobile More tab; web More page + sidebar switch). **Dark is the default and is unchanged** â€” every token above describes it. **Light applies only the new design**; nothing else (data, sync, navigation, notifications) differs between modes.
+
+| | Dark (default) | Light |
+|---|---|---|
+| Page | `#0A0A0C` near-black | `#EDEDE8` pale grey |
+| Cards | `#131316` flat / glass (GlassCard) | Pure `#FFFFFF` (and pure-black `#101010` heroes) squircle cards, 28px radius, soft shadow |
+| Accent | mint/red/violet/sky by meaning | ONE signal orange `#FF4B1F` â€” gains/highlights/fills; losses go ink `#141310` (the âˆ’ sign carries meaning) |
+| Text | `#F2F2F4` / `#8E8E96` | ink `#141310` / muted `#8B8B88` |
+| Progress | 1.5px hairline | 14px squircle bar |
+| Tab bar | floating pill, red-soft active | floating **black** pill, white active icon + orange dot |
+
+Reference: @guanmo_ai's "physical breathing" widget grid â€” https://x.com/guanmo_ai/status/2131358838351659465 (alternating black/white squircle widgets, hero numbers, spring-physics micro-motion; prototype + mapping table preserved in `D:\Krishna-Research-Stash\research\meridian-guanmo-redesign-prototype.html`).
+
+**How it works.** Mobile: the choice persists in AsyncStorage (`meridian-theme-mode`); `mobile/index.tsx` reads it **before** requiring the app and stashes it for the theme modules (`src/shared/theme/themeMode.ts`), which freeze their palettes at load â€” hence the toggle applies on next launch. Dark token values are the untouched originals (`tcDark`/`mcDark`/`opDark`); light is an override map in `tracend.ts` / `meridian.ts` / `oneplus.ts`, mirrored in `web/src/index.css` (`[data-theme="light"]`), where the switch is instant. Light-only flourishes: black hero cards (Finance net worth, Wealth net wealth), signal FAB/slide-knobs, black tab pill. Guard tests: `mobile/src/shared/theme/__tests__/themeMode.test.ts`.
+

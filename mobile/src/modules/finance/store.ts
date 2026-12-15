@@ -5,6 +5,22 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage, type PersistStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { listsEqual } from '../../services/reconcileList';
+import { autoDetectCategory } from '../../shared/categoryMap';
+import {
+  parseCardSms,
+  smsFingerprint,
+  type ParsedCardSms,
+  type RawCardSms,
+} from './sms/cardSms';
+import { applySmsMerchantHint, type SheetKind } from './sms/smsLearning';
+import {
+  isTransactionOtp,
+  makeOtpQuestion,
+  otpMatchesEvent,
+  type OtpAnswer,
+  type OtpQuestion,
+} from './sms/otpFollowUp';
 
 /**
  * Effective bill total for a card. Supabase stores `bill_amount = 0` when no
@@ -49,6 +65,26 @@ export interface Transaction {
   linkedFuelFillId?: string;
 }
 
+/**
+ * One EMI plan on a credit card. A card can carry several. Due charges are
+ * auto-posted as ordinary transactions (category 'EMI', linked to the card)
+ * on the card's billing day of each due period — see applyDueCardEmis.
+ * Persisted inside the card row as emis_json (migration 0064).
+ */
+export interface CardEmi {
+  id: string;
+  label: string;
+  amountPaise: number; // per charge, in paise
+  /** Charge every N months (1 = monthly, 2 = bimonthly, 3 = quarterly…). */
+  frequencyMonths: number;
+  /** First charge period, 'YYYY-MM'. */
+  startMonth: string;
+  /** Day of the month the charge posts (1-31). Defaults to the card's billing day. */
+  chargeDay?: number;
+  /** Total charges before the EMI ends (0 = no end date). */
+  installmentsTotal: number;
+}
+
 export interface CreditCard {
   id: string;
   name: string;
@@ -67,17 +103,255 @@ export interface CreditCard {
   isLtf?: boolean; // lifetime free card
   /** Reward points collected on the card (see cardRewards.ts for the value) */
   points?: number;
+  /** Active + finished EMI plans on this card (emis_json column). */
+  emis?: CardEmi[];
 }
 
 export interface Receivable {
   id: string;
   personName: string;
-  amount: number;   // in paise
+  amount: number;   // in paise — the payable total (cashback NOT included)
   paidAmount: number; // in paise (0 = unpaid)
+  /**
+   * Cashback deducted from the original bill via a −% action, in paise.
+   * Informational only: it is NOT part of `amount`, is never written to the
+   * receive log, and never counts towards totals. It is shown on the entry
+   * and in the share message next to the total ("not included in total").
+   */
+  cashback?: number;
   dueDate: string;  // ISO date string
   note?: string;
   type: 'lent' | 'borrowed';
   status?: 'pending' | 'partial' | 'paid';
+}
+
+/**
+ * Advance-credit (negative balance) helpers for lent/borrowed.
+ *
+ * When more is received than is outstanding for a person, the excess is NOT
+ * dropped: it stays on the books as a negative outstanding balance
+ * (paidAmount > amount). A dedicated credit row has amount 0 and
+ * paidAmount = the credit, so its outstanding is exactly -credit. Adding a
+ * new lent/borrowed expense for the same person + type automatically
+ * consumes the credit (planCreditConsumption) — the new entry starts
+ * partially/fully paid and the credit shrinks by the same amount. Credits
+ * never cross types: a lent credit only offsets future lent entries, a
+ * borrowed credit only future borrowed entries.
+ */
+export function receivablePersonKey(personName: string): string {
+  return (personName || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+/** Signed outstanding (paise): positive = still owed, negative = advance credit. */
+export function receivableOutstandingRaw(rec: Pick<Receivable, 'amount' | 'paidAmount'>): number {
+  return (rec.amount || 0) - (rec.paidAmount || 0);
+}
+
+/** Advance credit carried by one row (paise received beyond its amount). */
+export function receivableCreditPaise(rec: Pick<Receivable, 'amount' | 'paidAmount'>): number {
+  return Math.max(0, -receivableOutstandingRaw(rec));
+}
+
+function samePersonType(
+  rec: Receivable,
+  personKey: string,
+  type: Receivable['type'],
+): boolean {
+  return rec.type === type && receivablePersonKey(rec.personName) === personKey;
+}
+
+/** Total advance credit (paise) available for a person + type. */
+export function personAdvanceCreditPaise(
+  receivables: readonly Receivable[],
+  personName: string,
+  type: Receivable['type'],
+): number {
+  const key = receivablePersonKey(personName);
+  return receivables
+    .filter((r) => samePersonType(r, key, type))
+    .reduce((sum, r) => sum + receivableCreditPaise(r), 0);
+}
+
+/** Net signed outstanding (paise) for a person + type; negative = credit held. */
+export function personNetOutstandingPaise(
+  receivables: readonly Receivable[],
+  personName: string,
+  type: Receivable['type'],
+): number {
+  const key = receivablePersonKey(personName);
+  return receivables
+    .filter((r) => samePersonType(r, key, type))
+    .reduce((sum, r) => sum + receivableOutstandingRaw(r), 0);
+}
+
+export interface CreditConsumptionStep {
+  id: string;
+  /** paidAmount after consuming this row's share of credit. */
+  newPaidAmount: number;
+  /** A pure credit row (amount 0) fully consumed is removed, not left at ₹0. */
+  deleteRow: boolean;
+}
+
+export interface CreditConsumptionPlan {
+  /** Credit actually applied (≤ the wanted amount and ≤ available credit). */
+  applied: number;
+  /** Total credit that was available before consumption. */
+  totalCredit: number;
+  steps: CreditConsumptionStep[];
+}
+
+/**
+ * Plan consuming advance credit against a new expense, oldest credit first.
+ * Pure — the caller applies the steps to the store and enqueues sync ops.
+ */
+export function planCreditConsumption(
+  receivables: readonly Receivable[],
+  personName: string,
+  type: Receivable['type'],
+  wantedPaise: number,
+): CreditConsumptionPlan {
+  const key = receivablePersonKey(personName);
+  const carriers = receivables
+    .filter((r) => samePersonType(r, key, type) && receivableCreditPaise(r) > 0)
+    .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
+  const totalCredit = carriers.reduce((s, r) => s + receivableCreditPaise(r), 0);
+  let remaining = Math.min(Math.max(0, Math.round(wantedPaise || 0)), totalCredit);
+  const appliedTotal = remaining;
+  const steps: CreditConsumptionStep[] = [];
+  for (const row of carriers) {
+    if (remaining <= 0) break;
+    const take = Math.min(receivableCreditPaise(row), remaining);
+    const newPaidAmount = (row.paidAmount || 0) - take;
+    steps.push({
+      id: row.id,
+      newPaidAmount,
+      deleteRow: (row.amount || 0) === 0 && newPaidAmount <= 0,
+    });
+    remaining -= take;
+  }
+  return { applied: appliedTotal, totalCredit, steps };
+}
+
+export interface GroupReceivePlan {
+  applied: number;
+  /** Leftover after every outstanding entry is covered — becomes advance credit. */
+  creditPaise: number;
+  updates: Array<{ id: string; paidAmount: number }>;
+  deletes: string[];
+  breakdown: ReceiveLogEntry['breakdown'];
+}
+
+/**
+ * Plan applying a received amount oldest-first across a person's outstanding
+ * entries. Fully covered entries are deleted; a partially covered entry is
+ * reduced. Any pool left over is returned as creditPaise (never dropped) so
+ * the caller can store it as a negative balance against future expenses.
+ * Pure — the caller applies the plan to the store and enqueues sync ops.
+ */
+export function planGroupReceive(
+  items: readonly Receivable[],
+  amountPaise: number,
+): GroupReceivePlan {
+  let pool = Math.max(0, Math.round(amountPaise || 0));
+  const total = pool;
+  const outstanding = items
+    .filter((r) => receivableOutstandingRaw(r) > 0)
+    .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
+  const updates: GroupReceivePlan['updates'] = [];
+  const deletes: string[] = [];
+  const breakdown: ReceiveLogEntry['breakdown'] = [];
+  for (const item of outstanding) {
+    if (pool <= 0) break;
+    const remaining = receivableOutstandingRaw(item);
+    const applied = Math.min(pool, remaining);
+    breakdown.push({ label: item.note?.trim() || 'Entry', date: item.dueDate, applied });
+    if (applied >= remaining) {
+      deletes.push(item.id);
+    } else {
+      updates.push({ id: item.id, paidAmount: (item.paidAmount || 0) + applied });
+    }
+    pool -= applied;
+  }
+  return { applied: total - pool, creditPaise: pool, updates, deletes, breakdown };
+}
+
+/**
+ * Cashback helpers for lent/borrowed percentage deductions.
+ *
+ * Tapping −5% (or a custom %) on an entry reduces the payable amount; the
+ * deducted paise are recorded separately as `cashback` on that entry — NOT
+ * included in the amount/total and never written to the receive log. The
+ * share message surfaces it next to the total so the person sees both.
+ */
+
+/** Cashback carried by one row, in paise (0 when absent/invalid). */
+export function receivableCashbackPaise(rec: Pick<Receivable, 'cashback'>): number {
+  return Math.max(0, Math.round(rec.cashback || 0));
+}
+
+/** Total cashback across a person's entries, in paise. */
+export function groupCashbackPaise(items: readonly Receivable[]): number {
+  return items.reduce((sum, r) => sum + receivableCashbackPaise(r), 0);
+}
+
+/**
+ * Deduct `pct`% from `basePaise`: returns the reduced amount and the exact
+ * deducted paise (which becomes cashback). Pure; pct clamped to 0–100.
+ */
+export function applyPercentDiscountPaise(
+  basePaise: number,
+  pct: number,
+): { amountPaise: number; deductedPaise: number } {
+  const base = Math.max(0, Math.round(basePaise || 0));
+  const p = Math.min(100, Math.max(0, Number(pct) || 0));
+  const deductedPaise = Math.round((base * p) / 100);
+  return { amountPaise: base - deductedPaise, deductedPaise };
+}
+
+/** Whole-rupee IN formatting used by the share message (matches legacy output). */
+function shareRupees(paise: number): string {
+  return Math.round(paise / 100).toLocaleString('en-IN');
+}
+
+/**
+ * Build the per-person share text: one `NOTE -> amount DUE DATE` line per
+ * entry (oldest first), then TOTAL, then — only when cashback was deducted —
+ * a CASHBACK line stating it is not included in the total. Pure.
+ */
+export function buildLentGroupShareMessage(items: readonly Receivable[]): string {
+  const sorted = [...items].sort(
+    (a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime(),
+  );
+  const lines = sorted.map((item) => {
+    const d = new Date(item.dueDate);
+    const month = d.toLocaleDateString('en-US', { month: 'long' }).toUpperCase();
+    const day = d.getDate();
+    const suffix =
+      day % 10 === 1 && day !== 11
+        ? 'ST'
+        : day % 10 === 2 && day !== 12
+          ? 'ND'
+          : day % 10 === 3 && day !== 13
+            ? 'RD'
+            : 'TH';
+    const outstanding = (item.amount || 0) - (item.paidAmount || 0);
+    const amountLabel =
+      outstanding < 0
+        ? `ADVANCE CREDIT -${shareRupees(-outstanding)}`
+        : shareRupees(outstanding);
+    const noteLabel = item.note && item.note.trim() ? item.note.trim() : 'CARD';
+    return `${noteLabel} -> ${amountLabel} ${month} ${day}${suffix}`;
+  });
+  const total = sorted.reduce(
+    (sum, item) => sum + ((item.amount || 0) - (item.paidAmount || 0)),
+    0,
+  );
+  let text = `${lines.join('\n')}\n\nTOTAL ${shareRupees(total)}`;
+  const cashback = groupCashbackPaise(sorted);
+  if (cashback > 0) {
+    text += `\nCASHBACK ${shareRupees(cashback)} (NOT INCLUDED IN TOTAL)`;
+  }
+  return text;
 }
 
 export interface BankAccount {
@@ -117,6 +391,13 @@ export interface FixedExpense {
   category: string;
   lastPaidMonth: string; // e.g. "2026-06" or "2026-07"
   dueDate: string; // ISO date string
+  /**
+   * First due date (ISO) for expenses that start in the future (e.g. the
+   * Edelweiss SIP from 2027-01-01). Before this date the expense is neither
+   * paid nor due — cleaner than faking lastPaidMonth with a sentinel month,
+   * which rendered as "paid this month" before the start date.
+   */
+  startsOn?: string;
 }
 
 export interface ExpectedIncome {
@@ -134,8 +415,12 @@ export interface CategoryBudget {
 }
 
 /**
- * Log of Receive actions on lent/borrowed receivables. Local-only
- * (AsyncStorage-persisted via the store) — intentionally NOT synced.
+ * Log of Receive actions on lent/borrowed receivables. Append-only audit
+ * trail: entries are backed up to the cloud (`receive_logs` table, migration
+ * 0065) through the central sync queue and restored on pull, so the log
+ * survives reinstalls and is shared across devices. Entries are never
+ * deleted — consuming advance credit later only adds new expenses, it does
+ * not rewrite history.
  */
 export interface ReceiveLogEntry {
   id: string;
@@ -143,8 +428,347 @@ export interface ReceiveLogEntry {
   personName: string;
   type: 'lent' | 'borrowed';
   amount: number; // paise received
-  unapplied: number; // paise that had no outstanding left to apply to
+  /** Paise beyond the total outstanding — kept as advance credit (negative
+   *  balance) for the person and auto-adjusted on their next expense. */
+  unapplied: number;
   breakdown: Array<{ label: string; date: string; applied: number }>;
+}
+
+/** Parse a receive log's breakdown_json column defensively (string or array). */
+export function parseReceiveLogBreakdown(raw: unknown): ReceiveLogEntry['breakdown'] {
+  let arr: unknown = raw;
+  if (typeof raw === 'string') {
+    try { arr = JSON.parse(raw); } catch { return []; }
+  }
+  if (!Array.isArray(arr)) return [];
+  const out: ReceiveLogEntry['breakdown'] = [];
+  for (const r of arr) {
+    if (!r || typeof r !== 'object') continue;
+    const it = r as Record<string, unknown>;
+    out.push({
+      label: typeof it.label === 'string' ? it.label : '',
+      date: typeof it.date === 'string' ? it.date : '',
+      applied: Math.max(0, Math.round(Number(it.applied) || 0)),
+    });
+  }
+  return out;
+}
+
+/** A receive log entry as a `receive_logs` row (snake_case, full row). */
+export function receiveLogToRow(entry: ReceiveLogEntry, userId?: string): Record<string, unknown> {
+  return {
+    id: entry.id,
+    user_id: userId || null,
+    person_name: entry.personName,
+    type: entry.type,
+    amount: entry.amount,
+    unapplied: entry.unapplied,
+    breakdown_json: JSON.stringify(entry.breakdown ?? []),
+    date: entry.date,
+  };
+}
+
+/** A `receive_logs` cloud row mapped back to a local ReceiveLogEntry. */
+export function receiveLogFromRow(r: Record<string, unknown>): ReceiveLogEntry {
+  return {
+    id: r.id as string,
+    date: typeof r.date === 'string' ? r.date : '',
+    personName: (r.person_name as string) ?? '',
+    type: ((r.type as string) === 'borrowed' ? 'borrowed' : 'lent') as ReceiveLogEntry['type'],
+    amount: Math.round(Number(r.amount) || 0),
+    unapplied: Math.round(Number(r.unapplied) || 0),
+    breakdown: parseReceiveLogBreakdown(r.breakdown_json ?? r.breakdown),
+  };
+}
+
+/**
+ * Union-merge for the append-only receive log (unlike the cloud-wins
+ * reconcileById used for editable finance rows): cloud entries restore the
+ * log on a fresh device, local-only entries (offline, not yet flushed — or
+ * the pre-cloud log being backed up for the first time) are KEPT, and
+ * nothing is ever dropped. Matching ids take the cloud row unless the local
+ * row has a pending sync op. Result is newest-first; returns the local
+ * array itself when nothing changed so pulls never repaint. Pure — the
+ * pendingIds set is the caller's snapshot, unioned here with the live
+ * synchronous registry at merge time.
+ */
+export function mergeReceiveLogEntries(
+  local: readonly ReceiveLogEntry[],
+  cloud: readonly ReceiveLogEntry[],
+  pendingIds: Set<string> = new Set(),
+): ReceiveLogEntry[] {
+  const pending = new Set(pendingIds);
+  try {
+    // Lazy require: pendingRegistry is tiny, but keep this store free of a
+    // static services import cycle (syncQueue lazy-requires stores too).
+    const { peekPending } = require('../../services/pendingRegistry');
+    for (const k of peekPending() as string[]) {
+      if (k.startsWith('receive_logs|')) pending.add(k);
+    }
+  } catch (e) { console.warn('[FinanceStore] pending registry unavailable:', e); }
+
+  const byId = new Map<string, ReceiveLogEntry>();
+  for (const c of cloud) {
+    if (c?.id) byId.set(c.id, c);
+  }
+  for (const l of local) {
+    if (!l?.id) continue;
+    if (!byId.has(l.id) || pending.has(`receive_logs|${l.id}`)) byId.set(l.id, l);
+  }
+  const merged = [...byId.values()].sort((a, b) => {
+    const da = new Date(a.date).getTime() || 0;
+    const db = new Date(b.date).getTime() || 0;
+    if (db !== da) return db - da;
+    return b.id.localeCompare(a.id);
+  });
+  return listsEqual(merged, local) ? (local as ReceiveLogEntry[]) : merged;
+}
+
+// ── SMS auto-capture ─────────────────────────────────────────────────────
+
+/** The card fields the SMS pipeline may touch, snapshotted for exact undo. */
+export interface SmsAppliedCardState {
+  balance: number;
+  currentOutstanding?: number;
+  billAmount?: number;
+  paidAmount?: number;
+  dueDate: string;
+}
+
+/** One captured message, parsed and waiting for (or done with) review. */
+export interface SmsInboxEntry {
+  id: string;
+  fingerprint: string;
+  parsed: ParsedCardSms;
+  status: 'pending' | 'applied' | 'ignored' | 'needs_review';
+  createdAt: string;
+  applied?: {
+    cardId?: string;
+    /** Bank account the message updated (balance alerts). */
+    accountId?: string;
+    transactionId?: string;
+    previousCard?: SmsAppliedCardState;
+    /** The account balance before the update, for exact undo. */
+    previousAccountAmount?: number;
+    /** The lent entry settled by a received payment. */
+    receivableId?: string;
+    previousReceivablePaidAmount?: number;
+    previousReceivableStatus?: Receivable['status'];
+  };
+  note?: string;
+}
+
+/** The user's corrections in the review sheet. */
+export interface SmsEntryPatch {
+  cardId?: string;
+  /** Bank account target for balance alerts. */
+  accountId?: string;
+  amountPaise?: number;
+  merchant?: string | null;
+  kind?: 'spend' | 'payment' | 'balance';
+  eventDate?: string;
+  /** Settle this lent entry with the received amount (money coming back). */
+  receivableId?: string;
+}
+
+/** What applying one message would do to a card. */
+export interface SmsApplicationPlan {
+  card: CreditCard;
+  next: Partial<CreditCard>;
+  kind: 'spend' | 'payment' | 'statement' | 'balance';
+  amountPaise: number;
+  transaction?: Omit<Transaction, 'id' | 'date'> & { date?: string };
+}
+
+/** What applying one balance alert would do to a bank account. */
+export interface SmsAccountApplicationPlan {
+  account: BankAccount;
+  /** The absolute balance the message reports. */
+  balancePaise: number;
+}
+
+const SMS_DEDUPE_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
+
+/** The card a message belongs to: last four first, then the only bank match. */
+export function findCardForSms(cards: CreditCard[], parsed: ParsedCardSms): CreditCard | null {
+  // "A/c XX0955" is a bank account, never a credit card.
+  if (parsed.accountLast4) return null;
+  if (parsed.cardLast4) {
+    const byLast4 = cards.filter((c) => c.endingWith === parsed.cardLast4);
+    if (byLast4.length > 0) return byLast4[0];
+  }
+  // Some senders write the number without a prefix the extractor knows
+  // ("...card 7309" / "•••• 7309"): match a card's own last four in the
+  // scrubbed body before giving up.
+  for (const c of cards) {
+    if (!c.endingWith) continue;
+    const re = new RegExp(`(?:^|\\D)${c.endingWith}(?:\\D|$)`);
+    if (re.test(parsed.redactedBody)) return c;
+  }
+  if (parsed.bankKey) {
+    const word = parsed.bankKey.split('_')[0];
+    const sameBank = cards.filter((c) =>
+      `${c.bank ?? ''} ${c.name}`.toLowerCase().includes(word),
+    );
+    if (sameBank.length === 1) return sameBank[0];
+  }
+  return null;
+}
+
+/**
+ * The bank account a balance alert belongs to. Accounts store only a title
+ * (no number), so the bank name in the title is the match.
+ */
+export function findAccountForSms(accounts: BankAccount[], parsed: ParsedCardSms): BankAccount | null {
+  if (!parsed.bankKey) return null;
+  const word = parsed.bankKey.split('_')[0];
+  const sameBank = accounts.filter((a) => a.title.toLowerCase().includes(word));
+  return sameBank.length === 1 ? sameBank[0] : null;
+}
+
+/**
+ * Turn a balance alert into an absolute bank-account correction.
+ * Returns null when the message carries no readable balance or no account.
+ */
+export function planAccountSmsApplication(
+  parsed: ParsedCardSms,
+  accounts: BankAccount[],
+  overrideAccountId?: string,
+  overrideBalancePaise?: number,
+): SmsAccountApplicationPlan | null {
+  if (parsed.kind !== 'balance') return null;
+  const balance = overrideBalancePaise ?? parsed.availableBalancePaise;
+  if (balance == null || balance < 0) return null;
+  const account = overrideAccountId
+    ? accounts.find((a) => a.id === overrideAccountId)
+    : findAccountForSms(accounts, parsed);
+  if (!account) return null;
+  return { account, balancePaise: balance };
+}
+
+/** An OTP follow-up draft is named `otp_<question id>`; finishing it closes the question. */
+function resolveOtpDraft(questions: OtpQuestion[], entryId: string): OtpQuestion[] {
+  if (!entryId.startsWith('otp_')) return questions;
+  const questionId = entryId.slice(4);
+  return questions.map((q) =>
+    q.id === questionId && q.status === 'answered' ? { ...q, status: 'resolved' } : q,
+  );
+}
+
+function cardSnapshot(card: CreditCard): SmsAppliedCardState {
+  return {
+    balance: card.balance,
+    currentOutstanding: card.currentOutstanding,
+    billAmount: card.billAmount,
+    paidAmount: card.paidAmount,
+    dueDate: card.dueDate,
+  };
+}
+
+/**
+ * Turn a parsed message into the card change it implies.
+ * Returns null when nothing safe can be applied (no card, no amount, or the
+ * spend is already tracked as a transaction).
+ */
+export function planSmsApplication(
+  parsed: ParsedCardSms,
+  cards: CreditCard[],
+  transactions: Transaction[],
+  overrideCardId?: string,
+): SmsApplicationPlan | null {
+  const card = overrideCardId
+    ? cards.find((c) => c.id === overrideCardId)
+    : findCardForSms(cards, parsed);
+  if (!card) return null;
+
+  if (parsed.kind === 'statement' && parsed.billAmountPaise != null) {
+    return {
+      card,
+      kind: 'statement',
+      amountPaise: parsed.billAmountPaise,
+      next: {
+        billAmount: parsed.billAmountPaise,
+        dueDate: parsed.dueDate ?? card.dueDate,
+        // A statement starts a new bill: last cycle's payments no longer
+        // count against it.
+        paidAmount: 0,
+      },
+    };
+  }
+
+  const amount = parsed.amountPaise;
+  if (
+    amount != null &&
+    (parsed.kind === 'spend' || parsed.kind === 'payment' ||
+      parsed.kind === 'refund' || parsed.kind === 'credit')
+  ) {
+    if (parsed.kind === 'spend') {
+      const duplicate = transactions.find(
+        (t) =>
+          t.linkedCardId === card.id &&
+          t.type === 'expense' &&
+          t.amount === amount &&
+          Math.abs(new Date(t.date).getTime() - parsed.receivedAt) < SMS_DEDUPE_WINDOW_MS,
+      );
+      if (duplicate) return null;
+      return {
+        card,
+        kind: 'spend',
+        amountPaise: amount,
+        next: {
+          balance: card.balance + amount,
+          currentOutstanding: (card.currentOutstanding ?? card.balance) + amount,
+        },
+        transaction: {
+          type: 'expense',
+          amount,
+          currency: 'INR',
+          date: new Date(parsed.receivedAt).toISOString(),
+          category: autoDetectCategory(parsed.merchant ?? parsed.redactedBody, 'expense'),
+          notes: `${parsed.merchant ?? 'Card spend'} (SMS)`,
+          source: 'manual',
+          paymentMode: 'card',
+          linkedCardId: card.id,
+        },
+      };
+    }
+    if (parsed.kind === 'payment') {
+      return {
+        card,
+        kind: 'payment',
+        amountPaise: amount,
+        next: {
+          balance: Math.max(0, card.balance - amount),
+          currentOutstanding: Math.max(0, (card.currentOutstanding ?? card.balance) - amount),
+          paidAmount: (card.paidAmount ?? 0) + amount,
+        },
+      };
+    }
+    // A refund / credit reduces what is owed but is not a bill payment.
+    return {
+      card,
+      kind: 'payment',
+      amountPaise: amount,
+      next: {
+        balance: Math.max(0, card.balance - amount),
+        currentOutstanding: Math.max(0, (card.currentOutstanding ?? card.balance) - amount),
+      },
+    };
+  }
+
+  // An "available limit" alert directly corrects the outstanding.
+  if (parsed.availableLimitPaise != null && (card.cardLimit ?? 0) > 0) {
+    const outstanding = Math.max(0, (card.cardLimit as number) - parsed.availableLimitPaise);
+    if (outstanding !== card.balance) {
+      return {
+        card,
+        kind: 'balance',
+        amountPaise: outstanding,
+        next: { balance: outstanding, currentOutstanding: outstanding },
+      };
+    }
+  }
+  return null;
 }
 
 interface FinanceState {
@@ -153,6 +777,22 @@ interface FinanceState {
   receivables: Receivable[];
   accounts: BankAccount[];
   wallets: Wallet[];
+  /** Captured bank/card SMS, already parsed and privacy-scrubbed. */
+  smsInbox: SmsInboxEntry[];
+  /** OTPs that may need a "did the payment go through?" answer. */
+  otpQuestions: OtpQuestion[];
+  /** The user's corrections, keyed by the message's number-free template. */
+  smsKindHints: Record<string, SheetKind>;
+  /** Remember the type the user chose for one message template. */
+  learnSmsKind: (templateKey: string, kind: SheetKind) => void;
+  /** The card last chosen for a bank/sender, for alerts with no card digits. */
+  smsCardHints: Record<string, string>;
+  /** Remember the card chosen for one bank/sender. */
+  rememberSmsCard: (hintKey: string, cardId: string) => void;
+  /** The user's renames for a UPI id / merchant, keyed by smsMerchantKey. */
+  smsMerchantHints: Record<string, string>;
+  /** Remember a friendlier name for one payee. */
+  learnSmsMerchant: (hintKey: string, name: string) => void;
   /** Create any missing standard wallet rows (idempotent). */
   seedWallets: (userId?: string) => void;
   setWalletAmount: (id: string, amount: number, userId?: string) => void;
@@ -182,17 +822,34 @@ interface FinanceState {
   editTransaction: (id: string, updated: Partial<Transaction>, userId?: string) => void;
   deleteTransaction: (id: string, userId?: string) => void;
   editAccountBalance: (id: string, amount: number, userId?: string) => void;
-  addReceivable: (item: Omit<Receivable, 'id'>, userId?: string) => void;
+  addReceivable: (
+    item: Omit<Receivable, 'id'>,
+    userId?: string,
+  ) => { id: string; appliedCredit: number; remainingCredit: number };
   editReceivable: (id: string, updated: Partial<Receivable>, userId?: string) => void;
   markReceivablePayment: (id: string, paymentAmount: number, userId?: string) => void;
+  /**
+   * Apply a received amount across ALL of a person's outstanding entries
+   * (oldest first). Excess beyond the total outstanding is stored as advance
+   * credit (a negative balance row) and auto-adjusted on the next expense
+   * added for the same person + type — see planGroupReceive.
+   */
+  receiveForPerson: (
+    personName: string,
+    type: Receivable['type'],
+    amountPaise: number,
+    userId?: string,
+  ) => { applied: number; creditPaise: number; remainingCredit: number; breakdown: ReceiveLogEntry['breakdown'] };
   deleteReceivable: (id: string, userId?: string) => void;
   receiveLog: ReceiveLogEntry[];
-  addReceiveLog: (entry: Omit<ReceiveLogEntry, 'id' | 'date'>) => void;
+  addReceiveLog: (entry: Omit<ReceiveLogEntry, 'id' | 'date'>, userId?: string) => void;
   clearReceiveLog: () => void;
   editCard: (id: string, updated: Partial<CreditCard>, userId?: string) => void;
   addCard: (card: Omit<CreditCard, 'id'>, userId?: string) => void;
   deleteCard: (id: string, userId?: string) => void;
   markCardBillPaid: (id: string, paymentAmount: number, userId?: string) => void;
+  /** Roll a settled card's past due date to the next billing cycle. */
+  rollCardDueDates: (userId?: string) => void;
   markFixedExpensePaid: (id: string, userId?: string) => void;
   payFixedExpenseWithAmount: (id: string, amountPaise: number, userId?: string) => void;
   unmarkFixedExpensePaid: (id: string, userId?: string) => void;
@@ -202,6 +859,31 @@ interface FinanceState {
   getMonthlyExpenses: () => number;
   getMonthlyIncome: () => number;
   setLastSyncedAt: (ts: string) => void;
+  /** Parse a drained native capture batch into the inbox (returns new count). */
+  ingestCapturedSms: (
+    messages: RawCardSms[],
+    otpAnswers?: Array<{ id: string; answer: OtpAnswer }>,
+    userId?: string,
+  ) => number;
+  /** Apply one inbox entry to its card (with optional user corrections). */
+  applySmsEntry: (id: string, patch?: SmsEntryPatch, userId?: string) => void;
+  ignoreSmsEntry: (id: string) => void;
+  undoSmsEntry: (id: string, userId?: string) => void;
+  answerOtpQuestion: (id: string, answer: OtpAnswer) => void;
+}
+
+/** Full snake_case receivables row for create/update sync ops (self-healing). */
+function enqueueReceivableRow(action: 'create' | 'update', rec: Receivable, userId?: string) {
+  try {
+    enqFlush('receivables', action, {
+      id: rec.id, user_id: userId || null,
+      person_name: rec.personName, amount: rec.amount,
+      paid_amount: rec.paidAmount, due_date: rec.dueDate,
+      note: rec.note ?? null, type: rec.type,
+      status: rec.status ?? 'pending',
+      cashback: receivableCashbackPaise(rec),
+    });
+  } catch (e) { console.warn('[FinanceStore] receivable sync failed:', e); }
 }
 
 function enqFlush(entity: string, action: string, data: Record<string, unknown>) {
@@ -231,6 +913,7 @@ function fixedExpenseRow(f: FixedExpense, userId?: string | null): Record<string
     category: f.category,
     last_paid_month: f.lastPaidMonth,
     due_date: f.dueDate,
+    starts_on: f.startsOn ?? null,
   };
 }
 
@@ -302,6 +985,25 @@ export function nextCardDueDate(billingDay: number, now: Date = new Date()): Dat
 }
 
 /**
+ * A card whose statement is settled (nothing left to pay) must not keep a due
+ * date in the past: it rolls to the next occurrence of the billing day. Returns
+ * the new ISO date, or null when the card is not past due or still owes money.
+ */
+export function rolledCardDueDate(
+  card: Pick<CreditCard, 'dueDate' | 'billingDay' | 'billAmount' | 'balance' | 'currentOutstanding' | 'paidAmount'>,
+  now: Date = new Date(),
+): string | null {
+  const due = new Date(card.dueDate);
+  if (Number.isNaN(due.getTime())) return null;
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const dueDay = new Date(due.getFullYear(), due.getMonth(), due.getDate()).getTime();
+  if (dueDay >= today) return null;
+  const billLeft = Math.max(0, effectiveBillAmount(card) - (card.paidAmount ?? 0));
+  if (billLeft > 0) return null;
+  return nextCardDueDate(card.billingDay, now).toISOString();
+}
+
+/**
  * A card as a database row. The FULL row is always queued (not just the
  * changed fields) so the sync queue can fall back to an upsert when the cloud
  * has no such row yet — an upsert needs every NOT NULL column.
@@ -325,7 +1027,170 @@ function cardToRow(card: CreditCard, userId?: string): Record<string, unknown> {
     annual_charge_date: card.annualChargeDate ?? null,
     is_ltf: card.isLtf ?? false,
     points: card.points ?? 0,
+    emis_json: JSON.stringify(card.emis ?? []),
   };
+}
+
+/** Parse a card's emis_json column defensively (old rows / web writes). */
+export function parseCardEmis(raw: unknown): CardEmi[] {
+  let arr: unknown = raw;
+  if (typeof raw === 'string') {
+    try { arr = JSON.parse(raw); } catch { return []; }
+  }
+  if (!Array.isArray(arr)) return [];
+  const out: CardEmi[] = [];
+  for (const r of arr) {
+    if (!r || typeof r !== 'object') continue;
+    const it = r as Record<string, unknown>;
+    const amountPaise = Number(it.amountPaise ?? it.amount_paise ?? 0);
+    const label = typeof it.label === 'string' ? it.label : '';
+    const startMonth = typeof it.startMonth === 'string' && /^\d{4}-\d{2}$/.test(it.startMonth) ? it.startMonth : '';
+    if (!label || !startMonth || !(amountPaise > 0)) continue;
+    const frequencyMonths = Math.max(1, Math.min(24, Math.round(Number(it.frequencyMonths ?? 1)) || 1));
+    const installmentsTotal = Math.max(0, Math.round(Number(it.installmentsTotal ?? 0)) || 0);
+    const rawDay = Math.round(Number(it.chargeDay ?? it.charge_day ?? 0)) || 0;
+    const chargeDay = rawDay >= 1 && rawDay <= 31 ? rawDay : undefined;
+    out.push({
+      id: typeof it.id === 'string' && it.id ? it.id : `emi_${Math.random().toString(36).substring(2, 9)}`,
+      label,
+      amountPaise: Math.round(amountPaise),
+      frequencyMonths,
+      startMonth,
+      chargeDay,
+      installmentsTotal,
+    });
+  }
+  return out;
+}
+
+function emiMonthIndex(monthKey: string): number {
+  const [y, m] = monthKey.split('-').map(Number);
+  return y * 12 + (m - 1);
+}
+
+function emiMonthKey(index: number): string {
+  const y = Math.floor(index / 12);
+  const m = (index % 12) + 1;
+  return `${y}-${String(m).padStart(2, '0')}`;
+}
+
+/**
+ * Period months ('YYYY-MM') an EMI falls due on or before `throughMonth`:
+ * startMonth, then every frequencyMonths, capped at installmentsTotal
+ * charges (0 = unbounded).
+ */
+export function emiDuePeriods(emi: CardEmi, throughMonth: string): string[] {
+  const freq = Math.max(1, Math.round(emi.frequencyMonths) || 1);
+  const start = emiMonthIndex(emi.startMonth);
+  const end = emiMonthIndex(throughMonth);
+  const cap = emi.installmentsTotal > 0 ? emi.installmentsTotal : Infinity;
+  const periods: string[] = [];
+  for (let idx = start; idx <= end && periods.length < cap; idx += freq) {
+    periods.push(emiMonthKey(idx));
+  }
+  return periods;
+}
+
+/** Deterministic transaction id for one EMI charge — replay-safe. */
+export function emiChargeId(emiId: string, periodMonth: string): string {
+  return `emi_${emiId}_${periodMonth}`;
+}
+
+/** The next period an EMI charges in, strictly after `afterMonth`. */
+export function nextEmiPeriod(emi: CardEmi, afterMonth: string): string | null {
+  const freq = Math.max(1, Math.round(emi.frequencyMonths) || 1);
+  const start = emiMonthIndex(emi.startMonth);
+  const after = emiMonthIndex(afterMonth);
+  const cap = emi.installmentsTotal > 0 ? emi.installmentsTotal : Infinity;
+  let count = 0;
+  for (let idx = start; ; idx += freq) {
+    count += 1;
+    if (count > cap) return null;
+    if (idx > after) return emiMonthKey(idx);
+  }
+}
+
+/** The day of the month an EMI posts on (its own day, else the card's billing day). */
+export function emiChargeDay(emi: CardEmi, billingDay: number): number {
+  const day = Math.round(emi.chargeDay ?? billingDay ?? 1);
+  return Math.min(31, Math.max(1, day));
+}
+
+/** Exact charge date of one EMI period (clamped to the month's length). */
+export function emiChargeDate(
+  emi: CardEmi,
+  periodMonth: string,
+  billingDay: number,
+): Date {
+  const [y, m] = periodMonth.split('-').map(Number);
+  const lastDay = new Date(y, m, 0).getDate();
+  const day = Math.min(emiChargeDay(emi, billingDay), lastDay);
+  return new Date(y, m - 1, day, 12, 0, 0);
+}
+
+/**
+ * Installments already charged: periods whose exact charge date has passed.
+ * Counting whole months made the last charge look paid before its day
+ * arrived (an EMI starting last month showed "2/2 paid · Finished").
+ */
+export function emiPaidCount(emi: CardEmi, billingDay: number, now: Date = new Date()): number {
+  const nowMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  let paid = 0;
+  for (const period of emiDuePeriods(emi, nowMonth)) {
+    if (emiChargeDate(emi, period, billingDay).getTime() <= now.getTime()) paid += 1;
+  }
+  return paid;
+}
+
+/** True only when every installment has actually been charged. */
+export function emiIsFinished(emi: CardEmi, billingDay: number, now: Date = new Date()): boolean {
+  return emi.installmentsTotal > 0 && emiPaidCount(emi, billingDay, now) >= emi.installmentsTotal;
+}
+
+/** The next installment to charge: its period and exact date. */
+export function nextEmiCharge(
+  emi: CardEmi,
+  billingDay: number,
+  now: Date = new Date(),
+): { period: string; date: Date } | null {
+  const paid = emiPaidCount(emi, billingDay, now);
+  if (emi.installmentsTotal > 0 && paid >= emi.installmentsTotal) return null;
+  const freq = Math.max(1, Math.round(emi.frequencyMonths) || 1);
+  const period = emiMonthKey(emiMonthIndex(emi.startMonth) + paid * freq);
+  return { period, date: emiChargeDate(emi, period, billingDay) };
+}
+
+/**
+ * This statement's EMI charge, if it has not posted yet: charges dated on or
+ * before the billing day belong to the current statement; a charge after the
+ * billing day rolls into the coming one and is not counted here.
+ */
+export function cardEmiCurrentStatement(
+  card: Pick<CreditCard, 'emis' | 'billingDay'>,
+  now: Date = new Date(),
+): number {
+  const billingDay = card.billingDay || 1;
+  let total = 0;
+  for (const emi of card.emis ?? []) {
+    const next = nextEmiCharge(emi, billingDay, now);
+    if (!next) continue; // finished
+    if (emiChargeDay(emi, billingDay) > billingDay) continue; // coming statement
+    if (next.date.getTime() > now.getTime()) total += emi.amountPaise;
+  }
+  return total;
+}
+
+/** Monthly commitment of a card's unfinished EMIs (paise per charge). */
+export function cardEmiMonthlyTotal(
+  card: Pick<CreditCard, 'emis' | 'billingDay'>,
+  now: Date = new Date(),
+): number {
+  let total = 0;
+  for (const emi of card.emis ?? []) {
+    if (emiIsFinished(emi, card.billingDay || 1, now)) continue;
+    total += emi.amountPaise;
+  }
+  return total;
 }
 
 export const getMinBalanceForAccount = (title: string): number => {
@@ -351,6 +1216,7 @@ export const getMinBalanceForAccount = (title: string): number => {
 const jsonStorage = createJSONStorage(() => AsyncStorage);
 if (!jsonStorage) throw new Error('[FinanceStore] AsyncStorage is unavailable');
 const PREVIOUS_STORAGE_KEYS = [
+  'meridian-finance-storage-v16',
   'meridian-finance-storage-v15',
   'meridian-finance-storage-v14',
 ];
@@ -383,6 +1249,9 @@ export function migrateFinancePersisted(persisted: any): any {
     delete next[key];
   }
   if (!Array.isArray(next.wallets)) next.wallets = [];
+  // v17 — SMS auto-capture (inbox + OTP follow-ups) is additive.
+  if (!Array.isArray(next.smsInbox)) next.smsInbox = [];
+  if (!Array.isArray(next.otpQuestions)) next.otpQuestions = [];
   return next;
 }
 
@@ -400,6 +1269,23 @@ export const useFinanceStore = create<FinanceState>()(
       receivables: [],
       accounts: [],
       wallets: [],
+      smsInbox: [],
+      otpQuestions: [],
+      smsKindHints: {},
+      learnSmsKind: (templateKey, kind) =>
+        set((state) => ({
+          smsKindHints: { ...state.smsKindHints, [templateKey]: kind },
+        })),
+      smsCardHints: {},
+      rememberSmsCard: (hintKey, cardId) =>
+        set((state) => ({
+          smsCardHints: { ...state.smsCardHints, [hintKey]: cardId },
+        })),
+      smsMerchantHints: {},
+      learnSmsMerchant: (hintKey, name) =>
+        set((state) => ({
+          smsMerchantHints: { ...state.smsMerchantHints, [hintKey]: name },
+        })),
       fixedExpenses: [],
       addTransaction: (tx, userId) => {
         const generatedId = Math.random().toString(36).substring(2, 9);
@@ -422,7 +1308,13 @@ export const useFinanceStore = create<FinanceState>()(
             tx.id === id ? { ...tx, ...updated } : tx
           ),
         }));
-        enqFlush("transactions", "update", { id, ...updated, user_id: userId || null });
+        // Full merged row (type/amount/category/date are NOT NULL): a
+        // partial update whose cloud row is missing would otherwise
+        // insert a skeleton and wedge the queue.
+        const merged = get().transactions.find((t) => t.id === id);
+        if (merged) {
+          enqFlush("transactions", "update", { ...merged, user_id: userId || null });
+        }
         // A fuel transaction and its fuel fill are two views of the same
         // purchase — editing one has to move the other, otherwise the
         // mileage and the spend no longer agree.
@@ -443,7 +1335,12 @@ export const useFinanceStore = create<FinanceState>()(
             acc.id === id ? { ...acc, amount } : acc
           ),
         }));
-        enqFlush("bank_accounts", "update", { id, amount, user_id: userId || null });
+        // Full row (title is NOT NULL): a partial update that misses the
+        // cloud row would otherwise try to insert a title-less skeleton.
+        const acc = get().accounts.find((a) => a.id === id);
+        enqFlush("bank_accounts", "update", {
+          id, amount, title: acc?.title ?? '', user_id: userId || null,
+        });
       },
       seedWallets: (userId) => {
         const state = get();
@@ -472,31 +1369,56 @@ export const useFinanceStore = create<FinanceState>()(
         set((state) => ({
           wallets: state.wallets.map((w) => (w.id === id ? { ...w, amount: safe } : w)),
         }));
-        enqFlush("wallets", "update", { id, amount: safe, user_id: userId || null });
+        const wallet = get().wallets.find((w) => w.id === id);
+        enqFlush("wallets", "update", { id, amount: safe, name: wallet?.name ?? '', user_id: userId || null });
       },
       deleteWallet: (id, userId) => {
         set((state) => ({ wallets: state.wallets.filter((w) => w.id !== id) }));
         enqFlush("wallets", "delete", { id, user_id: userId || null });
       },
       addReceivable: (item, userId) => {
+        // Advance credit held for this person + type (negative balance from an
+        // earlier excess receive) offsets the new expense automatically: the
+        // entry starts covered by however much credit it consumes, and the
+        // credit rows shrink (or disappear when a pure credit row is used up).
+        const existing = get().receivables;
+        const wanted = Math.max(0, (item.amount || 0) - (item.paidAmount ?? 0));
+        const plan = planCreditConsumption(existing, item.personName, item.type, wanted);
+        const newPaid = (item.paidAmount ?? 0) + plan.applied;
+        const derivedStatus: Receivable['status'] =
+          item.amount > 0 && newPaid >= item.amount ? 'paid' : newPaid > 0 ? 'partial' : 'pending';
         const newItem: Receivable = {
           ...item,
           id: Math.random().toString(36).substring(2, 9),
-          paidAmount: item.paidAmount ?? 0,
-          status: item.status ?? 'pending',
+          paidAmount: newPaid,
+          status: plan.applied > 0 ? derivedStatus : (item.status ?? derivedStatus),
         };
-        set((state) => ({
-          receivables: [newItem, ...state.receivables],
-        }));
-        try {
-          enqFlush("receivables", "create", {
-            id: newItem.id, person_name: newItem.personName,
-            amount: newItem.amount, paid_amount: newItem.paidAmount,
-            due_date: newItem.dueDate,
-            note: newItem.note ?? null, type: newItem.type,
-            status: newItem.status ?? 'pending', user_id: userId || null,
-          });
-        } catch (e) { console.warn('[FinanceStore] sync failed:', e); }
+        let next: Receivable[] = [newItem, ...existing];
+        for (const step of plan.steps) {
+          if (step.deleteRow) {
+            next = next.filter((r) => r.id !== step.id);
+          } else {
+            next = next.map((r) =>
+              r.id === step.id
+                ? { ...r, paidAmount: step.newPaidAmount, status: step.newPaidAmount >= r.amount ? 'paid' : r.status }
+                : r,
+            );
+          }
+        }
+        set({ receivables: next });
+        enqueueReceivableRow('create', newItem, userId);
+        const byId = new Map(next.map((r) => [r.id, r]));
+        for (const step of plan.steps) {
+          const row = byId.get(step.id);
+          if (row) enqueueReceivableRow('update', row, userId);
+          else enqFlush('receivables', 'delete', { id: step.id, user_id: userId || null });
+          cancelReceivableAlarms(step.id);
+        }
+        return {
+          id: newItem.id,
+          appliedCredit: plan.applied,
+          remainingCredit: personAdvanceCreditPaise(next, item.personName, item.type),
+        };
       },
       editReceivable: (id, updated, userId) => {
         set((state) => ({
@@ -507,20 +1429,28 @@ export const useFinanceStore = create<FinanceState>()(
         // Due date / amount / status changed — old alarms no longer apply.
         cancelReceivableAlarms(id);
         try {
-          const payload: Record<string, unknown> = { id, user_id: userId || null };
-          if (updated.personName !== undefined) payload.person_name = updated.personName;
-          if (updated.amount !== undefined) payload.amount = updated.amount;
-          if (updated.paidAmount !== undefined) payload.paid_amount = updated.paidAmount;
-          if (updated.dueDate !== undefined) payload.due_date = updated.dueDate;
-          if (updated.note !== undefined) payload.note = updated.note;
-          if (updated.type !== undefined) payload.type = updated.type;
-          if (updated.status !== undefined) payload.status = updated.status;
-          enqFlush("receivables", "update", payload);
+          // Full merged row: a partial update whose cloud row is missing
+          // would insert a skeleton violating NOT NULL constraints.
+          const rec = get().receivables.find((r) => r.id === id);
+          if (rec) {
+            enqFlush("receivables", "update", {
+              id, user_id: userId || null,
+              person_name: rec.personName, amount: rec.amount,
+              paid_amount: rec.paidAmount, due_date: rec.dueDate,
+              note: rec.note ?? null, type: rec.type,
+              status: rec.status ?? 'pending',
+              cashback: receivableCashbackPaise(rec),
+            });
+          }
         } catch (e) { console.warn('[FinanceStore] sync failed:', e); }
       },
       markReceivablePayment: (id, paymentAmount, userId) => {
         const rec = get().receivables.find((r) => r.id === id);
         if (!rec) return;
+        // Deliberately uncapped: paying more than the remaining balance
+        // pushes paidAmount past amount, and the excess becomes advance
+        // credit (negative outstanding) that the next addReceivable for the
+        // same person + type consumes automatically.
         const newPaid = (rec.paidAmount || 0) + paymentAmount;
         const newStatus = newPaid >= rec.amount ? 'paid' : 'partial';
         set((state) => ({
@@ -528,12 +1458,36 @@ export const useFinanceStore = create<FinanceState>()(
             r.id === id ? { ...r, paidAmount: newPaid, status: newStatus } : r
           ),
         }));
+        // Single-entry receives belong in the receive log too (previously
+        // only group receives were logged, so amounts entered per-entry
+        // never showed up for that person). `unapplied` is the excess kept
+        // as advance credit (negative balance); log entries are an audit
+        // trail and are never deleted when credit is later consumed.
+        get().addReceiveLog({
+          personName: rec.personName,
+          type: rec.type,
+          amount: paymentAmount,
+          unapplied: Math.max(0, newPaid - (rec.amount || 0)),
+          breakdown: [
+            {
+              label: rec.note?.trim() || 'Entry',
+              date: rec.dueDate,
+              applied: Math.max(
+                0,
+                Math.min(paymentAmount, (rec.amount || 0) - (rec.paidAmount || 0)),
+              ),
+            },
+          ],
+        }, userId);
         // Collected (fully or partly) — stop the outstanding-amount alarms.
         cancelReceivableAlarms(id);
         try {
           enqFlush("receivables", "update", {
             id, user_id: userId || null,
-            paid_amount: newPaid, status: newStatus,
+            person_name: rec.personName, amount: rec.amount,
+            paid_amount: newPaid, due_date: rec.dueDate,
+            note: rec.note ?? null, type: rec.type, status: newStatus,
+            cashback: receivableCashbackPaise(rec),
           });
         } catch (e) { console.warn('[FinanceStore] sync failed:', e); }
       },
@@ -544,15 +1498,118 @@ export const useFinanceStore = create<FinanceState>()(
         cancelReceivableAlarms(id);
         enqFlush("receivables", "delete", { id, user_id: userId || null });
       },
+      receiveForPerson: (personName, type, amountPaise, userId) => {
+        const received = Math.max(0, Math.round(amountPaise || 0));
+        const key = receivablePersonKey(personName);
+        const existing = get().receivables;
+        if (received <= 0) {
+          return {
+            applied: 0,
+            creditPaise: 0,
+            remainingCredit: personAdvanceCreditPaise(existing, personName, type),
+            breakdown: [],
+          };
+        }
+        const mine = existing.filter((r) => samePersonType(r, key, type));
+        const plan = planGroupReceive(mine, received);
+
+        let next: Receivable[] = [...existing];
+        for (const u of plan.updates) {
+          next = next.map((r) =>
+            r.id === u.id ? { ...r, paidAmount: u.paidAmount, status: 'partial' as const } : r,
+          );
+        }
+        for (const id of plan.deletes) {
+          next = next.filter((r) => r.id !== id);
+        }
+
+        // Excess over the total outstanding is KEPT as advance credit (a
+        // negative balance), never dropped: fold it into an existing credit
+        // carrier for this person + type (preferring a pure credit row), or
+        // create one (amount 0, paidAmount = credit). The next expense added
+        // for this person + type consumes it via addReceivable.
+        let creditCarrier: Receivable | null = null;
+        let createdCreditRow: Receivable | null = null;
+        if (plan.creditPaise > 0) {
+          const carrier = next
+            .filter((r) => samePersonType(r, key, type) && receivableCreditPaise(r) > 0)
+            .sort((a, b) => {
+              const pureA = (a.amount || 0) === 0 ? 0 : 1;
+              const pureB = (b.amount || 0) === 0 ? 0 : 1;
+              if (pureA !== pureB) return pureA - pureB;
+              return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
+            })[0];
+          if (carrier) {
+            next = next.map((r) =>
+              r.id === carrier.id
+                ? { ...r, paidAmount: (r.paidAmount || 0) + plan.creditPaise, status: 'paid' as const }
+                : r,
+            );
+            creditCarrier = next.find((r) => r.id === carrier.id) ?? null;
+          } else {
+            createdCreditRow = {
+              id: Math.random().toString(36).substring(2, 9),
+              personName: (personName || '').trim(),
+              amount: 0,
+              paidAmount: plan.creditPaise,
+              dueDate: new Date().toISOString(),
+              note: 'Advance received (excess)',
+              type,
+              status: 'paid',
+            };
+            next = [createdCreditRow, ...next];
+          }
+        }
+
+        set({ receivables: next });
+
+        const byId = new Map(next.map((r) => [r.id, r]));
+        for (const u of plan.updates) {
+          const row = byId.get(u.id);
+          if (row) enqueueReceivableRow('update', row, userId);
+          cancelReceivableAlarms(u.id);
+        }
+        for (const id of plan.deletes) {
+          enqFlush('receivables', 'delete', { id, user_id: userId || null });
+          cancelReceivableAlarms(id);
+        }
+        if (createdCreditRow) enqueueReceivableRow('create', createdCreditRow, userId);
+        else if (creditCarrier) enqueueReceivableRow('update', creditCarrier, userId);
+
+        // Cloud-backed audit log (same as the old screen-side group receive);
+        // `unapplied` now means "kept as advance credit", not dropped.
+        get().addReceiveLog({
+          personName: (personName || '').trim(),
+          type,
+          amount: received,
+          unapplied: plan.creditPaise,
+          breakdown: plan.breakdown,
+        }, userId);
+
+        return {
+          applied: plan.applied,
+          creditPaise: plan.creditPaise,
+          remainingCredit: personAdvanceCreditPaise(next, personName, type),
+          breakdown: plan.breakdown,
+        };
+      },
       receiveLog: [],
-      addReceiveLog: (entry) => {
+      addReceiveLog: (entry, userId) => {
         const logEntry: ReceiveLogEntry = {
           ...entry,
           id: Math.random().toString(36).substring(2, 9),
           date: new Date().toISOString(),
         };
-        set((state) => ({ receiveLog: [logEntry, ...state.receiveLog].slice(0, 100) }));
+        // No local cap anymore: the cloud table is the durable copy and the
+        // union merge on pull restores anything missing locally. Entries
+        // are small audit rows, like transactions.
+        set((state) => ({ receiveLog: [logEntry, ...state.receiveLog] }));
+        // Cloud backup through the offline-first sync queue (create →
+        // upsert on id; retries until acked, never dropped).
+        enqFlush('receive_logs', 'create', receiveLogToRow(logEntry, userId));
       },
+      // Local-only clear: cloud rows are untouched, so the next pull's
+      // union merge restores the backed-up log. The log is append-only.
       clearReceiveLog: () => set({ receiveLog: [] }),
       markFixedExpensePaid: (id, userId) => {
         const currentExp = get().fixedExpenses.find((f) => f.id === id);
@@ -564,6 +1621,9 @@ export const useFinanceStore = create<FinanceState>()(
         if (!currentExp) return;
 
         const now = new Date();
+        // An expense that hasn't started yet (startsOn in the future) cannot
+        // be paid — it is not due.
+        if (currentExp.startsOn && istDateKey() < currentExp.startsOn.slice(0, 10)) return;
         const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         if (currentExp.lastPaidMonth === currentMonthStr) return;
 
@@ -792,6 +1852,22 @@ export const useFinanceStore = create<FinanceState>()(
           enqFlush('credit_cards', 'update', cardToRow(partialCard, userId));
         }
       },
+      rollCardDueDates: (userId) => {
+        const now = new Date();
+        const updates: CreditCard[] = [];
+        const cards = get().cards.map((card) => {
+          const dueDate = rolledCardDueDate(card, now);
+          if (!dueDate) return card;
+          const updated = { ...card, dueDate };
+          updates.push(updated);
+          return updated;
+        });
+        if (updates.length === 0) return;
+        set({ cards });
+        try {
+          for (const card of updates) enqFlush('credit_cards', 'update', cardToRow(card, userId));
+        } catch (e) { console.warn('[FinanceStore] sync failed:', e); }
+      },
       getTotalBalance: () => {
         // Wallets are cash too — they count towards the liquid balance and
         // the net worth everywhere the bank balance is used.
@@ -904,12 +1980,7 @@ export const useFinanceStore = create<FinanceState>()(
       setMonthlyBudget: (amount, userId) => {
         set({ monthlyBudget: amount });
         try {
-          const resolvedId = userId || null;
-          const { supabase } = require("../../services/supabaseClient");
-          supabase.from("user_settings").upsert(
-            { user_id: resolvedId, monthly_budget: amount },
-            { onConflict: "user_id" }
-          ).then(() => {}).catch((e: Error) => console.warn('[FinanceStore] budget sync:', e?.message));
+          enqFlush("user_settings", "create", { user_id: userId || null, monthly_budget: amount });
         } catch (e) { console.warn('[FinanceStore] sync failed:', e); }
       },
       setLastSyncedAt: (ts) => set({ lastSyncedAt: ts }),
@@ -963,13 +2034,330 @@ export const useFinanceStore = create<FinanceState>()(
       },
       getCategoryBudgetFor: (category) =>
         get().categoryBudgets.find((c) => c.category === category),
+
+      // ── SMS auto-capture ────────────────────────────────────────────────
+      ingestCapturedSms: (messages, otpAnswers = [], userId) => {
+        const state = get();
+        const parsed = messages
+          .map((m) => applySmsMerchantHint(parseCardSms(m), state.smsMerchantHints))
+          .sort((a, b) => a.receivedAt - b.receivedAt);
+
+        // Two copies of ONE event can arrive minutes apart across channels
+        // (SMS + bank notification, or the SMS receiver + the inbox scan).
+        // Inside one channel, identical text is a real second payment unless
+        // it lands at the same instant: banks send the same "₹500 credited"
+        // text three times for three payments.
+        const isRepeatOf = (a: ParsedCardSms, b: ParsedCardSms) => {
+          // An explicit bank/UPI reference is the event's identity: the same
+          // ref is one event, different refs are different events (three
+          // identical ₹500 payments carry three refs), whatever the channel
+          // or the time.
+          if (a.refId && b.refId) return a.refId === b.refId;
+          if (a.kind !== b.kind) return false;
+          if ((a.amountPaise ?? null) !== (b.amountPaise ?? null)) return false;
+          if ((a.cardLast4 ?? a.accountLast4 ?? null) !== (b.cardLast4 ?? b.accountLast4 ?? null)) {
+            return false;
+          }
+          if (a.eventDate !== b.eventDate) return false;
+          const delta = Math.abs(a.receivedAt - b.receivedAt);
+          return delta < (a.source === b.source ? 2_000 : 10 * 60_000);
+        };
+
+        // Each existing copy absorbs at most one incoming copy, so a batch of
+        // three identical messages against one known entry keeps two.
+        // Exception: a repeated bill reminder is the SAME bill (banks send
+        // several before the due date) and never becomes a second row.
+        const sameBill = (a: ParsedCardSms, b: ParsedCardSms) =>
+          a.kind === 'statement' &&
+          b.kind === 'statement' &&
+          (a.cardLast4 ?? a.accountLast4) != null &&
+          (a.cardLast4 ?? a.accountLast4) === (b.cardLast4 ?? b.accountLast4) &&
+          a.dueDate != null &&
+          a.dueDate === b.dueDate &&
+          a.billAmountPaise != null &&
+          a.billAmountPaise === b.billAmountPaise;
+        const known = state.smsInbox.map((e) => e.parsed);
+        const fresh: ParsedCardSms[] = [];
+        const freshEntries: SmsInboxEntry[] = [];
+        for (const p of parsed) {
+          if (known.some((e) => sameBill(e, p))) continue;
+          const match = known.findIndex((e) => isRepeatOf(e, p));
+          if (match >= 0) {
+            known.splice(match, 1);
+            continue;
+          }
+          known.push(p);
+          fresh.push(p);
+          freshEntries.push({
+            id: p.id,
+            fingerprint: smsFingerprint(p),
+            parsed: p,
+            status: 'pending',
+            createdAt: new Date().toISOString(),
+          });
+        }
+        if (freshEntries.length === 0 && otpAnswers.length === 0) return 0;
+
+        const allParsed = [...state.smsInbox.map((e) => e.parsed), ...fresh];
+        let questions = [...state.otpQuestions];
+
+        // A new transaction OTP with no captured transaction becomes a question.
+        for (const p of fresh) {
+          if (!isTransactionOtp(p)) continue;
+          if (questions.some((q) => q.id === p.id)) continue;
+          if (allParsed.some((e) => otpMatchesEvent(p, e))) continue;
+          questions.push(makeOtpQuestion(p));
+        }
+
+        // A later transaction alert resolves an open question.
+        questions = questions.map((q) => {
+          if (q.status !== 'open') return q;
+          const otp = allParsed.find((p) => p.id === q.id);
+          const match = otp ? allParsed.find((e) => otpMatchesEvent(otp, e)) : undefined;
+          return match ? { ...q, status: 'resolved', resolvedBy: match.id } : q;
+        });
+
+        // Answers given from the OTP reminder notification (native side) are
+        // applied last: a question already resolved by a captured transaction
+        // needs no answer, and one that exists gets the full card details.
+        for (const ans of otpAnswers) {
+          const idx = questions.findIndex((q) => q.id === ans.id);
+          if (idx >= 0) {
+            if (questions[idx].status === 'resolved') continue;
+            questions[idx] = {
+              ...questions[idx],
+              answer: ans.answer,
+              answeredAt: Date.now(),
+              status: ans.answer === 'yes' ? 'answered' : 'resolved',
+            };
+            continue;
+          }
+          const otp = allParsed.find((p) => p.id === ans.id);
+          if (otp && allParsed.some((e) => otpMatchesEvent(otp, e))) continue;
+          questions.push({
+            id: ans.id,
+            issuer: otp?.issuer ?? null,
+            bankKey: otp?.bankKey ?? null,
+            cardLast4: otp?.cardLast4 ?? null,
+            at: otp?.receivedAt ?? Date.now(),
+            status: ans.answer === 'yes' ? 'answered' : 'resolved',
+            answer: ans.answer,
+            answeredAt: Date.now(),
+          });
+        }
+
+        // Pending entries are never dropped by the cap below: the inbox is a
+        // review log, and silently losing an un-reviewed message is worse
+        // than a longer queue.
+        const merged = [...state.smsInbox, ...freshEntries];
+        let inbox = merged;
+        if (merged.length > 400) {
+          let excess = merged.length - 400;
+          inbox = merged.filter((e) => {
+            if (excess <= 0) return true;
+            if (e.status === 'pending' || e.status === 'needs_review') return true;
+            excess -= 1;
+            return false;
+          });
+        }
+        set({
+          smsInbox: inbox,
+          otpQuestions: questions,
+        });
+
+        // A native "Yes" answer means the payment went through but no alert
+        // was captured: open the review row so the amount can be filled in.
+        for (const ans of otpAnswers) {
+          if (ans.answer !== 'yes') continue;
+          const q = get().otpQuestions.find((x) => x.id === ans.id);
+          if (q?.status === 'answered') get().answerOtpQuestion(ans.id, 'yes');
+        }
+
+        // Confident messages apply themselves; the rest wait in the inbox.
+        // A statement/reminder is never money movement, so it never applies
+        // itself (it would otherwise create a spend for the bill amount).
+        for (const entry of freshEntries) {
+          const kind = entry.parsed.kind;
+          if (
+            entry.parsed.confidence === 'high' &&
+            kind !== 'otp' && kind !== 'declined' && kind !== 'unknown' && kind !== 'statement'
+          ) {
+            get().applySmsEntry(entry.id, undefined, userId);
+          }
+        }
+        return freshEntries.length;
+      },
+
+      applySmsEntry: (id, patch, userId) => {
+        const entry = get().smsInbox.find((e) => e.id === id);
+        if (!entry || entry.status === 'applied' || entry.status === 'ignored') return;
+
+        // Money received back from someone: settle their lent entry instead
+        // of touching a card.
+        if (patch?.receivableId) {
+          const rec = get().receivables.find((r) => r.id === patch.receivableId);
+          if (!rec) return;
+          const amountPaise = patch.amountPaise ?? entry.parsed.amountPaise ?? 0;
+          if (amountPaise <= 0) return;
+          get().markReceivablePayment(rec.id, amountPaise, userId);
+          set((s) => ({
+            smsInbox: s.smsInbox.map((e) =>
+              e.id === id
+                ? {
+                    ...e,
+                    status: 'applied',
+                    note: `Settled · ${rec.personName}`,
+                    applied: {
+                      receivableId: rec.id,
+                      previousReceivablePaidAmount: rec.paidAmount,
+                      previousReceivableStatus: rec.status,
+                    },
+                  }
+                : e),
+            otpQuestions: resolveOtpDraft(s.otpQuestions, id),
+          }));
+          return;
+        }
+
+        const merged: ParsedCardSms = {
+          ...entry.parsed,
+          amountPaise: patch?.amountPaise ?? entry.parsed.amountPaise,
+          merchant: patch?.merchant !== undefined ? patch.merchant : entry.parsed.merchant,
+          kind: patch?.kind ?? entry.parsed.kind,
+          eventDate: patch?.eventDate ?? entry.parsed.eventDate,
+        };
+
+        // Balance alerts update a bank account; everything else a card.
+        // A bank A/c message can never fall through to a credit card.
+        const accountPlan = planAccountSmsApplication(
+          merged, get().accounts, patch?.accountId, patch?.amountPaise,
+        );
+        const plan = accountPlan
+          ? null
+          : planSmsApplication(merged, get().cards, get().transactions, patch?.cardId);
+
+        if (!plan && !accountPlan) {
+          set((s) => ({
+            smsInbox: s.smsInbox.map((e) =>
+              e.id === id ? { ...e, status: 'needs_review' } : e),
+          }));
+          return;
+        }
+
+        if (accountPlan) {
+          const previousAccountAmount = accountPlan.account.amount;
+          get().editAccountBalance(accountPlan.account.id, accountPlan.balancePaise, userId);
+          set((s) => ({
+            smsInbox: s.smsInbox.map((e) =>
+              e.id === id
+                ? {
+                    ...e,
+                    status: 'applied',
+                    applied: { accountId: accountPlan.account.id, previousAccountAmount },
+                  }
+                : e),
+            otpQuestions: resolveOtpDraft(s.otpQuestions, id),
+          }));
+          return;
+        }
+        if (!plan) return;
+
+        const previousCard = cardSnapshot(plan.card);
+        let transactionId: string | undefined;
+        if (plan.transaction) transactionId = get().addTransaction(plan.transaction, userId);
+        get().editCard(plan.card.id, plan.next, userId);
+        set((s) => ({
+          smsInbox: s.smsInbox.map((e) =>
+            e.id === id
+              ? { ...e, status: 'applied', applied: { cardId: plan.card.id, transactionId, previousCard } }
+              : e),
+          // Saving (or ignoring) an OTP follow-up draft closes its question.
+          otpQuestions: resolveOtpDraft(s.otpQuestions, id),
+        }));
+      },
+
+      ignoreSmsEntry: (id) =>
+        set((s) => ({
+          smsInbox: s.smsInbox.map((e) => (e.id === id ? { ...e, status: 'ignored' } : e)),
+          otpQuestions: resolveOtpDraft(s.otpQuestions, id),
+        })),
+
+      undoSmsEntry: (id, userId) => {
+        const entry = get().smsInbox.find((e) => e.id === id);
+        if (!entry?.applied) return;
+        if (entry.applied.transactionId) {
+          get().deleteTransaction(entry.applied.transactionId, userId);
+        }
+        if (entry.applied.cardId && entry.applied.previousCard) {
+          get().editCard(entry.applied.cardId, entry.applied.previousCard, userId);
+        }
+        if (entry.applied.accountId && entry.applied.previousAccountAmount != null) {
+          get().editAccountBalance(entry.applied.accountId, entry.applied.previousAccountAmount, userId);
+        }
+        if (entry.applied.receivableId && entry.applied.previousReceivablePaidAmount != null) {
+          get().editReceivable(
+            entry.applied.receivableId,
+            {
+              paidAmount: entry.applied.previousReceivablePaidAmount,
+              status: entry.applied.previousReceivableStatus,
+            },
+            userId,
+          );
+        }
+        set((s) => ({
+          smsInbox: s.smsInbox.map((e) =>
+            e.id === id ? { ...e, status: 'ignored', applied: undefined, note: 'Undone' } : e),
+        }));
+      },
+
+      answerOtpQuestion: (id, answer) => {
+        const question = get().otpQuestions.find((q) => q.id === id);
+        if (!question) return;
+        set((s) => ({
+          otpQuestions: s.otpQuestions.map((q) =>
+            q.id === id
+              ? {
+                  ...q,
+                  answer,
+                  answeredAt: Date.now(),
+                  status: answer === 'yes' ? 'answered' : 'resolved',
+                }
+              : q),
+        }));
+        if (answer !== 'yes') return;
+        // "It went through" but no transaction alert was captured: open a
+        // review row so the amount/merchant can be filled in.
+        const draftId = `otp_${id}`;
+        if (get().smsInbox.some((e) => e.id === draftId)) return;
+        const parsed: ParsedCardSms = {
+          id: draftId, source: 'sms', sender: 'OTP', receivedAt: question.at,
+          issuer: question.issuer, bankKey: question.bankKey, cardLast4: question.cardLast4,
+          accountLast4: null,
+          kind: 'spend', amountPaise: null, merchant: null,
+          eventDate: new Date(question.at).toISOString().slice(0, 10),
+          refId: null,
+          availableLimitPaise: null, availableBalancePaise: null,
+          billAmountPaise: null, minimumDuePaise: null, dueDate: null,
+          isOtp: false, confidence: 'low', redactedBody: 'OTP confirmed by you',
+        };
+        set((s) => ({
+          smsInbox: [...s.smsInbox, {
+            id: draftId,
+            fingerprint: `otp:${id}`,
+            parsed,
+            status: 'needs_review',
+            createdAt: new Date().toISOString(),
+            note: 'Enter the amount from the OTP payment',
+          }],
+        }));
+      },
     }),
     {
-      // v16 — onboarding was removed. Existing installs are carried forward
-      // from v15 (or v14) with the legacy keys stripped; no local data lost.
-      name: 'meridian-finance-storage-v16',
+      // v17 — SMS auto-capture inbox. Existing installs are carried forward
+      // from v16 (or older) with the new lists defaulted; no local data lost.
+      name: 'meridian-finance-storage-v17',
       storage: financeStorage,
-      version: 16,
+      version: 17,
       migrate: migrateFinancePersisted,
     }
   )
@@ -1096,25 +2484,27 @@ export async function seedFixedExpenseFixesV3(userId?: string): Promise<void> {
     for (const f of fixedExpenses) {
       const name = (f.name || '').toLowerCase();
       const isFirst = FIRST_OF_MONTH_KEYS.some((k) => name.includes(k));
-      const patch: Record<string, unknown> = {};
+      // Local patch uses camelCase fields; the cloud payload is built from
+      // the merged local row via fixedExpenseRow (full row, snake_case).
+      const localPatch: Partial<FixedExpense> = {};
       if (isFirst && f.billingDay !== 1) {
-        patch.billing_day = 1;
+        localPatch.billingDay = 1;
       }
       if (isFirst) {
         const due = nextDayOfMonth(1);
         if (new Date(f.dueDate).getTime() !== due.getTime()) {
-          patch.due_date = due.toISOString();
+          localPatch.dueDate = due.toISOString();
         }
       }
       if (name.includes('rent') && f.amount !== 1040000) {
-        patch.amount = 1040000;
+        localPatch.amount = 1040000;
       }
-      if (Object.keys(patch).length > 0) {
+      if (Object.keys(localPatch).length > 0) {
         const idx = fixedExpenses.findIndex((x) => x.id === f.id);
         if (idx !== -1) {
-          fixedExpenses[idx] = { ...fixedExpenses[idx], ...patch };
+          fixedExpenses[idx] = { ...fixedExpenses[idx], ...localPatch };
+          changes.push({ id: f.id, action: 'update', data: fixedExpenseRow(fixedExpenses[idx], userId) });
         }
-        changes.push({ id: f.id, action: 'update', data: { id: f.id, ...patch } });
       }
     }
 
@@ -1177,6 +2567,7 @@ const SCHEDULE_V4_AMOUNTS: Array<{ matchKeys: string[]; amount: number }> = [
   { matchKeys: ['mid cap', 'midcap'], amount: 50000 },   // HDFC Mid Cap → ₹500
   { matchKeys: ['small cap'], amount: 50000 },           // HDFC Small Cap → ₹500
   { matchKeys: ['motilal'], amount: 100000 },            // Motilal Oswal Green ₹500 → ₹1,000
+  { matchKeys: ['electricity'], amount: 26400 },         // Electricity Bill default → ₹264 (still editable monthly)
 ];
 
 /**
@@ -1486,6 +2877,20 @@ export async function applyScheduledFixedExpenseChanges(userId?: string): Promis
   try {
     const scheduleFlag = await AsyncStorage.getItem(FIXED_EXPENSE_SCHEDULE_V4_FLAG);
     if (scheduleFlag !== 'pending') return;
+    // Edelweiss parked-state repair (immediate + idempotent): rows seeded
+    // before startsOn existed carry lastPaidMonth '2026-12', which rendered
+    // as "Paid" all December. Convert the sentinel to a real startsOn so
+    // the SIP reads as starting 2027-01-01 — it was never paid in December.
+    {
+      const edel0 = useFinanceStore.getState().fixedExpenses.find((f) => (f.name || '').toLowerCase().includes('edelweiss'));
+      if (edel0 && edel0.lastPaidMonth === '2026-12' && !edel0.startsOn) {
+        const repaired: FixedExpense = { ...edel0, lastPaidMonth: '', startsOn: '2027-01-01T00:00:00.000Z' };
+        useFinanceStore.setState((s) => ({
+          fixedExpenses: s.fixedExpenses.map((f) => (f.id === repaired.id ? repaired : f)),
+        }));
+        enqFlush('fixed_expenses', 'create', fixedExpenseRow(repaired, userId));
+      }
+    }
     if (istDateKey() < SCHEDULE_V4_EFFECTIVE) return;
 
     const state = useFinanceStore.getState();
@@ -1522,6 +2927,42 @@ export async function applyScheduledFixedExpenseChanges(userId?: string): Promis
       });
     }
 
+    // Edelweiss Recent IPO Fund SIP (₹1,000 from 2027-01-01): a startsOn
+    // expense — live from its start date, no sentinel to clear. Rows seeded
+    // before startsOn existed are migrated here (defensively; the repair
+    // above usually got there first). A row already paid for Jan
+    // (lastPaidMonth >= '2027-01') is never touched.
+    const edelIdx = fixedExpenses.findIndex((f) => (f.name || '').toLowerCase().includes('edelweiss'));
+    if (edelIdx !== -1) {
+      const edel = fixedExpenses[edelIdx];
+      const sentinel = edel.lastPaidMonth === '2026-12';
+      if (!edel.startsOn || sentinel) {
+        const inJan2027 = istDateKey().slice(0, 7) === '2027-01';
+        fixedExpenses[edelIdx] = {
+          ...edel,
+          startsOn: edel.startsOn ?? '2027-01-01T00:00:00.000Z',
+          lastPaidMonth: sentinel ? '' : edel.lastPaidMonth,
+          dueDate: inJan2027 ? edel.dueDate : nextDayOfMonth(1).toISOString(),
+        };
+        changes.push({ data: fixedExpenseRow(fixedExpenses[edelIdx], userId) });
+      }
+    } else {
+      const edelweiss: FixedExpense = {
+        id: `fx_edelweiss_${Math.random().toString(36).substring(2, 8)}`,
+        name: 'Edelweiss Recent IPO Fund',
+        amount: 100000,
+        billingDay: 1,
+        category: 'Investments',
+        lastPaidMonth: '',
+        startsOn: '2027-01-01T00:00:00.000Z',
+        dueDate: istDateKey().slice(0, 7) === '2027-01'
+          ? new Date(2027, 0, 1).toISOString()
+          : nextDayOfMonth(1).toISOString(),
+      };
+      fixedExpenses.push(edelweiss);
+      changes.push({ data: fixedExpenseRow(edelweiss, userId) });
+    }
+
     if (changes.length > 0) {
       useFinanceStore.setState({ fixedExpenses });
       for (const c of changes) {
@@ -1530,9 +2971,122 @@ export async function applyScheduledFixedExpenseChanges(userId?: string): Promis
       }
     }
     await AsyncStorage.setItem(FIXED_EXPENSE_SCHEDULE_V4_FLAG, 'done');
-    console.warn('[FinanceStore] Applied scheduled 2027 fixed expense changes (mid/small ₹500, motilal ₹1,000)');
+    console.warn('[FinanceStore] Applied scheduled 2027 fixed expense changes (mid/small ₹500, motilal ₹1,000, Edelweiss SIP live)');
   } catch (e) {
     console.warn('[FinanceStore] applyScheduledFixedExpenseChanges failed:', e);
+  }
+}
+
+/**
+ * Posts due card-EMI charges. For every EMI on every card, each due period
+ * (startMonth + k*frequencyMonths, capped by installmentsTotal) whose
+ * billing-day charge date has passed gets ONE transaction — deterministic
+ * id `emi_<emiId>_<YYYY-MM>`, so replays upsert instead of duplicating —
+ * and the charge lands in the card's balance/outstanding, the same totals
+ * the editable outstanding amount writes to. Idempotent: called on every
+ * finance sync, exits early when nothing is due.
+ */
+export async function applyDueCardEmis(userId?: string): Promise<void> {
+  try {
+    const state = useFinanceStore.getState();
+    const currentMonth = istDateKey().slice(0, 7);
+    const existingTxIds = new Set(state.transactions.map((t) => t.id));
+    const newTxs: Transaction[] = [];
+    const updatedCards = state.cards.map((card) => {
+      let updated = card;
+      for (const emi of card.emis ?? []) {
+        for (const period of emiDuePeriods(emi, currentMonth)) {
+          const txId = emiChargeId(emi.id, period);
+          if (existingTxIds.has(txId)) continue;
+          // The EMI's own charge day decides the date (default: billing day).
+          const chargeDate = emiChargeDate(emi, period, card.billingDay || 1);
+          if (chargeDate.getTime() > Date.now()) continue; // this period's charge hasn't happened
+          existingTxIds.add(txId);
+          newTxs.push({
+            id: txId,
+            type: 'expense',
+            amount: emi.amountPaise,
+            currency: 'INR',
+            date: chargeDate.toISOString(),
+            category: 'EMI',
+            notes: `${emi.label} — EMI (${card.name})`,
+            source: 'manual',
+            linkedCardId: card.id,
+          });
+          updated = {
+            ...updated,
+            balance: (updated.balance ?? 0) + emi.amountPaise,
+            currentOutstanding: (updated.currentOutstanding ?? 0) + emi.amountPaise,
+          };
+        }
+      }
+      return updated;
+    });
+    if (newTxs.length === 0) return;
+    useFinanceStore.setState({
+      cards: updatedCards,
+      transactions: [...newTxs, ...state.transactions],
+    });
+    for (const tx of newTxs) {
+      enqFlush('transactions', 'create', {
+        id: tx.id, type: tx.type, amount: tx.amount, currency: tx.currency,
+        date: tx.date, category: tx.category, notes: tx.notes ?? null,
+        source: tx.source, user_id: userId || null, linked_card_id: tx.linkedCardId ?? null,
+      });
+    }
+    for (const c of updatedCards) {
+      const before = state.cards.find((x) => x.id === c.id);
+      if (before && before !== c) enqFlush('credit_cards', 'update', cardToRow(c, userId));
+    }
+    console.warn(`[FinanceStore] Posted ${newTxs.length} due card EMI charge(s)`);
+  } catch (e) {
+    console.warn('[FinanceStore] applyDueCardEmis failed:', e);
+  }
+}
+
+const FIXED_EXPENSES_FIX_V5_FLAG = 'meridian-fixed-expense-fixes-v5';
+
+/**
+ * One-time seed (v5): adds the Edelweiss Recent IPO Fund SIP (₹1,000,
+ * category Investments, due on the 1st) as a monthly fixed expense. Before
+ * 2027-01-01 it is seeded parked — lastPaidMonth '2026-12' with a
+ * 2027-01-01 due date — so December forecasts and reminders ignore it; it
+ * goes live on 1 Jan 2027 when applyScheduledFixedExpenseChanges clears the
+ * parked month. If first run on/after 2027-01-01 it is created active.
+ * Runs AFTER the cloud pull and enqueues the full row to Supabase; guarded
+ * by its own AsyncStorage flag and by name, so it never duplicates or
+ * overwrites an existing row.
+ */
+export async function seedFixedExpenseFixesV5(userId?: string): Promise<void> {
+  try {
+    const flag = await AsyncStorage.getItem(FIXED_EXPENSES_FIX_V5_FLAG);
+    if (flag === 'done') return;
+
+    const state = useFinanceStore.getState();
+    const exists = state.fixedExpenses.some((f) =>
+      (f.name || '').toLowerCase().includes('edelweiss')
+    );
+    if (!exists) {
+      const parked = istDateKey() < SCHEDULE_V4_EFFECTIVE;
+      const edelweiss: FixedExpense = {
+        id: `fx_edelweiss_${Math.random().toString(36).substring(2, 8)}`,
+        name: 'Edelweiss Recent IPO Fund',
+        amount: 100000, // ₹1,000
+        billingDay: 1,
+        category: 'Investments',
+        // Not paid in December — it starts 2027-01-01 (startsOn, not a
+        // fake paid month).
+        lastPaidMonth: '',
+        startsOn: parked ? '2027-01-01T00:00:00.000Z' : undefined,
+        dueDate: parked ? new Date(2027, 0, 1).toISOString() : nextDayOfMonth(1).toISOString(),
+      };
+      useFinanceStore.setState((s) => ({ fixedExpenses: [...s.fixedExpenses, edelweiss] }));
+      enqFlush('fixed_expenses', 'create', fixedExpenseRow(edelweiss, userId));
+      console.warn('[FinanceStore] Seeded Edelweiss Recent IPO Fund SIP ₹1,000 (due 1st monthly, from 2027-01-01)');
+    }
+    await AsyncStorage.setItem(FIXED_EXPENSES_FIX_V5_FLAG, 'done');
+  } catch (e) {
+    console.warn('[FinanceStore] seedFixedExpenseFixesV5 failed:', e);
   }
 }
 

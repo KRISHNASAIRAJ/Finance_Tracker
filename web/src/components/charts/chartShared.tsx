@@ -13,7 +13,7 @@ export function AxisTooltip({ active, payload, label, formatter }: any) {
   if (!active || !payload?.length) return null
   return (
     <div style={tooltipStyle} className="chart-tip px-3 py-2">
-      {label != null && String(label) !== '' && <p className="mb-1 text-[#8E8E96]">{label}</p>}
+      {label != null && String(label) !== '' && <p className="mb-1 text-text-dim">{label}</p>}
       {payload.map((p: any, i: number) => (
         <p key={i} className="tnum" style={{ color: p.color ?? p.payload?.fill ?? p.stroke }}>
           {p.name ? `${p.name}: ` : ''}

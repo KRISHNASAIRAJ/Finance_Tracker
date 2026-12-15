@@ -2,6 +2,7 @@
  * DietViewerScreen — Static weekly diet plan viewer with per-day meal timings.
  */
 
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React from 'react';
 import {
   StyleSheet,
@@ -10,12 +11,11 @@ import {
   SafeAreaView,
   ScrollView,
   TouchableOpacity,
-  Platform,
-  StatusBar,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { tc, ts, tr, card } from '../../../shared/theme/tracend';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
+import { MealHeader } from '../components/MealUI';
 
 const DAYS = [
   { day: 'Monday', tag: 'Non-veg · chicken', veg: false, meals: [
@@ -83,6 +83,50 @@ const DAYS = [
   ]},
 ];
 
+// ── Lunchbox repetition (EDIT ME) ──────────────────────────────────────
+// Each weekday's packed lunch + office lunch is a reusable "lunchbox"
+// variant. To repeat a lunchbox on other days, point those weekdays at the
+// same variant key below (e.g. Tuesday: 'Monday' cooks Monday's lunchbox).
+// Variant texts are seeded from the days above — edit them here directly,
+// or add a brand-new variant { packed, office } and assign it.
+export const LUNCHBOX_VARIANTS: Record<string, { packed: string; office: string }> = Object.fromEntries(
+  DAYS.map((d) => [
+    d.day,
+    {
+      packed: d.meals.find((m) => m.label === 'Lunch, packed')?.detail ?? '',
+      office: d.meals.find((m) => m.label.startsWith('Lunch (at office)'))?.detail ?? '',
+    },
+  ])
+);
+
+export const LUNCHBOX_ASSIGNMENTS: Record<string, string> = {
+  Monday: 'Monday',
+  Tuesday: 'Tuesday',
+  Wednesday: 'Wednesday',
+  Thursday: 'Thursday',
+  Friday: 'Friday',
+  Saturday: 'Saturday',
+  Sunday: 'Sunday',
+};
+
+/** DAYS with each day's lunchbox slots replaced by its assigned variant. */
+const DIET_DAYS = DAYS.map((day) => {
+  const sourceDay = LUNCHBOX_ASSIGNMENTS[day.day] ?? day.day;
+  const box = LUNCHBOX_VARIANTS[sourceDay];
+  if (!box) return day;
+  return {
+    ...day,
+    lunchboxFrom: sourceDay,
+    meals: day.meals.map((m) =>
+      m.label === 'Lunch, packed'
+        ? { ...m, detail: box.packed }
+        : m.label.startsWith('Lunch (at office)')
+          ? { ...m, detail: box.office }
+          : m
+    ),
+  };
+});
+
 const GROCERY = [
   { title: 'Grains & batters', items: ['Rice (sona masuri/basmati)', 'Ragi flour (have it)', 'Wheat flour (chapati/paratha)', 'Oats (rolled)', 'Moong dal, urad dal', 'Sourdough / multigrain / milk bread'] },
   { title: 'Proteins', items: ['Eggs', 'Chicken (local store, any day)', 'Fish / prawns (alternate weekends)', 'Paneer', 'Mushroom', 'Sprouts (moong/chana)', 'Potatoes (for aloo-paneer paratha)', 'Comix plant protein'] },
@@ -101,20 +145,10 @@ const NOTES = [
 ];
 
 export default function DietViewerScreen() {
-  const navigation = useNavigation();
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color={tc.action} />
-        </TouchableOpacity>
-        <View style={styles.appBarCenter}>
-          <Text style={styles.appBarTitle}>Project 65</Text>
-          <Text style={styles.appBarSubtitle}>a build plan, not a diet.</Text>
-        </View>
-        <View style={{ width: 40 }} />
-      </View>
+      <MealHeader title="Project 65" subtitle="A build plan, not a diet" />
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {/* Hero Stats */}
@@ -192,11 +226,14 @@ export default function DietViewerScreen() {
         {/* 04 7-Day Rotation */}
         <Text style={styles.sectionLabel}>04  7-DAY ROTATION</Text>
         <Text style={styles.cardNote}>Breakfast and lunch are cooked together in the morning. For chicken/fish days, marinate one bigger batch at once — airfry half for the lunch tiffin, and airfry the rest fresh in the evening for dinner, since you\'re fine airfrying at night. For the two veg days, the dal/curry is made as a double batch in the morning and simply reheated at dinner. Either way, evenings only need 10–15 minutes: a fresh dosa or chapati plus whichever protein is on deck. Chicken is used through the week since it\'s available daily; fish/prawns only show up on Saturday, on alternate weekends — swap in chicken on the off weeks. Wed & Thu are vegetarian, dal is mandatory once (Wed, as a leafy-green pappu), and Greek yoghurt is the only dairy used — no curd or buttermilk anywhere. Sat & Sun dinners can be cooked fresh in the evening too, since you have more time on weekends.</Text>
-        {DAYS.map((day) => (
+        {DIET_DAYS.map((day) => (
           <View key={day.day} style={styles.dayCard}>
             <View style={[styles.dayHead, day.veg && styles.dayHeadVeg]}>
-              <Text style={styles.dayName}>{day.day}</Text>
-              <Text style={[styles.dayTag, day.veg && styles.dayTagVeg]}>{day.tag}</Text>
+              <Text style={[styles.dayName, day.veg && styles.dayNameVeg]}>{day.day}</Text>
+              <Text style={[styles.dayTag, day.veg && styles.dayTagVeg]}>
+                {day.tag}
+                {'lunchboxFrom' in day && day.lunchboxFrom !== day.day ? ` · ${day.lunchboxFrom} lunchbox` : ''}
+              </Text>
             </View>
             {day.meals.map((meal, i) => (
               <View key={i} style={styles.mealRow}>
@@ -241,7 +278,7 @@ export default function DietViewerScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: tc.canvas, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0 },
+  container: { flex: 1, backgroundColor: tc.canvas, paddingTop: STATUS_BAR_TOP_INSET },
   appBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', height: 64, paddingHorizontal: ts.gutter, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: tc.border },
   appBarCenter: { alignItems: 'center' },
   appBarTitle: { fontSize: 17, fontWeight: '700', color: tc.textPrimary, letterSpacing: -0.3 },
@@ -250,13 +287,21 @@ const styles = StyleSheet.create({
   scroll: { padding: ts.gutter, gap: 16, paddingBottom: 48 },
 
   // Stats
-  statsCard: { flexDirection: 'row', flexWrap: 'wrap', ...card, padding: 12, gap: 0 },
+  statsCard: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    ...card,
+    backgroundColor: IS_LIGHT ? tc.cardBlack : tc.surface,
+    borderColor: IS_LIGHT ? tc.cardBlack : tc.border,
+    padding: 12,
+    gap: 0,
+  },
   statItem: { width: '33.33%', alignItems: 'center', paddingVertical: 10 },
   statValContainer: { flexDirection: 'row', alignItems: 'baseline' },
-  statVal: { fontSize: 20, fontWeight: '700', color: tc.textPrimary },
-  statUnit: { fontSize: 11, fontWeight: '500', color: tc.textSecondary },
-  statLabel: { fontSize: 9, color: tc.textSecondary, fontWeight: '600', marginTop: 2 },
-  statSmallLabel: { fontSize: 8, color: tc.attention, fontWeight: '500', marginTop: 1 },
+  statVal: { fontSize: 20, fontWeight: '700', color: IS_LIGHT ? '#FFFFFF' : tc.textPrimary },
+  statUnit: { fontSize: 11, fontWeight: '500', color: IS_LIGHT ? 'rgba(255,255,255,0.6)' : tc.textSecondary },
+  statLabel: { fontSize: 9, color: IS_LIGHT ? 'rgba(255,255,255,0.6)' : tc.textSecondary, fontWeight: '600', marginTop: 2 },
+  statSmallLabel: { fontSize: 8, color: IS_LIGHT ? 'rgba(255,255,255,0.55)' : tc.attention, fontWeight: '500', marginTop: 1 },
 
   // Section label
   sectionLabel: { fontSize: 10, fontWeight: '700', color: tc.textSecondary, letterSpacing: 0.8, marginTop: 4 },
@@ -289,9 +334,10 @@ const styles = StyleSheet.create({
 
   // Day cards
   dayCard: { borderRadius: tr.DEFAULT, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: tc.border },
-  dayHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 12, backgroundColor: '#233B20' },
-  dayHeadVeg: { backgroundColor: '#7C9473' },
+  dayHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 12, backgroundColor: IS_LIGHT ? tc.cardBlack : '#233B20' },
+  dayHeadVeg: { backgroundColor: IS_LIGHT ? '#E4EBDD' : '#7C9473' },
   dayName: { fontSize: 15, fontWeight: '700', color: '#FAF7EF' },
+  dayNameVeg: { color: IS_LIGHT ? '#22331E' : '#FAF7EF' },
   dayTag: { fontSize: 9, fontWeight: '600', color: '#FAF7EF', backgroundColor: 'rgba(255,255,255,0.12)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: tr.full, letterSpacing: 0.3 },
   dayTagVeg: { color: '#233B20', backgroundColor: 'rgba(35,59,32,0.1)' },
   mealRow: { flexDirection: 'row', backgroundColor: tc.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: tc.border },
@@ -305,7 +351,7 @@ const styles = StyleSheet.create({
   groceryCol: { width: 190 },
   groceryTitle: { fontSize: 10, fontWeight: '700', color: tc.amber, letterSpacing: 0.6, marginBottom: 8, paddingBottom: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: tc.border },
   groceryItem: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: tc.border },
-  groceryBullet: { width: 7, height: 7, borderWidth: 1.5, borderColor: '#33512E', borderRadius: 2 },
+  groceryBullet: { width: 7, height: 7, borderWidth: 1.5, borderColor: IS_LIGHT ? '#5B7A52' : '#33512E', borderRadius: 2 },
   groceryText: { fontSize: 12, color: tc.textSecondary },
 
   // Notes

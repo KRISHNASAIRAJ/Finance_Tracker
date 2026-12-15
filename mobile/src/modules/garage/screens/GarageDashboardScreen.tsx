@@ -36,6 +36,8 @@ import { useGarageStore, getNextServiceInfo, isGeneralService, type FuelFill } f
 import { GarageStackParamList } from '../../../navigation/RootNavigator';
 import { useGarageSync } from '../hooks/useGarageSync';
 import { processSyncQueue } from '../../../services/syncQueue';
+import { useAuth } from '../../../services/AuthProvider';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 type NavigationProp = NativeStackNavigationProp<GarageStackParamList, 'GarageDashboard'>;
 
@@ -62,6 +64,7 @@ export function getStationIcon(station?: string) {
 export default function GarageDashboardScreen() {
   const navigation = useNavigation<NavigationProp>();
   const { vehicles, fills, maintenance, addVehicle, editVehicle, deleteVehicle } = useGarageStore();
+  const { user } = useAuth();
   const { pullFromCloud } = useGarageSync();
 
   const [selectedVehicle, setSelectedVehicle] = useState<string | undefined>(vehicles[0]);
@@ -235,6 +238,7 @@ export default function GarageDashboardScreen() {
         </PressScale>
       }
     >
+
       {/* Header — drawer trigger, title, vehicle picker */}
       <Rise index={0}>
         <View style={styles.topBar}>
@@ -360,6 +364,8 @@ export default function GarageDashboardScreen() {
             onPress={() => navigation.navigate('AllFuelFills')}
             scale={0.95}
             accessibilityLabel="Open fuel fills"
+            wrapStyle={styles.tilePressable}
+            style={styles.tilePressable}
           >
             <Card style={styles.tileCard}>
               <IconTile icon="water-outline" color={mc.sky} size={32} radius={11} />
@@ -382,6 +388,8 @@ export default function GarageDashboardScreen() {
             onPress={() => navigation.navigate('AllMaintenance')}
             scale={0.95}
             accessibilityLabel="Open service logs"
+            wrapStyle={styles.tilePressable}
+            style={styles.tilePressable}
           >
             <Card style={styles.tileCard}>
               <IconTile icon="construct-outline" color={mc.violet} size={32} radius={11} />
@@ -406,6 +414,8 @@ export default function GarageDashboardScreen() {
             onPress={() => navigation.navigate('VehicleSpend')}
             scale={0.95}
             accessibilityLabel="Open cost breakdown"
+            wrapStyle={styles.tilePressable}
+            style={styles.tilePressable}
           >
             <Card style={styles.tileCard}>
               <IconTile icon="cash-outline" color={mc.amber} size={32} radius={11} />
@@ -414,10 +424,28 @@ export default function GarageDashboardScreen() {
               </Text>
               <Label small>PER KM</Label>
               <Text style={[styles.tileActionText, { color: mc.amber }]}>Breakdown</Text>
+              {/* Spacer matching the "+ Add" row on the fuel/service tiles so
+                  all three cards are the same height with aligned footers. */}
+              <View style={styles.tileActionSpacer} />
             </Card>
           </PressScale>
         </Rise>
       </View>
+
+      {/* Vehicle reports (registered screen that had no entry point) */}
+      <Rise index={5}>
+        <PressScale onPress={() => navigation.navigate('VehicleReports')} scale={0.98}>
+          <Card>
+            <View style={styles.rowBetween}>
+              <Label>VEHICLE REPORTS</Label>
+              <Ionicons name="chevron-forward" size={16} color={mc.textDim} />
+            </View>
+            <Text style={[styles.tileActionText, { marginTop: 4, color: mc.textDim }]}>
+              Mileage, spend and service trends
+            </Text>
+          </Card>
+        </PressScale>
+      </Rise>
 
       {/* Next service */}
       <Rise index={5}>
@@ -515,7 +543,7 @@ export default function GarageDashboardScreen() {
       <Modal
         visible={showVehicleModal}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setShowVehicleModal(false)}
       >
         <View style={styles.modalOverlay}>
@@ -534,7 +562,7 @@ export default function GarageDashboardScreen() {
               <TouchableOpacity
                 style={styles.deleteBtn}
                 onPress={() => {
-                  deleteVehicle(editingVehicleName);
+                  deleteVehicle(editingVehicleName, user?.id);
                   if (selectedVehicle === editingVehicleName) {
                     setSelectedVehicle(vehicles.find((v: string) => v !== editingVehicleName) || '');
                   }
@@ -563,7 +591,7 @@ export default function GarageDashboardScreen() {
                     return;
                   }
                   if (editingVehicleName && name !== editingVehicleName) {
-                    editVehicle(editingVehicleName, name);
+                    editVehicle(editingVehicleName, name, user?.id);
                     if (selectedVehicle === editingVehicleName) {
                       setSelectedVehicle(name);
                     }
@@ -572,7 +600,7 @@ export default function GarageDashboardScreen() {
                       alert('Vehicle already exists');
                       return;
                     }
-                    addVehicle(name);
+                    addVehicle(name, user?.id);
                     setSelectedVehicle(name);
                   }
                   setShowVehicleModal(false);
@@ -632,7 +660,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 6,
-    shadowColor: '#EB0028',
+    shadowColor: (IS_LIGHT ? '#FF4B1F' : '#EB0028'),
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.4,
     shadowRadius: 12,
@@ -737,10 +765,17 @@ const styles = StyleSheet.create({
   tileCell: {
     flex: 1,
   },
+  tilePressable: {
+    flex: 1,
+  },
   tileCard: {
     flex: 1,
     gap: 6,
     paddingVertical: 12,
+    justifyContent: 'flex-start',
+  },
+  tileActionSpacer: {
+    height: 16,
   },
   tileValue: {
     fontSize: 17,

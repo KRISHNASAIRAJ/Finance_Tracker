@@ -1,4 +1,4 @@
-﻿/**
+/**
  * PayzappWalletScreen — tracks Payzapp wallet loads.
  *
  * Restyled to the Meridian v2 reference: the month's total, a real
@@ -31,10 +31,12 @@ import {
   PressScale,
   Rise,
   Screen,
+  Slider,
 } from '../../../shared/components/meridian';
 import { useFinanceStore, Transaction } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { styles } from './PayzappWalletScreen.styles';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 
 const formatCur = (paise: number) =>
   `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
@@ -98,6 +100,7 @@ export default function PayzappWalletScreen() {
 
   const [showAdd, setShowAdd] = useState(false);
   const [loadAmt, setLoadAmt] = useState('');
+  const [manualAmount, setManualAmount] = useState(false);
   const [loadDt, setLoadDt] = useState(new Date().toISOString().slice(0, 10));
   const [loadNote, setLoadNote] = useState('');
 
@@ -130,6 +133,7 @@ export default function PayzappWalletScreen() {
     }
     setShowAdd(false);
     setLoadAmt('');
+    setManualAmount(false);
     setLoadNote('');
     setLoadDt(new Date().toISOString().slice(0, 10));
   };
@@ -225,6 +229,7 @@ export default function PayzappWalletScreen() {
         <PressScale
           onPress={() => {
             setLoadAmt('');
+            setManualAmount(false);
             setLoadNote('');
             setLoadDt(new Date().toISOString().slice(0, 10));
             setShowAdd(true);
@@ -251,7 +256,17 @@ export default function PayzappWalletScreen() {
             {walletLoads.map((tx: Transaction, idx: number) => (
               <View key={tx.id} style={[styles.loadItem, idx > 0 && styles.loadItemDivider]}>
                 <View style={styles.loadDot} />
-                <View style={styles.loadMain}>
+                <PressScale
+                  style={styles.loadMain}
+                  onPress={() => {
+                    setEditing(tx);
+                    setEditAmt((tx.amount / 100).toString());
+                    setEditDt(new Date(tx.date).toISOString().slice(0, 10));
+                    setEditNote(tx.notes || '');
+                  }}
+                  scale={0.99}
+                  accessibilityLabel="Edit load"
+                >
                   <Text style={styles.loadAmt}>{formatCur(tx.amount)}</Text>
                   <Text style={styles.loadDt}>
                     {new Date(tx.date).toLocaleDateString('en-IN', {
@@ -261,20 +276,8 @@ export default function PayzappWalletScreen() {
                     {' · Manual'}
                   </Text>
                   {tx.notes ? <Text style={styles.loadNotes}>{tx.notes}</Text> : null}
-                </View>
+                </PressScale>
                 <View style={styles.loadActions}>
-                  <PressScale
-                    onPress={() => {
-                      setEditing(tx);
-                      setEditAmt((tx.amount / 100).toString());
-                      setEditDt(new Date(tx.date).toISOString().slice(0, 10));
-                      setEditNote(tx.notes || '');
-                    }}
-                    scale={0.9}
-                    accessibilityLabel="Edit load"
-                  >
-                    <Ionicons name="create-outline" size={16} color={mc.textDim} />
-                  </PressScale>
                   <PressScale
                     onPress={() => handleDelete(tx.id)}
                     scale={0.9}
@@ -293,7 +296,7 @@ export default function PayzappWalletScreen() {
       <Modal
         visible={showAdd}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setShowAdd(false)}
       >
         <View style={styles.mOverlay}>
@@ -301,15 +304,37 @@ export default function PayzappWalletScreen() {
             <Text style={styles.mTitle}>Log wallet load</Text>
             <View style={styles.inpGrp}>
               <Text style={styles.inpLabel}>AMOUNT (₹)</Text>
-              <TextInput
-                style={styles.inp}
-                value={loadAmt}
-                onChangeText={setLoadAmt}
-                keyboardType="decimal-pad"
-                placeholder="0"
-                placeholderTextColor={mc.textFaint}
-                autoFocus
-              />
+              {manualAmount ? (
+                <TextInput
+                  style={styles.inp}
+                  value={loadAmt}
+                  onChangeText={(t) => setLoadAmt(sanitizeMoneyInput(t))}
+                  keyboardType="decimal-pad"
+                  maxLength={12}
+                  placeholder="0"
+                  placeholderTextColor={mc.textFaint}
+                  autoFocus
+                />
+              ) : (
+                <>
+                  <PressScale
+                    onPress={() => setManualAmount(true)}
+                    scale={0.98}
+                    accessibilityLabel="Type the amount instead"
+                  >
+                    <Text style={styles.sliderAmount}>₹{loadAmt === '' ? '0' : loadAmt}</Text>
+                  </PressScale>
+                  <Slider
+                    value={parseFloat(loadAmt) || 0}
+                    min={0}
+                    max={100000}
+                    step={100}
+                    onChange={(v) => setLoadAmt(v > 0 ? String(v) : '')}
+                    accessibilityLabel="Wallet load amount"
+                  />
+                  <Text style={styles.sliderHint}>Slide to choose · tap the amount to type it</Text>
+                </>
+              )}
             </View>
             <View style={styles.inpGrp}>
               <Text style={styles.inpLabel}>DATE</Text>
@@ -347,7 +372,7 @@ export default function PayzappWalletScreen() {
       <Modal
         visible={!!editing}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setEditing(null)}
       >
         <View style={styles.mOverlay}>
@@ -358,8 +383,9 @@ export default function PayzappWalletScreen() {
               <TextInput
                 style={styles.inp}
                 value={editAmt}
-                onChangeText={setEditAmt}
+                onChangeText={(t) => setEditAmt(sanitizeMoneyInput(t))}
                 keyboardType="decimal-pad"
+                  maxLength={12}
                 placeholderTextColor={mc.textFaint}
                 autoFocus
               />

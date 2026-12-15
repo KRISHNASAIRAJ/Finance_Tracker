@@ -9,11 +9,11 @@
 ## Quick Start Checklist for Every Session
 
 1. **Read `AGENTS.md`** — understand current phase and repo structure
-2. **Read `BOUNDARIES.md`** — know what you must NOT do before writing code
-3. **Read `DESIGN.md`** — before implementing ANY screen or UI component
+2. **Read `docs/BOUNDARIES.md`** — know what you must NOT do before writing code
+3. **Read `docs/DESIGN.md`** — before implementing ANY screen or UI component
 4. **Check the current phase** in `AGENTS.md` Section 3 — only work within the active phase
-5. **Read `SAFETY.md`** before touching anything in `supabase/functions/`
-6. **Read `ARCHITECTURE.md`** for data models — source of truth for all table schemas
+5. **Read `docs/SAFETY.md`** before touching anything in `supabase/functions/`
+6. **Read `docs/ARCHITECTURE.md`** for data models — source of truth for all table schemas
 
 ---
 
@@ -52,15 +52,15 @@ Cron: pg_cron at 15:00 UTC (8:30 PM IST) refreshes prices → portfolio-snapshot
 
 ---
 
-## Critical Rules (Summary — Full List in BOUNDARIES.md)
+## Critical Rules (Summary — Full List in docs/BOUNDARIES.md)
 
 - **App name is Meridian** — use this name in all screen titles, app bar headers, and metadata
-- **Dark mode first** — implement ALL screens using dark tokens from `DESIGN.md`
+- **Dark mode first** — implement ALL screens using dark tokens from `docs/DESIGN.md`
 - **Money = paise integers always** (₹1 = 100 paise). Never floats.
 - **Never AsyncStorage for tokens** — use `react-native-keychain`
-- **Never touch `transactions` table structure** without a migration + updating `ARCHITECTURE.md`
+- **Never touch `transactions` table structure** without a migration + updating `docs/ARCHITECTURE.md`
 - **Groq API only from Edge Functions** — never from mobile/web app directly
-- **Every AI response must include disclaimer** — see `SAFETY.md` Section 4
+- **Every AI response must include disclaimer** — see `docs/SAFETY.md` Section 4
 - **Canonical screens = Meridian: prefixed in Stitch** — for screens without that prefix, use layout only and apply dark tokens
 
 ---
@@ -97,8 +97,8 @@ supabase link --project-ref rkmouoglorsnijmemmcd
 
 ## If You're Unsure
 
-1. Check `PRD.md` for product intent
-2. Check `ARCHITECTURE.md` for technical decisions
-3. Check `BOUNDARIES.md` for what's off-limits
+1. Check `docs/PRD.md` for product intent
+2. Check `docs/ARCHITECTURE.md` for technical decisions
+3. Check `docs/BOUNDARIES.md` for what's off-limits
 4. Check `ADR/ADR-008-baas-first.md` for the architecture decision
 5. If a BOUNDARY needs to change, **stop and ask** — don't work around it

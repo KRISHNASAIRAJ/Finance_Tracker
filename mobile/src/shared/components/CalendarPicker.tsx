@@ -1,9 +1,14 @@
 /**
- * CalendarPicker — the date picker (OnePlus OxygenOS).
+ * CalendarPicker — the date picker.
  *
- * A centred popup card: the selected date on top, the month grid below and
- * the month / year drill-down. It opens inside the app window — never the
- * system dialog — and it uses the same palette as the widgets.
+ * Month grid adapted from Astryx Calendar (Meta Platforms, Inc. — MIT;
+ * ui-moments astryx-calendar): fixed six-row grid, adjacent-month days
+ * muted, today ringed, selected day filled. Meridian extras kept from the
+ * previous picker: typed YYYY-MM-DD entry (tap the header date) and a
+ * month/year jump (tap the month label). Picking a day commits
+ * immediately, preserving any time-of-day carried in `selected`.
+ *
+ * Copyright (c) Meta Platforms, Inc. and affiliates — MIT License.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -17,7 +22,8 @@ import {
 import { Modal } from './KeyboardModal';
 import { Ionicons } from '@expo/vector-icons';
 
-import { op, OP_CARD_RADIUS, OP_CHIP_RADIUS } from '../theme/oneplus';
+import { tc, tr } from '../theme/tracend';
+import MonthGrid from './MonthGrid';
 
 interface CalendarPickerProps {
   visible: boolean;
@@ -28,7 +34,6 @@ interface CalendarPickerProps {
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 function pad(n: number): string {
   return n.toString().padStart(2, '0');
@@ -73,17 +78,6 @@ export default function CalendarPicker({ visible, selected, onSelect, onClose }:
     setMonth(new Date(month.getFullYear(), month.getMonth() + offset, 1));
   };
 
-  const getDays = () => {
-    const firstDay = new Date(month.getFullYear(), month.getMonth(), 1).getDay();
-    const totalDays = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-    const cells: (Date | null)[] = [];
-    for (let i = 0; i < firstDay; i++) cells.push(null);
-    for (let i = 1; i <= totalDays; i++) {
-      cells.push(new Date(month.getFullYear(), month.getMonth(), i));
-    }
-    return cells;
-  };
-
   const years = useMemo(() => {
     const current = today.getFullYear();
     const arr: number[] = [];
@@ -91,31 +85,34 @@ export default function CalendarPicker({ visible, selected, onSelect, onClose }:
     return arr;
   }, [today]);
 
-  const isSelectedDate = (d: Date) =>
-    d.getDate() === selected.getDate() &&
-    d.getMonth() === selected.getMonth() &&
-    d.getFullYear() === selected.getFullYear();
-
   const handleCommit = (d: Date) => {
     onSelect(d);
     onClose();
   };
 
-  const commitInput = () => {
-    const parsed = fromYMD(inputValue);
-    if (parsed) handleCommit(parsed);
+  /**
+   * The day grid (and the typed YYYY-MM-DD) is midnight-only, but callers such
+   * as the task form carry a chosen time-of-day in `selected`. Keep it, so
+   * picking a date never silently resets the time to 12:00 am.
+   */
+  const keepSelectedTime = (day: Date): Date => {
+    const merged = new Date(day);
+    merged.setHours(selected.getHours(), selected.getMinutes(), selected.getSeconds(), 0);
+    return merged;
   };
 
-  const isPastDate = (d: Date) => d.getTime() < today.getTime();
+  const commitInput = () => {
+    const parsed = fromYMD(inputValue);
+    if (parsed) handleCommit(keepSelectedTime(parsed));
+  };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
       <View style={styles.overlay}>
-        {/* The backdrop */}
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
         <View style={styles.card}>
-          {/* Header — the selected date */}
+          {/* Header — the selected date (tap to type YYYY-MM-DD) */}
           <View style={styles.header}>
             {inputMode ? (
               <View style={styles.inputRow}>
@@ -124,19 +121,19 @@ export default function CalendarPicker({ visible, selected, onSelect, onClose }:
                   value={inputValue}
                   onChangeText={setInputValue}
                   placeholder="YYYY-MM-DD"
-                  placeholderTextColor={op.faint}
+                  placeholderTextColor={tc.textMuted}
                   keyboardType="numbers-and-punctuation"
                   maxLength={10}
                   autoFocus
                   onSubmitEditing={commitInput}
                   onBlur={commitInput}
                 />
-                <Pressable style={styles.checkBtn} onPress={commitInput}>
-                  <Ionicons name="checkmark" size={18} color={op.white} />
+                <Pressable style={styles.checkBtn} onPress={commitInput} accessibilityLabel="Confirm typed date">
+                  <Ionicons name="checkmark" size={18} color={tc.onAction} />
                 </Pressable>
               </View>
             ) : (
-              <Pressable style={{ flex: 1 }} onPress={() => setInputMode(true)}>
+              <Pressable style={{ flex: 1 }} onPress={() => setInputMode(true)} accessibilityLabel="Type a date">
                 <Text style={styles.headerLabel}>
                   {MONTHS_SHORT[selected.getMonth()]} {selected.getFullYear()}
                 </Text>
@@ -153,69 +150,45 @@ export default function CalendarPicker({ visible, selected, onSelect, onClose }:
               style={styles.closeBtn}
               onPress={onClose}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel="Close calendar"
             >
-              <Ionicons name="close" size={20} color={op.muted} />
+              <Ionicons name="close" size={18} color={tc.textSecondary} />
             </Pressable>
           </View>
 
           <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
             {view === 'day' ? (
               <>
-                {/* Month navigation */}
+                {/* Astryx-style header: prev / centred month label / next */}
                 <View style={styles.monthNav}>
-                  <Pressable style={styles.navBtn} onPress={() => changeMonth(-1)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                    <Ionicons name="chevron-back" size={20} color={op.whiteDim} />
+                  <Pressable
+                    style={styles.navBtn}
+                    onPress={() => changeMonth(-1)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessibilityLabel="Previous month"
+                  >
+                    <Ionicons name="chevron-back" size={18} color={tc.textPrimary} />
                   </Pressable>
-                  <Pressable style={styles.monthLabelBtn} onPress={() => setView('year')}>
+                  <Pressable style={styles.monthLabelBtn} onPress={() => setView('year')} accessibilityLabel="Jump to month or year">
                     <Text style={styles.monthLabel}>
                       {MONTHS[month.getMonth()]} {month.getFullYear()}
                     </Text>
                   </Pressable>
-                  <Pressable style={styles.navBtn} onPress={() => changeMonth(1)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                    <Ionicons name="chevron-forward" size={20} color={op.whiteDim} />
+                  <Pressable
+                    style={styles.navBtn}
+                    onPress={() => changeMonth(1)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessibilityLabel="Next month"
+                  >
+                    <Ionicons name="chevron-forward" size={18} color={tc.textPrimary} />
                   </Pressable>
                 </View>
 
-                {/* The weekday header */}
-                <View style={styles.weekRow}>
-                  {WEEKDAYS.map((d, i) => (
-                    <Text key={i} style={styles.weekLabel}>
-                      {d}
-                    </Text>
-                  ))}
-                </View>
-
-                {/* The days */}
-                <View style={styles.daysGrid}>
-                  {getDays().map((day, i) => {
-                    if (!day) return <View key={i} style={styles.dayCell} />;
-                    const sel = isSelectedDate(day);
-                    const isTodayDate = day.getTime() === today.getTime();
-                    const past = isPastDate(day);
-                    return (
-                      <Pressable
-                        key={i}
-                        style={[
-                          styles.dayCell,
-                          sel && styles.dayCellSelected,
-                          isTodayDate && !sel && styles.dayCellToday,
-                        ]}
-                        onPress={() => handleCommit(day)}
-                      >
-                        <Text
-                          style={[
-                            styles.dayText,
-                            past && !sel && styles.dayTextPast,
-                            sel && styles.dayTextSelected,
-                            isTodayDate && !sel && styles.dayTextToday,
-                          ]}
-                        >
-                          {day.getDate()}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                <MonthGrid
+                  month={month}
+                  selected={selected}
+                  onDayPress={(day) => handleCommit(keepSelectedTime(day))}
+                />
               </>
             ) : (
               <View style={styles.gridList}>
@@ -279,7 +252,7 @@ export default function CalendarPicker({ visible, selected, onSelect, onClose }:
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: op.overlay,
+    backgroundColor: 'rgba(4,4,6,0.55)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 18,
@@ -288,30 +261,31 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 380,
     maxHeight: '88%',
-    backgroundColor: op.card,
-    borderRadius: OP_CARD_RADIUS,
+    backgroundColor: tc.surface,
+    borderRadius: tr.xl,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: op.hairline,
+    borderColor: tc.border,
     overflow: 'hidden',
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 18,
-    paddingTop: 18,
-    paddingBottom: 12,
+    paddingTop: 16,
+    paddingBottom: 10,
   },
   headerLabel: {
     fontSize: 10,
     fontWeight: '700',
-    letterSpacing: 1.8,
-    color: op.red,
+    letterSpacing: 1.6,
+    textTransform: 'uppercase',
+    color: tc.protein,
   },
   headerValue: {
     marginTop: 3,
     fontSize: 24,
     fontWeight: '700',
-    color: op.white,
+    color: tc.textPrimary,
     letterSpacing: -0.5,
   },
   closeBtn: {
@@ -320,7 +294,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: op.surface,
+    backgroundColor: tc.surfaceTinted,
     marginLeft: 10,
   },
   inputRow: {
@@ -334,13 +308,13 @@ const styles = StyleSheet.create({
     height: 46,
     fontSize: 18,
     fontWeight: '700',
-    color: op.white,
-    backgroundColor: op.surface,
-    borderRadius: OP_CHIP_RADIUS,
+    color: tc.textPrimary,
+    backgroundColor: tc.surfaceTinted,
+    borderRadius: tr.lg,
     paddingHorizontal: 14,
     textAlign: 'center',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: op.hairline,
+    borderColor: tc.border,
   },
   checkBtn: {
     width: 42,
@@ -348,7 +322,7 @@ const styles = StyleSheet.create({
     borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: op.red,
+    backgroundColor: tc.action,
   },
   body: {
     paddingHorizontal: 14,
@@ -356,69 +330,24 @@ const styles = StyleSheet.create({
   },
   monthNav: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 4,
+    justifyContent: 'space-between',
+    marginBottom: 8,
+    gap: 8,
   },
   navBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: op.surface,
   },
-  monthLabelBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
+  monthLabelBtn: { flex: 1, alignItems: 'center', paddingVertical: 6 },
   monthLabel: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: op.white,
-  },
-  weekRow: {
-    flexDirection: 'row',
-    paddingBottom: 4,
-  },
-  weekLabel: {
-    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    color: tc.textPrimary,
     textAlign: 'center',
-    fontSize: 10,
-    fontWeight: '700',
-    color: op.faint,
-    letterSpacing: 0.8,
-  },
-  daysGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingBottom: 6,
-  },
-  dayCell: {
-    width: '14.285%',
-    aspectRatio: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 999,
-  },
-  dayCellSelected: {
-    backgroundColor: op.red,
-  },
-  dayCellToday: {
-    borderWidth: 1,
-    borderColor: op.red,
-  },
-  dayText: {
-    fontSize: 15,
-    fontWeight: '500',
-    color: op.white,
-  },
-  dayTextPast: { color: op.faint },
-  dayTextSelected: {
-    color: op.white,
-    fontWeight: '700',
-  },
-  dayTextToday: {
-    color: op.red,
-    fontWeight: '700',
   },
   gridList: {
     flexDirection: 'row',
@@ -431,18 +360,18 @@ const styles = StyleSheet.create({
     aspectRatio: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: OP_CHIP_RADIUS,
+    borderRadius: tr.DEFAULT,
   },
   gridCellActive: {
-    backgroundColor: op.redDim,
+    backgroundColor: tc.proteinBg,
   },
   gridCellText: {
     fontSize: 14,
     fontWeight: '500',
-    color: op.white,
+    color: tc.textPrimary,
   },
   gridCellTextActive: {
-    color: op.red,
+    color: tc.protein,
     fontWeight: '700',
   },
   actions: {
@@ -452,31 +381,31 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 16,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: op.hairline,
+    borderTopColor: tc.border,
   },
   actionBtn: {
     flex: 1,
     paddingVertical: 13,
-    borderRadius: OP_CHIP_RADIUS,
+    borderRadius: tr.lg,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cancelBtn: {
-    borderWidth: 1,
-    borderColor: op.hairline,
-    backgroundColor: op.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: tc.border,
+    backgroundColor: tc.surfaceTinted,
   },
   cancelText: {
     fontSize: 14,
     fontWeight: '600',
-    color: op.whiteDim,
+    color: tc.textSecondary,
   },
   doneBtn: {
-    backgroundColor: op.red,
+    backgroundColor: tc.action,
   },
   doneText: {
     fontSize: 14,
     fontWeight: '700',
-    color: op.white,
+    color: tc.onAction,
   },
 });

@@ -1,10 +1,9 @@
-/** Undo toast for a swiped-to-delete note. Uses only Meridian motion tokens. */
-import React, { useEffect, useRef } from 'react';
-import { Animated, StyleSheet, Text } from 'react-native';
+/** Undo toast for a swiped-to-delete note. Appears instantly (no fade). */
+import React, { useEffect } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-import { mc, mr, mm } from '../../../shared/theme/meridian';
-import useReducedMotion from '../../../shared/components/meridian/useReducedMotion';
+import { mc, mr } from '../../../shared/theme/meridian';
 import PressScale from '../../../shared/components/meridian/PressScale';
 
 interface Props {
@@ -15,27 +14,19 @@ interface Props {
 }
 
 export default function UndoToast({ message, onUndo, onDone, durationMs = 4000 }: Props) {
-  const opacity = useRef(new Animated.Value(0)).current;
-  const reduced = useReducedMotion();
-
   useEffect(() => {
-    if (reduced) {
-      opacity.setValue(1);
-    } else {
-      Animated.timing(opacity, { toValue: 1, duration: mm.crossfade, useNativeDriver: true }).start();
-    }
     const timer = setTimeout(onDone, durationMs);
     return () => clearTimeout(timer);
-  }, [opacity, onDone, durationMs, reduced]);
+  }, [onDone, durationMs]);
 
   return (
-    <Animated.View style={[styles.toast, { opacity }]}>
+    <View style={styles.toast}>
       <Text style={styles.message} numberOfLines={1}>{message}</Text>
       <PressScale onPress={onUndo} scale={0.94} accessibilityLabel="Undo delete">
         <Text style={styles.undo}>Undo</Text>
       </PressScale>
       <Ionicons name="checkmark-circle" size={16} color={mc.mint} />
-    </Animated.View>
+    </View>
   );
 }
 

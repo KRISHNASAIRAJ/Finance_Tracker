@@ -14,7 +14,7 @@ import { PageHeader, Skeleton } from '../../components/ui/Shared'
 import { Card, CardBody } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Field } from '../../components/ui/Field'
-import { Modal } from '../../components/ui/Modal'
+import { Modal, ConfirmDialog } from '../../components/ui/Modal'
 import { supabase } from '../../lib/supabase'
 import { istDayKey } from '../../lib/habits'
 import { toast } from '../../components/ui/Toast'
@@ -71,43 +71,56 @@ export function MealPlannerPage() {
     return (recipes ?? []).filter((r) => r.title.toLowerCase().includes(q))
   }, [recipes, query])
 
-  const pickRecipe = (recipeId: string, title: string) => {
+  const pickRecipe = async (recipeId: string, title: string) => {
     if (!pickerFor) return
-    upsert.mutate({
-      row: { plan_date: pickerFor.date, slot: pickerFor.slot, recipe_id: recipeId, title },
-    })
-    setPickerFor(null)
-    setQuery('')
-    setCustomTitle('')
-  }
-
-  const pickCustom = () => {
-    if (!pickerFor || !customTitle.trim()) return
-    upsert.mutate({
-      row: { plan_date: pickerFor.date, slot: pickerFor.slot, recipe_id: null, title: customTitle.trim() },
-    })
-    setPickerFor(null)
-    setQuery('')
-    setCustomTitle('')
-  }
-
-  const clearSlot = (p: MealPlanRow) => {
-    if (confirm(`Clear ${p.title} from this day?`)) remove.mutate(p.id)
-  }
-
-  const markEaten = (p: MealPlanRow) => {
-    if (!p.done) {
-      upsertMealLog.mutate({
-        row: {
-          date: new Date().toISOString(),
-          meal_type: p.slot,
-          items: [],
-          notes: `Planned meal: ${p.title}${p.notes ? ` — ${p.notes}` : ''}`,
-        },
+    try {
+      await upsert.mutateAsync({
+        row: { plan_date: pickerFor.date, slot: pickerFor.slot, recipe_id: recipeId, title },
       })
-      toast.success('Logged to Meal Logger')
+      toast.success('Meal planned')
+      setPickerFor(null)
+      setQuery('')
+      setCustomTitle('')
+    } catch {
+      toast.error('Failed to plan meal')
     }
-    upsert.mutate({ row: { ...p, done: !p.done } })
+  }
+
+  const pickCustom = async () => {
+    if (!pickerFor || !customTitle.trim()) return
+    try {
+      await upsert.mutateAsync({
+        row: { plan_date: pickerFor.date, slot: pickerFor.slot, recipe_id: null, title: customTitle.trim() },
+      })
+      toast.success('Meal planned')
+      setPickerFor(null)
+      setQuery('')
+      setCustomTitle('')
+    } catch {
+      toast.error('Failed to plan meal')
+    }
+  }
+
+  const [clearingPlan, setClearingPlan] = useState<MealPlanRow | null>(null)
+  const clearSlot = (p: MealPlanRow) => setClearingPlan(p)
+
+  const markEaten = async (p: MealPlanRow) => {
+    try {
+      if (!p.done) {
+        await upsertMealLog.mutateAsync({
+          row: {
+            date: new Date().toISOString(),
+            meal_type: p.slot,
+            items: [],
+            notes: `Planned meal: ${p.title}${p.notes ? ` — ${p.notes}` : ''}`,
+          },
+        })
+      }
+      await upsert.mutateAsync({ row: { ...p, done: !p.done } })
+      if (!p.done) toast.success('Logged to Meal Logger')
+    } catch {
+      toast.error('Failed to update meal plan')
+    }
   }
 
   /** Ask the meal AI to plan tomorrow's cooking (mirrors mobile). */
@@ -177,16 +190,16 @@ export function MealPlannerPage() {
                 key={dk}
                 className={
                   isToday
-                    ? 'border-[#9B8CFF]/45 bg-[#9B8CFF]/6'
+                    ? 'border-violet/45 bg-violet/6'
                     : isTomorrow
-                      ? 'border-[#3EE6B0]/35'
+                      ? 'border-mint/35'
                       : ''
                 }
               >
                 <CardBody className="space-y-3">
                   <div className="flex items-start justify-between">
                     <div>
-                      <p className={`text-sm font-bold ${isToday ? 'text-[#9B8CFF]' : 'text-white'}`}>
+                      <p className={`text-sm font-bold ${isToday ? 'text-violet' : 'text-white'}`}>
                         {weekday}
                         {isToday && ' · TODAY'}
                         {isTomorrow && ' · TOMORROW'}
@@ -235,8 +248,8 @@ export function MealPlannerPage() {
                                 title={item.done ? 'Unmark' : 'Mark cooked + log'}
                                 className={`flex h-6 w-6 items-center justify-center rounded-full border transition-all ${
                                   item.done
-                                    ? 'border-[#3EE6B0] bg-[#3EE6B0] text-[#0A0A0C]'
-                                    : 'border-[#3EE6B0]/60 text-[#3EE6B0] hover:bg-[#3EE6B0]/10'
+                                    ? 'border-mint bg-mint text-[#0A0A0C]'
+                                    : 'border-mint/60 text-mint hover:bg-mint/10'
                                 }`}
                               >
                                 <CheckCircle2 className="h-3.5 w-3.5" />
@@ -244,7 +257,7 @@ export function MealPlannerPage() {
                               <button
                                 onClick={() => clearSlot(item)}
                                 title="Clear slot"
-                                className="flex h-6 w-6 items-center justify-center rounded-full border border-white/15 text-white/40 opacity-0 transition-all hover:text-[#FF4D66] group-hover:opacity-100"
+                                className="flex h-6 w-6 items-center justify-center rounded-full border border-white/15 text-white/40 opacity-0 transition-all hover:text-red-soft group-hover:opacity-100"
                               >
                                 <X className="h-3 w-3" />
                               </button>
@@ -280,7 +293,7 @@ export function MealPlannerPage() {
               <button
                 key={r.id}
                 onClick={() => pickRecipe(r.id, r.title)}
-                className="flex w-full items-center justify-between gap-3 rounded-lg border border-white/8 bg-white/3 px-3 py-2 text-left transition-colors hover:border-[#3EE6B0]/40 hover:bg-[#3EE6B0]/8"
+                className="flex w-full items-center justify-between gap-3 rounded-lg border border-white/8 bg-white/3 px-3 py-2 text-left transition-colors hover:border-mint/40 hover:bg-mint/8"
               >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-white/90">{r.title}</p>
@@ -288,7 +301,7 @@ export function MealPlannerPage() {
                     {r.prep_time} · {r.calories}
                   </p>
                 </div>
-                <Plus className="h-4 w-4 shrink-0 text-[#3EE6B0]" />
+                <Plus className="h-4 w-4 shrink-0 text-mint" />
               </button>
             ))}
             {filteredRecipes.length === 0 && (
@@ -314,6 +327,25 @@ export function MealPlannerPage() {
           </div>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        open={!!clearingPlan}
+        onClose={() => setClearingPlan(null)}
+        onConfirm={async () => {
+          if (!clearingPlan) return
+          try {
+            await remove.mutateAsync(clearingPlan.id)
+            toast.success('Meal cleared')
+          } catch {
+            toast.error('Failed to clear meal')
+          }
+          setClearingPlan(null)
+        }}
+        title="Clear this meal?"
+        message={`“${clearingPlan?.title ?? ''}” will be removed from this day.`}
+        confirmLabel="Clear"
+        loading={remove.isPending}
+      />
     </div>
   )
 }

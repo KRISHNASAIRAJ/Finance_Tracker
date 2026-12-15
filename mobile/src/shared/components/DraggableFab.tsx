@@ -13,6 +13,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { IS_LIGHT } from '../theme/themeMode';
+
 interface DraggableFabProps {
   icon: keyof typeof Ionicons.glyphMap;
   color: string;
@@ -117,10 +119,20 @@ const styles = StyleSheet.create({
     width: FAB_SIZE,
     height: FAB_SIZE,
     borderRadius: FAB_SIZE / 2,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    // Dark: ghost glass. Light: solid signal-orange disc (reference accent).
+    backgroundColor: IS_LIGHT ? '#FF4B1F' : 'rgba(255,255,255,0.1)',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.15)',
+    borderColor: IS_LIGHT ? 'rgba(20,19,16,0.08)' : 'rgba(255,255,255,0.15)',
     alignItems: 'center',
     justifyContent: 'center',
+    ...(IS_LIGHT
+      ? {
+          shadowColor: '#141310',
+          shadowOffset: { width: 0, height: 6 },
+          shadowOpacity: 0.22,
+          shadowRadius: 14,
+          elevation: 6,
+        }
+      : {}),
   },
 });

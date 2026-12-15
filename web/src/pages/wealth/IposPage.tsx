@@ -64,7 +64,7 @@ function ActionButton({
 }) {
   const cls =
     variant === 'primary'
-      ? 'bg-[#EB0028] text-white hover:bg-[#c90022]'
+      ? 'bg-red text-white hover:bg-[#c90022]'
       : variant === 'outline'
         ? 'border border-white/15 text-white hover:bg-white/5'
         : 'text-white/40 hover:text-white'
@@ -171,7 +171,7 @@ export function IposPage() {
             onClick={() => setFilter(f.key)}
             className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
               filter === f.key
-                ? 'bg-[#EB0028] text-white'
+                ? 'bg-red text-white'
                 : 'bg-raised text-white/40 hover:text-white'
             }`}
           >
@@ -210,7 +210,7 @@ export function IposPage() {
         groups.map((group) => (
           <div key={group.status} className="space-y-3">
             <h2 className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-white/40">
-              <ChevronRight className="h-3 w-3 text-[#EB0028]" />
+              <ChevronRight className="h-3 w-3 text-red" />
               {groupTitle(group.status)}
             </h2>
             {group.items.map((ipo) => {
@@ -228,7 +228,7 @@ export function IposPage() {
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-white/90">{ipo.name}</p>
                       <div className="mt-1 flex items-center gap-2">
-                        <span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#EB0028]">
+                        <span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-red">
                           Mainboard
                         </span>
                         {ipo.symbol && <span className="text-[10px] text-white/30">{ipo.symbol}</span>}
@@ -236,7 +236,7 @@ export function IposPage() {
                     </div>
                     <span
                       className={`shrink-0 rounded-tag px-2 py-0.5 text-[9px] font-semibold tracking-wider ${
-                        badge.hot ? 'bg-[#EB0028]/15 text-[#FF7A7A]' : 'bg-white/5 text-white/35'
+                        badge.hot ? 'bg-red/15 text-red-soft' : 'bg-white/5 text-white/35'
                       }`}
                     >
                       {badge.text}
@@ -266,7 +266,7 @@ export function IposPage() {
                         <p className="text-[9px] font-semibold uppercase tracking-widest text-white/30">
                           GMP
                         </p>
-                        <p className="mt-0.5 text-[13px] font-semibold text-[#FF7A7A]">
+                        <p className="mt-0.5 text-[13px] font-semibold text-red-soft">
                           {m!.gmp !== null
                             ? `${m!.gmp > 0 ? '+' : ''}₹${m!.gmp.toLocaleString('en-IN')}`
                             : '--'}
@@ -305,7 +305,7 @@ export function IposPage() {
                     )}
                     {decision?.status === 'applied' && (
                       <>
-                        <span className="rounded-full bg-[#EB0028] px-3 py-1 text-[10px] font-semibold text-white">
+                        <span className="rounded-full bg-red px-3 py-1 text-[10px] font-semibold text-white">
                           APPLIED · 1 LOT
                         </span>
                         {showOutcome ? (

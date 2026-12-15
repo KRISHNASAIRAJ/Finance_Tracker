@@ -3,6 +3,7 @@
  * and expiry reminders (3 & 2 days before expiry at 6 PM IST).
  */
 
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useState } from 'react';
 import {
   StyleSheet,
@@ -12,7 +13,6 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  Platform,
   StatusBar,
   Alert,
 } from 'react-native';
@@ -20,7 +20,8 @@ import { Modal } from '../../../shared/components/KeyboardModal';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 
-import { colors } from '../../../shared/theme/colors';
+import { colors } from '../../../shared/theme/colors'
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 import { spacing } from '../../../shared/theme/spacing';
 import { useOffersStore, Offer, isExpired, daysUntilExpiry } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
@@ -134,7 +135,7 @@ export default function OffersScreen() {
     const urgent = !isExp && daysLeft <= 3;
     return (
       <View key={offer.id} style={[styles.card, isExp && styles.cardExpired]}>
-        <View style={styles.cardMain}>
+        <TouchableOpacity style={styles.cardMain} activeOpacity={0.85} onPress={() => openEdit(offer)}>
           <View style={styles.titleRow}>
             <Text style={[styles.cardTitle, isExp && styles.dim]} numberOfLines={1}>
               {offer.title}
@@ -189,12 +190,9 @@ export default function OffersScreen() {
             </View>
           ) : null}
           {offer.notes ? <Text style={styles.cardNotes}>{offer.notes}</Text> : null}
-        </View>
+        </TouchableOpacity>
 
         <View style={styles.cardActions}>
-          <TouchableOpacity onPress={() => openEdit(offer)} style={{ padding: 4 }}>
-            <Ionicons name="create-outline" size={16} color={colors.primary} />
-          </TouchableOpacity>
           <TouchableOpacity onPress={() => confirmDelete(offer)} style={{ padding: 4 }}>
             <Ionicons name="trash-outline" size={16} color={colors.error} />
           </TouchableOpacity>
@@ -205,7 +203,7 @@ export default function OffersScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.background} />
+      <StatusBar barStyle={IS_LIGHT ? "dark-content" : "light-content"} backgroundColor={colors.background} />
       <View style={styles.appBar}>
         <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
@@ -380,7 +378,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   appBar: {
     flexDirection: 'row',

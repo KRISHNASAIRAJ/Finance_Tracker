@@ -14,7 +14,8 @@
 | `transactions` | Shared | Unified money event spine — ALL modules write here |
 | `credit_cards` | Finance | Credit card accounts |
 | `bank_accounts` | Finance | Bank savings/current accounts |
-| `lent_borrowed` | Finance | Person-to-person lending records |
+| `lent_borrowed` | Finance | Person-to-person lending records (+ `cashback` paise deducted via −% actions — informational, NOT included in amount/total, never in receive log — migration 0066) |
+| `receive_logs` | Finance | Append-only audit log of Receive actions on lent/borrowed: person_name, type (lent/borrowed), amount + unapplied (paise; unapplied = advance credit held), breakdown_json [{label,date,applied}], date — RLS + Realtime — migration 0065. Never deleted; union-merged on sync. |
 | `fixed_expenses` | Finance | Recurring bills and subscriptions |
 | `expected_incomes` | Finance | Expected income entries per user |
 | `user_settings` | Finance | Per-user settings (monthly budget) |

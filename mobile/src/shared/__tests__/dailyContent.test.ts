@@ -31,10 +31,10 @@ describe('dailyContent', () => {
     expect(a.text).toBe(b.text);
 
     // Verify the pick is the day-of-year modulo (stable contract).
-    // 2026-09-14 is IST day-of-year 257; 257 % 16 = 1.
+    // 2026-09-14 is IST day-of-year 257, so the pick is 257 % the list length.
     const d = new Date('2026-09-14T05:00:00Z');
     expect(dayOfYearIST(d)).toBe(257);
-    expect(quoteForDate(d).text).toBe(QUOTES[1].text);
+    expect(quoteForDate(d).text).toBe(QUOTES[257 % QUOTES.length].text);
   });
 
   it('always returns both stress techniques', () => {

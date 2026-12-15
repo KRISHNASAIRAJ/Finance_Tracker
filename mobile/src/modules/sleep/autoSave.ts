@@ -18,6 +18,7 @@ import {
   isSleepMotionAvailable,
 } from './sleepMotion';
 import { inferSleepSession, motionThreshold, movingSecondsThreshold } from './sleepInference';
+import { segmentsByLane } from './sleepStages';
 import { isSameNight } from './sleepNights';
 import { isSleepNightRangeDeleted } from './deletedNights';
 import { isDetectionDismissed } from './dismissedDetections';
@@ -68,6 +69,21 @@ export async function autoSaveLastNight(
       startTime: new Date(inferred.bedTime).toISOString(),
       endTime: new Date(inferred.wakeTime).toISOString(),
     };
+    // Persist the lane segments + any ambiguous wake on the entry itself —
+    // the widget reads them long after the 36 h motion timeline expires.
+    const stageSegments = segmentsByLane(
+      buckets,
+      Math.floor(inferred.bedTime / 60000),
+      Math.floor(inferred.wakeTime / 60000),
+      cfg.sensitivity
+    );
+    const ambiguousWake = inferred.ambiguousWake
+      ? {
+          gapStartIso: new Date(inferred.ambiguousWake.gapStartMs).toISOString(),
+          gapMinutes: inferred.ambiguousWake.gapMinutes,
+          stillEndIso: new Date(inferred.ambiguousWake.stillEndMs).toISOString(),
+        }
+      : undefined;
     const existing = state.entries.find((e) => isSameNight(e, candidate));
     if (existing) {
       // A row that started as the hourly live backup becomes the final record
@@ -84,6 +100,8 @@ export async function autoSaveLastNight(
             sleepMinutes: inferred.sleepMinutes,
             unknownMinutes: inferred.unknownMinutes,
             cutoffUsed: inferred.cutoffUsed,
+            stageSegments,
+            ambiguousWake,
             notes: 'Detected automatically (motion sensor)',
             source: 'auto-motion',
           },
@@ -105,6 +123,8 @@ export async function autoSaveLastNight(
         sleepMinutes: inferred.sleepMinutes,
         unknownMinutes: inferred.unknownMinutes,
         cutoffUsed: inferred.cutoffUsed,
+        stageSegments,
+        ambiguousWake,
         notes: 'Detected automatically (motion sensor)',
         source: 'auto-motion',
       },

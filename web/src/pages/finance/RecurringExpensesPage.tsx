@@ -20,6 +20,7 @@ export function RecurringExpensesPage() {
   const paidThisMonth = useMemo(() => {
     const paid = new Set<string>()
     for (const f of fixed ?? []) {
+      if (f.starts_on && f.starts_on.slice(0, 7) > currentMonth) continue // not started yet
       if (f.last_paid_month === currentMonth) {
         paid.add(f.id)
       } else {
@@ -35,6 +36,7 @@ export function RecurringExpensesPage() {
   const billsByDay = useMemo(() => {
     const map = new Map<number, typeof fixed>()
     for (const f of fixed ?? []) {
+      if (f.starts_on && f.starts_on.slice(0, 7) > currentMonth) continue // not started yet
       const day = f.billing_day
       if (!map.has(day)) map.set(day, [])
       map.get(day)!.push(f)
@@ -78,7 +80,7 @@ export function RecurringExpensesPage() {
                     </div>
                     <div className="text-right">
                       <p className="text-sm font-semibold text-white tnum">{paiseToRupees(f.amount)}</p>
-                      <p className={`text-[11px] ${paidThisMonth.has(f.id) ? 'text-[#3EE6B0]' : 'text-white/30'}`}>
+                      <p className={`text-[11px] ${paidThisMonth.has(f.id) ? 'text-mint' : 'text-white/30'}`}>
                         {paidThisMonth.has(f.id) ? 'Paid' : 'Unpaid'}
                       </p>
                     </div>
@@ -138,7 +140,7 @@ export function RecurringExpensesPage() {
                             <Icon className="h-3 w-3 shrink-0 text-white/30" />
                             <span className="flex-1 text-sm text-white/80">{b.name}</span>
                             <span className="text-sm font-medium text-white tnum">{paiseToRupeesCompact(b.amount)}</span>
-                            {paid && <span className="text-[10px] text-[#3EE6B0]">Paid</span>}
+                            {paid && <span className="text-[10px] text-mint">Paid</span>}
                           </div>
                         )
                       })}

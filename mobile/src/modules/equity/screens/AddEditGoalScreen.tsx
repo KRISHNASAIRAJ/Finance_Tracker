@@ -2,6 +2,7 @@
  * AddEditGoalScreen — form to create or edit an investment goal with target amount,
  * due date, and priority level.
  */
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useState } from 'react';
 import {
   StyleSheet,
@@ -11,8 +12,6 @@ import {
   ScrollView,
   TextInput,
   TouchableOpacity,
-  Platform,
-  StatusBar,
   Alert,
 } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
@@ -25,6 +24,7 @@ import { useAuth } from '../../../services/AuthProvider';
 import { queueGoalSync } from '../hooks/useEquitySync';
 import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 
 type RouteParams = {
   AddEditGoal: { goalId?: string } | undefined;
@@ -145,8 +145,9 @@ export default function AddEditGoalScreen() {
         <TextInput
           style={styles.input}
           value={target}
-          onChangeText={setTarget}
+          onChangeText={(t) => setTarget(sanitizeMoneyInput(t))}
           keyboardType="decimal-pad"
+                  maxLength={12}
           placeholder="0"
           placeholderTextColor={colors.outline}
         />
@@ -155,8 +156,9 @@ export default function AddEditGoalScreen() {
         <TextInput
           style={styles.input}
           value={current}
-          onChangeText={setCurrent}
+          onChangeText={(t) => setCurrent(sanitizeMoneyInput(t))}
           keyboardType="decimal-pad"
+                  maxLength={12}
           placeholder="0"
           placeholderTextColor={colors.outline}
         />
@@ -212,7 +214,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   scrollContent: {
     padding: spacing.containerPadding,

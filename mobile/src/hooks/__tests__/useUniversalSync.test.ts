@@ -60,7 +60,19 @@ describe('universal sync pull', () => {
     expect(events[0]).toMatchObject({ id: 'c1', name: 'Promotion', type: 'up' });
   });
 
-  it('keeps a local row that is not in the cloud', async () => {
+  it('drops a local row missing from the cloud (deleted on web)', async () => {
+    useCareerStore.setState({
+      events: [{ id: 'local-1', name: 'Local', date: '2026-11-10', type: 'balance', notes: '' }],
+    });
+    await pull('user-1');
+    const ids = useCareerStore.getState().events.map((e) => e.id);
+    expect(ids).not.toContain('local-1');
+    expect(ids).toContain('c1');
+  });
+
+  it('keeps a local-only row whose sync op is still pending', async () => {
+    const { getPendingEntityIds } = require('../../services/syncQueue');
+    (getPendingEntityIds as jest.Mock).mockResolvedValueOnce(new Set(['career_events|local-1']));
     useCareerStore.setState({
       events: [{ id: 'local-1', name: 'Local', date: '2026-11-10', type: 'balance', notes: '' }],
     });

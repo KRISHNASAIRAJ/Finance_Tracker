@@ -7,8 +7,8 @@ import { cn } from '../../lib/utils'
  * date/time/select popovers inherit `color-scheme: dark` from index.css.
  */
 const inputCls =
-  'h-11 w-full rounded-2xl border border-line-soft bg-raised px-3.5 text-sm text-[#F2F2F4] placeholder:text-[#55555C] focus:border-[#9B8CFF]/60 focus:outline-none focus:ring-2 focus:ring-[#9B8CFF]/25 transition-colors'
-const labelCls = 'block text-[11px] font-medium uppercase tracking-[1.2px] text-[#8E8E96]'
+  'h-11 w-full rounded-2xl border border-line-soft bg-raised px-3.5 text-sm text-text placeholder:text-text-ghost focus:border-violet/60 focus:outline-none focus:ring-2 focus:ring-violet/25 transition-colors'
+const labelCls = 'block text-[11px] font-medium uppercase tracking-[1.2px] text-text-dim'
 
 export const Input = forwardRef<
   HTMLInputElement,
@@ -24,7 +24,7 @@ export const Input = forwardRef<
         </label>
       )}
       <input ref={ref} id={inputId} className={cn(inputCls, className)} {...rest} />
-      {hint && <p className="text-[11px] text-[#6E6E76]">{hint}</p>}
+      {hint && <p className="text-[11px] text-text-faint">{hint}</p>}
     </div>
   )
 })
@@ -46,7 +46,7 @@ export const Textarea = forwardRef<
         ref={ref}
         id={inputId}
         className={cn(
-          'min-h-[90px] w-full rounded-2xl border border-line-soft bg-raised px-3.5 py-2.5 text-sm text-[#F2F2F4] placeholder:text-[#55555C] focus:border-[#9B8CFF]/60 focus:outline-none focus:ring-2 focus:ring-[#9B8CFF]/25 transition-colors',
+          'min-h-[90px] w-full rounded-2xl border border-line-soft bg-raised px-3.5 py-2.5 text-sm text-text placeholder:text-text-ghost focus:border-violet/60 focus:outline-none focus:ring-2 focus:ring-violet/25 transition-colors',
           className
         )}
         {...rest}
@@ -70,7 +70,7 @@ export const Select = forwardRef<
       )}
       <select ref={ref} id={inputId} className={cn(inputCls, className)} {...rest}>
         {options.map((o) => (
-          <option key={o.value} value={o.value} className="bg-[#1B1B20] text-[#F2F2F4]">
+          <option key={o.value} value={o.value} className="bg-raised text-text">
             {o.label}
           </option>
         ))}

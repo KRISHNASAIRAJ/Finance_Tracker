@@ -24,6 +24,80 @@ export const riseItem: Variants = {
   show: { opacity: 1, y: 0, transition: { duration: 0.3, ease: easeOut } },
 }
 
+/**
+ * Physics drop-in (year-wrapped style): the card falls from above with a
+ * slight tilt and a spring overshoot before settling. Use sparingly — one
+ * hero element per screen, not whole grids.
+ */
+export const dropItem: Variants = {
+  hidden: { opacity: 0, y: -28, rotate: -2, scale: 0.96 },
+  show: {
+    opacity: 1,
+    y: 0,
+    rotate: 0,
+    scale: 1,
+    transition: { type: 'spring', stiffness: 260, damping: 17, mass: 0.9 },
+  },
+}
+
+/**
+ * Blur-reveal (showcase-reel style): text un-blurs and rises into focus.
+ * Framer animates the CSS filter; disabled under reduced motion by framer.
+ */
+export const blurItem: Variants = {
+  hidden: { opacity: 0, y: 10, filter: 'blur(8px)' },
+  show: { opacity: 1, y: 0, filter: 'blur(0px)', transition: { duration: 0.5, ease: easeOut } },
+}
+
+/**
+ * AuroraBackdrop — slowly morphing gradient orbs behind hero content.
+ * Purely decorative; the drift animation is CSS (.aurora-blob in index.css)
+ * and is switched off under prefers-reduced-motion.
+ */
+export function AuroraBackdrop({ className }: { className?: string }) {
+  return (
+    <div
+      aria-hidden
+      className={`pointer-events-none absolute inset-0 overflow-hidden ${className ?? ''}`}
+    >
+      <span
+        className="aurora-blob"
+        style={{
+          width: 420,
+          height: 420,
+          top: -160,
+          left: -80,
+          background: 'radial-gradient(circle, rgba(124,108,255,0.34) 0%, transparent 70%)',
+        }}
+      />
+      <span
+        className="aurora-blob"
+        style={{
+          width: 360,
+          height: 360,
+          top: -80,
+          right: -100,
+          background: 'radial-gradient(circle, rgba(45,212,191,0.26) 0%, transparent 70%)',
+          animationDelay: '-6s',
+          animationDuration: '19s',
+        }}
+      />
+      <span
+        className="aurora-blob"
+        style={{
+          width: 300,
+          height: 300,
+          top: 180,
+          left: '38%',
+          background: 'radial-gradient(circle, rgba(255,158,100,0.20) 0%, transparent 70%)',
+          animationDelay: '-11s',
+          animationDuration: '23s',
+        }}
+      />
+    </div>
+  )
+}
+
 /** Wave stagger for bar/data visualizations: 35ms per item, capped < 500ms total. */
 export const barDelay = (index: number) => Math.min(index * 0.035, 0.5)
 

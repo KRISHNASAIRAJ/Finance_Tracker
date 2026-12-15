@@ -15,6 +15,7 @@ import { ConfirmDialog, Modal } from '../../components/ui/Modal'
 import { Field } from '../../components/ui/Field'
 import { formatDate, paiseToRupees, parseRupees, rupeesToPaise } from '../../lib/format'
 import { toInputDate, fromInputDate } from '../../lib/istDate'
+import { recvOutstanding, personCreditPaise, planCreditConsumption } from '../../lib/receivableCredit'
 import { toast } from '../../components/ui/Toast'
 import type { Receivable } from '../../types'
 
@@ -90,11 +91,42 @@ export function LentBorrowedPage() {
         note: note.trim() || null,
       }
       if (editing) {
+        // Preserve the mobile-set cashback (informational; not in total).
+        row.cashback = (items ?? []).find((x) => x.id === editing)?.cashback ?? 0
         await updateRecv.mutateAsync({ id: editing, row })
         toast.success('Record updated')
       } else {
+        // Advance credit held for this person + type (excess received
+        // earlier, stored as a negative balance) adjusts the new expense:
+        // create it pre-paid by the credit, then consume the credit rows.
+        const plan = planCreditConsumption(items ?? [], personName, recvType, paise)
+        if (plan.applied > 0) {
+          row.paid_amount = plan.applied
+          row.status = plan.applied >= paise ? 'paid' : 'partial'
+        }
         await createRecv.mutateAsync({ row })
-        toast.success('Record added')
+        if (plan.applied > 0) {
+          try {
+            for (const step of plan.steps) {
+              if (step.deleteRow) {
+                await deleteRecv.mutateAsync(step.id)
+              } else {
+                await updateRecv.mutateAsync({
+                  id: step.id,
+                  row: { paid_amount: step.newPaidAmount, status: 'paid' },
+                })
+              }
+            }
+          } catch {
+            toast.error('Record added, but the credit adjustment did not sync — reopen to retry')
+            return
+          }
+          toast.success(
+            `Record added — ${paiseToRupees(plan.applied)} adjusted from advance credit`
+          )
+        } else {
+          toast.success('Record added')
+        }
       }
       setModalOpen(false)
     } catch {
@@ -126,16 +158,29 @@ export function LentBorrowedPage() {
     }
   }
 
-  const totalOutstanding = (items ?? []).reduce((s, r) => {
-    if ((r.paid_amount ?? 0) >= r.amount) return s
-    return s + (r.amount - (r.paid_amount ?? 0))
-  }, 0)
+  // Net across all rows: paid rows contribute 0, advance-credit rows
+  // (excess received) contribute their negative balance.
+  const totalOutstanding = (items ?? []).reduce((s, r) => s + recvOutstanding(r), 0)
+
+  // Advance credit available for the record being added (same person + type).
+  const formCredit =
+    !editing && personName.trim()
+      ? personCreditPaise(items ?? [], personName, recvType)
+      : 0
+  const formCreditPreview = Math.min(
+    formCredit,
+    Math.max(0, rupeesToPaise(parseRupees(amount)))
+  )
 
   return (
     <div className="fade-up space-y-5">
       <PageHeader
         title="Lent / Borrowed"
-        subtitle={`${paiseToRupees(totalOutstanding)} outstanding across ${items?.length ?? 0} records`}
+        subtitle={
+          totalOutstanding < 0
+            ? `${paiseToRupees(-totalOutstanding)} advance credit held across ${items?.length ?? 0} records`
+            : `${paiseToRupees(totalOutstanding)} outstanding across ${items?.length ?? 0} records`
+        }
         action={
           <Button size="sm" className="gap-1.5" onClick={openNew}>
             <Plus className="h-4 w-4" /> Add
@@ -168,6 +213,11 @@ export function LentBorrowedPage() {
           <div className="divide-y divide-white/5">
             {filtered.map((r) => {
               const isPaid = (r.paid_amount ?? 0) >= r.amount
+              const outstanding = recvOutstanding(r)
+              const isCredit = outstanding < 0
+              // Pure credit rows (amount 0) carry advance credit only —
+              // editing the amount makes no sense; deleting discards it.
+              const isPureCredit = isCredit && (r.amount || 0) === 0
               return (
                 <div key={r.id} className="flex items-center gap-3 px-5 py-3 hover:bg-white/5 transition-colors group">
                   <div className="min-w-0 flex-1">
@@ -179,24 +229,29 @@ export function LentBorrowedPage() {
                       <Badge color={STATUS_COLORS[r.status ?? 'pending']}>
                         {r.status === 'paid' ? 'Paid' : r.status === 'partial' ? 'Partial' : 'Pending'}
                       </Badge>
+                      {isCredit && <Badge color="#FFB547">Advance credit</Badge>}
                     </div>
                     <p className="text-xs text-white/40 mt-0.5">
-                      Due {formatDate(r.due_date)}{r.note ? ` · ${r.note}` : ''}
+                      {isPureCredit ? 'Received' : 'Due'} {formatDate(r.due_date)}{r.note ? ` · ${r.note}` : ''}
+                      {isCredit ? ' · adjusts the next expense for this person' : ''}
+                      {(r.cashback ?? 0) > 0 ? ` · Cashback ${paiseToRupees(r.cashback ?? 0)} (not included in total)` : ''}
                     </p>
                   </div>
                   <span className="text-sm font-semibold tnum text-white">
-                    {paiseToRupees(r.amount - (r.paid_amount ?? 0))}
+                    {isCredit ? `Credit ${paiseToRupees(-outstanding)}` : paiseToRupees(outstanding)}
                   </span>
-                  <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex gap-1 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                     {!isPaid && (
-                      <button onClick={() => handleMarkPaid(r.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-[#3EE6B0]">
+                      <button onClick={() => handleMarkPaid(r.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-mint">
                         <CheckCircle2 className="h-3.5 w-3.5" />
                       </button>
                     )}
-                    <button onClick={() => openEdit(r.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-white">
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                    <button onClick={() => setDeleting(r.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-[#FF4D66]">
+                    {!isPureCredit && (
+                      <button onClick={() => openEdit(r.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-white">
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                    <button onClick={() => setDeleting(r.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-red-soft">
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
@@ -221,7 +276,16 @@ export function LentBorrowedPage() {
       >
         <div className="space-y-4">
           <Field.Input label="Person name" value={personName} onChange={(e) => setPersonName(e.target.value)} placeholder="e.g. Rahul" />
+          <Field.Input label="Transaction name" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Dinner split, Rent share" />
           <Field.Input label="Amount (₹)" type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
+          {formCredit > 0 && (
+            <p className="text-xs text-text-dim -mt-2">
+              {paiseToRupees(formCredit)} advance credit is held for {personName.trim()} —{' '}
+              {formCreditPreview > 0
+                ? `${paiseToRupees(formCreditPreview)} of this entry will be adjusted against it automatically on save.`
+                : 'it will automatically adjust this expense on save.'}
+            </p>
+          )}
           <Field.Select
             label="Type"
             value={recvType}
@@ -232,7 +296,6 @@ export function LentBorrowedPage() {
             ]}
           />
           <Field.Input label="Due date" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-          <Field.Textarea label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Any notes..." />
         </div>
       </Modal>
 

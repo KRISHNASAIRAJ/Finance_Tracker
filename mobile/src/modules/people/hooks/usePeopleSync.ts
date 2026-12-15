@@ -11,6 +11,7 @@ import { supabase } from '../../../services/supabaseClient';
 import { useAuth } from '../../../services/AuthProvider';
 import { usePeopleStore, type Person } from '../store';
 import { DEFAULT_CADENCE, type PeopleCadence } from '../peopleCadence';
+import { reconcileById, waitForHydration } from '../../../services/reconcileList';
 
 interface SyncState {
   loading: boolean;
@@ -30,7 +31,7 @@ export function usePeopleSync() {
   useEffect(() => {
     if (!user || synced.current) return;
     synced.current = true;
-    doPull(user.id).then(() => {
+    pullPeople(user.id).then(() => {
       setState({ loading: false, error: null, lastSyncAt: new Date() });
     });
   }, [user]);
@@ -38,14 +39,15 @@ export function usePeopleSync() {
   const pullFromCloud = useCallback(async () => {
     if (!user) return;
     setState({ loading: true, error: null, lastSyncAt: null });
-    await doPull(user.id);
+    await pullPeople(user.id);
     setState({ loading: false, error: null, lastSyncAt: new Date() });
   }, [user]);
 
   return { ...state, pullFromCloud };
 }
 
-async function doPull(userId: string) {
+export async function pullPeople(userId: string) {
+  await waitForHydration(usePeopleStore);
   try {
     const { processSyncQueue } = require('../../../services/syncQueue');
     await processSyncQueue(true);
@@ -70,10 +72,7 @@ async function doPull(userId: string) {
   const store = usePeopleStore;
 
   if (data && data.length > 0) {
-    const existingIds = new Set(store.getState().people.map((p) => p.id));
-    const incoming: Person[] = (data as Array<Record<string, unknown>>)
-      .filter((r) => !existingIds.has(r.id as string))
-      .filter((r) => !pendingIds.has(`people|${r.id}`))
+    const cloudItems: Person[] = (data as Array<Record<string, unknown>>)
       .map((r) => ({
         id: r.id as string,
         name: (r.name as string) ?? '',
@@ -86,8 +85,9 @@ async function doPull(userId: string) {
         nextDueAt: (r.next_due_at as string) ?? new Date().toISOString(),
       }))
       .filter((p) => p.name);
-    if (incoming.length > 0) {
-      store.setState({ people: [...store.getState().people, ...incoming] });
+    const merged = reconcileById(store.getState().people, cloudItems, 'people', pendingIds);
+    if (JSON.stringify(merged) !== JSON.stringify(store.getState().people)) {
+      store.setState({ people: merged });
     }
   }
 

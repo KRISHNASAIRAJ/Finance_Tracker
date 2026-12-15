@@ -29,7 +29,7 @@ import { mc } from '../theme/meridian';
 import { useDrawerStore } from '../useDrawerStore';
 import { RootStackParamList } from '../../navigation/RootNavigator';
 import { navigationRef, getActiveRouteNameFromRef } from '../../navigation/navigationRef';
-import { navigateToMoreScreen, navigateToTabScreen } from '../../navigation/deepNavigate';
+import { navigateToMoreScreenFromOrigin, navigateToTabScreen } from '../../navigation/deepNavigate';
 import { useAuth } from '../../services/AuthProvider';
 import { isFeatureEnabled } from '../featureFlags';
 
@@ -167,8 +167,10 @@ export default function DrawerMenu() {
   );
   const backdropOpacity = progress.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
 
+  // Rows ride the panel's slide at full opacity (no staggered fade-in);
+  // only the translate offset below staggers them.
   const rowOpacity = (i: number) =>
-    progress.interpolate({ inputRange: [0, 0.18 + i * 0.045, 0.5 + i * 0.045], outputRange: [0, 0, 1] });
+    progress.interpolate({ inputRange: [0, 0.18 + i * 0.045, 0.5 + i * 0.045], outputRange: [1, 1, 1] });
   const rowOffset = (i: number) =>
     progress.interpolate({
       inputRange: [0, 0.18 + i * 0.045, 0.5 + i * 0.045],
@@ -285,12 +287,20 @@ export default function DrawerMenu() {
         onPress: () => go(() => navigateToTabScreen('HomeTab', 'MainHome')),
       },
       {
+        id: 'habits',
+        label: 'Habits',
+        icon: 'flame-outline',
+        color: mc.redSoft,
+        bg: mc.redDim,
+        onPress: () => go(() => navigateToMoreScreenFromOrigin('HabitTracker')),
+      },
+      {
         id: 'meals',
         label: 'Meals',
         icon: 'restaurant-outline',
         color: mc.amber,
         bg: mc.amberDim,
-        onPress: () => go(() => navigateToMoreScreen('MealLogger')),
+        onPress: () => go(() => navigateToMoreScreenFromOrigin('MealLogger')),
       },
       {
         id: 'sleep',
@@ -298,7 +308,7 @@ export default function DrawerMenu() {
         icon: 'moon-outline',
         color: mc.violet,
         bg: mc.violetDim,
-        onPress: () => go(() => navigateToMoreScreen('SleepTracker')),
+        onPress: () => go(() => navigateToMoreScreenFromOrigin('SleepTracker')),
       },
       {
         id: 'occipital',
@@ -306,7 +316,7 @@ export default function DrawerMenu() {
         icon: 'medkit-outline',
         color: mc.mint,
         bg: mc.mintDim,
-        onPress: () => go(() => navigateToMoreScreen('OccipitalCare')),
+        onPress: () => go(() => navigateToMoreScreenFromOrigin('OccipitalCare')),
       },
       {
         id: 'diary',
@@ -314,7 +324,7 @@ export default function DrawerMenu() {
         icon: 'journal-outline',
         color: mc.sky,
         bg: mc.skyDim,
-        onPress: () => go(() => navigateToMoreScreen('WeeklyDiary')),
+        onPress: () => go(() => navigateToMoreScreenFromOrigin('WeeklyDiary')),
       },
       {
         id: 'notes',
@@ -322,7 +332,7 @@ export default function DrawerMenu() {
         icon: 'document-text-outline',
         color: mc.mint,
         bg: mc.mintDim,
-        onPress: () => go(() => navigateToMoreScreen(notesV2 ? 'NotesV2List' : 'PersonalNotes')),
+        onPress: () => go(() => navigateToMoreScreenFromOrigin(notesV2 ? 'NotesV2List' : 'PersonalNotes')),
       },
     ];
 
@@ -333,7 +343,7 @@ export default function DrawerMenu() {
         icon: 'briefcase-outline',
         color: mc.sky,
         bg: mc.skyDim,
-        onPress: () => go(() => navigateToMoreScreen('CareerTracker')),
+        onPress: () => go(() => navigateToMoreScreenFromOrigin('CareerTracker')),
       },
       {
         id: 'goals',
@@ -341,7 +351,7 @@ export default function DrawerMenu() {
         icon: 'flag-outline',
         color: mc.redSoft,
         bg: mc.redDim,
-        onPress: () => go(() => navigateToMoreScreen('CareerGoals')),
+        onPress: () => go(() => navigateToMoreScreenFromOrigin('CareerGoals')),
       },
       {
         id: 'people',
@@ -349,7 +359,7 @@ export default function DrawerMenu() {
         icon: 'people-outline',
         color: mc.violet,
         bg: mc.violetDim,
-        onPress: () => go(() => navigateToMoreScreen('People')),
+        onPress: () => go(() => navigateToMoreScreenFromOrigin('People')),
       },
     ];
 
@@ -360,7 +370,7 @@ export default function DrawerMenu() {
         icon: 'cart-outline',
         color: mc.amber,
         bg: mc.amberDim,
-        onPress: () => go(() => navigateToMoreScreen('BuyList')),
+        onPress: () => go(() => navigateToMoreScreenFromOrigin('BuyList')),
       },
       {
         id: 'routine-essentials',
@@ -368,7 +378,7 @@ export default function DrawerMenu() {
         icon: 'sparkles-outline',
         color: mc.violet,
         bg: mc.violetDim,
-        onPress: () => go(() => navigateToMoreScreen('RoutineEssentials')),
+        onPress: () => go(() => navigateToMoreScreenFromOrigin('RoutineEssentials')),
       },
       {
         id: 'assistant',
@@ -376,7 +386,7 @@ export default function DrawerMenu() {
         icon: 'mic-outline',
         color: mc.violet,
         bg: mc.violetDim,
-        onPress: () => go(() => navigateToMoreScreen('Assistant')),
+        onPress: () => go(() => (navigationRef as any).navigate('Assistant')),
       },
       {
         id: 'offers',
@@ -384,7 +394,7 @@ export default function DrawerMenu() {
         icon: 'pricetags-outline',
         color: mc.mint,
         bg: mc.mintDim,
-        onPress: () => go(() => navigateToMoreScreen('Offers')),
+        onPress: () => go(() => navigateToMoreScreenFromOrigin('Offers')),
       },
     ];
 
@@ -395,7 +405,7 @@ export default function DrawerMenu() {
         icon: 'settings-outline',
         color: mc.textDim,
         bg: mc.raised,
-        onPress: () => go(() => navigateToMoreScreen('MoreMenu')),
+        onPress: () => go(() => navigateToMoreScreenFromOrigin('MoreMenu')),
       },
       ...(user
         ? [

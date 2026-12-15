@@ -121,7 +121,7 @@ export function OffersPage() {
             <div className="flex flex-wrap items-center gap-2">
               <p className={cn('text-sm font-semibold text-white', isExpired && 'line-through')}>{offer.title}</p>
               {offer.discount_value && (
-                <span className="rounded-full bg-[#9B8CFF] px-2.5 py-0.5 text-[11px] font-bold text-black">
+                <span className="rounded-full bg-violet px-2.5 py-0.5 text-[11px] font-bold text-black">
                   {offer.discount_value}
                 </span>
               )}
@@ -134,7 +134,7 @@ export function OffersPage() {
                   Min ₹{(offer.min_spend_paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                 </span>
               ) : null}
-              <span className={cn('rounded-md px-2 py-0.5', urgent ? 'bg-[#FF4D66]/15 font-semibold text-[#FF4D66]' : 'bg-white/5')}>
+              <span className={cn('rounded-md px-2 py-0.5', urgent ? 'bg-red-soft/15 font-semibold text-red-soft' : 'bg-white/5')}>
                 {isExpired
                   ? `Expired ${fmtDate(offer.expires_on)}`
                   : days === 0
@@ -145,17 +145,17 @@ export function OffersPage() {
               </span>
             </div>
             {offer.coupon_code && (
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-[#9B8CFF]/40 bg-[#9B8CFF]/10 px-2.5 py-1 text-xs font-bold tracking-wider text-[#9B8CFF]">
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-violet/40 bg-violet/10 px-2.5 py-1 text-xs font-bold tracking-wider text-violet">
                 <Ticket className="h-3.5 w-3.5" /> {offer.coupon_code}
               </span>
             )}
             {offer.notes && <p className="text-xs text-white/50">{offer.notes}</p>}
           </div>
-          <div className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+          <div className="flex shrink-0 gap-1 opacity-100 lg:opacity-0 transition-opacity lg:group-hover:opacity-100 focus-within:opacity-100">
             <button onClick={() => openEdit(offer)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-white">
               <Pencil className="h-3.5 w-3.5" />
             </button>
-            <button onClick={() => setDeleting(offer.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-[#FF4D66]">
+            <button onClick={() => setDeleting(offer.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-red-soft">
               <Trash2 className="h-3.5 w-3.5" />
             </button>
           </div>

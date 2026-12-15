@@ -130,6 +130,36 @@ async function enqueueSync(entity: string, action: string, payload: Record<strin
   } catch (e) { console.warn('[PersonalStore] enqueueSync failed:', e); }
 }
 
+/**
+ * Full-row notes update from the post-set local note. created_at is
+ * deliberately omitted: it is the note's original creation time (the
+ * pull maps date ← created_at), so sending edit-time would make the
+ * note's date jump on every edit.
+ */
+function enqueueNoteUpdate(note: Note, userId: string | undefined, now: string) {
+  enqueueSync('notes', 'update', {
+    id: note.id, user_id: userId || null, title: note.title, content: note.content,
+    folder: note.folder, pinned: note.pinned, deleted_at: note.deletedAt, updated_at: now,
+  });
+}
+
+/**
+ * Apply a patch to one note and enqueue its full-row update in one step.
+ * (created_at is never sent — see enqueueNoteUpdate.)
+ */
+function patchNoteAndSync(
+  get: () => PersonalState,
+  set: (partial: Partial<PersonalState>) => void,
+  id: string,
+  userId: string | undefined,
+  now: string,
+  patch: (n: Note) => Note,
+) {
+  let updated: Note | undefined;
+  set({ notes: get().notes.map((n) => { if (n.id !== id) return n; updated = patch(n); return updated; }) });
+  if (updated) enqueueNoteUpdate(updated, userId, now);
+}
+
 interface PersonalState extends PersonalSyncMeta {
   goals: PersonalGoal[];
   notes: Note[];
@@ -221,8 +251,9 @@ export const usePersonalStore = create<PersonalState>()(
       },
       addNote: (title, content, userId, folder) => {
         const id = Math.random().toString(36).substring(2, 9);
+        const safeTitle = title?.trim() || 'Untitled';
         const newNote: Note = {
-          id, title, content,
+          id, title: safeTitle, content,
           date: new Date().toISOString(),
           folder: folder || 'Notes',
           pinned: false,
@@ -230,7 +261,7 @@ export const usePersonalStore = create<PersonalState>()(
         };
         set((state) => ({ notes: [newNote, ...state.notes] }));
         enqueueSync('notes', 'create', {
-          id, user_id: userId || null, title, content,
+          id, user_id: userId || null, title: safeTitle, content,
           folder: newNote.folder, pinned: false, deleted_at: null,
           created_at: newNote.date, updated_at: new Date().toISOString(),
         });
@@ -244,31 +275,15 @@ export const usePersonalStore = create<PersonalState>()(
       },
       updateNote: (id, title, content, userId) => {
         const date = new Date().toISOString();
-        set((state) => ({
-          notes: state.notes.map((n) => (n.id === id ? { ...n, title, content, date } : n)),
-        }));
-        enqueueSync('notes', 'create', {
-          id, user_id: userId || null, title, content,
-          created_at: date, updated_at: date,
-        });
+        patchNoteAndSync(get, set, id, userId, date, (n) => ({ ...n, title, content, date }));
       },
       trashNote: (id, userId) => {
         const now = new Date().toISOString();
-        set((state) => ({
-          notes: state.notes.map((n) => (n.id === id ? { ...n, deletedAt: now, pinned: false } : n)),
-        }));
-        enqueueSync('notes', 'create', {
-          id, user_id: userId || null, deleted_at: now, pinned: false, updated_at: now,
-        });
+        patchNoteAndSync(get, set, id, userId, now, (n) => ({ ...n, deletedAt: now, pinned: false }));
       },
       restoreNote: (id, userId) => {
         const now = new Date().toISOString();
-        set((state) => ({
-          notes: state.notes.map((n) => (n.id === id ? { ...n, deletedAt: null } : n)),
-        }));
-        enqueueSync('notes', 'create', {
-          id, user_id: userId || null, deleted_at: null, updated_at: now,
-        });
+        patchNoteAndSync(get, set, id, userId, now, (n) => ({ ...n, deletedAt: null }));
       },
       purgeNote: (id, userId) => {
         set((state) => ({ notes: state.notes.filter((n) => n.id !== id) }));
@@ -276,27 +291,11 @@ export const usePersonalStore = create<PersonalState>()(
       },
       toggleNotePinned: (id, userId) => {
         const now = new Date().toISOString();
-        let nextPinned = false;
-        set((state) => {
-          const notes = state.notes.map((n) => {
-            if (n.id !== id) return n;
-            nextPinned = !n.pinned;
-            return { ...n, pinned: nextPinned };
-          });
-          return { notes };
-        });
-        enqueueSync('notes', 'create', {
-          id, user_id: userId || null, pinned: nextPinned, updated_at: now,
-        });
+        patchNoteAndSync(get, set, id, userId, now, (n) => ({ ...n, pinned: !n.pinned }));
       },
       moveNote: (id, folder, userId) => {
         const now = new Date().toISOString();
-        set((state) => ({
-          notes: state.notes.map((n) => (n.id === id ? { ...n, folder } : n)),
-        }));
-        enqueueSync('notes', 'create', {
-          id, user_id: userId || null, folder, updated_at: now,
-        });
+        patchNoteAndSync(get, set, id, userId, now, (n) => ({ ...n, folder }));
       },
       renameFolder: (oldName, newName, userId) => {
         const now = new Date().toISOString();
@@ -306,9 +305,7 @@ export const usePersonalStore = create<PersonalState>()(
         // Folder renames fan out per-note; compactQueue collapses to one op per id.
         const { notes } = get();
         for (const n of notes.filter((x) => x.folder === newName)) {
-          enqueueSync('notes', 'create', {
-            id: n.id, user_id: userId || null, folder: newName, updated_at: now,
-          });
+          enqueueNoteUpdate(n, userId, now);
         }
       },
       addRecipe: (recipe, userId) => {

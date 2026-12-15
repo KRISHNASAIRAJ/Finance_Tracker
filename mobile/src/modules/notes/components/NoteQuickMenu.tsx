@@ -33,7 +33,7 @@ export default function NoteQuickMenu({
   if (!note) return null;
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible transparent animationType="none" onRequestClose={onClose}>
       <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onClose}>
         <TouchableOpacity activeOpacity={1}>
           <Card style={styles.menu}>
@@ -71,7 +71,7 @@ export default function NoteQuickMenu({
             <MenuRow
               icon="trash-outline"
               color={mc.redSoft}
-              label="Move to Recently deleted"
+              label="Move to Trash"
               onPress={() => { onDelete(note); onClose(); }}
             />
             {moving ? (

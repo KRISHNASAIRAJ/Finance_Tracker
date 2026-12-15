@@ -1,4 +1,4 @@
-﻿/**
+/**
  * MonthlySpendScreen — what the month has cost so far.
  *
  * Restyled to the Meridian v2 reference: the spend headline against the
@@ -36,6 +36,7 @@ import { FinanceStackParamList } from '../../../navigation/RootNavigator';
 import { navigateToTabScreen } from '../../../navigation/deepNavigate';
 import { useGarageStore } from '../../garage/store';
 import { useAuth } from '../../../services/AuthProvider';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 
 type NavigationProp = NativeStackNavigationProp<FinanceStackParamList, 'MonthlySpend'>;
 
@@ -437,7 +438,7 @@ export default function MonthlySpendScreen() {
       <Modal
         visible={budgetModalVisible}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setBudgetModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
@@ -448,8 +449,9 @@ export default function MonthlySpendScreen() {
               <TextInput
                 style={styles.inp}
                 value={budgetInput}
-                onChangeText={setBudgetInput}
+                onChangeText={(t) => setBudgetInput(sanitizeMoneyInput(t))}
                 keyboardType="decimal-pad"
+                  maxLength={12}
                 placeholder="0"
                 placeholderTextColor={mc.textFaint}
                 autoFocus

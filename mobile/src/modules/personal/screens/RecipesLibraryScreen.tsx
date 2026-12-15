@@ -2,6 +2,7 @@
  * RecipesLibraryScreen — Recipe list with add, edit, and delete via modal form.
  */
 
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useState } from 'react';
 import {
   StyleSheet,
@@ -11,8 +12,6 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  Platform,
-  StatusBar,
   Share,
 } from 'react-native';
 import { Modal } from '../../../shared/components/KeyboardModal';
@@ -24,6 +23,7 @@ import { spacing, rounded } from '../../../shared/theme/spacing';
 import { usePersonalStore, Recipe } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { queueRecipeSync } from '../hooks/usePersonalSync';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 export default function RecipesLibraryScreen() {
   const navigation = useNavigation();
@@ -133,13 +133,12 @@ export default function RecipesLibraryScreen() {
         {recipes.map((recipe) => (
           <View key={recipe.id} style={styles.recipeCard}>
             <View style={styles.recipeHeader}>
-              <Text style={styles.recipeTitle}>{recipe.title}</Text>
+              <TouchableOpacity style={{ flex: 1 }} onPress={() => openEdit(recipe)} activeOpacity={0.8}>
+                <Text style={styles.recipeTitle}>{recipe.title}</Text>
+              </TouchableOpacity>
               <View style={styles.recipeActions}>
                 <TouchableOpacity onPress={() => shareRecipe(recipe)} style={{ padding: 4 }}>
                   <Ionicons name="share-social-outline" size={16} color={colors.onSurfaceVariant} />
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => openEdit(recipe)} style={{ padding: 4 }}>
-                  <Ionicons name="create-outline" size={16} color={colors.primary} />
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => { deleteRecipe(recipe.id); if (user) queueRecipeSync(user.id, 'delete', { id: recipe.id }); }}
@@ -193,6 +192,7 @@ export default function RecipesLibraryScreen() {
       <Modal visible={modalVisible} transparent animationType="slide" onRequestClose={() => setModalVisible(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalScrollContent}>
             <Text style={styles.modalTitle}>{editingRecipe ? 'Edit Recipe' : 'Add New Recipe'}</Text>
 
             <View style={styles.inputGroup}>
@@ -203,7 +203,6 @@ export default function RecipesLibraryScreen() {
                 placeholderTextColor={colors.outline}
                 value={title}
                 onChangeText={setTitle}
-                autoFocus
               />
             </View>
 
@@ -269,6 +268,7 @@ export default function RecipesLibraryScreen() {
                 <Text style={styles.modalBtnTextSave}>Save Recipe</Text>
               </TouchableOpacity>
             </View>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -280,7 +280,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   appBar: {
     flexDirection: 'row',
@@ -373,7 +373,7 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.05)' : 'rgba(255,255,255,0.05)'),
   },
   sectionLabel: {
     fontSize: 11,
@@ -424,8 +424,11 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 24,
-    gap: 16,
     maxHeight: '90%',
+  },
+  modalScrollContent: {
+    gap: 16,
+    paddingBottom: 4,
   },
   modalTitle: {
     fontSize: 18,

@@ -1,12 +1,19 @@
 /**
- * GlassCard — frosted glass panel. Translucent surface, hairline highlight border,
- * and an optional interior colour tint. Flat by design: no elevation/shadows so
- * cards sit cleanly beside each other without stacking.
+ * GlassCard — frosted glass panel (dark) / white widget card (light).
+ *
+ * Dark (default, unchanged): translucent surface, hairline highlight border,
+ * optional interior colour tint. Flat by design — no elevation/shadows.
+ *
+ * Light (guanmo design): the reference's opaque white squircle card floating
+ * on the pale page — solid #FFFFFF fill, soft shadow, hairline ink border,
+ * no gradient/glass. The `glow` prop is a dark-design accent wash and is
+ * ignored in light mode (single-accent system).
  */
 import React from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { glass, glow as glowColors } from '../theme/tracend';
+import { IS_LIGHT } from '../theme/themeMode';
 
 type GlowKey = keyof typeof glowColors;
 
@@ -19,6 +26,13 @@ interface GlassCardProps {
 }
 
 export default function GlassCard({ children, glow, radius = 28, pad = true, style }: GlassCardProps) {
+  if (IS_LIGHT) {
+    return (
+      <View style={[styles.lightCard, { borderRadius: radius, padding: pad ? 20 : 0 }, style]}>
+        {children}
+      </View>
+    );
+  }
   const accent = glow && glow !== 'none' ? ((glowColors as any)[glow] as string) : undefined;
   return (
     <View style={[styles.wrapper, { borderRadius: radius }, style]}>
@@ -49,6 +63,17 @@ const styles = StyleSheet.create({
     borderColor: glass.border,
     backgroundColor: 'rgba(18,18,24,0.55)',
     overflow: 'hidden',
+  },
+  lightCard: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(20,19,16,0.08)',
+    overflow: 'hidden',
+    shadowColor: '#141310',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 18,
+    elevation: 3,
   },
   fill: {
     flex: 1,

@@ -5,6 +5,7 @@ import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { clamp01, mc } from '../../theme/meridian';
+import { IS_LIGHT } from '../../theme/themeMode';
 import useReducedMotion from './useReducedMotion';
 
 interface ProgressBarProps {
@@ -22,7 +23,8 @@ export default function ProgressBar({
   value,
   color = mc.mint,
   trackColor = mc.track,
-  height = 10,
+  // Light uses the reference's thick squircle bar; dark keeps its 10px bar.
+  height = IS_LIGHT ? 16 : 10,
   radius,
   style,
   duration = 900,
@@ -44,7 +46,7 @@ export default function ProgressBar({
       duration,
       delay: 120,
       easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
+      useNativeDriver: true,
     }).start();
   }, [pct, anim, reduced, duration]);
 
@@ -63,7 +65,7 @@ export default function ProgressBar({
             height,
             borderRadius: radius ?? height / 2,
             backgroundColor: color,
-            width: anim.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }),
+            transform: [{ scaleX: anim }],
           },
         ]}
       />
@@ -81,5 +83,7 @@ const styles = StyleSheet.create({
     left: 0,
     top: 0,
     bottom: 0,
+    width: '100%',
+    transformOrigin: 'left',
   },
 });

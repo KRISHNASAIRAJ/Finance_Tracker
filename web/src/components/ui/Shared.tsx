@@ -97,7 +97,7 @@ export function StatCard({
       {(change || changeLabel) && (
         <p className="mt-1 text-xs text-white/40">
           {change && (
-            <span className={change.startsWith('+') ? 'text-[#3EE6B0]' : change.startsWith('-') ? 'text-[#FF4D66]' : undefined}>
+            <span className={change.startsWith('+') ? 'text-mint' : change.startsWith('-') ? 'text-red-soft' : undefined}>
               {change}
             </span>
           )}
@@ -149,9 +149,9 @@ export function PageHeader({
   return (
     <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
-        {eyebrow && <p className="eyebrow mb-1.5 text-[#9B8CFF]">{eyebrow}</p>}
-        <h1 className="text-[28px] font-medium leading-tight tracking-tight text-[#F2F2F4]">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-[#8E8E96]">{subtitle}</p>}
+        {eyebrow && <p className="eyebrow mb-1.5 text-violet">{eyebrow}</p>}
+        <h1 className="text-[28px] font-medium leading-tight tracking-tight text-text">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm text-text-dim">{subtitle}</p>}
       </div>
       {action && <div className="flex flex-wrap items-center gap-2">{action}</div>}
     </div>

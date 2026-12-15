@@ -21,9 +21,8 @@ import { Modal } from '../../../shared/components/KeyboardModal';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 
-import { colors } from '../../../shared/theme/colors';
-import { spacing, rounded } from '../../../shared/theme/spacing';
 import { tc } from '../../../shared/theme/tracend';
+import { MealHeader } from '../components/MealUI';
 import Entrance from '../../../shared/components/Entrance';
 import { istDayKey } from '../../habits/habits';
 import {
@@ -157,21 +156,15 @@ export default function MealPlannerScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.appBar}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => (navigation as any).goBack()} activeOpacity={0.7}>
-          <Ionicons name="chevron-back" size={22} color={colors.onSurface} />
-        </TouchableOpacity>
-        <Text style={styles.appBarTitle}>Meal Planner</Text>
-        <View style={styles.appBarSide} />
-      </View>
+      <MealHeader title="Meal planner" subtitle="Plan what to cook this week" />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <Entrance index={0}>
           <TouchableOpacity style={styles.aiCard} onPress={askAiTomorrow} disabled={aiLoading} activeOpacity={0.8}>
             {aiLoading ? (
-              <ActivityIndicator color="#4fdbcc" size="small" />
+              <ActivityIndicator color={tc.protein} size="small" />
             ) : (
-              <Ionicons name="sparkles" size={18} color="#0A0A10" />
+              <Ionicons name="sparkles" size={18} color={tc.protein} />
             )}
             <View style={{ flex: 1 }}>
               <Text style={styles.aiTitle}>Plan tomorrow with AI</Text>
@@ -235,7 +228,7 @@ export default function MealPlannerScreen() {
                             <Ionicons
                               name={item.done ? 'checkmark' : 'restaurant-outline'}
                               size={13}
-                              color={item.done ? '#0A0A10' : '#4fdbcc'}
+                              color={item.done ? tc.onAction : tc.protein}
                             />
                           </TouchableOpacity>
                         )}
@@ -250,7 +243,7 @@ export default function MealPlannerScreen() {
       </ScrollView>
 
       {/* Slot picker */}
-      <Modal visible={!!pickerFor} transparent animationType="fade" onRequestClose={() => setPickerFor(null)}>
+      <Modal visible={!!pickerFor} transparent animationType="none" onRequestClose={() => setPickerFor(null)}>
         <TouchableOpacity style={styles.modalOverlay} onPress={() => setPickerFor(null)} activeOpacity={1}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>
@@ -273,7 +266,7 @@ export default function MealPlannerScreen() {
                       {r.prepTime} · {r.calories}
                     </Text>
                   </View>
-                  <Ionicons name="add-circle-outline" size={18} color="#4fdbcc" />
+                  <Ionicons name="add-circle-outline" size={18} color={tc.protein} />
                 </TouchableOpacity>
               ))}
               {filteredRecipes.length === 0 && (

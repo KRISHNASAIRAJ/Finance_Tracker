@@ -118,6 +118,34 @@ export function stageSegments(
   return segments;
 }
 
+/** The stage bars of a night split by lane, as [start, length] fractions. */
+export interface StageSegmentsByLane {
+  deep: number[][];
+  light: number[][];
+  awake: number[][];
+}
+
+/**
+ * Segments by lane for the span [bedMinute, wakeMinute] — the exact shape
+ * the home-screen widgets consume. Computed once when a detected night is
+ * saved and stored on the entry, so the widget lanes survive the motion
+ * timeline's 36-hour retention (re-deriving from expired buckets is what
+ * kept blanking the lanes days after a good night).
+ */
+export function segmentsByLane(
+  buckets: MotionBucket[],
+  bedMinute: number,
+  wakeMinute: number,
+  sensitivity: SleepSensitivity
+): StageSegmentsByLane {
+  const out: StageSegmentsByLane = { deep: [], light: [], awake: [] };
+  if (wakeMinute <= bedMinute) return out;
+  for (const s of stageSegments(buckets, bedMinute, wakeMinute, stageOptionsFor(sensitivity))) {
+    out[s.stage].push([s.start, s.len]);
+  }
+  return out;
+}
+
 /** The options for the given sensitivity. */
 export function stageOptionsFor(
   sensitivity: SleepSensitivity

@@ -3,6 +3,7 @@
  * Type a request like "add a banana to lunch" or "remove the chapati" and the
  * AI proposes structured changes that you review and confirm before applying.
  */
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useState, useRef, useMemo } from 'react';
 import {
   StyleSheet,
@@ -14,8 +15,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
-  StatusBar,
+  Alert,
 } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,7 +23,11 @@ import { useMealStore,  MealFoodItem } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { analyzeMealManage, ProposedChange } from '../../../services/aiServices';
 import { tc, ts, tr } from '../../../shared/theme/tracend';
-import { getTodayDateString } from '../../../shared/istDate';
+import { getTodayDateString, formatDateFull } from '../../../shared/istDate';
+import { KeyboardRisingComposer } from '../../../shared/components/KeyboardRisingComposer';
+import VoiceMicButton from '../../../shared/components/VoiceMicButton';
+import { MEAL_CONTEXTUAL_STRINGS } from '../voiceVocab';
+import { MealHeader, mealChromeStyles } from '../components/MealUI';
 
 type RouteParams = {
   MealChat: { date?: string } | undefined;
@@ -46,6 +50,7 @@ export default function MealChatScreen() {
 
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [input, setInput] = useState('');
+  const [dictating, setDictating] = useState(false);
   const [loading, setLoading] = useState(false);
   const [proposed, setProposed] = useState<ProposedChange[]>([]);
   const [applying, setApplying] = useState(false);
@@ -70,7 +75,7 @@ export default function MealChatScreen() {
 
   const send = async (rawText: string) => {
     const text = rawText.trim();
-    if (!text || loading) return;
+    if (!text || loading || dictating) return;
     setInput('');
     setProposed([]);
     setMessages((m) => [...m, { id: `${Date.now()}-u`, role: 'user', text }]);
@@ -132,7 +137,9 @@ export default function MealChatScreen() {
     const icon = ch.type === 'add' ? 'add-circle-outline' : ch.type === 'delete' ? 'remove-circle-outline' : 'create-outline';
     return (
       <View key={i} style={styles.proposalRow}>
-        <Ionicons name={icon as any} size={16} color={color} />
+        <View style={[styles.proposalIconWell, { backgroundColor: `${color}1F` }]}>
+          <Ionicons name={icon as any} size={15} color={color} />
+        </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.proposalReason}>{ch.reason || ch.type}</Text>
           {ch.items.length > 0 && (
@@ -147,16 +154,15 @@ export default function MealChatScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color={tc.action} />
-        </TouchableOpacity>
-        <Text style={styles.appBarTitle}>Meal Chat</Text>
-        <Ionicons name="sparkles" size={18} color={tc.action} />
-      </View>
+    <SafeAreaView style={mealChromeStyles.container}>
+      <MealHeader
+        title="Meal chat"
+        subtitle={formatDateFull(paramDate)}
+        right={<Ionicons name="sparkles" size={18} color={tc.protein} />}
+      />
 
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/* No KAV padding: Android adjustResize + rising composer own the lift */}
+      <KeyboardAvoidingView style={styles.flex}>
         <FlatList
           ref={listRef}
           data={messages}
@@ -174,13 +180,15 @@ export default function MealChatScreen() {
           }
           renderItem={({ item }) => (
             <View style={[styles.bubble, item.role === 'user' ? styles.bubbleUser : styles.bubbleAi]}>
-              <Text style={[styles.bubbleText, item.role === 'user' && { color: tc.canvas }]}>{item.text}</Text>
+              <Text style={[styles.bubbleText, item.role === 'user' && { color: tc.onAction }]}>{item.text}</Text>
             </View>
           )}
           ListEmptyComponent={
             !loading ? (
               <View style={styles.emptyWrap}>
-                <Ionicons name="chatbubble-ellipses-outline" size={36} color={tc.textMuted} />
+                <View style={styles.emptyIconWell}>
+                  <Ionicons name="chatbubble-ellipses-outline" size={26} color={tc.protein} />
+                </View>
                 <Text style={styles.emptyTitle}>Tell me what to change</Text>
                 <Text style={styles.emptySub}>
                   "Add a banana to lunch", "remove the chapati", or "make dinner higher protein" — then review my changes before applying.
@@ -209,7 +217,7 @@ export default function MealChatScreen() {
               </TouchableOpacity>
               <TouchableOpacity style={styles.applyBtn} onPress={applyChanges} disabled={applying}>
                 {applying ? (
-                  <ActivityIndicator size="small" color={tc.canvas} />
+                  <ActivityIndicator size="small" color={tc.onAction} />
                 ) : (
                   <Text style={styles.applyText}>Apply {proposed.length > 0 ? `(${proposed.length})` : ''}</Text>
                 )}
@@ -218,7 +226,7 @@ export default function MealChatScreen() {
           </View>
         )}
 
-        <View style={styles.inputRow}>
+        <KeyboardRisingComposer style={styles.inputRow}>
           <TextInput
             style={styles.input}
             value={input}
@@ -228,14 +236,24 @@ export default function MealChatScreen() {
             multiline
             maxLength={300}
           />
+          <VoiceMicButton
+            value={input}
+            onChangeText={setInput}
+            maxLength={300}
+            contextualStrings={MEAL_CONTEXTUAL_STRINGS}
+            disabled={loading}
+            onError={(m) => Alert.alert('Voice input', m)}
+            onListeningChange={setDictating}
+            accessibilityLabel="Dictate message"
+          />
           <TouchableOpacity
-            style={[styles.sendBtn, (!input.trim() || loading) && { opacity: 0.35 }]}
+            style={[styles.sendBtn, (!input.trim() || loading || dictating) && { opacity: 0.35 }]}
             onPress={() => send(input)}
-            disabled={!input.trim() || loading}
+            disabled={!input.trim() || loading || dictating}
           >
-            {loading ? <ActivityIndicator size="small" color={tc.canvas} /> : <Ionicons name="arrow-up" size={16} color={tc.canvas} />}
+            {loading ? <ActivityIndicator size="small" color={tc.onAction} /> : <Ionicons name="arrow-up" size={16} color={tc.onAction} />}
           </TouchableOpacity>
-        </View>
+        </KeyboardRisingComposer>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -245,7 +263,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: tc.canvas,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   flex: { flex: 1 },
   appBar: {
@@ -310,7 +328,22 @@ const styles = StyleSheet.create({
     color: tc.textMuted,
     letterSpacing: 1.4,
   },
-  proposalRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  proposalRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  proposalIconWell: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyIconWell: {
+    width: 60,
+    height: 60,
+    borderRadius: 20,
+    backgroundColor: tc.proteinBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   proposalReason: { fontSize: 13, fontWeight: '600', color: tc.textPrimary },
   proposalItems: { fontSize: 11, color: tc.textMuted, marginTop: 1 },
   proposalEntryId: { fontSize: 9, color: tc.textMuted, marginTop: 1 },
@@ -332,7 +365,7 @@ const styles = StyleSheet.create({
     borderRadius: tr.lg,
     backgroundColor: tc.action,
   },
-  applyText: { fontSize: 13, fontWeight: '700', color: tc.canvas },
+  applyText: { fontSize: 13, fontWeight: '700', color: tc.onAction },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -341,6 +374,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: tc.border,
+    backgroundColor: tc.canvas,
   },
   input: {
     flex: 1,

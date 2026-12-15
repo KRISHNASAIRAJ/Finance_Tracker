@@ -34,6 +34,7 @@ import { useAuth } from '../../../services/AuthProvider';
 import { FinanceStackParamList } from '../../../navigation/RootNavigator';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import CardBrandLogo from '../../../shared/components/CardBrandLogo';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 
 type NavigationProp = NativeStackNavigationProp<FinanceStackParamList, 'CreditCards'>;
 
@@ -315,7 +316,7 @@ export default function CreditCardsScreen() {
         <Modal
           visible={!!editingCard}
           transparent
-          animationType="fade"
+          animationType="none"
           onRequestClose={() => setEditingCard(null)}
         >
           {/* behavior="padding" on BOTH platforms: a Modal is a dialog
@@ -324,18 +325,24 @@ export default function CreditCardsScreen() {
             <View style={styles.modalOverlay}>
             <View style={styles.modalContent}>
               <Text style={styles.modalTitle}>{editingCard.name}</Text>
-              <Text style={styles.modalSub}>•••• {editingCard.endingWith}</Text>
+              <Text style={styles.modalSub}>
+                •••• {editingCard.endingWith} · Current outstanding {formatCurrency(editingCard.balance)}
+              </Text>
 
               <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>NEW OUTSTANDING</Text>
-                <TextInput
-                  style={[styles.textInput, styles.amountInput]}
-                  value={amountInput}
-                  onChangeText={setAmountInput}
-                  keyboardType="decimal-pad"
-                  placeholder="0"
-                  placeholderTextColor={mc.textGhost}
-                />
+                <View style={styles.amountRow}>
+                  <Text style={styles.amountPrefix}>₹</Text>
+                  <TextInput
+                    style={[styles.textInput, styles.amountField]}
+                    value={amountInput}
+                    onChangeText={(t) => setAmountInput(sanitizeMoneyInput(t))}
+                    keyboardType="decimal-pad"
+                    maxLength={12}
+                    placeholder="0"
+                    placeholderTextColor={mc.textGhost}
+                  />
+                </View>
               </View>
 
               <View style={styles.quickMathGroup}>
@@ -344,8 +351,9 @@ export default function CreditCardsScreen() {
                   <TextInput
                     style={[styles.textInput, { flex: 1 }]}
                     value={quickInput}
-                    onChangeText={setQuickInput}
+                    onChangeText={(t) => setQuickInput(sanitizeMoneyInput(t))}
                     keyboardType="decimal-pad"
+                  maxLength={12}
                     placeholder="Amount"
                     placeholderTextColor={mc.textGhost}
                   />
@@ -404,7 +412,7 @@ export default function CreditCardsScreen() {
       <Modal
         visible={showAddModal}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setShowAddModal(false)}
       >
         <KeyboardAvoidingView style={styles.modalKeyboard} behavior="padding">
@@ -511,8 +519,9 @@ export default function CreditCardsScreen() {
                 <TextInput
                   style={styles.textInput}
                   value={addLimit}
-                  onChangeText={setAddLimit}
+                  onChangeText={(t) => setAddLimit(sanitizeMoneyInput(t))}
                   keyboardType="decimal-pad"
+                  maxLength={12}
                   placeholder="0"
                   placeholderTextColor={mc.textFaint}
                 />
@@ -522,8 +531,9 @@ export default function CreditCardsScreen() {
                 <TextInput
                   style={styles.textInput}
                   value={addBalance}
-                  onChangeText={setAddBalance}
+                  onChangeText={(t) => setAddBalance(sanitizeMoneyInput(t))}
                   keyboardType="decimal-pad"
+                  maxLength={12}
                   placeholder="0"
                   placeholderTextColor={mc.textFaint}
                 />
@@ -547,7 +557,7 @@ export default function CreditCardsScreen() {
       <Modal
         visible={showSettingsModal}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setShowSettingsModal(false)}
       >
         <View style={styles.modalOverlay}>
@@ -857,6 +867,25 @@ const styles = StyleSheet.create({
   amountInput: {
     fontSize: 20,
     paddingVertical: 15,
+  },
+  amountRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: mc.raised,
+    borderRadius: 18,
+    paddingLeft: 16,
+  },
+  amountPrefix: {
+    fontSize: 22,
+    fontWeight: '500',
+    color: mc.textDim,
+  },
+  amountField: {
+    flex: 1,
+    backgroundColor: 'transparent',
+    fontSize: 24,
+    fontWeight: '600',
+    paddingVertical: 16,
   },
   quickMathGroup: {
     gap: 6,

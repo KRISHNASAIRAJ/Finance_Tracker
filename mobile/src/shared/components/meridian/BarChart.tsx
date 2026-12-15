@@ -58,31 +58,35 @@ export default function BarChart({
 }: BarChartProps) {
   const reduced = useReducedMotion();
   const anims = useRef<Animated.Value[]>([]).current;
+  const hasEnteredRef = useRef(false);
 
   const max = data.length ? Math.max(...data.map((d) => d.value), 0) : 0;
   const barW = data.length ? (width - gap * (data.length - 1)) / data.length : width;
+  const heights = data.map((d) => (max > 0 ? Math.max(2, (d.value / max) * (height - 2)) : 2));
+  const heightsKey = heights.join(',');
 
   useEffect(() => {
     anims.length = data.length;
-    data.forEach((_, i) => {
-      if (!anims[i]) anims[i] = new Animated.Value(reduced ? 1 : 0);
-    });
-    if (reduced) {
-      anims.forEach((a) => a.setValue(1));
-      return;
-    }
-    Animated.parallel(
-      anims.map((a, i) =>
-        Animated.timing(a, {
-          toValue: 1,
-          duration,
-          delay: 100 + i * 45,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: false,
-        })
-      )
-    ).start();
-  }, [data.length, reduced, duration]);
+    const firstEnter = !hasEnteredRef.current;
+    hasEnteredRef.current = true;
+    const timings = anims.map((a, i) => {
+      if (reduced) {
+        a.setValue(heights[i]);
+        return null;
+      }
+      // Tween from the CURRENT height: first mount grows from 0 with a
+      // stagger; later data changes (a sync landing new values) glide to
+      // the new height instead of snapping or collapsing to zero.
+      return Animated.timing(a, {
+        toValue: heights[i],
+        duration,
+        delay: firstEnter ? 100 + i * 45 : 0,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      });
+    }).filter((t): t is Animated.CompositeAnimation => t !== null);
+    if (timings.length > 0) Animated.parallel(timings).start();
+  }, [heightsKey, reduced, duration]);
 
   if (data.length === 0) return null;
 
@@ -113,16 +117,17 @@ export default function BarChart({
           />
         ) : null}
         {data.map((d, i) => {
-          const h = max > 0 ? Math.max(2, (d.value / max) * (height - 2)) : 2;
+          const h = heights[i] ?? 2;
+          if (!anims[i]) anims[i] = new Animated.Value(reduced ? h : 0);
           const a = anims[i];
           const fill = d.color ?? color;
           return (
             <AnimatedRect
               key={`${d.label ?? i}-${i}`}
               x={i * (barW + gap)}
-              y={a ? a.interpolate({ inputRange: [0, 1], outputRange: [height, height - h] }) : height - h}
+              y={a.interpolate({ inputRange: [0, height], outputRange: [height, height - h] })}
               width={Math.max(2, barW)}
-              height={a ? a.interpolate({ inputRange: [0, 1], outputRange: [0, h] }) : h}
+              height={a}
               rx={radius}
               fill={fill}
             />

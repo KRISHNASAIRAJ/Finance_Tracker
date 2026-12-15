@@ -32,6 +32,7 @@ import { tasksDashboardNavigationState } from '../../../navigation/notificationN
 import { scheduleAllReminders } from '../../../services/notificationService';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import TimePicker from '../../../shared/components/TimePicker';
+import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 
 type NavigationProp = NativeStackNavigationProp<TasksStackParamList, 'AddEditTask'>;
 type RouteProps = RouteProp<TasksStackParamList, 'AddEditTask'>;
@@ -76,6 +77,7 @@ export default function AddEditTaskScreen() {
   const [calendarVisible, setCalendarVisible] = useState(false);
   const [timeVisible, setTimeVisible] = useState(false);
   const isFocused = useIsFocused();
+  const { scrollRef: kbScrollRef, onScroll: kbOnScroll, onFocus: kbOnFocus } = useKeyboardScrollIntoView();
 
   // Same back-stack guard as TaskDetailScreen: when this form is the only
   // route in the Tasks stack (opened from a widget/notification), goBack()
@@ -161,6 +163,9 @@ export default function AddEditTaskScreen() {
         </View>
 
         <ScrollView
+          ref={kbScrollRef}
+          onScroll={kbOnScroll}
+          scrollEventThrottle={16}
           style={styles.keyboardView}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -175,6 +180,7 @@ export default function AddEditTaskScreen() {
               placeholderTextColor={mc.textGhost}
               value={name}
               onChangeText={setName}
+              onFocus={kbOnFocus}
             />
           </View>
 
@@ -190,6 +196,7 @@ export default function AddEditTaskScreen() {
               textAlignVertical="top"
               value={description}
               onChangeText={setDescription}
+              onFocus={kbOnFocus}
             />
           </View>
 
@@ -299,6 +306,7 @@ export default function AddEditTaskScreen() {
                 placeholderTextColor={mc.textGhost}
                 value={subtaskInput}
                 onChangeText={setSubtaskInput}
+                onFocus={kbOnFocus}
                 onSubmitEditing={handleAddSubtask}
                 returnKeyType="done"
               />

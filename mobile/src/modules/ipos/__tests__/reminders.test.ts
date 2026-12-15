@@ -36,27 +36,32 @@ function decision(status: IpoDecision['status']): IpoDecision {
 }
 
 describe('planIpoReminders', () => {
-  it('arms opening day 9 AM and last day 8 AM / 1 PM when undecided', () => {
+  it('arms opening day 9 AM and last day 8 AM / 1 PM / 2:55 PM when undecided', () => {
     const now = istInstant('2026-12-07', 12);
     const plans = planIpoReminders(IPO, undefined, now);
     expect(plans.map((p) => p.key)).toEqual([
       'ipo_acmeindustries_open',
       'ipo_acmeindustries_close_am',
       'ipo_acmeindustries_close_pm',
+      'ipo_acmeindustries_close_255',
     ]);
-    // 9:00 IST = 03:30Z, 8:00 = 02:30Z, 13:00 = 07:30Z
+    // 9:00 IST = 03:30Z, 8:00 = 02:30Z, 13:00 = 07:30Z, 14:55 = 09:25Z
     expect(plans[0].at.toISOString()).toBe('2026-12-08T03:30:00.000Z');
     expect(plans[1].at.toISOString()).toBe('2026-12-10T02:30:00.000Z');
     expect(plans[2].at.toISOString()).toBe('2026-12-10T07:30:00.000Z');
+    expect(plans[3].at.toISOString()).toBe('2026-12-10T09:25:00.000Z');
+    expect(plans[3].body).toContain('GMP > 10%');
+    expect(plans[3].body).toContain('QIB > 30×');
     expect(plans[0].body).toContain('1 lot ₹14,850');
   });
 
   it('skips reminders already in the past', () => {
-    // Opening day 10 AM: the 9 AM nudge is gone, the last-day pair remains.
+    // Opening day 10 AM: the 9 AM nudge is gone, the last-day trio remains.
     const plans = planIpoReminders(IPO, undefined, istInstant('2026-12-08', 10));
     expect(plans.map((p) => p.key)).toEqual([
       'ipo_acmeindustries_close_am',
       'ipo_acmeindustries_close_pm',
+      'ipo_acmeindustries_close_255',
     ]);
   });
 

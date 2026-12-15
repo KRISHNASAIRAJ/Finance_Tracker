@@ -5,7 +5,7 @@
  * rolls over to the 3rd of March — a card with a 31st billing day skipped a
  * month. The roll is now clamped to the last day of the month.
  */
-import { effectiveBillAmount, nextCardDueDate } from '../store';
+import { effectiveBillAmount, nextCardDueDate, rolledCardDueDate } from '../store';
 
 describe('effectiveBillAmount', () => {
   it('uses a real statement when one exists', () => {
@@ -15,6 +15,40 @@ describe('effectiveBillAmount', () => {
   it('falls back when Supabase sends bill_amount = 0', () => {
     expect(effectiveBillAmount({ billAmount: 0, balance: 900000, currentOutstanding: 120000 })).toBe(120000);
     expect(effectiveBillAmount({ billAmount: 0, balance: 900000, currentOutstanding: 0 })).toBe(900000);
+  });
+});
+
+describe('rolledCardDueDate', () => {
+  const now = new Date('2026-12-15T09:30:00');
+  const pastDue = new Date(2026, 11, 10).toISOString(); // 10 Dec, billing day 10
+  const base = {
+    dueDate: pastDue,
+    billingDay: 10,
+    billAmount: 0,
+    balance: 0,
+    currentOutstanding: 0,
+    paidAmount: 0,
+  };
+
+  it('rolls a settled card to the next occurrence of the billing day', () => {
+    const next = rolledCardDueDate(base, now);
+    const date = new Date(next!);
+    expect(date.getFullYear()).toBe(2027);
+    expect(date.getMonth()).toBe(0); // January
+    expect(date.getDate()).toBe(10);
+  });
+
+  it('leaves a card with an unpaid bill on its due date', () => {
+    expect(rolledCardDueDate({ ...base, billAmount: 500000 }, now)).toBeNull();
+  });
+
+  it('rolls once the statement is fully paid', () => {
+    expect(rolledCardDueDate({ ...base, billAmount: 500000, paidAmount: 500000 }, now)).not.toBeNull();
+  });
+
+  it('leaves a future due date alone', () => {
+    const future = new Date(2026, 11, 20).toISOString();
+    expect(rolledCardDueDate({ ...base, dueDate: future }, now)).toBeNull();
   });
 });
 

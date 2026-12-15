@@ -11,7 +11,7 @@
  * keyboard shows (and shortly after a focus lands), measures the focused
  * input in window coordinates and scrolls it above the keyboard.
  */
-import React, { forwardRef, useCallback, useEffect, useRef } from 'react';
+import React, { forwardRef, useCallback, useContext, useEffect, useRef } from 'react';
 import {
   Keyboard,
   Platform,
@@ -23,9 +23,10 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { mc } from '../../theme/meridian';
-import { ScreenEnter } from '../motion';
+import { STATUS_BAR_TOP_INSET } from '../../theme/statusBarInset';
 
 interface ScreenProps {
   children: React.ReactNode;
@@ -116,39 +117,52 @@ const Screen = forwardRef<ScrollView | null, ScreenProps>(function Screen(
     [onScroll],
   );
 
+  // Top inset: edge-to-edge makes StatusBar.currentHeight unreliable (0),
+  // so take the live safe-area inset when a provider is mounted and fall
+  // back to the synchronous initial-metrics value otherwise. Reading the
+  // context directly (instead of useSafeAreaInsets) avoids throwing when
+  // Screen is rendered outside a provider (tests, isolated mounts).
+  const insets = useContext(SafeAreaInsetsContext);
+  const topInset = Math.max(
+    insets?.top ?? 0,
+    Platform.OS === 'android' ? StatusBar.currentHeight || 0 : 0,
+    STATUS_BAR_TOP_INSET,
+  );
+
   const pad = {
     paddingHorizontal: 18,
     paddingBottom: bottomInset,
     gap: 10,
   };
 
+  // No ScreenEnter fade wrapper here: every reskinned screen already
+  // animates its cards with Rise springs, and stacking a second
+  // opacity-0 container fade under the native slide transition made
+  // screens start blank and blink in (the reported "flicker"). The
+  // native transition + Rise springs are the one entrance system.
   if (!scroll) {
     return (
-      <View style={[styles.root, style]}>
-        <ScreenEnter style={styles.flex}>
-          <View style={[styles.body, contentStyle]}>{children}</View>
-        </ScreenEnter>
+      <View style={[styles.root, { paddingTop: topInset }, style]}>
+        <View style={[styles.body, contentStyle]}>{children}</View>
         {floating}
       </View>
     );
   }
 
   return (
-    <View style={[styles.root, style]}>
-      <ScreenEnter style={styles.flex}>
-        <ScrollView
-          ref={setRefs}
-          style={styles.flex}
-          contentContainerStyle={[styles.content, pad, contentStyle]}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets
-          onScroll={handleScroll}
-          scrollEventThrottle={Math.max(16, scrollEventThrottle)}
-        >
-          {children}
-        </ScrollView>
-      </ScreenEnter>
+    <View style={[styles.root, { paddingTop: topInset }, style]}>
+      <ScrollView
+        ref={setRefs}
+        style={styles.flex}
+        contentContainerStyle={[styles.content, pad, contentStyle]}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        onScroll={handleScroll}
+        scrollEventThrottle={Math.max(16, scrollEventThrottle)}
+      >
+        {children}
+      </ScrollView>
       {floating}
     </View>
   );
@@ -160,7 +174,7 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: mc.canvas,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    // paddingTop is applied inline from the live safe-area inset (topInset).
   },
   flex: { flex: 1 },
   content: {

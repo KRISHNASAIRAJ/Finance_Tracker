@@ -157,6 +157,35 @@ describe('buildForecastEvents', () => {
     }
   });
 
+  it('does not schedule a not-yet-started expense before its startsOn date', () => {
+    const events = buildForecastEvents({
+      ...empty,
+      fixedExpenses: [
+        {
+          id: 'edel', name: 'Edelweiss Recent IPO Fund', amount: 1000_00, billingDay: 1,
+          category: 'Investments', lastPaidMonth: '', startsOn: '2027-01-01T00:00:00.000Z',
+        },
+      ],
+    });
+    // Window is Nov 15 – Dec 15: nothing due yet.
+    expect(events).toHaveLength(0);
+
+    const jan = buildForecastEvents({
+      fixedExpenses: [
+        {
+          id: 'edel', name: 'Edelweiss Recent IPO Fund', amount: 1000_00, billingDay: 1,
+          category: 'Investments', lastPaidMonth: '', startsOn: '2027-01-01T00:00:00.000Z',
+        },
+      ],
+      cards: [],
+      receivables: [],
+      startKey: '2026-12-15',
+      endKey: '2027-01-15',
+    });
+    expect(jan).toHaveLength(1);
+    expect(jan[0].dateKey).toBe('2027-01-01');
+  });
+
   it('detects SIPs and treats lent money as an inflow', () => {
     const events = buildForecastEvents({
       ...empty,

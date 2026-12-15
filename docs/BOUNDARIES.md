@@ -63,6 +63,7 @@ The Groq API may **only** be called (always from Edge Functions) for these purpo
 | Portfolio recommendations | High-level suggestions from aggregated portfolio data (`ai-portfolio-recommend`) |
 | Meal AI | Photo macro analysis, chat-based meal add/delete/modify, meal suggestions (`ai-meal-log`, `ai-meal-suggest`) |
 | Daily reports | Evening summary + next-morning plan from user data (`ai-daily-report`) |
+| Receipt scan | Vision-read total/merchant/date from a user-taken bill photo into the editable expense form — confirmation by the user before any save (`ai-expense-scan`); see SAFETY.md Use Case F |
 
 ### 3.2 Prohibited Groq API Uses
 - **NEVER** use Groq for financial advice, tax recommendations, or investment decisions presented as authoritative
@@ -77,6 +78,7 @@ Every AI response displayed to the user MUST include one of:
 - Card T&C: *"Based on the document you uploaded — verify with your bank for current terms."*
 - Portfolio: *"For informational purposes only. This is not investment advice."*
 - Meal/Daily reports: *"AI-generated estimate — verify before relying on it."*
+- Receipt scan: *"AI-read from your photo — please check the amount and details before saving."*
 
 ---
 

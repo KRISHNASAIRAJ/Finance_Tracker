@@ -127,7 +127,7 @@ export default function NotesFoldersScreen() {
             ))}
             <ListRow
               row={{
-                id: 'trash', label: 'Recently deleted', icon: 'trash-outline', color: mc.violet, count: counts.trashed,
+                id: 'trash', label: 'Trash', icon: 'trash-outline', color: mc.violet, count: counts.trashed,
               }}
               index={folders.length + 1}
               onPress={() => open('trash')}
@@ -135,7 +135,7 @@ export default function NotesFoldersScreen() {
           </Card>
 
           <Text style={styles.hint}>
-            Long-press a folder to rename it. Deleted notes wait in Recently deleted for 30 days.
+            Long-press a folder to rename or delete it. Deleted notes stay in Trash for 30 days.
           </Text>
 
           {tags.length > 0 ? (
@@ -158,7 +158,7 @@ export default function NotesFoldersScreen() {
         </>
       )}
 
-      <Modal visible={newFolder} transparent animationType="fade" onRequestClose={() => setNewFolder(false)}>
+      <Modal visible={newFolder} transparent animationType="none" onRequestClose={() => setNewFolder(false)}>
         <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={() => setNewFolder(false)}>
           <TouchableOpacity activeOpacity={1}>
             <Card style={styles.modal}>
@@ -184,7 +184,7 @@ export default function NotesFoldersScreen() {
         </TouchableOpacity>
       </Modal>
 
-      <Modal visible={!!editing} transparent animationType="fade" onRequestClose={() => setEditing(null)}>
+      <Modal visible={!!editing} transparent animationType="none" onRequestClose={() => setEditing(null)}>
         <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={() => setEditing(null)}>
           <TouchableOpacity activeOpacity={1}>
             <Card style={styles.modal}>

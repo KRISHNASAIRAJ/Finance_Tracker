@@ -111,4 +111,56 @@ describe('Tasks Store — reminder wiring', () => {
     expect(next.id).not.toBe(original.id);
     expect(new Date(next.dueDate).getTime()).toBeGreaterThan(new Date(original.dueDate).getTime());
   });
+
+  it('re-completing a recurring task does not spawn a second next occurrence', () => {
+    const { store } = freshModules();
+    store.getState().addTask({ ...TASK_INPUT, recurrence: 'daily' }, 'user-1');
+    const original = store.getState().tasks[0];
+
+    store.getState().toggleTaskCompleted(original.id, 'user-1'); // complete → spawn
+    store.getState().toggleTaskCompleted(original.id, 'user-1'); // uncomplete
+    store.getState().toggleTaskCompleted(original.id, 'user-1'); // complete again
+
+    const openNext = store
+      .getState()
+      .tasks.filter((t) => t.id !== original.id && !t.completed && t.recurrence === 'daily');
+    expect(openNext).toHaveLength(1);
+    // Deterministic id — identical to web's recurringInstanceId formula.
+    expect(openNext[0].id).toBe(`rec_${original.id}_${openNext[0].dueDate.slice(0, 10)}`);
+  });
+});
+
+describe('recurring occurrence helpers', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('recurringInstanceId matches the web formula', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { recurringInstanceId } = require('../store');
+    expect(recurringInstanceId('abc123', '2027-01-05T05:30:00.000Z')).toBe('rec_abc123_2027-01-05');
+  });
+
+  it('dedupeRecurringOccurrences keeps the deterministic row among legacy duplicates', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { dedupeRecurringOccurrences } = require('../store');
+    const base = {
+      name: 'Water plants',
+      description: '',
+      priority: 'medium' as const,
+      dueDate: '2026-12-14T09:00:00.000Z',
+      completed: false,
+      completedAt: null,
+      subtasks: [],
+      recurrence: 'daily' as const,
+    };
+    const legacyA = { ...base, id: 'x1' };
+    const legacyB = { ...base, id: 'x2' };
+    const det = { ...base, id: 'rec_src_2026-12-14' };
+    const other = { ...base, id: 'other', name: 'Different task' };
+    const done = { ...base, id: 'done1', completed: true };
+    const { tasks, droppedIds } = dedupeRecurringOccurrences([legacyA, det, legacyB, other, done]);
+    expect(tasks.map((t: { id: string }) => t.id)).toEqual(['rec_src_2026-12-14', 'other', 'done1']);
+    expect(droppedIds.sort()).toEqual(['x1', 'x2']);
+  });
 });

@@ -1,7 +1,8 @@
-﻿/**
+/**
  * CardChatScreen — AI chat over card terms & conditions via the Groq-backed
  * ai-tnc-query edge function, with chat export support.
  */
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   StyleSheet,
@@ -11,10 +12,6 @@ import {
   ScrollView,
   TextInput,
   TouchableOpacity,
-  KeyboardAvoidingView,
-  Platform,
-  StatusBar,
-  
 } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -26,6 +23,7 @@ import { saveAIChatToFile } from '../../../services/chatExportService';
 import { useFinanceStore } from '../store';
 import { FinanceStackParamList } from '../../../navigation/RootNavigator';
 import EKGLoader from '../../../shared/components/EKGLoader';
+import { KeyboardRisingComposer } from '../../../shared/components/KeyboardRisingComposer';
 
 type CardChatRouteProp = RouteProp<FinanceStackParamList, 'CardChat'>;
 
@@ -292,11 +290,7 @@ ${recent || '- none'}`;
         )}
       </ScrollView>
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
-      >
-        <View style={styles.inputContainer}>
+      <KeyboardRisingComposer style={styles.inputContainer}>
           <TextInput
             style={styles.inputField}
             placeholder={
@@ -320,8 +314,7 @@ ${recent || '- none'}`;
               <Ionicons name="send" size={18} color={colors.textPrimary} />
             )}
           </TouchableOpacity>
-        </View>
-      </KeyboardAvoidingView>
+        </KeyboardRisingComposer>
     </SafeAreaView>
   );
 }
@@ -330,7 +323,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   appBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',

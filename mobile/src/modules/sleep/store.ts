@@ -32,6 +32,21 @@ export interface SleepEntry {
   unknownMinutes?: number;
   /** Scoring cutoff used — logged so it can be tuned against real nights. */
   cutoffUsed?: number;
+  /**
+   * DEEP/LIGHT/AWAKE lane segments ([start, length] fractions, per lane) as
+   * computed when this night was detected. Persisted on the entry so the
+   * home-screen widgets keep showing the lanes after the motion timeline's
+   * 36-hour retention expires. Local-only (no DB column) — the cloud merge
+   * preserves it.
+   */
+  stageSegments?: { deep: number[][]; light: number[][]; awake: number[][] };
+  /**
+   * Set when the wake was decided by a phone-use gap but stillness followed
+   * (see InferredSleep.ambiguousWake). Drives the one-time morning question.
+   */
+  ambiguousWake?: { gapStartIso: string; gapMinutes: number; stillEndIso: string };
+  /** The morning question for this night was answered — never ask again. */
+  wakePromptAnswered?: boolean;
   notes: string;
   /** 'manual' | 'auto' | 'auto-motion' */
   source: string;
@@ -87,6 +102,24 @@ async function enq(entity: string, action: string, data: Record<string, unknown>
   } catch (_e) { /* no-op */ __DEV__ && console.warn('[store] suppressed error', _e); }
 }
 
+/**
+ * Push sleep settings (reminder + auto-tracker config) to user_settings
+ * as one JSON blob — same pattern as habit_defs / career_goals_json /
+ * service_reminder_json. Was local-only by construction: edits on this
+ * device never reached the cloud (or the web app).
+ */
+function syncSleepSettings() {
+  try {
+    const s = useSleepStore.getState();
+    enq('user_settings', 'create', {
+      sleep_settings_json: JSON.stringify({
+        reminderTime: s.reminderTime,
+        autoConfig: s.autoConfig,
+      }),
+    });
+  } catch (_e) { /* no-op */ __DEV__ && console.warn('[store] suppressed error', _e); }
+}
+
 /** Refresh the home-screen Clock + Sleep widget (best-effort). */
 function refreshWidget() {
   try {
@@ -136,6 +169,9 @@ export const useSleepStore = create<SleepState>()(
           sleepMinutes: entry.sleepMinutes,
           unknownMinutes: entry.unknownMinutes,
           cutoffUsed: entry.cutoffUsed,
+          stageSegments: entry.stageSegments,
+          ambiguousWake: entry.ambiguousWake,
+          wakePromptAnswered: entry.wakePromptAnswered,
           notes: entry.notes || '',
           source: entry.source || 'manual',
         };
@@ -215,13 +251,13 @@ export const useSleepStore = create<SleepState>()(
       },
 
       setReminderTime: (time) => {
-        // Local-only setting (persisted via AsyncStorage by zustand persist).
-        // Not synced to user_settings to avoid schema coupling.
         set({ reminderTime: time });
+        syncSleepSettings();
       },
 
       setAutoConfig: (patch) => {
         set((s) => ({ autoConfig: { ...s.autoConfig, ...patch } }));
+        syncSleepSettings();
       },
 
       setAutoSession: (session) => {
@@ -256,6 +292,14 @@ export const useSleepStore = create<SleepState>()(
       // when the store hydrates.
       onRehydrateStorage: () => (state) => {
         if (!state) return;
+        // Push the just-hydrated night to the home-screen widgets.
+        // Entry mutations push on change, but hydration pushed nothing —
+        // and an early cold-start push (before hydration) cached a blank
+        // hasSleep=false payload that nothing overwrote. Deferred like
+        // the dedupe below: the store is still being created here.
+        setTimeout(() => {
+          refreshWidget();
+        }, 0);
         const entries = state.entries ?? [];
         if (entries.length < 2) return;
         const sorted = [...entries].sort(

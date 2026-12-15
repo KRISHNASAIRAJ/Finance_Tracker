@@ -7,6 +7,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { IS_LIGHT } from '../theme/themeMode';
 
 interface SyncReconcileProps {
   /** Called when the animation finishes one full cycle. */
@@ -100,15 +101,15 @@ export default function SyncReconcile({
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    backgroundColor: 'rgba(89,214,199,0.15)',
+    backgroundColor: (IS_LIGHT ? 'rgba(255,75,31,0.15)' : 'rgba(89,214,199,0.15)'),
     borderWidth: 1,
-    borderColor: 'rgba(89,214,199,0.4)',
+    borderColor: (IS_LIGHT ? 'rgba(255,75,31,0.4)' : 'rgba(89,214,199,0.4)'),
   };
   const chipText = {
     fontSize: 9,
     fontWeight: '700' as const,
     letterSpacing: 0.8,
-    color: '#59D6C7',
+    color: (IS_LIGHT ? '#D9380D' : '#59D6C7'),
   };
 
   return (
@@ -124,7 +125,7 @@ export default function SyncReconcile({
       {/* Scanning bridge between them */}
       <Animated.View style={[styles.bridge, { opacity: bridgeOpacity }]}>
         <Animated.View style={[styles.scanner, { transform: [{ translateX: scannerX }] }]}>
-          <Ionicons name="sync-outline" size={12} color="#59D6C7" />
+          <Ionicons name="sync-outline" size={12} color={IS_LIGHT ? '#FF4B1F' : '#59D6C7'} />
         </Animated.View>
       </Animated.View>
 
@@ -138,8 +139,8 @@ export default function SyncReconcile({
           },
         ]}
       >
-        <Ionicons name="checkmark-circle" size={12} color="#59D6C7" />
-        <Text style={[chipText, { color: '#59D6C7' }]}>{syncedLabel}</Text>
+        <Ionicons name="checkmark-circle" size={12} color={IS_LIGHT ? '#FF4B1F' : '#59D6C7'} />
+        <Text style={[chipText, { color: (IS_LIGHT ? '#D9380D' : '#59D6C7') }]}>{syncedLabel}</Text>
       </Animated.View>
     </View>
   );
@@ -161,7 +162,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: 80,
     height: 2,
-    backgroundColor: 'rgba(89,214,199,0.25)',
+    backgroundColor: (IS_LIGHT ? 'rgba(255,75,31,0.25)' : 'rgba(89,214,199,0.25)'),
     borderRadius: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -181,8 +182,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 5,
     borderRadius: 10,
-    backgroundColor: 'rgba(89,214,199,0.12)',
+    backgroundColor: (IS_LIGHT ? 'rgba(255,75,31,0.12)' : 'rgba(89,214,199,0.12)'),
     borderWidth: 1.5,
-    borderColor: 'rgba(89,214,199,0.5)',
+    borderColor: (IS_LIGHT ? 'rgba(255,75,31,0.5)' : 'rgba(89,214,199,0.5)'),
   },
 });

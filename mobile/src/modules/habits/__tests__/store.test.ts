@@ -81,6 +81,17 @@ describe('Habit Store', () => {
     expect(store.getState().days.find((d) => d.day === '2030-01-01')).toBeUndefined();
   });
 
+  it('registers the habit pending op synchronously on toggle (tick cannot be pulled away mid-flight)', () => {
+    const store = freshStore();
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { peekPending } = require('../../../services/pendingRegistry');
+    const day = todayKey();
+    toggleWater(store, day);
+    // Same tick, before any async enqueue/persist completes: the pull merge
+    // must already see this day as pending.
+    expect([...peekPending()].some((k: string) => k.startsWith('habit_logs|'))).toBe(true);
+  });
+
   it('full day of all 10 habits reaches 100%', () => {
     const store = freshStore();
     const day = todayKey();

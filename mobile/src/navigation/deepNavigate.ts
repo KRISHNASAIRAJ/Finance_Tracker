@@ -110,6 +110,19 @@ export function buildStateForTabScreen(
   }
   const tabIndex = TAB_ORDER.indexOf(tabName);
   tabsRoute.state.index = tabIndex >= 0 ? tabIndex : 0;
+  // Rebuild tab history to match the new index (firstRoute semantics:
+  // [HomeTab] at Home, [HomeTab, target] elsewhere). The cloned live
+  // state carries history=[HomeTab] + stale:false when jumping FROM
+  // Home, and TabRouter returns such state verbatim without rebuilding
+  // history — so Back at the target tab root found history.length===1,
+  // declined, and Android exited the app (Tasks-via-Home-card repro).
+  tabsRoute.state.history =
+    tabsRoute.state.index === 0
+      ? [{ type: 'route', key: tabsRoute.state.routes[0].key }]
+      : [
+          { type: 'route', key: tabsRoute.state.routes[0].key },
+          { type: 'route', key: tabsRoute.state.routes[tabsRoute.state.index].key },
+        ];
   const tabRoute = tabsRoute.state.routes[tabsRoute.state.index];
   // Clear any stale nested params (e.g. {screen, params} left by an earlier
   // nested navigate) so they can't be reinterpreted against the new state.
@@ -143,6 +156,37 @@ export function buildStateForMoreScreen(
   return { index: 1, routes: [tabsRoute, moreRoute] };
 }
 
+/**
+ * Root state variant used by the drawer: Back must return to whatever was on
+ * screen when the drawer was opened, never to the More menu.
+ *
+ * - From a tab screen: the target is the ONLY route in MoreStack, so Back
+ *   pops the whole MoreStack and reveals the preserved tab stack underneath.
+ * - From inside the MoreStack: the live More chain is kept (same route keys,
+ *   so nothing remounts) and the target is pushed on top, so Back pops to the
+ *   previous More screen.
+ * Re-selecting the screen already on top keeps a single route.
+ */
+export function buildStateForMoreScreenFromOrigin(
+  currentState: any,
+  screen: string,
+  params?: Record<string, any>
+): any {
+  const tabsRoute = ensureTabsRoute(currentState);
+  const cloned = cloneState(currentState);
+  const existingMore = cloned?.routes?.find((r: any) => r.name === 'MoreStack');
+  const chain: any[] = existingMore?.state?.routes?.length ? existingMore.state.routes : [];
+  const last = chain[chain.length - 1];
+  if (last?.name === screen) {
+    if (params) last.params = { ...(last.params ?? {}), ...params };
+  } else {
+    chain.push(routeFrom({ name: screen, params }));
+  }
+  const moreRoute = existingMore ?? { key: mkKey('MoreStack'), name: 'MoreStack' };
+  moreRoute.state = { index: chain.length - 1, routes: chain };
+  return { index: 1, routes: [tabsRoute, moreRoute] };
+}
+
 function currentRootState(): any {
   try {
     if (!navigationRef.isReady()) return undefined;
@@ -173,4 +217,12 @@ export function navigateToTabScreen(
 /** Jump to a MoreStack screen with MoreMenu underneath. */
 export function navigateToMoreScreen(screen?: string, params?: Record<string, any>): boolean {
   return dispatchReset(buildStateForMoreScreen(currentRootState(), screen, params));
+}
+
+/**
+ * Drawer jump: open a MoreStack screen with Back returning to the screen the
+ * drawer was opened from (see buildStateForMoreScreenFromOrigin).
+ */
+export function navigateToMoreScreenFromOrigin(screen: string, params?: Record<string, any>): boolean {
+  return dispatchReset(buildStateForMoreScreenFromOrigin(currentRootState(), screen, params));
 }

@@ -23,6 +23,7 @@ import { mc, mr } from '../../../shared/theme/meridian';
 import { Card, IconTile, Label, PressScale, Screen, TopBar } from '../../../shared/components/meridian';
 import { useInvestmentsStore, Loan, FixedDeposit } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 
 type EditorTarget =
   | { kind: 'loan'; item: Loan }
@@ -142,12 +143,12 @@ export default function LoansManagerScreen() {
                 {initial}
               </Text>
             </View>
-            <View style={styles.itemMain}>
+            <PressScale style={styles.itemMain} scale={0.99} onPress={() => openEdit(target)}>
               <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>
               <Text style={[styles.itemAmount, { color: isLoan ? mc.redSoft : mc.mint }]}>
                 {isLoan ? '−' : '+'}{formatCurrency(item.amount)}
               </Text>
-            </View>
+            </PressScale>
             {isLoan && (
               <PressScale
                 style={styles.iconBtn}
@@ -158,14 +159,6 @@ export default function LoansManagerScreen() {
                 <Ionicons name="calculator-outline" size={17} color={mc.text} />
               </PressScale>
             )}
-            <PressScale
-              style={styles.iconBtn}
-              onPress={() => openEdit(target)}
-              scale={0.9}
-              accessibilityLabel={`Edit ${item.name}`}
-            >
-              <Ionicons name="pencil" size={17} color={mc.text} />
-            </PressScale>
             <PressScale
               style={[styles.iconBtn, styles.iconBtnDanger]}
               onPress={() => handleDelete(target)}
@@ -243,7 +236,7 @@ export default function LoansManagerScreen() {
       )}
 
       {/* Add / Edit Modal — bottom sheet */}
-      <Modal visible={showModal} transparent animationType="fade" onRequestClose={() => setShowModal(false)}>
+      <Modal visible={showModal} transparent animationType="none" onRequestClose={() => setShowModal(false)}>
         <View style={styles.sheetOverlay}>
           <View style={styles.sheet}>
             <Text style={styles.sheetTitle}>
@@ -261,10 +254,11 @@ export default function LoansManagerScreen() {
             <TextInput
               style={styles.textInput}
               value={amount}
-              onChangeText={setAmount}
+              onChangeText={(t) => setAmount(sanitizeMoneyInput(t))}
               placeholder={effectiveKind === 'loan' ? 'Outstanding amount (₹)' : 'Deposit amount (₹)'}
               placeholderTextColor={mc.textGhost}
               keyboardType="decimal-pad"
+                  maxLength={12}
             />
             <View style={styles.sheetButtons}>
               <TouchableOpacity style={[styles.sheetBtn, styles.sheetBtnCancel]} onPress={() => setShowModal(false)}>
@@ -282,7 +276,7 @@ export default function LoansManagerScreen() {
       <Modal
         visible={!!adjustTarget}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setAdjustTarget(null)}
       >
         <View style={styles.sheetOverlay}>
@@ -318,10 +312,11 @@ export default function LoansManagerScreen() {
             <TextInput
               style={styles.textInput}
               value={adjustAmount}
-              onChangeText={setAdjustAmount}
+              onChangeText={(t) => setAdjustAmount(sanitizeMoneyInput(t))}
               placeholder="Amount in ₹"
               placeholderTextColor={mc.textGhost}
               keyboardType="decimal-pad"
+                  maxLength={12}
               autoFocus
             />
             <View style={styles.sheetButtons}>

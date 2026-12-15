@@ -254,8 +254,8 @@ export function RoutineEssentialsPage() {
               className={cn(
                 'rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors',
                 active
-                  ? 'border-transparent bg-[#F2F2F4] text-[#0A0A0C]'
-                  : 'border-line-soft bg-card text-[#8E8E96] hover:text-[#F2F2F4]',
+                  ? 'border-transparent bg-text text-[#0A0A0C]'
+                  : 'border-line-soft bg-card text-text-dim hover:text-text',
               )}
             >
               {s}
@@ -300,7 +300,7 @@ export function RoutineEssentialsPage() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <p className="truncate text-sm font-semibold text-[#F2F2F4]">{item.name}</p>
+                      <p className="truncate text-sm font-semibold text-text">{item.name}</p>
                       <span
                         className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold"
                         style={{ backgroundColor: `${color}24`, color }}
@@ -308,7 +308,7 @@ export function RoutineEssentialsPage() {
                         {item.status}
                       </span>
                     </div>
-                    <p className="mt-0.5 truncate text-xs text-[#8E8E96]">
+                    <p className="mt-0.5 truncate text-xs text-text-dim">
                       {[item.category, item.brand].filter(Boolean).join(' · ')}
                       {item.price > 0 ? ` · ${paiseToRupees(item.price)}` : ''}
                     </p>
@@ -318,8 +318,8 @@ export function RoutineEssentialsPage() {
                           className={cn(
                             'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px]',
                             dueSoon
-                              ? 'bg-[#FF4D66]/15 font-semibold text-[#FF4D66]'
-                              : 'bg-raised text-[#8E8E96]',
+                              ? 'bg-red-soft/15 font-semibold text-red-soft'
+                              : 'bg-raised text-text-dim',
                           )}
                         >
                           <Bell className="h-3 w-3" />
@@ -328,23 +328,23 @@ export function RoutineEssentialsPage() {
                         </span>
                       )}
                       {item.repeat_days > 0 && (
-                        <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-[#8E8E96]">
+                        <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-text-dim">
                           every {item.repeat_days}d
                         </span>
                       )}
                       {item.last_purchased_date && (
-                        <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-[#6E6E76]">
+                        <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-text-faint">
                           bought {formatDate(item.last_purchased_date)}
                         </span>
                       )}
                     </div>
-                    {item.notes && <p className="mt-2 line-clamp-2 text-xs text-[#8E8E96]">{item.notes}</p>}
+                    {item.notes && <p className="mt-2 line-clamp-2 text-xs text-text-dim">{item.notes}</p>}
                   </div>
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line-soft pt-3">
                   <button
                     onClick={() => void markBought(item)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#3EE6B0]/12 px-3 py-1.5 text-xs font-semibold text-[#3EE6B0] transition-colors hover:bg-[#3EE6B0]/20"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-mint/12 px-3 py-1.5 text-xs font-semibold text-mint transition-colors hover:bg-mint/20"
                   >
                     <Check className="h-3.5 w-3.5" strokeWidth={2.5} /> Bought today
                   </button>
@@ -353,22 +353,22 @@ export function RoutineEssentialsPage() {
                       href={item.link}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-full bg-raised px-3 py-1.5 text-xs font-medium text-[#8E8E96] transition-colors hover:text-[#4DA3FF]"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-raised px-3 py-1.5 text-xs font-medium text-text-dim transition-colors hover:text-sky"
                     >
                       <ExternalLink className="h-3.5 w-3.5" /> Open link
                     </a>
                   )}
                   <button
                     onClick={() => void share(item)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-raised px-3 py-1.5 text-xs font-medium text-[#8E8E96] transition-colors hover:text-[#F2F2F4]"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-raised px-3 py-1.5 text-xs font-medium text-text-dim transition-colors hover:text-text"
                   >
                     <Share2 className="h-3.5 w-3.5" /> Share
                   </button>
-                  <span className="ml-auto flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                    <button onClick={() => openEdit(item)} className="rounded-lg p-1.5 text-[#6E6E76] hover:bg-raised hover:text-[#F2F2F4]" aria-label="Edit essential">
+                  <span className="ml-auto flex gap-1 opacity-100 lg:opacity-0 transition-opacity lg:group-hover:opacity-100 focus-within:opacity-100">
+                    <button onClick={() => openEdit(item)} className="rounded-lg p-1.5 text-text-faint hover:bg-raised hover:text-text" aria-label="Edit essential">
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
-                    <button onClick={() => setDeleting(item.id)} className="rounded-lg p-1.5 text-[#6E6E76] hover:bg-raised hover:text-[#FF4D66]" aria-label="Delete essential">
+                    <button onClick={() => setDeleting(item.id)} className="rounded-lg p-1.5 text-text-faint hover:bg-raised hover:text-red-soft" aria-label="Delete essential">
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </span>
@@ -431,9 +431,9 @@ export function RoutineEssentialsPage() {
               )}
             </div>
             {!reminderDate && (
-              <div className="flex items-start gap-2.5 rounded-2xl bg-[#9B8CFF]/10 px-3.5 py-3">
-                <Bell className="mt-0.5 h-4 w-4 shrink-0 text-[#9B8CFF]" />
-                <p className="text-[13px] leading-relaxed text-[#9B8CFF]">
+              <div className="flex items-start gap-2.5 rounded-2xl bg-violet/10 px-3.5 py-3">
+                <Bell className="mt-0.5 h-4 w-4 shrink-0 text-violet" />
+                <p className="text-[13px] leading-relaxed text-violet">
                   Pick a date to set a reminder. Default time is 9:00 am.
                 </p>
               </div>

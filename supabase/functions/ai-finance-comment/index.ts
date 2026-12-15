@@ -10,6 +10,7 @@
  */
 
 import { createGroqClient } from "../_shared/groq.ts";
+import { corsHeaders } from "../_shared/cors.ts";
 
 const SYSTEM_PROMPT = `You are a friendly personal-finance commentator inside Meridian, a personal life tracker app.
 
@@ -63,15 +64,6 @@ interface Context {
   lentOutRupees?: number | null;
   borrowedRupees?: number | null;
 }
-
-// CORS: browsers send an OPTIONS preflight before the POST; without these
-// headers the browser blocks the call (web Money Note stayed empty while
-// mobile — which sends no preflight — worked).
-const corsHeaders: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
 
 async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") {
@@ -167,11 +159,12 @@ async function handle(req: Request): Promise<Response> {
 }
 
 Deno.serve(async (req: Request) => {
+  const cors = corsHeaders(req);
   if (req.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: corsHeaders });
+    return new Response(null, { status: 204, headers: cors });
   }
   const res = await handle(req);
-  for (const [key, value] of Object.entries(corsHeaders)) {
+  for (const [key, value] of Object.entries(cors)) {
     res.headers.set(key, value);
   }
   return res;

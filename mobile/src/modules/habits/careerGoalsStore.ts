@@ -32,11 +32,10 @@ export const useCareerGoalsStore = create<CareerGoalsState>()(
 
       setOverrides: (goals, userId) => {
         set({ overrides: goals });
-        if (!userId) return; // user_settings is user-keyed — nothing to sync signed out
         try {
           const { enqueue } = require('../../services/syncQueue');
           enqueue('user_settings', 'create', {
-            user_id: userId,
+            user_id: userId || null,
             career_goals_json: goals ? JSON.stringify(goals) : null,
             updated_at: new Date().toISOString(),
           }).then(flush).catch(() => { /* best-effort */ });

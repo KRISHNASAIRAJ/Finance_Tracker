@@ -4,6 +4,7 @@
  * The dashboard keeps its history compact; this page shows the full list with
  * the details of each night and lets you edit or delete a log.
  */
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useMemo, useState } from 'react';
 import {
   StyleSheet,
@@ -14,7 +15,6 @@ import {
   TouchableOpacity,
   TextInput,
   Platform,
-  StatusBar,
   Alert,
 } from 'react-native';
 import { Modal } from '../../../shared/components/KeyboardModal';
@@ -31,6 +31,7 @@ import {
   formatSleepDuration,
 } from '../store';
 import { toLocalInput, parseLocalInput } from './sleepTime';
+import DateTimePicker from '../../../shared/components/DateTimePicker';
 
 export default function SleepHistoryScreen() {
   const navigation = useNavigation();
@@ -42,6 +43,13 @@ export default function SleepHistoryScreen() {
   const [showLog, setShowLog] = useState(false);
   const [editing, setEditing] = useState<SleepEntry | null>(null);
   const [form, setForm] = useState({ bed: '', wake: '', quality: '', interruptions: '', notes: '' });
+  const [pickerTarget, setPickerTarget] = useState<'bed' | 'wake' | null>(null);
+
+  const formatPicked = (v: string) => {
+    const d = parseLocalInput(v);
+    if (!d) return v || 'Tap to pick';
+    return `${d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })} · ${d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })}`;
+  };
 
   const sorted = useMemo(
     () => [...entries].sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime()),
@@ -195,25 +203,20 @@ export default function SleepHistoryScreen() {
       <Modal visible={showLog} transparent animationType="slide" onRequestClose={() => setShowLog(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalSheet}>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalScrollContent}>
             <Text style={styles.modalTitle}>Edit Sleep</Text>
 
-            <Text style={styles.fieldLabel}>Bed time (YYYY-MM-DD HH:MM)</Text>
-            <TextInput
-              style={styles.fieldInput}
-              value={form.bed}
-              onChangeText={(t) => setForm((f) => ({ ...f, bed: t }))}
-              placeholder="e.g. 2026-09-12 23:30"
-              placeholderTextColor={colors.onSurfaceVariant}
-            />
+            <Text style={styles.fieldLabel}>Bed time</Text>
+            <TouchableOpacity style={[styles.fieldInput, styles.pickerField]} onPress={() => setPickerTarget('bed')} activeOpacity={0.7}>
+              <Text style={styles.pickerFieldText}>{formatPicked(form.bed)}</Text>
+              <Ionicons name="calendar-outline" size={17} color={colors.onSurfaceVariant} />
+            </TouchableOpacity>
 
-            <Text style={styles.fieldLabel}>Wake time (YYYY-MM-DD HH:MM)</Text>
-            <TextInput
-              style={styles.fieldInput}
-              value={form.wake}
-              onChangeText={(t) => setForm((f) => ({ ...f, wake: t }))}
-              placeholder="e.g. 2026-09-13 07:15"
-              placeholderTextColor={colors.onSurfaceVariant}
-            />
+            <Text style={styles.fieldLabel}>Wake time</Text>
+            <TouchableOpacity style={[styles.fieldInput, styles.pickerField]} onPress={() => setPickerTarget('wake')} activeOpacity={0.7}>
+              <Text style={styles.pickerFieldText}>{formatPicked(form.wake)}</Text>
+              <Ionicons name="calendar-outline" size={17} color={colors.onSurfaceVariant} />
+            </TouchableOpacity>
 
             <Text style={styles.fieldLabel}>Quality (1–5, optional)</Text>
             <View style={styles.qualityRow}>
@@ -253,15 +256,25 @@ export default function SleepHistoryScreen() {
             <TouchableOpacity style={styles.cancelBtn} onPress={() => setShowLog(false)}>
               <Text style={styles.cancelBtnText}>Cancel</Text>
             </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>
+
+      <DateTimePicker
+        visible={pickerTarget !== null}
+        selected={(pickerTarget ? parseLocalInput(form[pickerTarget]) : null) ?? new Date()}
+        onSelect={(d) => {
+          if (pickerTarget) setForm((f) => ({ ...f, [pickerTarget]: toLocalInput(d) }));
+        }}
+        onClose={() => setPickerTarget(null)}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0 },
+  container: { flex: 1, backgroundColor: colors.background, paddingTop: STATUS_BAR_TOP_INSET },
   appBar: { flexDirection: 'row', alignItems: 'center', height: 64, paddingHorizontal: spacing.containerPadding, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   iconBtn: { padding: 8, borderRadius: rounded.full },
   appBarTitle: { fontSize: 18, fontWeight: '700', color: colors.onSurface },
@@ -303,10 +316,13 @@ const styles = StyleSheet.create({
   entryDelete: { padding: 12, paddingLeft: 4 },
 
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
-  modalSheet: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: Platform.OS === 'ios' ? 36 : 24 },
+  modalSheet: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: Platform.OS === 'ios' ? 36 : 24, maxHeight: '92%' },
+  modalScrollContent: { gap: 10 },
   modalTitle: { fontSize: 18, fontWeight: '700', color: colors.onSurface, textAlign: 'center', marginBottom: 16 },
   fieldLabel: { fontSize: 10, fontWeight: '600', color: colors.onSurfaceVariant, letterSpacing: 0.6, marginBottom: 4, marginTop: 8 },
   fieldInput: { backgroundColor: colors.surface, borderRadius: rounded.DEFAULT, height: 44, paddingHorizontal: 14, color: colors.onSurface, fontSize: 15, fontWeight: '500', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  pickerField: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  pickerFieldText: { color: colors.onSurface, fontSize: 15, fontWeight: '500' },
   qualityRow: { flexDirection: 'row', gap: 8, marginTop: 2 },
   qualityBtn: { padding: 8, borderRadius: rounded.DEFAULT, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   qualityBtnActive: { backgroundColor: colors.primaryContainer },

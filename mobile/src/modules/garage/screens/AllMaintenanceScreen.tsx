@@ -186,7 +186,6 @@ export default function AllMaintenanceScreen() {
               <Label color={serviceDueSoon ? mc.redSoft : mc.textDim}>NEXT SERVICE DUE</Label>
             </View>
             <PressScale onPress={openReminderModal} scale={0.95} style={styles.editReminderBtn}>
-              <Ionicons name="create-outline" size={12} color={mc.textDim} />
               <Text style={styles.editReminderText}>Edit</Text>
             </PressScale>
           </View>
@@ -333,7 +332,7 @@ export default function AllMaintenanceScreen() {
       <Modal
         visible={reminderModalVisible}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setReminderModalVisible(false)}
       >
         <View style={styles.modalOverlay}>

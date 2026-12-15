@@ -6,6 +6,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../../../services/supabaseClient";
 import { useAuth } from "../../../services/AuthProvider";
 import type { Task, Subtask } from "../store";
+import { reuseLocalRefs, waitForHydration } from "../../../services/reconcileList";
+import { unionPeekPendingInto } from "../../../services/pendingRegistry";
 
 interface SyncState {
   loading: boolean;
@@ -85,13 +87,17 @@ export async function forcePullTasks(userId: string): Promise<void> {
     console.warn('[TasksSync] force pull failed:', error?.message);
     return;
   }
-  getStore().setState({ tasks: (data as Array<Record<string, unknown>>).map(mapTaskRow) });
+  const { dedupeRecurringOccurrences } = require("../store");
+  getStore().setState({
+    tasks: dedupeRecurringOccurrences((data as Array<Record<string, unknown>>).map(mapTaskRow)).tasks,
+  });
 }
 
 async function doPull(userId: string) {
   // Flush local changes to the cloud FIRST so the pull cannot resurrect stale
   // cloud data over edits the user just made (completing a task, deleting one).
   await flushQueueForce();
+  await waitForHydration(getStore());
 
   let pendingIds: Set<string> = new Set();
   try {
@@ -162,23 +168,40 @@ async function doPull(userId: string) {
   });
 
   // Protect rows with pending local ops from being overwritten by the cloud.
-  // Their local state is newer and still waiting to sync.
+  // Their local state is newer and still waiting to sync. Union merge-time
+  // pending first: edits made during the fetch above are not in the
+  // pre-fetch snapshot (same flip-flop class as notes/habits).
+  unionPeekPendingInto(pendingIds);
   const safeRemote = remoteTasks.filter((r) => !pendingIds.has(`tasks|${r.id}`));
 
   // Cloud-wins merge: replace matching local tasks with cloud versions,
   // keep local-only tasks (they were just pushed above)
   const remoteById = new Map(safeRemote.map((r) => [r.id, r]));
-  const merged = localState.tasks.map((t: Task) => remoteById.get(t.id) ?? t);
+  const mergedRaw = localState.tasks.map((t: Task) => remoteById.get(t.id) ?? t);
   for (const r of safeRemote) {
-    if (!localState.tasks.some((t: Task) => t.id === r.id)) merged.push(r);
+    if (!localState.tasks.some((t: Task) => t.id === r.id)) mergedRaw.push(r);
   }
-  store.setState({ tasks: merged });
+  // Collapse duplicate next-occurrences left by the old random-id spawns and
+  // delete the dropped rows in the cloud too, or the next pull revives them.
+  const { dedupeRecurringOccurrences } = require("../store");
+  const { tasks: merged, droppedIds } = dedupeRecurringOccurrences(mergedRaw);
+  for (const dropId of droppedIds) {
+    try {
+      const { enqueue } = require("../../../services/syncQueue");
+      enqueue('tasks', 'delete', { id: dropId, user_id: userId });
+    } catch (_e) { /* best-effort cleanup */ }
+  }
+  const reusedTasks = reuseLocalRefs(localState.tasks, merged);
+  if (reusedTasks !== localState.tasks) {
+    store.setState({ tasks: reusedTasks });
+  }
 }
 
 async function doInitialSync(
   setState: (s: Partial<SyncState>) => void,
   userId: string
 ) {
+  await waitForHydration(getStore());
   const { data, error } = await supabase
     .from("tasks")
     .select("*")
@@ -252,13 +275,4 @@ async function seedTasks(userId: string) {
 export async function syncTasksNow(userId: string): Promise<void> {
   _hasSeeded = true;
   await doPull(userId);
-}
-
-export async function queueTaskSync(entity: string, action: "create" | "delete", payload: Record<string, unknown>) {
-  try {
-    const { enqueue } = require("../../../services/syncQueue");
-    await enqueue(entity, action, payload);
-  } catch (e) {
-    console.warn('[TasksSync] queueTaskSync failed:', e);
-  }
 }

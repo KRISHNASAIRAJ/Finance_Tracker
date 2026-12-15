@@ -140,19 +140,16 @@ export default function PillReminderScreen() {
         {medications.map((med) => (
           <View key={med.id} style={[styles.card, !med.active && { opacity: 0.55 }]}>
             <View style={styles.cardHeader}>
-              <View style={{ flex: 1 }}>
+              <TouchableOpacity style={{ flex: 1 }} onPress={() => openEdit(med)} activeOpacity={0.8}>
                 <Text style={styles.medName}>{med.name}</Text>
                 {med.dosage ? <Text style={styles.medDosage}>{med.dosage}</Text> : null}
-              </View>
+              </TouchableOpacity>
               <TouchableOpacity onPress={() => toggleActive(med)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                 <Ionicons
                   name={med.active ? 'notifications' : 'notifications-off-outline'}
                   size={20}
                   color={med.active ? colors.primary : colors.onSurfaceVariant}
                 />
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => openEdit(med)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                <Ionicons name="create-outline" size={19} color={colors.onSurfaceVariant} />
               </TouchableOpacity>
               <TouchableOpacity onPress={() => confirmDelete(med)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                 <Ionicons name="trash-outline" size={19} color={colors.error} />
@@ -179,7 +176,7 @@ export default function PillReminderScreen() {
         </TouchableOpacity>
       </ScrollView>
 
-      <Modal visible={showModal} transparent animationType="fade" onRequestClose={() => setShowModal(false)}>
+      <Modal visible={showModal} transparent animationType="none" onRequestClose={() => setShowModal(false)}>
         <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>

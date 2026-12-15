@@ -9,6 +9,7 @@
 const mockUpdateRows: any[] = [];
 const mockUpserts: Array<{ table: string; data: any }> = [];
 const mockUpdateError: { error: any } = { error: null };
+let mockCloudRow: any = null;
 
 jest.mock('@react-native-async-storage/async-storage', () => {
   const store = new Map<string, string>();
@@ -44,6 +45,12 @@ jest.mock('../supabaseClient', () => ({
       },
       delete: () => ({ eq: async () => ({ error: null }) }),
       insert: async (data: any) => ({ data, error: null }),
+      // Fetch-merge fallback: select("*").eq("id", …).maybeSingle()
+      select: (_cols: string) => ({
+        eq: (_col: string, _val: any) => ({
+          maybeSingle: async () => ({ data: mockCloudRow, error: null }),
+        }),
+      }),
     }),
   },
 }));
@@ -56,6 +63,7 @@ describe('syncQueue cloud writes', () => {
     mockUpdateRows.length = 0;
     mockUpserts.length = 0;
     mockUpdateError.error = null;
+    mockCloudRow = null;
   });
 
   it('falls back to an upsert when the update matched no row', async () => {
@@ -93,6 +101,25 @@ describe('syncQueue cloud writes', () => {
     const result = await processSyncQueue(true);
     expect(result.succeeded).toBe(1);
     expect(mockUpserts).toHaveLength(0);
+  });
+
+  it('merges over the cloud row when falling back (partial payload stays safe)', async () => {
+    // Update matched 0 rows but the cloud DOES have the row (race): the
+    // fallback must not insert a partial skeleton missing NOT NULL cols.
+    mockCloudRow = {
+      id: 'card-9', name: 'IDFC Power+', network: 'RuPay', ending_with: '7309',
+      billing_day: 24, due_date: '2027-01-01', balance: 500000, bank: 'IDFC',
+    };
+
+    await enqueue('credit_cards', 'update', { id: 'card-9', balance: 0 });
+
+    const result = await processSyncQueue(true);
+    expect(result.succeeded).toBe(1);
+    expect(mockUpserts).toHaveLength(1);
+    // Cloud fields preserved, local change applied on top.
+    expect(mockUpserts[0].data.name).toBe('IDFC Power+');
+    expect(mockUpserts[0].data.ending_with).toBe('7309');
+    expect(mockUpserts[0].data.balance).toBe(0);
   });
 
   it('keeps the item queued when the write fails', async () => {

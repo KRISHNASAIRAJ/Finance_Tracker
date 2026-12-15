@@ -12,10 +12,12 @@ import { useUserSettings, useCategoryBudgets, useUpsertCategoryBudget, useDelete
 import { useFixedExpenses } from '../../hooks/data/useFixedExpenses'
 import { useFuelFills } from '../../hooks/data/useGarage'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
-import { Modal } from '../../components/ui/Modal'
+import { Skeleton } from '../../components/ui/Shared'
+import { Modal, ConfirmDialog } from '../../components/ui/Modal'
 import { Field } from '../../components/ui/Field'
+import { toast } from '../../components/ui/Toast'
 import { TrendArea, Donut } from '../../components/charts/Charts'
-import { getCategory, getCategoryIcon } from '../../lib/categoryMap'
+import { getCategory, getCategoryIcon, EXPENSE_CATEGORIES } from '../../lib/categoryMap'
 import { formatDate, paiseToRupees, paiseToRupeesCompact } from '../../lib/format'
 import { istMonthKey } from '../../lib/istDate'
 import type { FixedExpense, FuelFill, Transaction } from '../../types'
@@ -63,8 +65,8 @@ function computeMonthSpend(
 export function FinanceHomePage() {
   const { user } = useAuth()
   const userId = user?.id ?? ''
-  const { data: txns } = useTransactions(userId)
-  const { data: accounts } = useBankAccounts(userId)
+  const { data: txns, isLoading: txLoading } = useTransactions(userId)
+  const { data: accounts, isLoading: accLoading } = useBankAccounts(userId)
   const { data: settings } = useUserSettings(userId)
   const { data: fixedExpenses } = useFixedExpenses(userId)
   const { data: fuelFills } = useFuelFills(userId)
@@ -159,12 +161,28 @@ export function FinanceHomePage() {
     setBudgetModalOpen(true)
   }
 
-  const saveBudget = () => {
+  const saveBudget = async () => {
     const amt = parseFloat(budgetAmt)
-    if (!budgetCat || isNaN(amt) || amt <= 0) return
-    upsertBudget.mutate({ category: budgetCat, amountPaise: Math.round(amt * 100) })
-    setBudgetModalOpen(false)
+    if (!budgetCat) {
+      toast.error('Pick a category')
+      return
+    }
+    if (Number.isNaN(amt) || amt <= 0) {
+      toast.error('Enter a valid monthly limit')
+      return
+    }
+    try {
+      await upsertBudget.mutateAsync({ category: budgetCat, amountPaise: Math.round(amt * 100) })
+      toast.success('Category limit saved')
+      setBudgetModalOpen(false)
+    } catch {
+      toast.error('Failed to save category limit')
+    }
   }
+
+  const [deletingBudget, setDeletingBudget] = useState<string | null>(null)
+
+  if (txLoading || accLoading) return <Skeleton className="h-96 w-full" />
 
   return (
     <div className="space-y-6 fade-up">
@@ -178,12 +196,12 @@ export function FinanceHomePage() {
         </Card>
         <Card className="p-5">
           <p className="text-xs font-medium text-white/50">This month income</p>
-          <p className="mt-1 text-2xl font-bold text-[#3EE6B0]">{paiseToRupeesCompact(monthIncome)}</p>
+          <p className="mt-1 text-2xl font-bold text-mint">{paiseToRupeesCompact(monthIncome)}</p>
         </Card>
         <Card className="p-5">
           <p className="text-xs font-medium text-white/50">Budget</p>
           <p className="mt-1 text-2xl font-bold text-white">{paiseToRupeesCompact(budget)}</p>
-          <p className={`mt-0.5 text-xs ${budgetRemaining >= 0 ? 'text-[#3EE6B0]' : 'text-[#FF4D66]'}`}>
+          <p className={`mt-0.5 text-xs ${budgetRemaining >= 0 ? 'text-mint' : 'text-red-soft'}`}>
             {budgetRemaining >= 0 ? `${paiseToRupeesCompact(budgetRemaining)} left` : `${paiseToRupeesCompact(-budgetRemaining)} over`}
           </p>
         </Card>
@@ -242,7 +260,7 @@ export function FinanceHomePage() {
                   <p className="truncate text-sm font-medium text-white/85">{t.notes || t.category}</p>
                   <p className="truncate text-xs text-white/35">{t.category} · {formatDate(t.date)}</p>
                 </div>
-                <span className={`text-sm font-semibold tnum ${t.type === 'income' ? 'text-[#3EE6B0]' : 'text-white'}`}>
+                <span className={`text-sm font-semibold tnum ${t.type === 'income' ? 'text-mint' : 'text-white'}`}>
                   {t.type === 'income' ? '+' : '−'}{paiseToRupees(t.amount)}
                 </span>
               </div>
@@ -276,19 +294,19 @@ export function FinanceHomePage() {
                 <div className="flex items-center gap-2">
                   <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: cat.color }} />
                   <span className="min-w-0 flex-1 truncate text-sm font-medium text-white/85">{row.category}</span>
-                  <span className={`shrink-0 text-xs font-semibold tnum ${row.over ? 'text-[#FF4D66]' : 'text-white/60'}`}>
+                  <span className={`shrink-0 text-xs font-semibold tnum ${row.over ? 'text-red-soft' : 'text-white/60'}`}>
                     {row.over ? 'Over' : `${Math.round(row.pct)}%`}
                   </span>
                   <button
                     onClick={() => openBudgetModal(row.category)}
-                    className="shrink-0 rounded-md p-1 text-white/40 transition-colors hover:bg-white/10 hover:text-white"
+                    className="shrink-0 rounded-md p-2.5 text-white/40 transition-colors hover:bg-white/10 hover:text-white"
                     aria-label={`Edit ${row.category} limit`}
                   >
                     <Settings2 className="h-3.5 w-3.5" />
                   </button>
                   <button
-                    onClick={() => deleteBudget.mutate(row.category)}
-                    className="shrink-0 rounded-md p-1 text-white/40 transition-colors hover:bg-white/10 hover:text-[#FF4D66]"
+                    onClick={() => setDeletingBudget(row.category)}
+                    className="shrink-0 rounded-md p-2.5 text-white/40 transition-colors hover:bg-white/10 hover:text-red-soft"
                     aria-label={`Delete ${row.category} limit`}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -336,11 +354,11 @@ export function FinanceHomePage() {
           </>
         }
       >
-        <Field.Input
+        <Field.Select
           label="Category"
           value={budgetCat}
           onChange={(e) => setBudgetCat(e.target.value)}
-          placeholder="e.g. Food & Dining"
+          options={EXPENSE_CATEGORIES.map((c) => ({ value: c.name, label: c.name }))}
         />
         <Field.Input
           label="Monthly limit (₹)"
@@ -350,6 +368,23 @@ export function FinanceHomePage() {
           placeholder="e.g. 6000"
         />
       </Modal>
+      <ConfirmDialog
+        open={!!deletingBudget}
+        onClose={() => setDeletingBudget(null)}
+        onConfirm={async () => {
+          if (!deletingBudget) return
+          try {
+            await deleteBudget.mutateAsync(deletingBudget)
+            toast.success('Category limit deleted')
+          } catch {
+            toast.error('Failed to delete category limit')
+          }
+          setDeletingBudget(null)
+        }}
+        title="Delete category limit?"
+        message={`The monthly limit for ${deletingBudget ?? ''} will be removed.`}
+        loading={deleteBudget.isPending}
+      />
       {/* Add-transaction FAB lives in AppShell (route /finance only) so it
           stays viewport-fixed — a transformed ancestor here would trap it. */}
     </div>

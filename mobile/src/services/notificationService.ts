@@ -22,6 +22,11 @@ export const MEDICATION_CATEGORY = 'medication-reminder';
 export const MEDICATION_ACTION_SKIP = 'medication_skip';
 export const MEDICATION_ACTION_REMIND_30 = 'medication_remind_30';
 
+/** Notification category + actions for the task reminders. */
+export const TASK_CATEGORY = 'task-reminder';
+export const TASK_ACTION_COMPLETE = 'task_complete';
+export const TASK_ACTION_SNOOZE = 'task_snooze_30';
+
 interface MealSlot { slot: string; hour: number; minute: number; label: string }
 
 /**
@@ -417,6 +422,14 @@ async function setupChannels() {
         { identifier: MEDICATION_ACTION_SKIP, buttonTitle: 'Skip', options: { destructive: true } },
         { identifier: MEDICATION_ACTION_REMIND_30, buttonTitle: 'Remind in 30 min' },
       ]);
+      // Task reminders: expanding the notification shows these two actions.
+      // opensAppToForeground:false — pressing Complete/Snooze must NEVER
+      // launch the app (the response goes to the background task instead);
+      // without it Android foregrounds Meridian on the action tap.
+      await Notifications.setNotificationCategoryAsync(TASK_CATEGORY, [
+        { identifier: TASK_ACTION_COMPLETE, buttonTitle: 'Mark as complete', options: { opensAppToForeground: false } },
+        { identifier: TASK_ACTION_SNOOZE, buttonTitle: 'Snooze 30 min', options: { opensAppToForeground: false } },
+      ]);
     }
     channelsCreated = true;
   } catch (e) { console.warn('[notificationService] Channel setup failed:', e); }
@@ -742,7 +755,8 @@ export async function scheduleTaskReminder(task: {
       task.description || 'Task due now',
       dueDate,
       'task_reminders',
-      { screen: 'TaskDetail', taskId: task.id, dedupKey: key }
+      { screen: 'TaskDetail', taskId: task.id, dedupKey: key },
+      TASK_CATEGORY
     );
   }));
 }
@@ -887,7 +901,7 @@ export async function schedulePeopleDigest(): Promise<void> {
       body,
       at,
       'people_digest',
-      { dedupKey: `people_digest_${dateKey}`, url: 'meridian://people' },
+      { dedupKey: `people_digest_${dateKey}`, url: 'meridian://people', screen: 'People' },
     );
   } catch (e) {
     console.warn('[notificationService] people digest failed:', e);
@@ -1008,7 +1022,7 @@ export async function scheduleAllReminders(force = false) {
           `${billStr} due on ${dueDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}. Pay now to avoid late fees.`,
           remind2d,
           'bills_due',
-          { dedupKey: `card_${card.id}_due2d_${dueDateStart.toISOString().slice(0, 10)}` }
+          { screen: 'CreditCardDetail', cardId: card.id, dedupKey: `card_${card.id}_due2d_${dueDateStart.toISOString().slice(0, 10)}` }
         );
       }
 
@@ -1020,7 +1034,7 @@ export async function scheduleAllReminders(force = false) {
           `${billStr} is due today. Pay now to avoid late charges.`,
           onDue,
           'bills_due',
-          { dedupKey: `card_${card.id}_due_${dueDateStart.toISOString().slice(0, 10)}` }
+          { screen: 'CreditCardDetail', cardId: card.id, dedupKey: `card_${card.id}_due_${dueDateStart.toISOString().slice(0, 10)}` }
         );
       }
 
@@ -1036,7 +1050,7 @@ export async function scheduleAllReminders(force = false) {
             `${leftStr} still pending. Due was ${dueDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}.`,
             overdueDate,
             'bills_due',
-            { dedupKey: `card_${card.id}_overdue_${hours}h` }
+            { screen: 'CreditCardDetail', cardId: card.id, dedupKey: `card_${card.id}_overdue_${hours}h` }
           );
         }
       }
@@ -1069,7 +1083,7 @@ export async function scheduleAllReminders(force = false) {
           `${amcStr} annual charges due on ${dueStr}. Start getting ready!`,
           remind30d,
           'bills_due',
-          { dedupKey: `card_${card.id}_amc30d_${nextAc.getFullYear()}` }
+          { screen: 'CreditCardDetail', cardId: card.id, dedupKey: `card_${card.id}_amc30d_${nextAc.getFullYear()}` }
         );
       }
 
@@ -1080,7 +1094,7 @@ export async function scheduleAllReminders(force = false) {
           `${amcStr} annual charges due on ${dueStr} (in 1 week).`,
           remind7d,
           'bills_due',
-          { dedupKey: `card_${card.id}_amc7d_${nextAc.getFullYear()}` }
+          { screen: 'CreditCardDetail', cardId: card.id, dedupKey: `card_${card.id}_amc7d_${nextAc.getFullYear()}` }
         );
       }
 
@@ -1090,7 +1104,7 @@ export async function scheduleAllReminders(force = false) {
           `${amcStr} annual charges due today (${dueStr}).`,
           nextAc,
           'bills_due',
-          { dedupKey: `card_${card.id}_amc_${nextAc.getFullYear()}` }
+          { screen: 'CreditCardDetail', cardId: card.id, dedupKey: `card_${card.id}_amc_${nextAc.getFullYear()}` }
         );
       }
     }
@@ -1156,7 +1170,7 @@ export async function scheduleAllReminders(force = false) {
           `${completed} loaded. ${left} left to reach \u20B940K target this month. Load via HDFC Millennia debit for 1% cashback.`,
           nextThu,
           'bills_due',
-          { dedupKey: `wallet_thu_${nextThu.toISOString().slice(0, 10)}` }
+          { screen: 'PayzappWallet', dedupKey: `wallet_thu_${nextThu.toISOString().slice(0, 10)}` }
         );
       }
     }

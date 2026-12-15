@@ -85,3 +85,14 @@ docs/TnC\ Docs/
 
 # Unrelated scratch projects dropped in the repo root (not part of Meridian)
 PPT_MLC_Communication/
+
+# Repo stays app-only (see AGENTS.md §2.1). Loose scratch/research files at
+# the root are never committed — send them to D:\Krishna-Research-Stash\.
+# (Root-anchored: only files directly in the repo root.)
+/*.png
+/*.html
+/*.apk
+/*.zip
+/*.md.html
+*.research.*
+research-*.html
