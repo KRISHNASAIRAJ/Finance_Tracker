@@ -13,6 +13,7 @@ import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -24,6 +25,7 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 
 import { alpha, mc, mr } from '../../../shared/theme/meridian';
 import { PressScale } from '../../../shared/components/meridian';
@@ -179,6 +181,10 @@ export default function AssistantScreen() {
   } | null>(null);
   const [done, setDone] = useState<{ summary: string; view?: ViewTarget; undo?: () => void | Promise<void>; answer?: { amountPaise: number; budgetPaise?: number; detail?: string } } | null>(null);
   const [voiceHint, setVoiceHint] = useState('');
+  /** Last image reading(s) kept for follow-ups ("add that as lunch"). */
+  const memoryRef = useRef<string[]>([]);
+  /** Image attached to the next send, as a data URL for the edge function. */
+  const [image, setImage] = useState<{ uri: string; base64: string } | null>(null);
   /** Preview starts as static rows (design); Edit reveals the controls. */
   const [editingPreview, setEditingPreview] = useState(false);
 
@@ -189,7 +195,20 @@ export default function AssistantScreen() {
 
   const pushMsg = useCallback((role: ChatMsg['role'], text: string) => {
     setMessages((m) => [...m, { id: ++msgSeq, role, text }]);
-  }, []);  useEffect(() => {
+  }, []);
+
+  /** Pick an image from the gallery (no new permission: Android's picker). */
+  const pickImage = useCallback(async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({ quality: 0.5, base64: true });
+      const asset = !result.canceled ? result.assets?.[0] : undefined;
+      if (!asset?.base64) return;
+      const mime = asset.mimeType || 'image/jpeg';
+      setImage({ uri: asset.uri, base64: `data:${mime};base64,${asset.base64}` });
+    } catch {
+      pushMsg('bot', 'Could not open the gallery.');
+    }
+  }, [pushMsg]);  useEffect(() => {
     const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
     return () => clearTimeout(t);
   }, [messages, phase, interim]);
@@ -235,17 +254,28 @@ export default function AssistantScreen() {
   );
 
   const send = useCallback(
-    async (rawText: string) => {
+    async (rawText: string, attachedImage?: { uri: string; base64: string } | null) => {
       const text = rawText.trim();
-      if (!text || sendingRef.current) return;
+      const img = attachedImage?.base64;
+      if ((!text && !img) || sendingRef.current) return;
       sendingRef.current = true;
       setDone(null);
       setAmbiguous(null);
-      pushMsg('user', text);
+      pushMsg('user', text || 'Image');
       setInput('');
+      setImage(null);
       setPhase('thinking');
       try {
-        const parsed = await parseUtterance(text);
+        const parsed = await parseUtterance(text, {
+          image: img,
+          memory: memoryRef.current,
+        });
+        // Keep what the assistant read (an image's nutrients, a payee) so the
+        // next "add that as lunch" still refers to it.
+        if (parsed.memory) {
+          memoryRef.current = [...memoryRef.current, parsed.memory].slice(-3);
+          pushMsg('bot', parsed.memory);
+        }
         setIntentId(parsed.intentId);
         setFields({ ...parsed.fields });
         if (parsed.missing.length) {
@@ -872,6 +902,15 @@ export default function AssistantScreen() {
           {voiceHint && phase === 'idle' ? <Text style={styles.voiceHint}>{voiceHint}</Text> : null}
         </ScrollView>
 
+        {image ? (
+          <View style={styles.imageChip}>
+            <Image source={{ uri: image.uri }} style={styles.imageThumb} />
+            <Text style={styles.imageChipText}>Image attached</Text>
+            <PressScale onPress={() => setImage(null)} accessibilityLabel="Remove image">
+              <Ionicons name="close" size={16} color={mc.textDim} />
+            </PressScale>
+          </View>
+        ) : null}
         <KeyboardRisingComposer style={styles.inputBar}>
           <TextInput
             style={styles.input}
@@ -881,10 +920,17 @@ export default function AssistantScreen() {
             placeholderTextColor={mc.textGhost}
             multiline
             maxLength={500}
-            onSubmitEditing={() => void send(input)}
+            onSubmitEditing={() => void send(input, image)}
             returnKeyType="send"
             editable={!thinking}
           />
+          <PressScale
+            onPress={() => void pickImage()}
+            accessibilityLabel="Attach an image"
+            style={styles.attachBtn}
+          >
+            <Ionicons name="image-outline" size={21} color={mc.text} />
+          </PressScale>
           {voice.supported ? (
             <PressScale
               onPress={voice.listening ? () => void voice.stop() : () => void voice.start()}
@@ -895,9 +941,9 @@ export default function AssistantScreen() {
             </PressScale>
           ) : null}
           <PressScale
-            onPress={() => void send(input)}
+            onPress={() => void send(input, image)}
             accessibilityLabel="Send"
-            style={[styles.sendBtn, (!input.trim() || thinking) && styles.btnDisabled]}
+            style={[styles.sendBtn, ((!input.trim() && !image) || thinking) && styles.btnDisabled]}
           >
             <Ionicons name="arrow-up" size={20} color={mc.ink} />
           </PressScale>
@@ -1241,6 +1287,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  attachBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: mc.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  imageChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginHorizontal: 12,
+    marginBottom: 6,
+    padding: 6,
+    borderRadius: 16,
+    backgroundColor: mc.card,
+    borderWidth: 1,
+    borderColor: mc.lineSoft,
+  },
+  imageThumb: { width: 40, height: 40, borderRadius: 12 },
+  imageChipText: { flex: 1, fontSize: 12, fontWeight: '500', color: mc.textDim },
   micBtnActive: { backgroundColor: mc.red },
   sendBtn: {
     width: 48,

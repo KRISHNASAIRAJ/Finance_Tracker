@@ -52,7 +52,9 @@ const INTENTS = [
 
 const SYSTEM_PROMPT = `You extract structured actions from a single user utterance for Meridian, a personal life tracker app in India. The text may be speech-to-text output and may mix English/Hinglish. Respond with ONLY a JSON object, no prose:
 
-{"intent": string, "fields": object, "missingFields": string[], "confidence": number}
+{"intent": string, "fields": object, "missingFields": string[], "confidence": number, "memory": string}
+
+"memory" is one short factual line worth remembering for the next turn (e.g. "Image: paneer curry, 450 kcal, 20g protein"), or "" when there is nothing to remember. Never put secrets, card numbers or OTPs in it.
 
 INTENTS AND FIELDS (amounts are numbers in RUPEES; dates YYYY-MM-DD; datetimes ISO 8601 with +05:30 offset, e.g. "2026-12-06T18:00:00+05:30"; times "HH:MM" 24h):
 
@@ -92,7 +94,9 @@ RULES:
 5. vehicleName must match CONTEXT.vehicles when close; otherwise use the user's words as-is.
 6. Numbers: strip currency words/commas ("500 rupees" -> 500, "1.2k" -> 1200). weightKg is a number like 72.5.
 7. confidence 0..1 reflects extraction certainty. If intent is unclear, use "unknown" with low confidence.
-8. Output ONLY the JSON object.`;
+8. When an IMAGE is attached, read it before deciding. Food photo or nutrition label: identify the dish and pull out calories and macros (protein/carbs/fat); put the dish in fields.name for meal.log and the nutrient line in memory. Receipt or card image: amount, merchant, date. Then follow the user's words for what to do with it.
+9. RECENT CONTEXT lines are earlier turns (often image readings). Resolve "that", "it", "same as before" against them.
+10. Output ONLY the JSON object.`;
 
 interface AssistantContext {
   nowISO?: string;
@@ -105,6 +109,8 @@ interface AssistantContext {
   essentials?: string[];
   fixedExpenses?: string[];
   screens?: string[];
+  /** Earlier turns (usually image readings) for pronouns like "that". */
+  memory?: string[];
 }
 
 function extractJson(text: string): Record<string, unknown> | null {
@@ -138,8 +144,9 @@ async function handle(req: Request): Promise<Response> {
     const body = await req.json();
     const transcript = String(body.transcript || "").trim();
     const ctx = (body.context || {}) as AssistantContext;
-    if (!transcript) {
-      return new Response(JSON.stringify({ error: "transcript is required" }), {
+    const image = typeof body.image === "string" ? body.image : "";
+    if (!transcript && !image) {
+      return new Response(JSON.stringify({ error: "transcript or image is required" }), {
         status: 400,
         headers: { "Content-Type": "application/json" },
       });
@@ -149,6 +156,20 @@ async function handle(req: Request): Promise<Response> {
         status: 400,
         headers: { "Content-Type": "application/json" },
       });
+    }
+    if (image) {
+      if (!/^data:image\/(?:jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image)) {
+        return new Response(JSON.stringify({ error: "image must be a JPEG, PNG or WebP data URL" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (image.length > 4_000_000) {
+        return new Response(JSON.stringify({ error: "image too large" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
     }
 
     const contextLines: string[] = [
@@ -167,20 +188,37 @@ async function handle(req: Request): Promise<Response> {
     if (ctx.essentials?.length) contextLines.push(`ROUTINE ESSENTIALS: ${ctx.essentials.join(", ")}`);
     if (ctx.fixedExpenses?.length) contextLines.push(`FIXED EXPENSES: ${ctx.fixedExpenses.join(", ")}`);
     if (ctx.screens?.length) contextLines.push(`SCREENS (for nav.open target): ${ctx.screens.join(", ")}`);
+    if (ctx.memory?.length) {
+      contextLines.push(`RECENT CONTEXT: ${ctx.memory.filter((m) => typeof m === "string").slice(-3).join(" | ")}`);
+    }
+
+    const ask = transcript || "Read this image and propose the next action.";
+    const textContent = `CONTEXT:\n${contextLines.join("\n")}\n\nUSER SAID: ${ask}`;
 
     const groq = createGroqClient({ model: FAST_MODEL });
-    const raw = await groq.complete({
-      systemPrompt: SYSTEM_PROMPT,
-      messages: [
-        {
-          role: "user",
-          content: `CONTEXT:\n${contextLines.join("\n")}\n\nUSER SAID: ${transcript}`,
-        },
-      ],
-      maxTokens: 700,
-      temperature: 0,
-      jsonMode: true,
-    });
+    const raw = image
+      ? (await groq.completeVision({
+          systemPrompt: SYSTEM_PROMPT,
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "text", text: textContent },
+                { type: "image_url", image_url: { url: image } },
+              ],
+            },
+          ],
+          maxTokens: 700,
+          temperature: 0,
+          jsonMode: true,
+        })).content
+      : await groq.complete({
+          systemPrompt: SYSTEM_PROMPT,
+          messages: [{ role: "user", content: textContent }],
+          maxTokens: 700,
+          temperature: 0,
+          jsonMode: true,
+        });
 
     const parsed = extractJson(raw);
     if (!parsed || typeof parsed !== "object") {
@@ -198,12 +236,14 @@ async function handle(req: Request): Promise<Response> {
       ? (parsed.missingFields as unknown[]).filter((v) => typeof v === "string")
       : [];
     const confidence = Number(parsed.confidence);
+    const memory = typeof parsed.memory === "string" ? parsed.memory.trim().slice(0, 200) : "";
     return new Response(
       JSON.stringify({
         intent,
         fields,
         missingFields,
         confidence: Number.isFinite(confidence) ? Math.min(1, Math.max(0, confidence)) : 0,
+        memory: memory || null,
       }),
       { headers: { "Content-Type": "application/json" } }
     );

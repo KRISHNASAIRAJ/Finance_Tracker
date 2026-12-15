@@ -21,7 +21,7 @@ import { AssistantParseError, type ParsedAction } from './assistantTypes';
 export { NAV_TARGETS };
 
 /** Minimal context for reference resolution — names only, capped. */
-export function buildAssistantContext() {
+export function buildAssistantContext(memory?: string[]) {
   const tasks = useTasksStore.getState().tasks.filter((t) => !t.completed).slice(0, 15);
   return {
     nowISO: new Date().toISOString(),
@@ -34,6 +34,7 @@ export function buildAssistantContext() {
     essentials: (usePersonalStore.getState().routineEssentials || []).slice(0, 15).map((i) => i.name),
     fixedExpenses: (useFinanceStore.getState().fixedExpenses || []).slice(0, 20).map((f) => f.name),
     screens: [...NAV_TARGETS],
+    memory: (memory ?? []).filter((m) => typeof m === 'string' && m.trim()).slice(-3),
   };
 }
 
@@ -179,15 +180,19 @@ export function validateFields(
   return { fields, missing };
 }
 
-/** Parse one utterance via the edge function and validate against the registry. */
-export async function parseUtterance(transcript: string): Promise<ParsedAction> {
+/** Parse one utterance (and/or an image) via the edge function and validate against the registry. */
+export async function parseUtterance(
+  transcript: string,
+  opts: { image?: string; memory?: string[] } = {},
+): Promise<ParsedAction> {
   const text = transcript.trim();
-  if (!text) throw new AssistantParseError('invalid-response', 'Nothing to parse yet.');
+  const image = opts.image;
+  if (!text && !image) throw new AssistantParseError('invalid-response', 'Nothing to parse yet.');
 
   let data: any;
   try {
     const res = await supabase.functions.invoke('ai-assistant', {
-      body: { transcript: text, context: buildAssistantContext() },
+      body: { transcript: text, context: buildAssistantContext(opts.memory), image },
       // A stalled request must never leave the screen in "Thinking…" forever.
       timeout: PARSE_TIMEOUT_MS,
     });
@@ -225,11 +230,13 @@ export async function parseUtterance(transcript: string): Promise<ParsedAction> 
   const rawFields = data?.fields && typeof data.fields === 'object' ? data.fields : {};
   const { fields, missing } = validateFields(intentId, rawFields);
   const confidence = Number(data?.confidence);
+  const memory = typeof data?.memory === 'string' ? data.memory.slice(0, 200) : undefined;
   return {
     intentId,
     fields,
     missing,
     confidence: Number.isFinite(confidence) ? Math.min(1, Math.max(0, confidence)) : 0,
+    memory,
   };
 }
 

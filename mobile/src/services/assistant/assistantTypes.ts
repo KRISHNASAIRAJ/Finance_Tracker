@@ -66,6 +66,8 @@ export interface ParsedAction {
   /** Required field names still missing after validation. */
   missing: string[];
   confidence: number;
+  /** One factual line worth remembering for the next turn (image readings). */
+  memory?: string;
 }
 
 export class AssistantParseError extends Error {
