@@ -10,7 +10,6 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   Animated,
   Easing,
   StyleSheet,
@@ -23,7 +22,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 
-import { mc, mr } from '../../../shared/theme/meridian';
+import { mc } from '../../../shared/theme/meridian';
 import {
   BarChart,
   Card,
@@ -39,11 +38,11 @@ import {
   StatTile,
 } from '../../../shared/components/meridian';
 import DrawerTrigger from '../../../shared/components/DrawerTrigger';
-import ExpandableTransactionCard from '../../../shared/components/ExpandableTransactionCard';
+import CategoryIcon from '../../../shared/CategoryIcon';
+import { getCategoryColor } from '../../../shared/categoryMap';
 import { useFinanceStore, getMinBalanceForAccount } from '../store';
 import { useGarageStore } from '../../garage/store';
 import { useInvestmentsStore } from '../../equity/store';
-import { useAuth } from '../../../services/AuthProvider';
 import { processSyncQueue } from '../../../services/syncQueue';
 import { navigateToTabScreen } from '../../../navigation/deepNavigate';
 import { IS_LIGHT } from '../../../shared/theme/themeMode';
@@ -59,19 +58,16 @@ export default function FinanceHomeScreen() {
     cards,
     receivables,
     accounts,
-    wallets,
     fixedExpenses,
     notifications,
     monthlyBudget,
     getTotalBalance,
     getWalletTotal,
     getMonthlyExpenses,
-    deleteTransaction,
   } = useFinanceStore();
   const garageFills = useGarageStore((s) => s.fills);
   const snapshots = useInvestmentsStore((s) => s.snapshots);
   const todayPnL = useInvestmentsStore((s) => s.getTodayPnL());
-  const { user } = useAuth();
 
   useFocusEffect(
     React.useCallback(() => {
@@ -607,121 +603,119 @@ export default function FinanceHomeScreen() {
 
       {/* Recent transactions */}
       <Rise index={9}>
-        <Card pad={false}>
-          <View style={styles.listPanel}>
-            <View style={styles.panelHeader}>
-              <Text style={styles.panelTitle}>RECENT TRANSACTIONS</Text>
-              {transactions.length > 5 ? (
-                <TouchableOpacity onPress={() => navigation.navigate('AllTransactions')} activeOpacity={0.7}>
-                  <Text style={styles.viewAllBtn}>View all</Text>
-                </TouchableOpacity>
-              ) : null}
-            </View>
-            <View style={styles.cardRows}>
-              {(() => {
-                const filteredTxs = transactions.filter(
-                  (tx: any) =>
-                    tx.category !== 'Wallet Loads' &&
-                    tx.category !== 'Wallet Load' &&
-                    tx.type !== 'fuel_purchase' &&
-                    tx.type !== 'credit_card_bill'
-                );
-                const fuelPseudoTxs: any[] = garageFills.map((f) => ({
-                  id: `fill-${f.id}`,
-                  type: 'expense',
-                  amount: f.amount,
-                  category: 'Fuel',
-                  notes: `${Number(f.liters).toFixed(2)}L Fuel`,
-                  date: f.date,
-                  source: 'manual',
-                }));
-                const combined = [...filteredTxs, ...fuelPseudoTxs]
-                  .sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime())
-                  .slice(0, 5);
-
-                // Group by day — TODAY / YESTERDAY / "12 NOV" — each with its own total
-                const dayStartOf = (d: Date) =>
-                  new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-                const todayStart = dayStartOf(new Date());
-                const yesterdayStart = todayStart - 86400000;
-                const groups: { key: string; label: string; total: number; items: any[] }[] = [];
-                for (const tx of combined) {
-                  const txDay = new Date(tx.date);
-                  const txStart = dayStartOf(txDay);
-                  const key = String(txStart);
-                  let group = groups.find((g) => g.key === key);
-                  if (!group) {
-                    const label =
-                      txStart === todayStart
-                        ? 'TODAY'
-                        : txStart === yesterdayStart
-                          ? 'YESTERDAY'
-                          : txDay
-                              .toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
-                              .toUpperCase();
-                    group = { key, label, total: 0, items: [] };
-                    groups.push(group);
-                  }
-                  group.items.push(tx);
-                  if (tx.type === 'expense' || tx.type === 'vehicle_service') {
-                    group.total += tx.amount;
-                  }
-                }
-
-                const renderTx = (tx: any) => (
-                  <ExpandableTransactionCard
-                    key={tx.id}
-                    tx={tx}
-                    formatAmount={formatCurrencyDetailed}
-                    onPressEdit={() => {
-                      if (tx.id?.startsWith('fill-')) {
-                        navigateToTabScreen('GarageTab', 'EditFuelFill', { fillId: tx.id.replace('fill-', '') });
-                      } else {
-                        navigation.navigate('EditTransaction', { transactionId: tx.id });
-                      }
-                    }}
-                    onPressDelete={() => {
-                      const isFill = tx.id?.startsWith('fill-');
-                      const { useGarageStore: garageStore } = require('../../garage/store');
-                      Alert.alert(
-                        'Delete Transaction',
-                        `Delete "${tx.notes || tx.category}" for ${formatCurrencyDetailed(tx.amount)}?`,
-                        [
-                          { text: 'Cancel', style: 'cancel' },
-                          {
-                            text: 'Delete',
-                            style: 'destructive',
-                            onPress: () => {
-                              if (isFill) {
-                                garageStore
-                                  .getState()
-                                  .deleteFuelFill(tx.id.replace('fill-', ''), user?.id);
-                              } else {
-                                deleteTransaction(tx.id, user?.id);
-                              }
-                            },
-                          },
-                        ]
-                      );
-                    }}
-                  />
-                );
-
-                return groups.map((group) => (
-                  <View key={group.key} style={styles.recentGroup}>
-                    <View style={styles.recentGroupHead}>
-                      <Text style={styles.recentGroupLabel}>{group.label}</Text>
-                      <Text style={styles.recentGroupTotal}>
-                        {`₹${Math.round(group.total / 100).toLocaleString('en-IN')}`}
-                      </Text>
-                    </View>
-                    {group.items.map(renderTx)}
-                  </View>
-                ));
-              })()}
-            </View>
+        <View style={styles.recentSection}>
+          <View style={styles.recentHead}>
+            <Text style={styles.recentTitle}>Recent transactions</Text>
+            {transactions.length > 0 ? (
+              <TouchableOpacity onPress={() => navigation.navigate('AllTransactions')} activeOpacity={0.7}>
+                <Text style={styles.viewAllBtn}>View all</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
-        </Card>
+
+          {(() => {
+            const filteredTxs = transactions.filter(
+              (tx: any) =>
+                tx.category !== 'Wallet Loads' &&
+                tx.category !== 'Wallet Load' &&
+                tx.type !== 'fuel_purchase' &&
+                tx.type !== 'credit_card_bill'
+            );
+            const fuelPseudoTxs: any[] = garageFills.map((f) => ({
+              id: `fill-${f.id}`,
+              type: 'expense',
+              amount: f.amount,
+              category: 'Fuel',
+              notes: `${Number(f.liters).toFixed(2)}L Fuel`,
+              date: f.date,
+              source: 'manual',
+            }));
+            const combined = [...filteredTxs, ...fuelPseudoTxs]
+              .sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime())
+              .slice(0, 5);
+
+            // Group by day with each day's total, like a statement page.
+            const dayStartOf = (d: Date) =>
+              new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+            const todayStart = dayStartOf(new Date());
+            const yesterdayStart = todayStart - 86400000;
+            const groups: { key: string; label: string; total: number; items: any[] }[] = [];
+            for (const tx of combined) {
+              const txDay = new Date(tx.date);
+              const txStart = dayStartOf(txDay);
+              let group = groups.find((g) => g.key === String(txStart));
+              if (!group) {
+                const label =
+                  txStart === todayStart
+                    ? 'Today'
+                    : txStart === yesterdayStart
+                      ? 'Yesterday'
+                      : txDay.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+                group = { key: String(txStart), label, total: 0, items: [] };
+                groups.push(group);
+              }
+              group.items.push(tx);
+              if (tx.type === 'expense' || tx.type === 'vehicle_service') {
+                group.total += tx.amount;
+              }
+            }
+
+            return groups.map((group) => (
+              <View key={group.key} style={styles.recentGroup}>
+                <View style={styles.recentGroupHead}>
+                  <Text style={styles.recentGroupLabel}>{group.label}</Text>
+                  <Text style={styles.recentGroupTotal}>
+                    {`₹${Math.round(group.total / 100).toLocaleString('en-IN')}`}
+                  </Text>
+                </View>
+                {group.items.map((tx) => {
+                  const isIncome = tx.type === 'income';
+                  const accent = getCategoryColor(tx.category, isIncome);
+                  const txDate = new Date(tx.date).toLocaleDateString('en-IN', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  });
+                  return (
+                    <TouchableOpacity
+                      key={tx.id}
+                      style={styles.recentRow}
+                      activeOpacity={0.85}
+                      onPress={() => {
+                        if (tx.id?.startsWith('fill-')) {
+                          navigateToTabScreen('GarageTab', 'EditFuelFill', {
+                            fillId: tx.id.replace('fill-', ''),
+                          });
+                        } else {
+                          navigation.navigate('EditTransaction', { transactionId: tx.id });
+                        }
+                      }}
+                    >
+                      <View style={[styles.recentTile, { backgroundColor: `${accent}1F` }]}>
+                        <CategoryIcon category={tx.category} size={18} color={accent} />
+                      </View>
+                      <View style={styles.recentMain}>
+                        <Text style={styles.recentRowTitle} numberOfLines={1}>
+                          {tx.notes || tx.category}
+                        </Text>
+                        <Text style={styles.recentRowSub} numberOfLines={1}>
+                          {tx.category} · {txDate}
+                        </Text>
+                      </View>
+                      <View style={styles.recentRight}>
+                        <Text style={[styles.recentAmount, isIncome && { color: mc.mint }]}>
+                          {isIncome ? '+' : <Text style={styles.recentMinus}>−</Text>}
+                          {formatCurrencyDetailed(tx.amount)}
+                        </Text>
+                        <Ionicons name="chevron-forward" size={13} color={mc.textFaint} />
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            ));
+          })()}
+        </View>
       </Rise>
     </Screen>
   );
@@ -1002,32 +996,90 @@ const styles = StyleSheet.create({
     color: mc.textDim,
   },
   viewAllBtn: {
-    fontSize: 12,
-    color: mc.redSoft,
+    fontSize: 11.5,
+    color: mc.red,
     fontWeight: '600',
   },
   cardRows: {
     paddingHorizontal: 14,
     paddingBottom: 6,
   },
-  recentGroup: {
-    marginTop: 10,
-  },
-  recentGroupHead: {
+  recentSection: { gap: 2 },
+  recentHead: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 2,
+    paddingHorizontal: 4,
+    paddingBottom: 10,
+  },
+  recentTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: -0.2,
+    color: mc.text,
+  },
+  recentGroup: {
+    marginBottom: 10,
+  },
+  recentGroupHead: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
+    paddingBottom: 7,
   },
   recentGroupLabel: {
     fontSize: 11,
-    fontWeight: '500',
-    letterSpacing: 1.2,
+    fontWeight: '600',
     color: mc.textDim,
   },
   recentGroupTotal: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: mc.textDim,
+    fontSize: 10,
+    fontWeight: '600',
+    color: mc.textFaint,
+    fontVariant: ['tabular-nums'],
   },
+  recentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    backgroundColor: mc.card,
+    borderRadius: 18,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    marginBottom: 7,
+  },
+  recentTile: {
+    width: 38,
+    height: 38,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  recentMain: { flex: 1, minWidth: 0 },
+  recentRowTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: -0.1,
+    color: mc.text,
+  },
+  recentRowSub: {
+    fontSize: 10,
+    color: mc.textDim,
+    marginTop: 1.5,
+  },
+  recentRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 0,
+  },
+  recentAmount: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: mc.text,
+    fontVariant: ['tabular-nums'],
+  },
+  recentMinus: { color: mc.red },
 });
