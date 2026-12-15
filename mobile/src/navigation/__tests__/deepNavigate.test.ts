@@ -9,6 +9,7 @@
  */
 import {
   buildStateForMoreScreen,
+  buildStateForMoreScreenFromOrigin,
   buildStateForTabScreen,
   TAB_ORDER,
   TAB_ROOTS,
@@ -250,5 +251,74 @@ describe('buildStateForMoreScreen', () => {
     };
     const state = buildStateForMoreScreen(current, 'BuyList');
     expect(state.routes[0].state.index).toBe(2);
+  });
+});
+
+describe('buildStateForMoreScreenFromOrigin', () => {
+  const tabState = (focusedTab: string) => ({
+    index: 0,
+    routes: [
+      {
+        key: 'MainTabs-live',
+        name: 'MainTabs',
+        state: {
+          index: TAB_ORDER.indexOf(focusedTab as any),
+          routes: TAB_ORDER.map((name) => ({ key: `${name}-live`, name })),
+        },
+      },
+    ],
+  });
+
+  it('from a tab screen: target is the ONLY More route (Back pops to the tab, not MoreMenu)', () => {
+    const state = buildStateForMoreScreenFromOrigin(tabState('FinanceTab'), 'MealLogger');
+    expect(state.index).toBe(1);
+    expect(state.routes.map((r: any) => r.name)).toEqual(['MainTabs', 'MoreStack']);
+    const more = state.routes[1];
+    expect(more.state.routes.map((r: any) => r.name)).toEqual(['MealLogger']);
+    expect(more.state.index).toBe(0);
+    // The tab you came from stays focused underneath.
+    expect(state.routes[0].state.index).toBe(TAB_ORDER.indexOf('FinanceTab'));
+  });
+
+  it('from inside the More stack: pushes on top of the live chain, preserving keys', () => {
+    const current: any = {
+      index: 1,
+      routes: [
+        tabState('HomeTab').routes[0],
+        {
+          key: 'MoreStack-live',
+          name: 'MoreStack',
+          state: {
+            index: 1,
+            routes: [
+              { key: 'MoreMenu-live', name: 'MoreMenu' },
+              { key: 'MealLogger-live', name: 'MealLogger' },
+            ],
+          },
+        },
+      ],
+    };
+    const state = buildStateForMoreScreenFromOrigin(current, 'WeeklyDiary');
+    const more = state.routes[1];
+    expect(more.key).toBe('MoreStack-live');
+    expect(more.state.routes.map((r: any) => r.name)).toEqual(['MoreMenu', 'MealLogger', 'WeeklyDiary']);
+    expect(more.state.routes[1].key).toBe('MealLogger-live');
+    expect(more.state.index).toBe(2);
+  });
+
+  it('re-selecting the screen already on top keeps a single route', () => {
+    const current: any = {
+      index: 1,
+      routes: [
+        tabState('HomeTab').routes[0],
+        {
+          key: 'MoreStack-live',
+          name: 'MoreStack',
+          state: { index: 0, routes: [{ key: 'MealLogger-live', name: 'MealLogger' }] },
+        },
+      ],
+    };
+    const state = buildStateForMoreScreenFromOrigin(current, 'MealLogger');
+    expect(state.routes[1].state.routes.map((r: any) => r.name)).toEqual(['MealLogger']);
   });
 });

@@ -129,7 +129,7 @@ import { act, create } from 'react-test-renderer';
 import { NavigationContainer } from '@react-navigation/native';
 import RootNavigator from '../navigation/RootNavigator';
 import { navigationRef } from '../navigation/navigationRef';
-import { navigateToTabScreen } from '../navigation/deepNavigate';
+import { navigateToMoreScreenFromOrigin, navigateToTabScreen } from '../navigation/deepNavigate';
 
 const settle = () => new Promise((r) => setTimeout(r, 300));
 
@@ -183,6 +183,60 @@ describe('Back navigation — cross-tab jumps keep a parent underneath', () => {
     expect(afterBack.tabIndex).toBe(1);
     expect(afterBack.finState.routes.map((r: any) => r.name)).toEqual(['FinanceHome']);
     expect(afterBack.finState.index).toBe(0);
+
+    await act(async () => {
+      tree.unmount();
+    });
+  });
+
+  it('drawer jump to MealLogger then goBack lands on the screen the drawer was opened from (not MoreMenu)', async () => {
+    let tree: any = null;
+    await act(async () => {
+      tree = create(
+        <NavigationContainer ref={navigationRef}>
+          <RootNavigator />
+        </NavigationContainer>
+      );
+    });
+    await act(async () => {
+      await settle();
+    });
+
+    const nav: any = navigationRef as any;
+    expect(nav.isReady()).toBe(true);
+
+    // Sit on the Finance tab, as if the drawer was opened from FinanceHome.
+    await act(async () => {
+      navigateToTabScreen('FinanceTab');
+    });
+    await act(async () => {
+      await settle();
+    });
+
+    // Same entry the drawer's Meals row uses.
+    await act(async () => {
+      navigateToMoreScreenFromOrigin('MealLogger');
+    });
+    await act(async () => {
+      await settle();
+    });
+
+    const afterNav = nav.getRootState();
+    const more = afterNav.routes.find((r: any) => r.name === 'MoreStack');
+    expect(more.state.routes.map((r: any) => r.name)).toEqual(['MealLogger']);
+    expect(afterNav.index).toBe(1);
+
+    await act(async () => {
+      nav.goBack();
+    });
+    await act(async () => {
+      await settle();
+    });
+
+    const afterBack = nav.getRootState();
+    // Back pops the whole MoreStack and reveals the tab underneath.
+    expect(afterBack.routes.map((r: any) => r.name)).toEqual(['MainTabs']);
+    expect(afterBack.routes[0].state.index).toBe(1); // FinanceTab still focused
 
     await act(async () => {
       tree.unmount();
