@@ -212,6 +212,18 @@ export async function ensureLocationPermission(): Promise<boolean> {
   }
 }
 
+/** Check-only counterpart of [ensureLocationPermission] (no prompt). */
+export async function hasLocationPermission(): Promise<boolean> {
+  if (Platform.OS !== 'android' && Platform.OS !== 'ios') return false;
+  try {
+    const Location = getLocationModule() as LocationModule;
+    const current = (await Location.getForegroundPermissionsAsync())?.status;
+    return current === 'granted';
+  } catch {
+    return false;
+  }
+}
+
 const FIRST_LAUNCH_ASK_KEY = 'meridian-location-first-ask-v1';
 
 /**
