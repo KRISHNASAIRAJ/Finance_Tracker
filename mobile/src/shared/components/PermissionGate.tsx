@@ -11,8 +11,11 @@
  * asked FIRST: the system list opens, and if the toggle comes back still
  * off — Android's restricted setting for sideloaded apps — the gate opens
  * App info automatically so restricted settings can be allowed there, then
- * returns to the list. Only then do the runtime permissions run (SMS last;
- * a denied SMS also detours through App info and is asked once more).
+ * returns to the list. Tapping a Restricted row likewise goes straight to
+ * App info first (its ⋮ menu holds Allow restricted settings) instead of
+ * the listener list's warning screen; the next tap opens the list itself.
+ * Only then do the runtime permissions run (SMS last; a denied SMS also
+ * detours through App info and is asked once more).
  * Settings trips are awaited via an AppState resume waiter.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -64,6 +67,11 @@ const ROWS: Array<{ key: PermKey; icon: keyof typeof Ionicons.glyphMap; label: s
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/** App info for this app (where restricted settings can be allowed). */
+function openAppInfoSettings(): void {
+  Linking.openSettings().catch(() => undefined);
+}
+
 /** A permission request that never resolves must not freeze the step. */
 function withTimeout(p: Promise<boolean>, ms = 15000): Promise<boolean> {
   return new Promise((resolve) => {
@@ -103,6 +111,8 @@ export default function PermissionGate({ onDone }: Props) {
     resolve: () => void;
     timer: ReturnType<typeof setTimeout>;
   } | null>(null);
+  /** Rows already sent to App info by a Restricted tap (next tap: the list). */
+  const sentToAppInfo = useRef<Set<PermKey>>(new Set());
 
   const smsSupported = Platform.OS === 'android' && isSmsCaptureSupported();
 
@@ -323,7 +333,28 @@ export default function PermissionGate({ onDone }: Props) {
   };
 
   const openSmsSettings = () => {
-    Linking.openSettings().catch(() => undefined);
+    openAppInfoSettings();
+  };
+
+  /**
+   * Tap on a Restricted row. Notification access opens App info first
+   * (straight to the ⋮ → Allow restricted settings toggle, no warning
+   * screen to dismiss and navigate from manually); the next tap opens the
+   * listener list to actually enable it, alternating from there. Every
+   * other restricted row lives in App info directly.
+   */
+  const onRestrictedPress = (key: PermKey) => {
+    if (key !== 'notificationAccess') {
+      openAppInfoSettings();
+      return;
+    }
+    if (sentToAppInfo.current.has(key)) {
+      sentToAppInfo.current.delete(key);
+      openNotificationAccessSettings().catch(() => undefined);
+    } else {
+      sentToAppInfo.current.add(key);
+      openAppInfoSettings();
+    }
   };
 
   if (!ready) {
@@ -357,11 +388,7 @@ export default function PermissionGate({ onDone }: Props) {
                   <View style={styles.restrictedBox}>
                     <Text style={styles.stateRestricted}>Restricted</Text>
                     <TouchableOpacity
-                      onPress={
-                        r.key === 'notificationAccess'
-                          ? () => openNotificationAccessSettings().catch(() => undefined)
-                          : openSmsSettings
-                      }
+                      onPress={() => onRestrictedPress(r.key)}
                       activeOpacity={0.8}
                       hitSlop={8}
                     >
