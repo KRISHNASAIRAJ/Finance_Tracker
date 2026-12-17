@@ -13,7 +13,7 @@ import type { RawCardSms } from '../modules/finance/sms/cardSms';
 export async function drainEmailCapture(userId: string): Promise<number> {
   const { data, error } = await supabase
     .from('email_capture')
-    .select('id, sender, body, received_at')
+    .select('id, sender, subject, body, received_at')
     .eq('user_id', userId)
     .eq('status', 'pending')
     .order('received_at', { ascending: true })
@@ -23,7 +23,9 @@ export async function drainEmailCapture(userId: string): Promise<number> {
   const messages: RawCardSms[] = data.map((r) => ({
     id: r.id as string,
     sender: (r.sender as string) || 'email',
-    body: (r.body as string) || '',
+    // The subject carries the alert type ("Transaction Alert from …"), so the
+    // parser sees the same context a bank SMS would give it.
+    body: [r.subject, r.body].filter((p) => typeof p === 'string' && p.length > 0).join('\n'),
     receivedAt: Date.parse(r.received_at as string) || Date.now(),
     source: 'email',
   }));

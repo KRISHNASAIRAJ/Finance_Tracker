@@ -240,19 +240,11 @@ export default function TasksDashboardScreen() {
         <SwipeActions
           actions={[
             {
-              key: 'edit',
-              label: 'Edit',
-              icon: 'create-outline',
-              color: mc.text,
-              bg: mc.raised,
-              onPress: () => navigation.navigate('AddEditTask', { taskId: item.id }),
-            },
-            {
               key: 'delete',
               label: 'Delete',
               icon: 'trash-outline',
-              color: mc.redSoft,
-              bg: mc.redDim,
+              color: mc.white,
+              bg: mc.red,
               onPress: confirmDeleteTask,
             },
           ]}
@@ -688,7 +680,8 @@ const styles = StyleSheet.create({
     color: mc.redSoft,
   },
   listContent: {
-    paddingBottom: 0,
+    // Clear of the floating buttons and the tab bar.
+    paddingBottom: 160,
   },
   taskRow: {
     flexDirection: 'row',

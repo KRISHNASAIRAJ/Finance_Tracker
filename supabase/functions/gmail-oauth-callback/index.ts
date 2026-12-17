@@ -11,7 +11,7 @@
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { GOOGLE_TOKEN_URL, htmlResponse } from "../_shared/gmail.ts";
+import { GMAIL_API, GOOGLE_TOKEN_URL, htmlResponse } from "../_shared/gmail.ts";
 
 Deno.serve(async (req: Request) => {
   const url = new URL(req.url);
@@ -70,6 +70,24 @@ Deno.serve(async (req: Request) => {
     if (error) {
       console.warn("gmail token store failed:", error.message);
       return htmlResponse("Could not save the connection. Try again from Meridian.");
+    }
+    // Remember which Google account this is, so the app can show it instead
+    // of an anonymous "Connected".
+    try {
+      const profileResp = await fetch(`${GMAIL_API}/profile`, {
+        headers: { Authorization: `Bearer ${tokens.access_token}` },
+      });
+      if (profileResp.ok) {
+        const profile = await profileResp.json();
+        if (profile.emailAddress) {
+          await admin
+            .from("email_connections")
+            .update({ google_email: profile.emailAddress })
+            .eq("user_id", row.user_id as string);
+        }
+      }
+    } catch (e) {
+      console.warn("gmail profile lookup failed:", (e as Error).message);
     }
     return htmlResponse("Gmail connected. Close this tab and return to Meridian.");
   } catch (e) {

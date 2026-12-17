@@ -111,6 +111,20 @@ export default function IpoTrackerScreen() {
 
   const openCount = feed.filter((ipo) => ipoStatusOf(ipo, today) === 'open').length;
 
+  // Till date, from every stored decision (the feed drops old IPOs, the
+  // decisions stay): applications made and allotments received.
+  const appliedCount = useMemo(
+    () =>
+      Object.values(decisions).filter(
+        (d) => d.status === 'applied' || d.status === 'allotted' || d.status === 'not_allotted',
+      ).length,
+    [decisions],
+  );
+  const allottedCount = useMemo(
+    () => Object.values(decisions).filter((d) => d.status === 'allotted').length,
+    [decisions],
+  );
+
   return (
     <Screen>
       <TopBar
@@ -163,6 +177,15 @@ export default function IpoTrackerScreen() {
           );
         })}
       </View>
+
+      {appliedCount > 0 ? (
+        <View style={styles.statsRow}>
+          <Ionicons name="stats-chart-outline" size={12} color={mc.textFaint} />
+          <Text style={styles.statsText}>
+            Till date · applied {appliedCount} · allotted {allottedCount}
+          </Text>
+        </View>
+      ) : null}
 
       {error && feed.length === 0 ? (
         <EmptyState
@@ -270,6 +293,10 @@ export default function IpoTrackerScreen() {
         ipo={detail}
         status={detail ? ipoStatusOf(detail, today) : 'open'}
         market={detail ? market[detail.id] : undefined}
+        refreshing={marketRefreshing}
+        onRefresh={() => {
+          refreshMarket(true).catch(() => {});
+        }}
         onClose={() => setDetail(null)}
       />
     </Screen>
@@ -293,6 +320,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
     marginBottom: 16,
+  },
+  statsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: -6,
+    marginBottom: 14,
+  },
+  statsText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: mc.textDim,
   },
   filter: {
     paddingHorizontal: 14,

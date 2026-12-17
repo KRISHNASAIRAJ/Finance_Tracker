@@ -55,10 +55,21 @@ export function useWhisperVoice({
   const languageRef = useRef(language);
   languageRef.current = language;
 
-  // Leaving the screen mid-recording must release the microphone.
+  // Leaving the screen mid-recording must release the microphone. The
+  // recorder's shared object is released with the component, so the cleanup
+  // must never read recorder.isRecording (crash: "Cannot use shared object
+  // that was already released") — a ref carries the last known state.
+  const recordingRef = useRef(false);
+  recordingRef.current = recorderState.isRecording;
   useEffect(
     () => () => {
-      if (recorder.isRecording) recorder.stop().catch(() => {});
+      if (!recordingRef.current) return;
+      recordingRef.current = false;
+      try {
+        recorder.stop().catch(() => {});
+      } catch {
+        /* the recorder was already released */
+      }
     },
     [recorder],
   );

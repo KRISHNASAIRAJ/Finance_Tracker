@@ -112,6 +112,31 @@ export function dedupeRecurringOccurrences(tasks: Task[]): { tasks: Task[]; drop
       droppedIds.push(t.id);
     }
   }
+
+  // A recurring task only ever has ONE open occurrence: extra copies across
+  // different due days come from the old spawn bug or completing the same
+  // occurrence on two devices. Keep the current/next one (nearest upcoming,
+  // else the latest overdue) so the chore is not lost and the list is clean.
+  const now = Date.now();
+  const rank = (t: Task) => {
+    const delta = new Date(t.dueDate).getTime() - now;
+    return delta >= 0 ? delta : 1e12 - delta;
+  };
+  const series = new Map<string, Task>();
+  for (const t of tasks) {
+    if (!keep.has(t) || t.completed || t.recurrence === 'none') continue;
+    const key = [t.name, t.priority, t.description ?? '', t.recurrence].join('|');
+    const prev = series.get(key);
+    if (!prev) {
+      series.set(key, t);
+      continue;
+    }
+    const next = rank(t) < rank(prev) ? t : prev;
+    const drop = next === t ? prev : t;
+    keep.delete(drop);
+    droppedIds.push(drop.id);
+    series.set(key, next);
+  }
   return { tasks: tasks.filter((t) => keep.has(t)), droppedIds };
 }
 
@@ -173,6 +198,21 @@ function syncTask(task: Task, userId?: string): void {
   syncTaskReminder(task);
 }
 
+/**
+ * Collapse the recurring-series copies after a mutation and delete the
+ * dropped rows in the cloud too, or the next pull re-adds them. Returns the
+ * pruned list (the same array when nothing was dropped).
+ */
+function pruneRecurringSeries(tasks: Task[], userId?: string): Task[] {
+  const { tasks: pruned, droppedIds } = dedupeRecurringOccurrences(tasks);
+  if (droppedIds.length === 0) return tasks;
+  for (const dropId of droppedIds) {
+    enqueueThenFlush('tasks', 'delete', { id: dropId, user_id: userId || null });
+    syncTaskReminder(findTaskById(tasks, dropId), true);
+  }
+  return pruned;
+}
+
 interface TasksState {
   tasks: Task[];
   addTask: (task: Omit<Task, 'id' | 'completed' | 'completedAt' | 'subtasks' | 'recurrence'> & { subtasks: string[]; recurrence?: RecurrenceType }, userId?: string) => void;
@@ -215,6 +255,8 @@ export const useTasksStore = create<TasksState>()(
         if (task) {
           syncTask(task, userId);
         }
+        const pruned = pruneRecurringSeries(get().tasks, userId);
+        if (pruned !== get().tasks) set({ tasks: pruned });
       },
       editTask: (id, data, userId) => {
         const existingTask = get().tasks.find((t) => t.id === id);
@@ -232,6 +274,8 @@ export const useTasksStore = create<TasksState>()(
         if (task) {
           syncTask(task, userId);
         }
+        const pruned = pruneRecurringSeries(get().tasks, userId);
+        if (pruned !== get().tasks) set({ tasks: pruned });
       },
       toggleTaskCompleted: (id, userId) => {
         const task = findTaskById(get().tasks, id);
@@ -283,6 +327,9 @@ export const useTasksStore = create<TasksState>()(
         set((state) => ({ tasks: state.tasks.filter((t) => t.id !== id) }));
         enqueueThenFlush('tasks', 'delete', { id, user_id: userId || null });
         syncTaskReminder(task, true);
+        // Deleting one copy of a recurring chore removes its siblings too.
+        const pruned = pruneRecurringSeries(get().tasks, userId);
+        if (pruned !== get().tasks) set({ tasks: pruned });
       },
       toggleSubtaskCompleted: (taskId, subtaskId, userId) => {
         set((state) => ({

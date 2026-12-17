@@ -6,8 +6,10 @@
  * demand, service role).
  *
  * Privacy rules (mirrors the SMS pipeline):
- *  - only mail under the bank label is fetched (GMAIL_LABEL, default
- *    "meridian"): create the label + a Gmail filter for your bank senders,
+ *  - mail is fetched from the bank label (GMAIL_LABEL, default "meridian")
+ *    AND from known bank / card / wallet senders in the inbox, so capture
+ *    works without a Gmail filter; inbox mail must also look like a money
+ *    movement (a money figure plus a transaction word) to be kept,
  *  - OTP / verification mail is recognized FIRST and dropped entirely: it is
  *    never stored, logged, or pushed,
  *  - everything else is stored as redacted plain text (no HTML, no links,
@@ -40,6 +42,29 @@ function decodeBase64Url(data: string): string {
   const bin = atob(b64);
   const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
   return new TextDecoder().decode(bytes);
+}
+
+/**
+ * Sender fragments for bank / card / wallet / UPI mail, so the inbox is
+ * searched for real financial alerts without a Gmail filter.
+ */
+const BANK_SENDER_HINTS = [
+  "sbicard", "onlinesbi", "sbi.co.in", "hdfcbank", "hdfc", "icicibank", "icici",
+  "axisbank", "axis", "kotak", "idfc", "indusind", "yesbank", "rbl",
+  "federalbank", "citibank", "americanexpress", "amex", "hsbc", "bankofbaroda",
+  "unionbankofindia", "canarabank", "amazonpay", "phonepe", "paytm", "mobikwik",
+  "freecharge", "cred.club", "npci", "googlepay", "bajajfinserv", "onecard",
+  "slice",
+];
+
+/** A money figure plus a transaction word: the inbox pre-filter. */
+const MONEY_RE = /(?:₹|rs\.?\s*|inr\s*)[\d,]+(?:\.\d{1,2})?/i;
+const TXN_RE =
+  /\b(debited|credited|spent|withdrawn|deposited|paid|payment|purchase|txn|transaction|refund|reversed|bill|due|emi|upi)\b/i;
+
+function looksLikeTransaction(subject: string, text: string): boolean {
+  const all = `${subject}\n${text}`;
+  return MONEY_RE.test(all) && TXN_RE.test(all);
 }
 
 /** Collect the plain-text and HTML bodies of every part. */
@@ -79,8 +104,25 @@ Deno.serve(async (req: Request) => {
       continue;
     }
 
-    const q = encodeURIComponent(`label:${label} newer_than:2d`);
-    const listResp = await fetch(`${GMAIL_API}/messages?q=${q}&maxResults=20`, {
+    // The bank label is the explicit path; the inbox is also scanned for
+    // known bank / card / wallet senders so mail is captured without a filter.
+    let labelId: string | null = null;
+    const labelsResp = await fetch(`${GMAIL_API}/labels`, {
+      headers: { Authorization: `Bearer ${access}` },
+    });
+    if (labelsResp.ok) {
+      const labels = await labelsResp.json();
+      labelId =
+        (labels.labels ?? []).find((l: { id: string; name: string }) => l.name === label)?.id ?? null;
+    }
+    const senders = BANK_SENDER_HINTS.join(" OR ");
+    // Sender match covers bank mail; the subject terms catch wallet / payment
+    // mail whose address is not in the list (e.g. "Your payment of ₹190").
+    const subjects = "transaction OR debited OR credited OR payment OR spent OR purchase OR txn OR refund";
+    const q = encodeURIComponent(
+      `newer_than:3d (from:(${senders}) OR subject:(${subjects})${labelId ? ` OR label:${label}` : ""})`,
+    );
+    const listResp = await fetch(`${GMAIL_API}/messages?q=${q}&maxResults=100`, {
       headers: { Authorization: `Bearer ${access}` },
     });
     if (!listResp.ok) {
@@ -109,6 +151,10 @@ Deno.serve(async (req: Request) => {
         // OTP mail → null → nothing is stored, logged or pushed.
         const safe = safeEmailText(header(payload, "subject"), content);
         if (!safe) continue;
+        // Inbox mail is pre-filtered to real money movements; labeled mail is
+        // the user's own filter and is trusted.
+        const isLabeled = labelId ? ((msg.labelIds ?? []) as string[]).includes(labelId) : false;
+        if (!isLabeled && !looksLikeTransaction(safe.subject, safe.text)) continue;
 
         const receivedAt = msg.internalDate
           ? new Date(Number(msg.internalDate)).toISOString()

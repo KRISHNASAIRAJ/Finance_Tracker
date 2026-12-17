@@ -16,6 +16,10 @@ interface IpoDetailSheetProps {
   ipo: Ipo | null;
   status: IpoStatus;
   market?: IpoMarket;
+  /** True while a forced GMP / subscription refresh is running. */
+  refreshing?: boolean;
+  /** Re-fetch this issue's GMP / subscription right now. */
+  onRefresh?: () => void;
   onClose: () => void;
 }
 
@@ -39,7 +43,7 @@ function SubRow({ label, value, strong }: { label: string; value: number | null;
   );
 }
 
-export default function IpoDetailSheet({ ipo, status, market, onClose }: IpoDetailSheetProps) {
+export default function IpoDetailSheet({ ipo, status, market, refreshing, onRefresh, onClose }: IpoDetailSheetProps) {
   const subscription = market?.subscription ?? null;
   const hasMarket = !!market && (market.gmp !== null || !!subscription);
 
@@ -57,9 +61,24 @@ export default function IpoDetailSheet({ ipo, status, market, onClose }: IpoDeta
                   MAINBOARD{ipo?.symbol ? ` · ${ipo.symbol}` : ''} · {statusText(status)}
                 </Text>
               </View>
-              <PressScale onPress={onClose} scale={0.9} style={styles.close} accessibilityLabel="Close">
-                <Ionicons name="close" size={16} color={mc.textDim} />
-              </PressScale>
+              <View style={styles.headerActions}>
+                <PressScale
+                  onPress={onRefresh}
+                  scale={0.9}
+                  style={styles.close}
+                  disabled={refreshing || !onRefresh}
+                  accessibilityLabel="Refresh GMP and subscription"
+                >
+                  <Ionicons
+                    name={refreshing ? 'sync' : 'refresh'}
+                    size={16}
+                    color={refreshing ? mc.red : mc.textDim}
+                  />
+                </PressScale>
+                <PressScale onPress={onClose} scale={0.9} style={styles.close} accessibilityLabel="Close">
+                  <Ionicons name="close" size={16} color={mc.textDim} />
+                </PressScale>
+              </View>
             </View>
 
             {market && market.gmp !== null ? (
@@ -106,11 +125,6 @@ export default function IpoDetailSheet({ ipo, status, market, onClose }: IpoDeta
                 No live GMP or subscription figures for this issue yet.
               </Text>
             ) : null}
-
-            <Text style={styles.disclaimer}>
-              GMP is unofficial grey-market data, not a listing price forecast. Subscription
-              figures are as published by the exchanges (via investorgain.com) and may lag.
-            </Text>
           </ScrollView>
         </View>
       </View>
@@ -155,6 +169,10 @@ const styles = StyleSheet.create({
   headerText: {
     flex: 1,
     gap: 4,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    gap: 8,
   },
   name: {
     fontSize: 17,
@@ -249,10 +267,5 @@ const styles = StyleSheet.create({
   empty: {
     fontSize: 12,
     color: mc.textDim,
-  },
-  disclaimer: {
-    fontSize: 10,
-    lineHeight: 15,
-    color: mc.textGhost,
   },
 });

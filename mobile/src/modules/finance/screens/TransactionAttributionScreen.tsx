@@ -6,17 +6,18 @@
  * amount to (or a new one) and the cashback deductions, all backed by the
  * Lent/Borrowed receivables ledger.
  */
-import React, { useMemo, useState } from 'react';
-import { Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { Ionicons } from '@expo/vector-icons';
 
 import { mc } from '../../../shared/theme/meridian';
 import { Card, Label, PressScale, Screen, Toggle, TopBar } from '../../../shared/components/meridian';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 import { useAuth } from '../../../services/AuthProvider';
-import { useFinanceStore } from '../store';
+import { applyPercentDiscountPaise, useFinanceStore } from '../store';
 import type { FinanceStackParamList } from '../../../navigation/RootNavigator';
 import { styles } from './TransactionAttributionScreen.styles';
 
@@ -29,7 +30,7 @@ const formatRupees = (paise: number) =>
 export default function TransactionAttributionScreen() {
   const navigation = useNavigation<Nav>();
   const route = useRoute<Route>();
-  const { transactionId } = route.params ?? {};
+  const { transactionId, prefillPerson } = route.params ?? {};
   const { user } = useAuth();
 
   const transaction = useFinanceStore((s) => s.transactions.find((t) => t.id === transactionId));
@@ -37,15 +38,35 @@ export default function TransactionAttributionScreen() {
   const addReceivable = useFinanceStore((s) => s.addReceivable);
   const editReceivable = useFinanceStore((s) => s.editReceivable);
 
-  const [forFriend, setForFriend] = useState(false);
-  const [person, setPerson] = useState('');
+  const [forFriend, setForFriend] = useState(!!prefillPerson);
+  const [person, setPerson] = useState(prefillPerson ?? '');
   const [newPerson, setNewPerson] = useState('');
   const [targetId, setTargetId] = useState<string | null>(null);
+  const [amountInput, setAmountInput] = useState('');
+  const [quickAmount, setQuickAmount] = useState('');
   const [cashback, setCashback] = useState('');
+  const [customPercent, setCustomPercent] = useState('');
+  const [customPercentVisible, setCustomPercentVisible] = useState(false);
   const [dueDate, setDueDate] = useState(() => new Date(Date.now() + 30 * 24 * 60 * 60 * 1000));
   const [calendarVisible, setCalendarVisible] = useState(false);
 
-  const amountPaise = transaction?.amount ?? 0;
+  // The transaction may hydrate after mount; seed the editable amount once.
+  const seededRef = useRef(false);
+  useEffect(() => {
+    if (transaction && !seededRef.current) {
+      seededRef.current = true;
+      setAmountInput(String(transaction.amount / 100));
+    }
+  }, [transaction]);
+
+  const amountPaise = useMemo(() => {
+    const v = parseFloat(amountInput);
+    return Number.isFinite(v) && v > 0 ? Math.round(v * 100) : 0;
+  }, [amountInput]);
+  const quickPaise = useMemo(() => {
+    const v = parseFloat(quickAmount);
+    return Number.isFinite(v) && v > 0 ? Math.round(v * 100) : 0;
+  }, [quickAmount]);
 
   const people = useMemo(
     () => [...new Set(receivables.map((r) => r.personName).filter(Boolean))],
@@ -64,8 +85,50 @@ export default function TransactionAttributionScreen() {
     setTargetId(null);
   };
 
-  const applyFivePercent = () => {
-    setCashback((Math.round(amountPaise * 0.05) / 100).toString());
+  // Same calculator as the Lent / Borrowed form: + / − apply the quick
+  // amount, −5% and a custom % deduct and record the exact paise as cashback.
+  const addCashbackPaise = (deductedPaise: number) => {
+    if (deductedPaise <= 0) return;
+    const currentPaise = Math.round((parseFloat(cashback) || 0) * 100);
+    setCashback(((currentPaise + deductedPaise) / 100).toString());
+  };
+
+  const applyPlusMinus = (sign: 1 | -1) => {
+    if (quickPaise <= 0) {
+      Alert.alert('Enter the quick amount first');
+      return;
+    }
+    const result = sign > 0 ? amountPaise + quickPaise : Math.max(0, amountPaise - quickPaise);
+    setAmountInput((result / 100).toString());
+    setQuickAmount('');
+  };
+
+  const applyPercent = (pct: number) => {
+    if (quickPaise > 0) {
+      const discounted = applyPercentDiscountPaise(quickPaise, pct);
+      setAmountInput(((amountPaise + discounted.amountPaise) / 100).toString());
+      addCashbackPaise(discounted.deductedPaise);
+      setQuickAmount('');
+      return;
+    }
+    if (amountPaise <= 0) {
+      Alert.alert('Enter the amount first');
+      return;
+    }
+    const discounted = applyPercentDiscountPaise(amountPaise, pct);
+    setAmountInput((discounted.amountPaise / 100).toString());
+    addCashbackPaise(discounted.deductedPaise);
+  };
+
+  const applyCustomPercent = () => {
+    const pct = parseFloat(customPercent);
+    if (isNaN(pct) || pct <= 0 || pct > 100) {
+      Alert.alert('Enter a percentage between 1 and 100');
+      return;
+    }
+    applyPercent(pct);
+    setCustomPercent('');
+    setCustomPercentVisible(false);
   };
 
   const save = () => {
@@ -76,6 +139,10 @@ export default function TransactionAttributionScreen() {
     const finalPerson = (person || newPerson).trim();
     if (!finalPerson) {
       alert('Choose the person this expense is for');
+      return;
+    }
+    if (amountPaise <= 0) {
+      alert('Enter a valid amount');
       return;
     }
     const cashbackPaise = Math.max(0, Math.round((parseFloat(cashback) || 0) * 100));
@@ -192,20 +259,80 @@ export default function TransactionAttributionScreen() {
             </>
           ) : null}
 
-          <Label style={styles.sectionLabel}>CASHBACK (₹)</Label>
-          <View style={styles.cashbackRow}>
+          <Label style={styles.sectionLabel}>AMOUNT (₹)</Label>
+          <TextInput
+            style={styles.input}
+            value={amountInput}
+            onChangeText={(t) => setAmountInput(sanitizeMoneyInput(t))}
+            keyboardType="decimal-pad"
+            placeholder="0"
+            placeholderTextColor={mc.textGhost}
+          />
+
+          <View style={styles.calcRow}>
             <TextInput
-              style={[styles.input, styles.cashbackInput]}
-              value={cashback}
-              onChangeText={(t) => setCashback(sanitizeMoneyInput(t))}
+              style={[styles.input, styles.quickInput]}
+              value={quickAmount}
+              onChangeText={(t) => setQuickAmount(sanitizeMoneyInput(t))}
               keyboardType="decimal-pad"
-              placeholder="0"
+              placeholder="Quick ₹"
               placeholderTextColor={mc.textGhost}
             />
-            <PressScale onPress={applyFivePercent} style={styles.percentBtn}>
-              <Text style={styles.percentText}>5%</Text>
+            <PressScale
+              onPress={() => applyPlusMinus(1)}
+              style={styles.calcBtn}
+              accessibilityLabel="Add quick amount"
+            >
+              <Ionicons name="add" size={18} color={mc.mint} />
+            </PressScale>
+            <PressScale
+              onPress={() => applyPlusMinus(-1)}
+              style={styles.calcBtn}
+              accessibilityLabel="Subtract quick amount"
+            >
+              <Ionicons name="remove" size={18} color={mc.redSoft} />
+            </PressScale>
+            <PressScale
+              onPress={() => applyPercent(5)}
+              style={styles.calcBtn}
+              accessibilityLabel="Deduct 5 percent as cashback"
+            >
+              <Text style={[styles.calcText, { color: mc.amber }]}>−5%</Text>
+            </PressScale>
+            <PressScale
+              onPress={() => setCustomPercentVisible((v) => !v)}
+              style={styles.calcBtn}
+              accessibilityLabel="Custom percentage"
+            >
+              <Text style={[styles.calcText, { color: mc.text }]}>%</Text>
             </PressScale>
           </View>
+
+          {customPercentVisible ? (
+            <View style={styles.cashbackRow}>
+              <TextInput
+                style={[styles.input, styles.cashbackInput]}
+                value={customPercent}
+                onChangeText={setCustomPercent}
+                keyboardType="decimal-pad"
+                placeholder="Percent"
+                placeholderTextColor={mc.textGhost}
+              />
+              <PressScale onPress={applyCustomPercent} style={styles.percentBtn}>
+                <Text style={styles.percentText}>Apply</Text>
+              </PressScale>
+            </View>
+          ) : null}
+
+          <Label style={styles.sectionLabel}>CASHBACK (₹)</Label>
+          <TextInput
+            style={styles.input}
+            value={cashback}
+            onChangeText={(t) => setCashback(sanitizeMoneyInput(t))}
+            keyboardType="decimal-pad"
+            placeholder="0"
+            placeholderTextColor={mc.textGhost}
+          />
 
           {!targetId ? (
             <>

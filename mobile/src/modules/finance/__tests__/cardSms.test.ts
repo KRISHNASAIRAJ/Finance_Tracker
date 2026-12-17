@@ -310,3 +310,32 @@ describe('otpFollowUp', () => {
     expect(q.cardLast4).toBe('4432');
   });
 });
+
+describe('cardSms — HP Pay wallet recharge', () => {
+  const HP_RECHARGE =
+    'Your Wallet Recharge through UPI via Online Bank Payment Gateway bearing Order ID 232080511, initiated on 17/12/2026 at 07:52 PM was successful and your Wallet Account has been recharged with Rs. 50.00.Your current HP PAY balance is Rs. 323.40. Regards, HP PAY Team';
+
+  it('reads the wallet balance, not the recharge amount', () => {
+    const p = parseCardSms(raw(HP_RECHARGE, 'HPCL'), NOW);
+    expect(p.issuer).toBe('HP Pay');
+    expect(p.kind).toBe('balance');
+    expect(p.availableBalancePaise).toBe(32340);
+  });
+
+  it('counts only the Amazon Pay gift-card balance', () => {
+    const body =
+      'You have added ₹40.00 successfully to your Amazon Pay Balance Order Date 17 December 2026 Updated Amazon Pay Balance ₹914.73 Wallet ₹0.00 Gift Cards ₹814.73 Vouchers ₹100.00';
+    const p = parseCardSms(raw(body, 'Amazon Pay India <noreply@amazonpay.in>'), NOW);
+    expect(p.issuer).toBe('Amazon Pay');
+    expect(p.kind).toBe('balance');
+    expect(p.availableBalancePaise).toBe(81473);
+  });
+
+  it('keeps a "123456 is OTP" message an OTP (code never survives)', () => {
+    const body = '123456 is OTP for txn of Rs.500 on SBI Card ending 4432. Do not share.';
+    expect(isOtpMessage(body)).toBe(true);
+    const p = parseCardSms(raw(body, 'AX-SBICRD-S'), NOW);
+    expect(p.kind).toBe('otp');
+    expect(p.redactedBody).not.toContain('123456');
+  });
+});

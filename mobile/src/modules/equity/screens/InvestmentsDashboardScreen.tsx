@@ -47,7 +47,6 @@ import {
   todayPnLSplit,
 } from '../store';
 import { useEquitySync, syncActionPlan } from '../hooks/useEquitySync';
-import { equityHoldingTrend } from '../holdingTrend';
 import { BACKFILL_DAILY } from '../data/portfolioHistoryBackfill';
 import { useIpoFeed } from '../../ipos/hooks/useIpoFeed';
 import { ipoStatusOf, todayIst } from '../../../services/ipoFeed';
@@ -173,16 +172,12 @@ export default function InvestmentsDashboardScreen() {
   }, [mergedHistory, range]);
   const trendSeries = useMemo(() => trendPoints.map((p) => p.value), [trendPoints]);
 
-  // ---- Stock holding value trend ----
-  // The Equity bucket of each daily snapshot is the market value of the stock
-  // holdings that day; today's live value closes the line at "now". Tapping
-  // the chart scrubs it, showing the date and value under the line.
-  const holdingTrend = useMemo(() => {
-    const live = holdings
-      .filter((h) => allocationCategoryOf(h) === 'Equity')
-      .reduce((sum, h) => sum + holdingValueOf(h), 0);
-    return equityHoldingTrend(snapshots, live, todayIst());
-  }, [holdings, snapshots]);
+  // ---- Holdings value trend ----
+  // Same all-time merged history as the net-worth card (backfill rebuilt from
+  // purchase lots + real snapshots). The old version charted only the Equity
+  // bucket of portfolio_snapshots, which only exist for 2026 — so tapping the
+  // graph never reached the earlier trades.
+  const holdingTrend = mergedHistory;
   const holdingSeries = useMemo(() => holdingTrend.map((p) => p.value / 100), [holdingTrend]);
 
   // ---- Realized P&L (closed trades) — a NUMBER only, never a chart line ----
@@ -517,7 +512,7 @@ export default function InvestmentsDashboardScreen() {
 
             {holdingSeries.length > 1 ? (
               <>
-                <Label small>STOCK HOLDINGS VALUE</Label>
+                <Label small>PORTFOLIO VALUE</Label>
                 <LineChart
                   data={holdingSeries}
                   width={280}
@@ -535,18 +530,18 @@ export default function InvestmentsDashboardScreen() {
                 {holdingSel !== null && holdingTrend[holdingSel] ? (
                   <Text style={styles.scrubLabel}>
                     {formatDay(holdingTrend[holdingSel].date)} · ₹
-                    {Math.round(holdingTrend[holdingSel].value / 100).toLocaleString('en-IN')} stock
+                    {Math.round(holdingTrend[holdingSel].value / 100).toLocaleString('en-IN')} portfolio
                     value
                   </Text>
                 ) : (
                   <Text style={styles.scrubHint}>
-                    Tap the chart to see your stock value on a date
+                    Tap the chart to see your portfolio value on a date
                   </Text>
                 )}
               </>
             ) : (
               <Text style={styles.scrubHint}>
-                Stock value history builds up from daily snapshots
+                Portfolio value history builds up from daily snapshots
               </Text>
             )}
 

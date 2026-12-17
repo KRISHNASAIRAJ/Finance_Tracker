@@ -24,8 +24,8 @@ object SmsCapturePipeline {
     private val OTP_WORD =
         Regex("""\b(otp|one[-\s]?time\s*(?:password|passcode)|verification\s*code)\b""", RegexOption.IGNORE_CASE)
     private val OTP_PATTERNS = listOf(
-        Regex("""\b(\d{4,8})\s+is\s+your\s+(?:OTP|one[-\s]?time\s*(?:password|passcode)|verification\s*code|code)\b""", RegexOption.IGNORE_CASE),
-        Regex("""\b(?:OTP|one[-\s]?time\s*(?:password|passcode)|verification\s*code|security\s*code)\b[^\d\n]{0,24}?(\d{4,8})\b""", RegexOption.IGNORE_CASE),
+        Regex("""\b(\d{4,8})\s+is\s+(?:the\s+|your\s+)?(?:OTP|one[-\s]?time\s*(?:password|passcode)|verification\s*code|code)\b""", RegexOption.IGNORE_CASE),
+        Regex("""\b(?:OTP|one[-\s]?time\s*(?:password|passcode)|verification\s*code|security\s*code)\b[^\d\n]{0,40}?(\d{4,8})\b""", RegexOption.IGNORE_CASE),
         Regex("""\b(?:OTP|code)\s*(?:is|:)\s*(\d{4,8})\b""", RegexOption.IGNORE_CASE),
     )
     private val LOGIN_WORD =

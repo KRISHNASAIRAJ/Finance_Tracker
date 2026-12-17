@@ -109,6 +109,8 @@ const ISSUER_BODIES: Array<{ re: RegExp; issuer: string; bankKey: string }> = [
   { re: /Punjab\s*National/i, issuer: 'Punjab National Bank', bankKey: 'pnb' },
   { re: /Canara\s*Bank/i, issuer: 'Canara Bank', bankKey: 'canara' },
   { re: /IndusInd/i, issuer: 'IndusInd Bank', bankKey: 'indusind' },
+  { re: /Amazon\s*Pay/i, issuer: 'Amazon Pay', bankKey: 'amazon_pay' },
+  { re: /HP\s*PAY|HPCL|Hindustan\s*Petroleum/i, issuer: 'HP Pay', bankKey: 'hp_pay' },
 ];
 
 /** Collapse the whitespace weirdness of SMS gateways into single spaces. */
@@ -121,8 +123,8 @@ export function normalizeSmsText(text: string): string {
 }
 
 const OTP_CODE_PATTERNS: RegExp[] = [
-  /\b(\d{4,8})\s+is\s+your\s+(?:OTP|one[\s-]?time\s*(?:password|passcode)|verification\s*code|code)\b/gi,
-  /\b(?:OTP|one[\s-]?time\s*(?:password|passcode)|verification\s*code|security\s*code)\b[^\d\n]{0,24}?(\d{4,8})\b/gi,
+  /\b(\d{4,8})\s+is\s+(?:the\s+|your\s+)?(?:OTP|one[\s-]?time\s*(?:password|passcode)|verification\s*code|code)\b/gi,
+  /\b(?:OTP|one[\s-]?time\s*(?:password|passcode)|verification\s*code|security\s*code)\b[^\d\n]{0,40}?(\d{4,8})\b/gi,
   /\b(?:OTP|code)\s*(?:is|:)\s*(\d{4,8})\b/gi,
 ];
 
@@ -318,6 +320,12 @@ const AVAILABLE_LIMIT_RE =
   /(?:available|avl)\.?\s*limit\s*(?:is|:)?\s*(?:INR|Rs\.?|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i;
 const AVAILABLE_BALANCE_RE =
   /(?:available|avl)\.?\s*(?:bal(?:ance)?)\s*(?:is|:)?\s*(?:INR|Rs\.?|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i;
+/** Wallet top-ups report the wallet's balance ("your current HP PAY balance is Rs. 323.40"). */
+const WALLET_BALANCE_RE =
+  /(?:current\s+)?(?:HP\s*PAY|wallet)\s*(?:account\s*)?balance\s*(?:is|:)?\s*(?:INR|Rs\.?|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i;
+/** Amazon Pay statements split the balance: Wallet / Gift Cards / Vouchers. */
+const AMAZON_PAY_GC_RE =
+  /gift\s*cards?\s*(?:balance)?\s*(?:is|:)?\s*(?:INR|Rs\.?|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i;
 const BILL_AMOUNT_RE =
   /(?:total\s+amount\s+due|total\s+due|amount\s+due|due\s+amount)\s*(?:is|:)?\s*(?:INR|Rs\.?|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i;
 const MIN_DUE_RE =
@@ -330,6 +338,11 @@ export function detectKind(text: string, otp: boolean): CardSmsKind {
   if (otp) return 'otp';
   if (/\b(declined|failed|not\s+processed|insufficient|unable\s+to\s+process|transaction\s+could\s+not)\b/i.test(text)) {
     return 'declined';
+  }
+  // A wallet top-up reports the wallet's new balance: the actionable number
+  // is that balance, not the recharge amount.
+  if (/\bwallet\b/i.test(text) && /\brecharg/i.test(text)) {
+    return 'balance';
   }
   // Bill-payment reminders ("due today", "avoid late charges") are notices,
   // not money movement. Checked before the payment verbs so "bill payment"
@@ -365,6 +378,12 @@ export function detectKind(text: string, otp: boolean): CardSmsKind {
   }
   if (/\b(credited|deposited)\b/i.test(text)) {
     return 'credit';
+  }
+  // A wallet statement lists its balances ("Updated Amazon Pay Balance …
+  // Wallet … Gift Cards …"): it reports balances, not a spend. Checked after
+  // the transaction verbs so a real spend that mentions a wallet stays one.
+  if (/\bbalance\b/i.test(text) && /(gift\s*cards?|wallet)/i.test(text)) {
+    return 'balance';
   }
   // A pure balance alert ("Available Bal in HDFC Bank A/c XX0955 … is INR …")
   // carries no transaction at all. Checked after every transaction verb so a
@@ -458,6 +477,8 @@ export function parseCardSms(raw: RawCardSms, now: Date = new Date()): ParsedCar
   const availableLimitPaise = extractMoneyNear(redactedBody, AVAILABLE_LIMIT_RE);
   const availableBalancePaise =
     extractMoneyNear(redactedBody, AVAILABLE_BALANCE_RE) ??
+    extractMoneyNear(redactedBody, WALLET_BALANCE_RE) ??
+    (/amazon\s*pay/i.test(redactedBody) ? extractMoneyNear(redactedBody, AMAZON_PAY_GC_RE) : null) ??
     (kind === 'balance' ? firstCurrencyAmount(redactedBody) : null);
   const billAmountPaise = extractMoneyNear(redactedBody, BILL_AMOUNT_RE);
   const minimumDuePaise = extractMoneyNear(redactedBody, MIN_DUE_RE);

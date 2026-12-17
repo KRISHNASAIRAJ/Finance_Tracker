@@ -105,3 +105,24 @@ export function learnedCategory(
 ): string | null {
   return suggestForName(name, transactions, kind)?.category ?? null;
 }
+
+/**
+ * Learn by merchant AND by UPI id: a past transaction whose notes carry the
+ * same VPA is the same payee even when the bank wrote a different name.
+ * Only the user's own history is consulted.
+ */
+export function learnedCategoryFor(
+  name: string | null | undefined,
+  vpa: string | null | undefined,
+  transactions: ReadonlyArray<Transaction>,
+  kind: 'expense' | 'income' = 'expense',
+): string | null {
+  const byName = name ? learnedCategory(name, transactions, kind) : null;
+  if (byName) return byName;
+  if (!vpa) return null;
+  const q = vpa.toLowerCase();
+  const hits = transactions
+    .filter((tx) => inKind(tx, kind) && (tx.notes ?? '').toLowerCase().includes(q))
+    .sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
+  return hits[0]?.category ?? null;
+}

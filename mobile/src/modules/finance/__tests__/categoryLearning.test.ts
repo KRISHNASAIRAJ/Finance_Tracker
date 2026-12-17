@@ -5,6 +5,7 @@ import type { Transaction } from '../store';
 import {
   lastMatchingTransaction,
   learnedCategory,
+  learnedCategoryFor,
   normalizeName,
   suggestForName,
   transactionName,
@@ -51,6 +52,19 @@ describe('categoryLearning', () => {
     const history = [tx({ notes: 'Milk', category: 'Grocery' })];
     expect(learnedCategory('milk 500ml', history)).toBe('Grocery');
     expect(learnedCategory('mil', history)).toBeNull(); // too short to guess
+  });
+
+  it('learns a payee from its UPI id when the bank writes another name', () => {
+    const history = [
+      tx({ notes: 'SWIGGY', category: 'Food & Dining', date: '2026-11-01T10:00:00.000Z' }),
+      tx({ notes: 'Fermi Store', category: 'Shopping', date: '2026-12-01T10:00:00.000Z' }),
+      // The same shop later arrives as a UPI transfer.
+      tx({ notes: 'fermi@ybl', category: 'Shopping', date: '2026-12-10T10:00:00.000Z' }),
+    ];
+    expect(learnedCategoryFor('Fermi Store', null, history)).toBe('Shopping');
+    // The VPA matches the stored note even when the display name is unknown.
+    expect(learnedCategoryFor(null, 'fermi@ybl', history)).toBe('Shopping');
+    expect(learnedCategoryFor(null, 'nobody@ybl', history)).toBeNull();
   });
 
   it('prefers an exact match over a containment match', () => {

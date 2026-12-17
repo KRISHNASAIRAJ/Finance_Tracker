@@ -21,6 +21,7 @@ interface GmailStatus {
   status?: string;
   lastSyncAt: string | null;
   lastError: string | null;
+  googleEmail?: string | null;
 }
 
 export default function GmailConnectCard() {
@@ -85,12 +86,13 @@ export default function GmailConnectCard() {
   };
 
   const connected = status?.connected === true;
+  const syncedAt = status?.lastSyncAt
+    ? new Date(status.lastSyncAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+    : null;
   const subtitle = syncing
     ? 'Syncing…'
     : connected
-      ? status?.lastSyncAt
-        ? `Synced ${new Date(status.lastSyncAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`
-        : 'Connected'
+      ? [status?.googleEmail, syncedAt ? `Synced ${syncedAt}` : 'Connected'].filter(Boolean).join(' · ')
       : status
         ? 'Not connected'
         : 'Checking…';

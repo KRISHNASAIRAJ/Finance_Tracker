@@ -6,7 +6,7 @@
  * state, the learning of corrected types/card mappings, and the apply/ignore
  * actions; the host only decides which entry is open.
  */
-import React, { useContext, useEffect, useMemo, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -60,6 +60,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
 
   const cards = useFinanceStore((s) => s.cards);
   const accounts = useFinanceStore((s) => s.accounts);
+  const wallets = useFinanceStore((s) => s.wallets);
   const receivables = useFinanceStore((s) => s.receivables);
   const smsKindHints = useFinanceStore((s) => s.smsKindHints);
   const learnSmsKind = useFinanceStore((s) => s.learnSmsKind);
@@ -67,7 +68,8 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
   const learnSmsMerchant = useFinanceStore((s) => s.learnSmsMerchant);
   const applySmsEntry = useFinanceStore((s) => s.applySmsEntry);
   const ignoreSmsEntry = useFinanceStore((s) => s.ignoreSmsEntry);
-  const addReceivable = useFinanceStore((s) => s.addReceivable);
+  const reopenSmsEntry = useFinanceStore((s) => s.reopenSmsEntry);
+  const undoSmsEntry = useFinanceStore((s) => s.undoSmsEntry);
   const people = usePeopleStore((s) => s.people);
 
   const [kind, setKind] = useState<SheetKind>('spend');
@@ -76,6 +78,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
   const [merchantInput, setMerchantInput] = useState('');
   const [cardId, setCardId] = useState<string | undefined>(undefined);
   const [accountId, setAccountId] = useState<string | undefined>(undefined);
+  const [walletId, setWalletId] = useState<string | undefined>(undefined);
   const [personName, setPersonName] = useState<string | undefined>(undefined);
   /** The credit is a refund / cashback, not money from a person. */
   const [notFromList, setNotFromList] = useState(false);
@@ -87,6 +90,30 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
   // be pushed off the bottom.
   const sheetListMax = Math.max(240, windowHeight - STATUS_BAR_TOP_INSET - 190);
 
+  /** Form value at open: Save with no change keeps the previous action. */
+  const baselineRef = useRef<string | null>(null);
+  const signature = (v: {
+    kind: SheetKind;
+    amountInput: string;
+    merchantInput: string;
+    cardId?: string;
+    accountId?: string;
+    walletId?: string;
+    personName?: string;
+    notFromList: boolean;
+    forSomeone: boolean;
+    friendName?: string;
+    flagged: boolean;
+  }) =>
+    JSON.stringify([
+      v.kind, v.amountInput, v.merchantInput, v.cardId ?? '', v.accountId ?? '',
+      v.walletId ?? '', v.personName ?? '', v.notFromList, v.forSomeone, v.friendName ?? '', v.flagged,
+    ]);
+  const currentSignature = signature({
+    kind, amountInput, merchantInput, cardId, accountId, walletId, personName,
+    notFromList, forSomeone, friendName, flagged,
+  });
+
   // Load the entry into the form. Store getters are read from getState so a
   // store update while the sheet is open can't wipe what the user typed.
   useEffect(() => {
@@ -94,21 +121,53 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     const p = entry.parsed;
     const st = useFinanceStore.getState();
     // The user's earlier correction for this template wins over the parser.
-    setKind(suggestedSmsKind(p, st.smsKindHints));
-    setFlagged(false);
+    const nextKind = suggestedSmsKind(p, st.smsKindHints);
     // A balance alert carries the account balance, not a spend amount.
     const paise = p.kind === 'balance' ? (p.availableBalancePaise ?? p.amountPaise) : p.amountPaise;
-    setAmountInput(paise != null ? String(paise / 100) : '');
-    setMerchantInput(applySmsMerchantHint(p, st.smsMerchantHints).merchant ?? '');
+    const nextAmount = paise != null ? String(paise / 100) : '';
+    const nextMerchant = applySmsMerchantHint(p, st.smsMerchantHints).merchant ?? '';
     const autoCard = findCardForSms(st.cards, p);
     // No digits in the message → reuse the card picked last time for this bank.
-    setCardId(autoCard?.id ?? st.smsCardHints[p.bankKey ?? p.issuer ?? p.sender]);
-    setAccountId(findAccountForSms(st.accounts, p)?.id);
+    const nextCardId = autoCard?.id ?? st.smsCardHints[p.bankKey ?? p.issuer ?? p.sender];
+    const nextAccountId = findAccountForSms(st.accounts, p)?.id;
+    // A wallet balance alert (HP Pay, Amazon Pay) targets the wallet, not a bank.
+    const walletFor = (body: string) =>
+      st.wallets.find(
+        (w) =>
+          (/HP\s*PAY|HPCL/i.test(body) && (w.id === 'hp_pay' || /HP\s*Pay/i.test(w.name))) ||
+          (/Amazon\s*Pay/i.test(body) && (w.id === 'amazon_pay' || /Amazon\s*Pay/i.test(w.name))),
+      )?.id;
+    const nextWalletId = p.kind === 'balance' ? walletFor(p.redactedBody) : undefined;
+    setKind(nextKind);
+    setFlagged(false);
+    setAmountInput(nextAmount);
+    setMerchantInput(nextMerchant);
+    setCardId(nextCardId);
+    setAccountId(nextAccountId);
+    setWalletId(nextWalletId);
     setPersonName(undefined);
-    setPersonName(undefined);
+    setNotFromList(false);
     setForSomeone(false);
     setFriendName(undefined);
+    baselineRef.current = signature({
+      kind: nextKind, amountInput: nextAmount, merchantInput: nextMerchant,
+      cardId: nextCardId, accountId: nextAccountId, walletId: nextWalletId,
+      personName: undefined,
+      notFromList: false, forSomeone: false, friendName: undefined, flagged: false,
+    });
   }, [entry]);
+
+  /**
+   * Editing an already decided capture: the old action is reversed only when
+   * a changed form is applied, never when the sheet merely opens or closes.
+   */
+  const prepareEdit = () => {
+    if (!entry) return;
+    if (entry.status === 'applied') undoSmsEntry(entry.id, user?.id);
+    if (entry.status === 'applied' || entry.status === 'ignored') {
+      reopenSmsEntry(entry.id, user?.id);
+    }
+  };
 
   // People with lent money still outstanding, and their open entries.
   const lentPeople = useMemo(() => {
@@ -150,6 +209,13 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
 
   const saveSheet = () => {
     if (!entry) return;
+    // Re-opened applied/ignored capture: saving an untouched form is a close,
+    // not a new decision.
+    const decided = entry.status === 'applied' || entry.status === 'ignored';
+    if (decided && currentSignature === baselineRef.current) {
+      onClose();
+      return;
+    }
     const amount = parseFloat(amountInput);
     if (isNaN(amount) || amount <= 0) {
       alert('Enter a valid amount');
@@ -164,6 +230,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
           return;
         }
         rememberKind();
+        prepareEdit();
         applySmsEntry(entry.id, { creditAccountId: accountId, amountPaise }, user?.id);
         onClose();
         return;
@@ -173,6 +240,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
         return;
       }
       rememberKind();
+      prepareEdit();
       // Settle the person, not one entry: oldest due first, excess kept as
       // advance credit.
       applySmsEntry(entry.id, { settlePerson: personName, amountPaise }, user?.id);
@@ -180,8 +248,12 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
       return;
     }
 
-    if (kind === 'balance' && !accountId) {
-      alert('Pick the bank account this balance belongs to');
+    if (kind === 'balance' && !accountId && !walletId) {
+      alert('Pick the bank account or wallet this balance belongs to');
+      return;
+    }
+    if ((kind === 'spend' || kind === 'payment') && !cardId && !accountId) {
+      alert('Pick the card or bank account this was paid from');
       return;
     }
     if (kind === 'spend' && forSomeone && !friendName) {
@@ -189,6 +261,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
       return;
     }
     rememberKind();
+    prepareEdit();
     // A renamed payee is a correction too: the next message from this UPI id
     // (or merchant) opens with the user's name instead of the bank's prose.
     const hintKey = smsMerchantKey(entry.parsed);
@@ -209,20 +282,22 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
       amountPaise,
       merchant: merchantInput.trim() || null,
       cardId: kind === 'balance' ? undefined : cardId,
-      accountId: kind === 'balance' ? accountId : undefined,
-      payFromAccountId: kind === 'payment' ? accountId : undefined,
+      accountId: kind === 'balance' || !cardId ? accountId : undefined,
+      walletId: kind === 'balance' ? walletId : undefined,
+      payFromAccountId: kind !== 'balance' && cardId ? accountId : undefined,
     }, user?.id);
-    // The card spend is real (the card was charged) AND the friend owes it
-    // back, so both ledgers get the event: the spend and a lent entry.
+    // The card spend is real (the card was charged); the friend's share is
+    // settled on the attribution screen (existing or new entry, transaction
+    // name, due date, cashback %) instead of silently creating a lent entry.
     if (kind === 'spend' && forSomeone && friendName) {
-      addReceivable({
-        personName: friendName,
-        amount: amountPaise,
-        paidAmount: 0,
-        note: merchantInput.trim() || 'Card spend',
-        dueDate: new Date().toISOString(),
-        type: 'lent',
-      }, user?.id);
+      const applied = useFinanceStore.getState().smsInbox.find((e) => e.id === entry.id);
+      const transactionId = applied?.applied?.transactionId;
+      if (transactionId) {
+        navigation.navigate('TransactionAttribution', {
+          transactionId,
+          prefillPerson: friendName,
+        });
+      }
     }
     onClose();
   };
@@ -318,7 +393,23 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
               {kindOptions.map((k) => (
                 <PressScale
                   key={k}
-                  onPress={() => setKind(k)}
+                  onPress={() => {
+                    setKind(k);
+                    // A balance alert's amount is the reported balance, and a
+                    // wallet message targets that wallet.
+                    if (k === 'balance' && entry?.parsed.availableBalancePaise != null) {
+                      setAmountInput(String(entry.parsed.availableBalancePaise / 100));
+                      if (!walletId && !accountId) {
+                        const body = entry.parsed.redactedBody;
+                        const hp = /HP\s*PAY|HPCL/i.test(body)
+                          ? wallets.find((w) => w.id === 'hp_pay' || /HP\s*Pay/i.test(w.name))
+                          : /Amazon\s*Pay/i.test(body)
+                            ? wallets.find((w) => w.id === 'amazon_pay' || /Amazon\s*Pay/i.test(w.name))
+                            : undefined;
+                        if (hp) setWalletId(hp.id);
+                      }
+                    }
+                  }}
                   style={[styles.kindBtn, kind === k && styles.kindBtnActive]}
                   accessibilityRole="radio"
                 >
@@ -446,7 +537,10 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                     {accounts.map((a) => (
                       <PressScale
                         key={a.id}
-                        onPress={() => setAccountId(a.id)}
+                        onPress={() => {
+                          setAccountId(a.id);
+                          setWalletId(undefined);
+                        }}
                         style={[styles.cardChip, accountId === a.id && styles.cardChipActive]}
                       >
                         <Text
@@ -459,6 +553,30 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                     ))}
                   </View>
                 )}
+                {wallets.length > 0 ? (
+                  <>
+                    <Text style={styles.sheetLabel}>Wallet</Text>
+                    <View style={styles.cardChips}>
+                      {wallets.map((w) => (
+                        <PressScale
+                          key={w.id}
+                          onPress={() => {
+                            setWalletId(walletId === w.id ? undefined : w.id);
+                            setAccountId(undefined);
+                          }}
+                          style={[styles.cardChip, walletId === w.id && styles.cardChipActive]}
+                        >
+                          <Text
+                            style={[styles.cardChipText, walletId === w.id && styles.cardChipTextActive]}
+                            numberOfLines={1}
+                          >
+                            {w.name}
+                          </Text>
+                        </PressScale>
+                      ))}
+                    </View>
+                  </>
+                ) : null}
               </>
             ) : (
               <>
@@ -474,6 +592,11 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                 {hpFuel ? null : (
                   <>
                     <Text style={styles.sheetLabel}>Card</Text>
+                    {!cardId && entry?.parsed.issuer ? (
+                      <Text style={styles.sheetHint}>
+                        No saved card matched {entry.parsed.issuer}. Pick one below or add it in Finance.
+                      </Text>
+                    ) : null}
                     {cards.length === 0 ? (
                       <Text style={styles.sheetHint}>No cards yet. Add one under Finance → Credit cards.</Text>
                     ) : (
@@ -481,7 +604,10 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                         {cards.map((c) => (
                           <PressScale
                             key={c.id}
-                            onPress={() => setCardId(c.id)}
+                            onPress={() => {
+                              setCardId(c.id);
+                              if (kind !== 'payment') setAccountId(undefined);
+                            }}
                             style={[styles.cardChip, cardId === c.id && styles.cardChipActive]}
                           >
                             <Text
@@ -496,6 +622,42 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                     )}
                   </>
                 )}
+
+                {kind === 'spend' && !hpFuel ? (
+                  <>
+                    <Text style={styles.sheetLabel}>Or bank account</Text>
+                    {accounts.length === 0 ? (
+                      <Text style={styles.sheetHint}>No bank accounts yet.</Text>
+                    ) : (
+                      <View style={styles.cardChips}>
+                        {accounts.map((a) => (
+                          <PressScale
+                            key={a.id}
+                            onPress={() => {
+                              const next = accountId === a.id && !cardId ? undefined : a.id;
+                              setAccountId(next);
+                              if (next) setCardId(undefined);
+                            }}
+                            style={[
+                              styles.cardChip,
+                              accountId === a.id && !cardId && styles.cardChipActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.cardChipText,
+                                accountId === a.id && !cardId && styles.cardChipTextActive,
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {a.title}
+                            </Text>
+                          </PressScale>
+                        ))}
+                      </View>
+                    )}
+                  </>
+                ) : null}
 
                 {kind === 'payment' && !hpFuel ? (
                   <>
@@ -575,7 +737,10 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                 <PressScale
                   style={styles.sheetCancelLink}
                   onPress={() => {
-                    if (entry) ignoreSmsEntry(entry.id);
+                    // Ignoring a capture that was already applied must undo
+                    // the ledger writes first; an ignored one stays ignored.
+                    if (entry?.status === 'applied') undoSmsEntry(entry.id, user?.id);
+                    else if (entry && entry.status !== 'ignored') ignoreSmsEntry(entry.id);
                     onClose();
                   }}
                 >

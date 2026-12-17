@@ -121,7 +121,7 @@ export type FinanceStackParamList = {
     smsEntryId?: string;
   } | undefined;
   ExpenseConfirmation: { transactionId: string };
-  TransactionAttribution: { transactionId: string };
+  TransactionAttribution: { transactionId: string; prefillPerson?: string };
   MonthlySpend: undefined;
   FixedExpenses: undefined;
   CategoryBudgets: undefined;

@@ -1,6 +1,9 @@
 /**
  * SmsHistoryRow — one applied/ignored capture, shared by the inbox's Recent
  * list and the full history screen.
+ *
+ * The whole row is the editor entry point (no pencil icon): tapping it opens
+ * the capture for review. Undo stays a separate quick action.
  */
 import React from 'react';
 import { Text, View } from 'react-native';
@@ -15,7 +18,7 @@ import { styles } from '../screens/CardSmsInboxScreen.styles';
 interface Props {
   entry: SmsInboxEntry;
   onUndo?: () => void;
-  /** Re-open an ignored capture for review. */
+  /** Open this capture for review / edit (the whole row is the target). */
   onEdit?: () => void;
 }
 
@@ -27,7 +30,13 @@ export function SmsHistoryRow({ entry, onUndo, onEdit }: Props) {
         ? 'notifications-outline'
         : 'chatbox-outline';
   return (
-    <View style={styles.row}>
+    <PressScale
+      onPress={onEdit}
+      disabled={!onEdit}
+      scale={0.99}
+      style={styles.row}
+      accessibilityLabel={onEdit ? `Open ${entryTitle(entry)}` : undefined}
+    >
       <View style={[styles.rowIcon, { backgroundColor: `${kindColor(entry)}1A` }]}>
         <Ionicons name={kindIcon(entry)} size={17} color={kindColor(entry)} />
       </View>
@@ -55,12 +64,7 @@ export function SmsHistoryRow({ entry, onUndo, onEdit }: Props) {
             <Text style={styles.undoText}>Undo</Text>
           </PressScale>
         ) : null}
-        {entry.status === 'ignored' && onEdit ? (
-          <PressScale onPress={onEdit}>
-            <Text style={styles.undoText}>Edit</Text>
-          </PressScale>
-        ) : null}
       </View>
-    </View>
+    </PressScale>
   );
 }

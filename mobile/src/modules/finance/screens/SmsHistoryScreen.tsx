@@ -21,7 +21,6 @@ export default function SmsHistoryScreen() {
   const { user } = useAuth();
   const smsInbox = useFinanceStore((s) => s.smsInbox);
   const undoSmsEntry = useFinanceStore((s) => s.undoSmsEntry);
-  const reopenSmsEntry = useFinanceStore((s) => s.reopenSmsEntry);
 
   const history = useMemo(
     () => [...smsInbox]
@@ -42,10 +41,7 @@ export default function SmsHistoryScreen() {
             key={entry.id}
             entry={entry}
             onUndo={() => undoSmsEntry(entry.id, user?.id)}
-            onEdit={() => {
-              reopenSmsEntry(entry.id, user?.id);
-              navigation.navigate('CardSmsInbox', { entryId: entry.id });
-            }}
+            onEdit={() => navigation.navigate('CardSmsInbox', { entryId: entry.id })}
           />
         ))
       )}

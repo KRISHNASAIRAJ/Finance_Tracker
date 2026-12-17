@@ -61,8 +61,19 @@ export const styles = StyleSheet.create({
   entrySub: { fontSize: 11.5, color: mc.textDim },
   entryCheck: { fontSize: 16, fontWeight: '700', color: mc.sky },
 
-  cashbackRow: { flexDirection: 'row', gap: 8 },
+  cashbackRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
   cashbackInput: { flex: 1 },
+  calcRow: { flexDirection: 'row', gap: 6, marginTop: 8, alignItems: 'center' },
+  quickInput: { flex: 1, height: 40 },
+  calcBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: mc.chip,
+  },
+  calcText: { fontSize: 13, fontWeight: '700' },
   percentBtn: {
     width: 64,
     height: 46,

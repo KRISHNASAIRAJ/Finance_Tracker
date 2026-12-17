@@ -8,6 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { listsEqual } from '../../services/reconcileList';
 import { autoDetectCategory } from '../../shared/categoryMap';
 import {
+  extractVpa,
   parseCardSms,
   smsFingerprint,
   type ParsedCardSms,
@@ -17,7 +18,7 @@ import { applySmsMerchantHint, type SheetKind } from './sms/smsLearning';
 import { asMilkDelivery, isSidsFarmDelivery, milkDeliveryDate, SIDS_FARM_MERCHANT } from './sms/milkDelivery';
 import { isHpPayFuelPayment } from './sms/hpFuel';
 import { smsIdentity } from './sms/smsIdentity';
-import { learnedCategory } from './categoryLearning';
+import { learnedCategory, learnedCategoryFor } from './categoryLearning';
 import {
   isTransactionOtp,
   makeOtpQuestion,
@@ -612,6 +613,8 @@ export interface SmsEntryPatch {
   payFromAccountId?: string;
   /** A credit that isn't from a person: add it to this account instead. */
   creditAccountId?: string;
+  /** Wallet target for a balance alert (HP Pay, phone wallets). */
+  walletId?: string;
 }
 
 /** What applying one message would do to a card. */
@@ -636,20 +639,37 @@ const SMS_DEDUPE_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 export function findCardForSms(cards: CreditCard[], parsed: ParsedCardSms): CreditCard | null {
   // "A/c XX0955" is a bank account, never a credit card.
   if (parsed.accountLast4) return null;
-  if (parsed.cardLast4) {
-    const byLast4 = cards.filter((c) => c.endingWith === parsed.cardLast4);
-    if (byLast4.length > 0) return byLast4[0];
+  const last4 = (parsed.cardLast4 ?? '').replace(/\D/g, '').slice(-4);
+  if (last4) {
+    const byLast4 = cards.filter((c) => (c.endingWith ?? '').replace(/\D/g, '').slice(-4) === last4);
+    if (byLast4.length === 1) return byLast4[0];
+    if (byLast4.length > 1) {
+      // Several cards share the last four: the bank in the message decides.
+      const bank = (parsed.bankKey ?? '').split('_')[0];
+      const withBank = byLast4.find((c) => `${c.bank ?? ''} ${c.name}`.toLowerCase().includes(bank));
+      return withBank ?? byLast4[0];
+    }
   }
   // Some senders write the number without a prefix the extractor knows
   // ("...card 7309" / "•••• 7309"): match a card's own last four in the
   // scrubbed body before giving up.
   for (const c of cards) {
     if (!c.endingWith) continue;
-    const re = new RegExp(`(?:^|\\D)${c.endingWith}(?:\\D|$)`);
+    const own = c.endingWith.replace(/\D/g, '').slice(-4);
+    if (!own) continue;
+    const re = new RegExp(`(?:^|\\D)${own}(?:\\D|$)`);
     if (re.test(parsed.redactedBody)) return c;
   }
-  if (parsed.bankKey) {
-    const word = parsed.bankKey.split('_')[0];
+  // Bank fallback: the message may name the bank in a different form than the
+  // stored card ("HDFC Bank" vs a card titled "Millennia"). Only an
+  // unambiguous match is used.
+  const generic = new Set(['bank', 'card', 'credit', 'debit', 'limited', 'ltd', 'india', 'the']);
+  const words = new Set<string>();
+  if (parsed.bankKey) words.add(parsed.bankKey.split('_')[0]);
+  for (const w of (parsed.issuer ?? '').toLowerCase().split(/\s+/)) {
+    if (w.length >= 3 && !generic.has(w)) words.add(w);
+  }
+  for (const word of words) {
     const sameBank = cards.filter((c) =>
       `${c.bank ?? ''} ${c.name}`.toLowerCase().includes(word),
     );
@@ -754,6 +774,11 @@ export function planSmsApplication(
           Math.abs(new Date(t.date).getTime() - parsed.receivedAt) < SMS_DEDUPE_WINDOW_MS,
       );
       if (duplicate) return null;
+      const merchantName = parsed.merchant ?? parsed.redactedBody;
+      // The user's own earlier categorisation wins over the generic detector;
+      // a UPI id seen in past notes counts as the same payee.
+      const vpa = extractVpa(parsed.redactedBody);
+      const learned = learnedCategoryFor(parsed.merchant, vpa, transactions);
       return {
         card,
         kind: 'spend',
@@ -767,8 +792,10 @@ export function planSmsApplication(
           amount,
           currency: 'INR',
           date: new Date(parsed.receivedAt).toISOString(),
-          category: autoDetectCategory(parsed.merchant ?? parsed.redactedBody, 'expense'),
-          notes: `${parsed.merchant ?? 'Card spend'} (SMS)`,
+          category: learned ?? autoDetectCategory(merchantName, 'expense'),
+          // The merchant stays the name; the SMS origin is a note, not a tag
+          // glued to the payee.
+          notes: `${parsed.merchant ?? 'Card spend'}${parsed.refId ? ` — Ref ${parsed.refId}` : ' — SMS'}`,
           source: 'manual',
           paymentMode: 'card',
           linkedCardId: card.id,
@@ -2184,11 +2211,21 @@ export const useFinanceStore = create<FinanceState>()(
           return ra.length >= 4 && rb.length >= 4 && (ra.endsWith(rb) || rb.endsWith(ra));
         };
         const isRepeatOf = (a: ParsedCardSms, b: ParsedCardSms) => {
+          const crossChannel = a.source !== b.source;
+          // An email alert for one payment can land hours away from the SMS
+          // copy (the Gmail sync runs on a cron), so cross-channel copies get
+          // a wider window; same-channel copies keep the tight one.
+          const crossWindow =
+            a.source === 'email' || b.source === 'email' ? 6 * 60 * 60_000 : 10 * 60_000;
           // An explicit bank/UPI reference is the event's identity: the same
           // ref is one event, different refs are different events (three
           // identical ₹500 payments carry three refs), whatever the channel
-          // or the time.
-          if (a.refId && b.refId) return sameRef(a, b);
+          // or the time. Email and SMS quote different ref formats for the
+          // same payment, so a cross-channel pair still compares the rest.
+          if (a.refId && b.refId) {
+            if (sameRef(a, b)) return true;
+            if (!crossChannel) return false;
+          }
           if (a.kind !== b.kind) return false;
           if ((a.amountPaise ?? null) !== (b.amountPaise ?? null)) return false;
           if ((a.cardLast4 ?? a.accountLast4 ?? null) !== (b.cardLast4 ?? b.accountLast4 ?? null)) {
@@ -2198,10 +2235,10 @@ export const useFinanceStore = create<FinanceState>()(
           if (Boolean(a.refId) !== Boolean(b.refId)) {
             // A ref-bearing alert and its companion copy (BBPS credit, issuer
             // echo): the amount and card agree and they land within minutes.
-            return delta < 10 * 60_000;
+            return delta < (crossChannel ? crossWindow : 10 * 60_000);
           }
           if (a.eventDate !== b.eventDate) return false;
-          return delta < (a.source === b.source ? 2_000 : 10 * 60_000);
+          return delta < (crossChannel ? crossWindow : 2_000);
         };
 
         // Each existing copy absorbs at most one incoming copy, so a batch of
@@ -2373,6 +2410,31 @@ export const useFinanceStore = create<FinanceState>()(
           return;
         }
 
+        // A wallet balance alert (HP Pay recharge): the wallet row carries the
+        // reported balance; the previous one is kept for an exact undo.
+        if (patch?.walletId) {
+          const wallet = get().wallets.find((w) => w.id === patch.walletId);
+          const balancePaise =
+            patch.amountPaise ?? entry.parsed.availableBalancePaise ?? entry.parsed.amountPaise ?? 0;
+          if (!wallet || balancePaise < 0) return;
+          const previousWalletAmount = wallet.amount;
+          get().setWalletAmount(wallet.id, balancePaise, userId);
+          set((s) => ({
+            smsInbox: s.smsInbox.map((e) =>
+              e.id === id
+                ? {
+                    ...e,
+                    status: 'applied',
+                    note: `Wallet · ${wallet.name}`,
+                    applied: { walletId: wallet.id, previousWalletAmount },
+                  }
+                : e),
+          }));
+          get().rememberSmsIdentity(entry.parsed);
+          enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
+          return;
+        }
+
         // A credit that isn't from someone in the list (refund, cashback,
         // random transfer): the money goes into the chosen bank account and
         // stays out of the lent / borrowed ledger.
@@ -2460,7 +2522,10 @@ export const useFinanceStore = create<FinanceState>()(
         const accountPlan = planAccountSmsApplication(
           merged, get().accounts, patch?.accountId, patch?.amountPaise,
         );
-        const plan = accountPlan
+        // An explicitly chosen bank account (and no card) means the money
+        // moved through the bank: never auto-match a card over it.
+        const preferAccount = Boolean(patch?.accountId && !patch?.cardId && merged.kind !== 'balance');
+        const plan = accountPlan || preferAccount
           ? null
           : planSmsApplication(merged, get().cards, get().transactions, patch?.cardId);
 
@@ -2483,6 +2548,56 @@ export const useFinanceStore = create<FinanceState>()(
                     ...e,
                     status: 'applied',
                     applied: { accountId: accountPlan.account.id, previousAccountAmount },
+                  }
+                : e),
+            otpQuestions: resolveOtpDraft(s.otpQuestions, id),
+          }));
+          get().rememberSmsIdentity(entry.parsed);
+          enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
+          return;
+        }
+
+        // A spend/credit handled by a bank account (UPI from the bank): move
+        // the balance and log the transaction even when no card matches.
+        if (
+          !plan &&
+          patch?.accountId &&
+          merged.amountPaise != null &&
+          (merged.kind === 'spend' || merged.kind === 'payment' ||
+            merged.kind === 'credit' || merged.kind === 'refund')
+        ) {
+          const acc = get().accounts.find((a) => a.id === patch.accountId);
+          if (!acc) return;
+          const isCredit = merged.kind === 'credit' || merged.kind === 'refund';
+          const amount = merged.amountPaise;
+          const previousAccountAmount = acc.amount;
+          get().editAccountBalance(
+            acc.id,
+            isCredit ? acc.amount + amount : Math.max(0, acc.amount - amount),
+            userId,
+          );
+          const transactionId = get().addTransaction(
+            {
+              type: isCredit ? 'income' : 'expense',
+              amount,
+              currency: 'INR',
+              date: new Date(entry.parsed.receivedAt).toISOString(),
+              category:
+                learnedCategory(merged.merchant ?? '', get().transactions, isCredit ? 'income' : 'expense') ??
+                autoDetectCategory(merged.merchant ?? merged.redactedBody, isCredit ? 'income' : 'expense'),
+              notes: `${merged.merchant ?? 'Bank transaction'}${merged.refId ? ` — Ref ${merged.refId}` : ' — SMS'}`,
+              source: 'manual',
+              paymentMode: 'upi',
+            },
+            userId,
+          );
+          set((s) => ({
+            smsInbox: s.smsInbox.map((e) =>
+              e.id === id
+                ? {
+                    ...e,
+                    status: 'applied',
+                    applied: { accountId: acc.id, previousAccountAmount, transactionId },
                   }
                 : e),
             otpQuestions: resolveOtpDraft(s.otpQuestions, id),

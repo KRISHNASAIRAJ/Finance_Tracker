@@ -50,7 +50,6 @@ export default function CardSmsInboxScreen() {
   const smsInbox = useFinanceStore((s) => s.smsInbox);
   const otpQuestions = useFinanceStore((s) => s.otpQuestions);
   const undoSmsEntry = useFinanceStore((s) => s.undoSmsEntry);
-  const reopenSmsEntry = useFinanceStore((s) => s.reopenSmsEntry);
   const answerOtpQuestion = useFinanceStore((s) => s.answerOtpQuestion);
 
   const supported = isSmsCaptureSupported();
@@ -70,9 +69,15 @@ export default function CardSmsInboxScreen() {
   useEffect(() => {
     if (!entryId || openedEntry.current === entryId) return;
     const entry = smsInbox.find((e) => e.id === entryId || e.parsed.id === entryId);
-    if (entry) {
+    // Only undecided captures open; an already applied/ignored row must not
+    // come back as "to review" after a remount keeps the deep-link param.
+    if (entry && (entry.status === 'pending' || entry.status === 'needs_review')) {
       openedEntry.current = entryId;
       setSelected(entry);
+      return;
+    }
+    if (entry) {
+      openedEntry.current = entryId;
       return;
     }
     // The tapped message may have been merged into a sibling copy (bank +
@@ -327,22 +332,9 @@ export default function CardSmsInboxScreen() {
                     key={entry.id}
                     entry={entry}
                     onUndo={() => undoSmsEntry(entry.id, user?.id)}
-                    // Both groups can be reconsidered: an applied row is
-                    // undone first, then reopened for review.
-                    onEdit={
-                      entry.status === 'ignored' || entry.applied
-                        ? () => {
-                            if (entry.status === 'applied') undoSmsEntry(entry.id, user?.id);
-                            reopenSmsEntry(entry.id, user?.id);
-                            setSelected({
-                              ...entry,
-                              status: 'needs_review',
-                              note: undefined,
-                              applied: undefined,
-                            });
-                          }
-                        : undefined
-                    }
+                    // Tapping the row opens the editor. Nothing is undone or
+                    // reopened until the sheet actually applies a change.
+                    onEdit={() => setSelected(entry)}
                   />
                 ))}
                 {list.length > 3 ? (

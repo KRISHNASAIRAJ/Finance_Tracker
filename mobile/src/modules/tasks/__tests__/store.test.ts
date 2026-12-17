@@ -163,6 +163,31 @@ describe('recurring occurrence helpers', () => {
     expect(tasks.map((t: { id: string }) => t.id)).toEqual(['rec_src_2026-12-14', 'other', 'done1']);
     expect(droppedIds.sort()).toEqual(['x1', 'x2']);
   });
+
+  it('collapses open copies of one recurring series across days', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { dedupeRecurringOccurrences } = require('../store');
+    const spy = jest
+      .spyOn(Date, 'now')
+      .mockReturnValue(new Date('2026-12-17T10:00:00.000Z').getTime());
+    const base = {
+      name: 'Lunch box washing',
+      description: '',
+      priority: 'medium' as const,
+      completed: false,
+      completedAt: null,
+      subtasks: [],
+      recurrence: 'daily' as const,
+    };
+    const old = { ...base, id: 'old', dueDate: '2026-12-10T09:00:00.000Z' };
+    const current = { ...base, id: 'current', dueDate: '2026-12-17T09:00:00.000Z' };
+    const next = { ...base, id: 'next', dueDate: '2026-12-18T09:00:00.000Z' };
+    const { tasks, droppedIds } = dedupeRecurringOccurrences([old, current, next]);
+    // The current/next occurrence survives; the stale copies go.
+    expect(tasks.map((t: { id: string }) => t.id)).toEqual(['next']);
+    expect(droppedIds.sort()).toEqual(['current', 'old']);
+    spy.mockRestore();
+  });
 });
 
 describe('cloud merge helpers', () => {
