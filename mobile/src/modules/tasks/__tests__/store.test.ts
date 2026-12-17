@@ -164,3 +164,45 @@ describe('recurring occurrence helpers', () => {
     expect(droppedIds.sort()).toEqual(['x1', 'x2']);
   });
 });
+
+describe('cloud merge helpers', () => {
+  const base = {
+    name: 'Lunch box washing',
+    description: '',
+    priority: 'medium' as const,
+    dueDate: '2026-12-16T09:00:00.000Z',
+    completed: false,
+    completedAt: null,
+    subtasks: [],
+    recurrence: 'daily' as const,
+  };
+
+  it('dedupeTasksById keeps the first copy of a repeated row', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { dedupeTasksById } = require('../store');
+    const a = { ...base, id: 'a' };
+    const b = { ...base, id: 'b', name: 'Other' };
+    const out = dedupeTasksById([a, b, { ...a }]);
+    expect(out.map((t: { id: string }) => t.id)).toEqual(['a', 'b']);
+  });
+
+  it('initial merge keeps local rows and adds unknown cloud rows once', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { mergeInitialCloudTasks } = require('../store');
+    const localA = { ...base, id: 'a' };
+    const localOnly = { ...base, id: 'local-only', name: 'Offline task' };
+    const cloudA = { ...base, id: 'a', name: 'Lunch box washing (cloud edit)' };
+    const cloudB = { ...base, id: 'b' };
+    const merged = mergeInitialCloudTasks([localA, localOnly], [cloudA, cloudB, cloudB], new Set());
+    // Local version wins for a known id; local-only rows are never dropped.
+    expect(merged.map((t: { id: string }) => t.id)).toEqual(['a', 'local-only', 'b']);
+    expect(merged[0].name).toBe('Lunch box washing');
+  });
+
+  it('initial merge skips cloud rows with a pending local op', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { mergeInitialCloudTasks } = require('../store');
+    const merged = mergeInitialCloudTasks([], [{ ...base, id: 'deleted' }, { ...base, id: 'fresh' }], new Set(['tasks|deleted']));
+    expect(merged.map((t: { id: string }) => t.id)).toEqual(['fresh']);
+  });
+});

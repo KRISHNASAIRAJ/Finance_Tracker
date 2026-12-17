@@ -282,15 +282,28 @@ export default function HabitTrackerScreen() {
                   </View>
                   {monthDays.map((d, i) => {
                     const done = (habitsByDay.get(d) ?? []).includes(h.key);
+                    // Any past day can be ticked late (you forgot yesterday);
+                    // future days never can.
+                    const isFuture = d > today;
                     return (
-                      <View
+                      <PressScale
                         key={d}
+                        onPress={() => {
+                          if (!isFuture) useHabitStore.getState().toggleHabit(d, h.key, user?.id);
+                        }}
+                        scale={0.85}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${h.label} on ${d}${done ? ', done' : ''}`}
+                        accessibilityState={{ disabled: isFuture, selected: done }}
                         style={[
                           styles.gridCell,
                           done && styles.gridCellDone,
                           i === todayIndex && styles.gridTodayCol,
+                          isFuture && styles.gridCellFuture,
                         ]}
-                      />
+                      >
+                        {null}
+                      </PressScale>
                     );
                   })}
                 </View>

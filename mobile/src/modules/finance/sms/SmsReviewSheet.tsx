@@ -40,6 +40,8 @@ import {
 } from './smsLearning';
 import { findAccountForSms, findCardForSms, useFinanceStore, type SmsInboxEntry } from '../store';
 import { usePeopleStore } from '../../people/store';
+import { isHpPayFuelPayment } from './hpFuel';
+import { navigateToTabScreen } from '../../../navigation/deepNavigate';
 import type { FinanceStackParamList } from '../../../navigation/RootNavigator';
 import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
@@ -75,7 +77,8 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
   const [cardId, setCardId] = useState<string | undefined>(undefined);
   const [accountId, setAccountId] = useState<string | undefined>(undefined);
   const [personName, setPersonName] = useState<string | undefined>(undefined);
-  const [receivableId, setReceivableId] = useState<string | undefined>(undefined);
+  /** The credit is a refund / cashback, not money from a person. */
+  const [notFromList, setNotFromList] = useState(false);
   /** The expense was paid for someone else: record a lent entry too. */
   const [forSomeone, setForSomeone] = useState(false);
   const [friendName, setFriendName] = useState<string | undefined>(undefined);
@@ -102,7 +105,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     setCardId(autoCard?.id ?? st.smsCardHints[p.bankKey ?? p.issuer ?? p.sender]);
     setAccountId(findAccountForSms(st.accounts, p)?.id);
     setPersonName(undefined);
-    setReceivableId(undefined);
+    setPersonName(undefined);
     setForSomeone(false);
     setFriendName(undefined);
   }, [entry]);
@@ -118,12 +121,6 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     }
     return [...totals.entries()].map(([name, remaining]) => ({ name, remaining }));
   }, [receivables]);
-  const personEntries = useMemo(
-    () => receivables.filter(
-      (r) => r.type === 'lent' && r.personName === personName && r.amount - (r.paidAmount || 0) > 0,
-    ),
-    [receivables, personName],
-  );
 
   // Everyone you could have paid for: People plus existing lent entries.
   const friendNames = useMemo(() => {
@@ -161,29 +158,25 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     const amountPaise = Math.round(amount * 100);
 
     if (kind === 'received') {
-      const item = receivables.find((r) => r.id === receivableId);
-      if (!item) {
-        alert('Pick the person and the entry this amount settles');
-        return;
-      }
-      const remaining = Math.max(0, item.amount - (item.paidAmount || 0));
-      const apply = () => {
+      if (notFromList) {
+        if (!accountId) {
+          alert('Pick the bank account this amount went to');
+          return;
+        }
         rememberKind();
-        applySmsEntry(entry.id, { receivableId: item.id, amountPaise }, user?.id);
+        applySmsEntry(entry.id, { creditAccountId: accountId, amountPaise }, user?.id);
         onClose();
-      };
-      if (amountPaise > remaining) {
-        Alert.alert(
-          'Excess amount',
-          `${formatPaise(amountPaise - remaining)} is more than the ${formatPaise(remaining)} remaining. The extra is kept as advance credit for ${item.personName}.`,
-          [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Keep as credit', onPress: apply },
-          ],
-        );
         return;
       }
-      apply();
+      if (!personName) {
+        alert('Pick the person this amount came from');
+        return;
+      }
+      rememberKind();
+      // Settle the person, not one entry: oldest due first, excess kept as
+      // advance credit.
+      applySmsEntry(entry.id, { settlePerson: personName, amountPaise }, user?.id);
+      onClose();
       return;
     }
 
@@ -217,6 +210,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
       merchant: merchantInput.trim() || null,
       cardId: kind === 'balance' ? undefined : cardId,
       accountId: kind === 'balance' ? accountId : undefined,
+      payFromAccountId: kind === 'payment' ? accountId : undefined,
     }, user?.id);
     // The card spend is real (the card was charged) AND the friend owes it
     // back, so both ledgers get the event: the spend and a lent entry.
@@ -235,6 +229,21 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
 
   const learnedKind = entry ? learnedSmsKind(entry.parsed, smsKindHints) : undefined;
   const kindOptions = entry ? smsKindOptions(entry.parsed, learnedKind) : [];
+  /** An HP Pay / HPCL payment is reviewed as a fuel fill, not a card spend. */
+  const hpFuel = entry ? isHpPayFuelPayment(entry.parsed) : false;
+
+  const openFuelFill = () => {
+    if (!entry) return;
+    const amount = parseFloat(amountInput);
+    const amountPaise =
+      !isNaN(amount) && amount > 0 ? Math.round(amount * 100) : entry.parsed.amountPaise ?? undefined;
+    navigateToTabScreen('GarageTab', 'AddFuelFill', {
+      amountPaise,
+      smsId: entry.id,
+      station: merchantInput.trim() || entry.parsed.merchant || undefined,
+    });
+    onClose();
+  };
 
   return (
     <Modal
@@ -352,6 +361,45 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
 
             {kind === 'received' ? (
               <>
+                <View style={styles.friendRow}>
+                  <Text style={styles.friendLabel}>Not from my list</Text>
+                  <Toggle
+                    value={notFromList}
+                    onChange={(v) => {
+                      setNotFromList(v);
+                      if (v) setPersonName(undefined);
+                    }}
+                    accessibilityLabel="This credit is not from a person"
+                  />
+                </View>
+                {notFromList ? (
+                  <>
+                    <Text style={styles.sheetLabel}>Bank account</Text>
+                    {accounts.length === 0 ? (
+                      <Text style={styles.sheetHint}>
+                        No bank accounts yet. Add one under Finance → Bank accounts.
+                      </Text>
+                    ) : (
+                      <View style={styles.cardChips}>
+                        {accounts.map((a) => (
+                          <PressScale
+                            key={a.id}
+                            onPress={() => setAccountId(a.id)}
+                            style={[styles.cardChip, accountId === a.id && styles.cardChipActive]}
+                          >
+                            <Text
+                              style={[styles.cardChipText, accountId === a.id && styles.cardChipTextActive]}
+                              numberOfLines={1}
+                            >
+                              {a.title}
+                            </Text>
+                          </PressScale>
+                        ))}
+                      </View>
+                    )}
+                  </>
+                ) : (
+                  <>
                 <Text style={styles.sheetLabel}>Person</Text>
                 {lentPeople.length === 0 ? (
                   <Text style={styles.sheetHint}>
@@ -366,12 +414,6 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                           key={p.name}
                           onPress={() => {
                             setPersonName(p.name);
-                            // One open entry → no second choice to make.
-                            const open = receivables.filter(
-                              (r) => r.type === 'lent' && r.personName === p.name &&
-                                r.amount - (r.paidAmount || 0) > 0,
-                            );
-                            setReceivableId(open.length === 1 ? open[0].id : undefined);
                           }}
                           style={[styles.personRow, active && styles.personRowActive]}
                         >
@@ -389,29 +431,8 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                     })}
                   </View>
                 )}
-                {personName ? (
-                  <>
-                    <Text style={styles.sheetLabel}>Entry</Text>
-                    {personEntries.length === 0 ? (
-                      <Text style={styles.sheetHint}>No open entry for this person.</Text>
-                    ) : (
-                      personEntries.map((r) => (
-                        <PressScale
-                          key={r.id}
-                          onPress={() => setReceivableId(r.id)}
-                          style={[styles.personRow, receivableId === r.id && styles.personRowActive]}
-                        >
-                          <Text style={styles.personName} numberOfLines={1}>
-                            {r.note?.trim() || 'Lent entry'}
-                          </Text>
-                          <Text style={[styles.personAmount, receivableId === r.id && styles.personAmountActive]}>
-                            {formatPaise(Math.max(0, r.amount - (r.paidAmount || 0)))}
-                          </Text>
-                        </PressScale>
-                      ))
-                    )}
                   </>
-                ) : null}
+                )}
               </>
             ) : kind === 'balance' ? (
               <>
@@ -450,29 +471,59 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                   placeholderTextColor={mc.textGhost}
                 />
 
-                <Text style={styles.sheetLabel}>Card</Text>
-                {cards.length === 0 ? (
-                  <Text style={styles.sheetHint}>No cards yet. Add one under Finance → Credit cards.</Text>
-                ) : (
-                  <View style={styles.cardChips}>
-                    {cards.map((c) => (
-                      <PressScale
-                        key={c.id}
-                        onPress={() => setCardId(c.id)}
-                        style={[styles.cardChip, cardId === c.id && styles.cardChipActive]}
-                      >
-                        <Text
-                          style={[styles.cardChipText, cardId === c.id && styles.cardChipTextActive]}
-                          numberOfLines={1}
-                        >
-                          {c.name} •••• {c.endingWith}
-                        </Text>
-                      </PressScale>
-                    ))}
-                  </View>
+                {hpFuel ? null : (
+                  <>
+                    <Text style={styles.sheetLabel}>Card</Text>
+                    {cards.length === 0 ? (
+                      <Text style={styles.sheetHint}>No cards yet. Add one under Finance → Credit cards.</Text>
+                    ) : (
+                      <View style={styles.cardChips}>
+                        {cards.map((c) => (
+                          <PressScale
+                            key={c.id}
+                            onPress={() => setCardId(c.id)}
+                            style={[styles.cardChip, cardId === c.id && styles.cardChipActive]}
+                          >
+                            <Text
+                              style={[styles.cardChipText, cardId === c.id && styles.cardChipTextActive]}
+                              numberOfLines={1}
+                            >
+                              {c.name} •••• {c.endingWith}
+                            </Text>
+                          </PressScale>
+                        ))}
+                      </View>
+                    )}
+                  </>
                 )}
 
-                {kind === 'spend' ? (
+                {kind === 'payment' && !hpFuel ? (
+                  <>
+                    <Text style={styles.sheetLabel}>Paid from bank account</Text>
+                    {accounts.length === 0 ? (
+                      <Text style={styles.sheetHint}>No bank accounts yet.</Text>
+                    ) : (
+                      <View style={styles.cardChips}>
+                        {accounts.map((a) => (
+                          <PressScale
+                            key={a.id}
+                            onPress={() => setAccountId(accountId === a.id ? undefined : a.id)}
+                            style={[styles.cardChip, accountId === a.id && styles.cardChipActive]}
+                          >
+                            <Text
+                              style={[styles.cardChipText, accountId === a.id && styles.cardChipTextActive]}
+                              numberOfLines={1}
+                            >
+                              {a.title}
+                            </Text>
+                          </PressScale>
+                        ))}
+                      </View>
+                    )}
+                  </>
+                ) : null}
+
+                {kind === 'spend' && !hpFuel ? (
                   <>
                     <View style={styles.friendRow}>
                       <Text style={styles.friendLabel}>For someone else</Text>
@@ -515,8 +566,10 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                 ending up unreachable on some Android window layouts, and
                 a confirm you cannot see is worse than one you scroll to. */}
             <View style={styles.sheetActions}>
-              <PressScale style={styles.sheetBtnPrimary} onPress={saveSheet}>
-                <Text style={styles.sheetBtnPrimaryText}>{kind === 'received' ? 'Settle' : 'Save'}</Text>
+              <PressScale style={styles.sheetBtnPrimary} onPress={hpFuel ? openFuelFill : saveSheet}>
+                <Text style={styles.sheetBtnPrimaryText}>
+                  {hpFuel ? 'Log fuel fill' : kind === 'received' ? 'Settle' : 'Save'}
+                </Text>
               </PressScale>
               <View style={styles.sheetSecondaryRow}>
                 <PressScale

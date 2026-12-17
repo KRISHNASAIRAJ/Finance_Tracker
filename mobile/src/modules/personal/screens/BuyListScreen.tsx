@@ -8,7 +8,7 @@
  * link metadata, and a collapsible COMPLETED section.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   StyleSheet,
   Text,
@@ -20,6 +20,8 @@ import {
   ScrollView,
   Linking,
   Alert,
+  Animated,
+  PanResponder,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -37,7 +39,15 @@ function fmtPrice(paise: number): string {
 
 export default function BuyListScreen() {
   const navigation = useNavigation();
-  const { buyListItems, addBuyItem, updateBuyItem, deleteBuyItem, toggleBuyItem } = usePersonalStore();
+  const {
+    buyListItems,
+    addBuyItem,
+    updateBuyItem,
+    deleteBuyItem,
+    toggleBuyItem,
+    restoreBuyItem,
+    reorderBuyItems,
+  } = usePersonalStore();
   const { user } = useAuth();
 
   const [modalVisible, setModalVisible] = useState(false);
@@ -49,12 +59,58 @@ export default function BuyListScreen() {
   const [notes, setNotes] = useState('');
   const [calendarVisible, setCalendarVisible] = useState(false);
   const [showCompleted, setShowCompleted] = useState(true);
+  const [showAllPending, setShowAllPending] = useState(false);
+  const [showAllDone, setShowAllDone] = useState(false);
+  /** Long-press enters arrange mode (↑/↓ reorder, persisted). */
+  const [arrangeMode, setArrangeMode] = useState(false);
+  /** Last deleted item, with an Undo toast for a few seconds. */
+  const [undoItem, setUndoItem] = useState<BuyListItem | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const pending = buyListItems.filter((i) => !i.completed);
-  const done = buyListItems.filter((i) => i.completed);
+  useEffect(
+    () => () => {
+      if (undoTimer.current) clearTimeout(undoTimer.current);
+    },
+    [],
+  );
+
+  // Auto-priority: newest first. A manual arrange position wins over recency.
+  const byPriority = (a: BuyListItem, b: BuyListItem) => {
+    const pa = a.position ?? Number.POSITIVE_INFINITY;
+    const pb = b.position ?? Number.POSITIVE_INFINITY;
+    if (pa !== pb) return pa - pb;
+    const ca = a.createdAt ? Date.parse(a.createdAt) : 0;
+    const cb = b.createdAt ? Date.parse(b.createdAt) : 0;
+    return cb - ca;
+  };
+  const pending = buyListItems.filter((i) => !i.completed).sort(byPriority);
+  const done = buyListItems.filter((i) => i.completed).sort(byPriority);
   const total = buyListItems.length;
   const pricedPending = pending.filter((i) => i.price > 0);
   const estimatedPaise = pricedPending.reduce((sum, i) => sum + i.price, 0);
+
+  const handleDelete = (item: BuyListItem) => {
+    deleteBuyItem(item.id, user?.id);
+    setUndoItem(item);
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    undoTimer.current = setTimeout(() => setUndoItem(null), 5000);
+  };
+
+  const handleUndo = () => {
+    if (!undoItem) return;
+    restoreBuyItem(undoItem, user?.id);
+    setUndoItem(null);
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+  };
+
+  const movePending = (id: string, dir: -1 | 1) => {
+    const ids = pending.map((i) => i.id);
+    const index = ids.indexOf(id);
+    const target = index + dir;
+    if (index < 0 || target < 0 || target >= ids.length) return;
+    [ids[index], ids[target]] = [ids[target], ids[index]];
+    reorderBuyItems(ids, user?.id);
+  };
 
   const resetForm = () => {
     setEditingId(null);
@@ -118,7 +174,15 @@ export default function BuyListScreen() {
         </View>
       </TouchableOpacity>
 
-      <TouchableOpacity style={styles.itemMain} activeOpacity={0.8} onPress={() => openEdit(item)}>
+      <TouchableOpacity
+        style={styles.itemMain}
+        activeOpacity={0.8}
+        onPress={() => openEdit(item)}
+        onLongPress={() => {
+          if (!item.completed) setArrangeMode(true);
+        }}
+        accessibilityLabel={`Edit ${item.name}`}
+      >
         <Text style={[styles.itemName, item.completed && styles.itemNameDone]} numberOfLines={2}>
           {item.name}
         </Text>
@@ -151,15 +215,24 @@ export default function BuyListScreen() {
         {item.notes ? <Text style={styles.itemNotes} numberOfLines={2}>{item.notes}</Text> : null}
       </TouchableOpacity>
 
-      <View style={styles.itemActions}>
-        <TouchableOpacity
-          onPress={() => deleteBuyItem(item.id, user?.id)}
-          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-          accessibilityLabel={`Delete ${item.name}`}
-        >
-          <Ionicons name="trash-outline" size={16} color={mc.textGhost} />
-        </TouchableOpacity>
-      </View>
+      {arrangeMode && !item.completed ? (
+        <View style={styles.itemActions}>
+          <TouchableOpacity
+            onPress={() => movePending(item.id, -1)}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            accessibilityLabel={`Move ${item.name} up`}
+          >
+            <Ionicons name="chevron-up" size={18} color={mc.textDim} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => movePending(item.id, 1)}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            accessibilityLabel={`Move ${item.name} down`}
+          >
+            <Ionicons name="chevron-down" size={18} color={mc.textDim} />
+          </TouchableOpacity>
+        </View>
+      ) : null}
     </Card>
   );
 
@@ -217,8 +290,27 @@ export default function BuyListScreen() {
         </Card>
       )}
 
-      {/* Pending items */}
-      {pending.map(renderItem)}
+      {arrangeMode ? (
+        <View style={styles.arrangeBanner}>
+          <Text style={styles.arrangeText}>Arrange · use ↑ ↓ on an item</Text>
+          <TouchableOpacity onPress={() => setArrangeMode(false)} accessibilityLabel="Finish arranging">
+            <Text style={styles.arrangeDone}>Done</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
+      {/* Pending items — 3 by default, the rest behind View all */}
+      {pending.slice(0, showAllPending ? pending.length : 3).map((item) => (
+        <SwipeToDelete key={item.id} onDelete={() => handleDelete(item)}>
+          {renderItem(item)}
+        </SwipeToDelete>
+      ))}
+      {pending.length > 3 && !showAllPending ? (
+        <TouchableOpacity style={styles.viewAll} onPress={() => setShowAllPending(true)} activeOpacity={0.7}>
+          <Text style={styles.viewAllText}>View all {pending.length} pending</Text>
+          <Ionicons name="chevron-down" size={14} color={mc.textDim} />
+        </TouchableOpacity>
+      ) : null}
 
       {/* Completed */}
       {done.length > 0 && (
@@ -227,7 +319,30 @@ export default function BuyListScreen() {
           <Text style={styles.completedToggle}>{showCompleted ? 'Hide' : 'Show'}</Text>
         </TouchableOpacity>
       )}
-      {showCompleted && done.map(renderItem)}
+      {showCompleted &&
+        done
+          .slice(0, showAllDone ? done.length : 3)
+          .map((item) => (
+            <SwipeToDelete key={item.id} onDelete={() => handleDelete(item)}>
+              {renderItem(item)}
+            </SwipeToDelete>
+          ))}
+      {showCompleted && done.length > 3 && !showAllDone ? (
+        <TouchableOpacity style={styles.viewAll} onPress={() => setShowAllDone(true)} activeOpacity={0.7}>
+          <Text style={styles.viewAllText}>View all {done.length} completed</Text>
+          <Ionicons name="chevron-down" size={14} color={mc.textDim} />
+        </TouchableOpacity>
+      ) : null}
+
+      {/* Undo toast for the last swipe-delete */}
+      {undoItem ? (
+        <View style={styles.undoBar}>
+          <Text style={styles.undoText} numberOfLines={1}>Deleted {undoItem.name}</Text>
+          <TouchableOpacity onPress={handleUndo} accessibilityLabel="Undo delete">
+            <Text style={styles.undoAction}>Undo</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       {/* Add / Edit Modal */}
       <Modal visible={modalVisible} transparent animationType="slide" onRequestClose={() => setModalVisible(false)}>
@@ -333,6 +448,50 @@ export default function BuyListScreen() {
         onClose={() => setCalendarVisible(false)}
       />
     </Screen>
+  );
+}
+
+/**
+ * SwipeToDelete — right-swipe a row past the threshold to delete it.
+ * RN's PanResponder only (no extra native dependency); a short swipe snaps
+ * back, so scrolling never loses an item by accident.
+ */
+function SwipeToDelete({ onDelete, children }: { onDelete: () => void; children: React.ReactNode }) {
+  const tx = useRef(new Animated.Value(0)).current;
+  const responder = React.useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_e, g) => g.dx > 12 && Math.abs(g.dy) < 20,
+        onPanResponderMove: (_e, g) => tx.setValue(Math.max(0, Math.min(g.dx, 120))),
+        onPanResponderRelease: (_e, g) => {
+          if (g.dx > 72) {
+            Animated.timing(tx, { toValue: 420, duration: 160, useNativeDriver: true }).start(() => {
+              tx.setValue(0);
+              onDelete();
+            });
+          } else {
+            Animated.spring(tx, { toValue: 0, useNativeDriver: true }).start();
+          }
+        },
+        onPanResponderTerminate: () => {
+          Animated.spring(tx, { toValue: 0, useNativeDriver: true }).start();
+        },
+      }),
+    [tx, onDelete],
+  );
+  return (
+    <View style={styles.swipeWrap}>
+      <View
+        style={styles.swipeUnderlay}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <Ionicons name="trash-outline" size={16} color={mc.white} />
+      </View>
+      <Animated.View style={{ transform: [{ translateX: tx }] }} {...responder.panHandlers}>
+        {children}
+      </Animated.View>
+    </View>
   );
 }
 
@@ -451,6 +610,70 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     paddingTop: 2,
+  },
+  arrangeBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: mc.raised,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  arrangeText: {
+    fontSize: 12,
+    color: mc.textDim,
+  },
+  arrangeDone: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: mc.redSoft,
+  },
+  viewAll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 10,
+  },
+  viewAllText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: mc.textDim,
+  },
+  undoBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    backgroundColor: mc.raised,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  undoText: {
+    flex: 1,
+    fontSize: 12,
+    color: mc.textDim,
+  },
+  undoAction: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: mc.redSoft,
+  },
+  swipeWrap: {
+    position: 'relative',
+  },
+  swipeUnderlay: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    borderRadius: mr.card,
+    backgroundColor: mc.red,
+    justifyContent: 'center',
+    paddingLeft: 22,
   },
 
   // Completed header

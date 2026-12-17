@@ -173,6 +173,9 @@ export const styles = StyleSheet.create({
   gridCellDone: {
     backgroundColor: mc.mint,
   },
+  gridCellFuture: {
+    opacity: 0.25,
+  },
   gridLabelEmoji: {
     fontSize: 13,
   },

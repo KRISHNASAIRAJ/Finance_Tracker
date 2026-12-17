@@ -87,9 +87,9 @@ export async function forcePullTasks(userId: string): Promise<void> {
     console.warn('[TasksSync] force pull failed:', error?.message);
     return;
   }
-  const { dedupeRecurringOccurrences } = require("../store");
+  const { dedupeRecurringOccurrences, dedupeTasksById } = require("../store");
   getStore().setState({
-    tasks: dedupeRecurringOccurrences((data as Array<Record<string, unknown>>).map(mapTaskRow)).tasks,
+    tasks: dedupeRecurringOccurrences(dedupeTasksById((data as Array<Record<string, unknown>>).map(mapTaskRow))).tasks,
   });
 }
 
@@ -183,12 +183,16 @@ async function doPull(userId: string) {
   }
   // Collapse duplicate next-occurrences left by the old random-id spawns and
   // delete the dropped rows in the cloud too, or the next pull revives them.
-  const { dedupeRecurringOccurrences } = require("../store");
-  const { tasks: merged, droppedIds } = dedupeRecurringOccurrences(mergedRaw);
-  for (const dropId of droppedIds) {
+  const { dedupeRecurringOccurrences, dedupeTasksById } = require("../store");
+  const { tasks: merged, droppedIds } = dedupeRecurringOccurrences(dedupeTasksById(mergedRaw));
+  if (droppedIds.length > 0) {
     try {
       const { enqueue } = require("../../../services/syncQueue");
-      enqueue('tasks', 'delete', { id: dropId, user_id: userId });
+      for (const dropId of droppedIds) {
+        enqueue('tasks', 'delete', { id: dropId, user_id: userId });
+      }
+      // Flush now: an unflushed delete means the next launch re-adds the row.
+      void flushQueueForce();
     } catch (_e) { /* best-effort cleanup */ }
   }
   const reusedTasks = reuseLocalRefs(localState.tasks, merged);
@@ -215,32 +219,37 @@ async function doInitialSync(
   }
 
   if (data && data.length > 0) {
+    // Pending local ops (a delete not yet flushed, an edit awaiting retry)
+    // must win over their cloud rows, or every launch resurrects them.
+    let pendingIds: Set<string> = new Set();
+    try {
+      const { getPendingEntityIds } = require("../../../services/syncQueue");
+      pendingIds = await getPendingEntityIds();
+    } catch (_e) { /* no pending protection available — proceed */  __DEV__ && console.warn('[useTasksSync] suppressed error', _e); }
+    unionPeekPendingInto(pendingIds);
+
     const store = getStore();
     const localState = store.getState();
-    const existingIds = new Set(localState.tasks.map((t: Task) => t.id));
-    const newTasks: Task[] = (data as Array<Record<string, unknown>>)
-      .filter((r) => !existingIds.has(r.id as string))
-      .map((r) => {
-        let subtasks: Subtask[] = [];
-        try {
-          if (r.subtasks && typeof r.subtasks === 'string') {
-            subtasks = JSON.parse(r.subtasks as string);
-          }
-        } catch (e) { /* no-op */ __DEV__ && console.warn('[useTasksSync] suppressed error', e); }
-        return {
-          id: r.id as string,
-          name: r.title as string ?? "",
-          description: r.description as string ?? undefined,
-          priority: (r.priority as string ?? "medium") as Task['priority'],
-          dueDate: r.due_date as string ?? new Date().toISOString(),
-          completed: (r.is_completed as boolean) ?? false,
-          completedAt: (r.completed_at as string) ?? null,
-          subtasks,
-          recurrence: (r.recurrence as string ?? "none") as Task['recurrence'],
-        };
-      });
-    if (newTasks.length > 0) {
-      store.setState({ tasks: [...newTasks, ...localState.tasks] });
+    const remoteTasks: Task[] = (data as Array<Record<string, unknown>>).map(mapTaskRow);
+    // Local wins; unknown cloud rows are added once, by id.
+    const { mergeInitialCloudTasks, dedupeRecurringOccurrences } = require("../store");
+    const mergedRaw = mergeInitialCloudTasks(localState.tasks, remoteTasks, pendingIds);
+    // Collapse duplicate occurrences and remove them from the cloud too, or
+    // the next launch re-adds them (the "duplicated after every update"
+    // loop: dedupe enqueued deletes that were never flushed).
+    const { tasks: merged, droppedIds } = dedupeRecurringOccurrences(mergedRaw);
+    if (droppedIds.length > 0) {
+      try {
+        const { enqueue } = require("../../../services/syncQueue");
+        for (const dropId of droppedIds) {
+          enqueue('tasks', 'delete', { id: dropId, user_id: userId });
+        }
+        void flushQueueForce();
+      } catch (_e) { /* best-effort cleanup */ }
+    }
+    const reusedTasks = reuseLocalRefs(localState.tasks, merged);
+    if (reusedTasks !== localState.tasks) {
+      store.setState({ tasks: reusedTasks });
     }
   } else if (!_hasSeeded) {
     await seedTasks(userId);

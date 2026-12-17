@@ -48,6 +48,7 @@ export const INCOME_CATEGORIES: Category[] = [
   { name: "Salary", icon: "account-cash", color: "#5ee6ff" },
   { name: "Freelance", icon: "briefcase", color: "#ffb2b9" },
   { name: "Investment", icon: "trending-up", color: "#00cbe6" },
+  { name: "Cashback", icon: "cash-refund", color: "#3ee6b0" },
   { name: "Others", icon: "dots-horizontal", color: "#d0bcff" },
 ];
 
@@ -85,7 +86,42 @@ export function getCategoryIcon(category: string): string {
   const found =
     EXPENSE_CATEGORIES.find((c) => c.name.toLowerCase() === name) ??
     INCOME_CATEGORIES.find((c) => c.name.toLowerCase() === name);
-  return found ? found.icon : "dots-horizontal";
+  if (found) return found.icon;
+  return resolveAlias(category)?.icon ?? 'dots-horizontal';
+}
+
+/**
+ * Category names that show up in history but are not pickable categories
+ * (auto-generated rows like "Credit Card Bill", or legacy names). Each alias
+ * points at a canonical entry, so it inherits that entry's glyph and colour
+ * instead of falling back to the generic dots / hashed palette.
+ */
+const CATEGORY_ALIASES: Array<[string, string]> = [
+  ['credit card', 'Card Annual Charges'],
+  ['card bill', 'Card Annual Charges'],
+  ['grocery', 'Grocery'],
+  ['investment', 'Equity Investment'],
+  ['utilit', 'Bills & Recharge'],
+  ['recharge', 'Bills & Recharge'],
+  ['mobile', 'Bills & Recharge'],
+  ['housing', 'Rent'],
+  ['food', 'Food & Dining'],
+  ['fastag', 'Travel'],
+  ['online', 'Shopping'],
+  ['offline', 'Shopping'],
+];
+
+function resolveAlias(category: string): Category | undefined {
+  const name = category.toLowerCase().trim();
+  for (const [match, canonical] of CATEGORY_ALIASES) {
+    if (!name.includes(match)) continue;
+    const target = canonical.toLowerCase();
+    const found =
+      EXPENSE_CATEGORIES.find((c) => c.name.toLowerCase() === target) ??
+      INCOME_CATEGORIES.find((c) => c.name.toLowerCase() === target);
+    if (found) return found;
+  }
+  return undefined;
 }
 
 /** Dark pastel → light-mode deepened equivalent (same hues, white-safe). */
@@ -170,6 +206,8 @@ export function getCategoryColor(category: string, isIncome?: boolean): string {
     const others = list.find((c) => c.name.toLowerCase() === 'others');
     if (others) return others.color;
   }
+  const alias = resolveAlias(category);
+  if (alias) return alias.color;
   // Hash-based fallback for unknown categories
   return PALETTE[hashString(name) % PALETTE.length];
 }
@@ -177,6 +215,7 @@ export function getCategoryColor(category: string, isIncome?: boolean): string {
 const INCOME_RULES: Array<[string[], string]> = [
   [["salary", "paycheck"], "Salary"],
   [["freelance", "project", "consulting"], "Freelance"],
+  [["cashback", "cash back", "reward", "reversal"], "Cashback"],
 ];
 
 const EXPENSE_RULES: Array<[string[], string]> = [

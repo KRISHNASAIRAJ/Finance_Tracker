@@ -25,3 +25,18 @@ jest.mock('expo-speech-recognition', () => {
     androidIntentOptions: {},
   };
 });
+
+// expo-audio records through a native module that does not exist in Jest
+jest.mock('expo-audio', () => ({
+  useAudioRecorder: () => ({
+    prepareToRecordAsync: jest.fn().mockResolvedValue(undefined),
+    record: jest.fn(),
+    stop: jest.fn().mockResolvedValue(undefined),
+    isRecording: false,
+    uri: null,
+  }),
+  useAudioRecorderState: () => ({ isRecording: false, durationMillis: 0 }),
+  requestRecordingPermissionsAsync: jest.fn().mockResolvedValue({ granted: true }),
+  setAudioModeAsync: jest.fn().mockResolvedValue(undefined),
+  RecordingPresets: { HIGH_QUALITY: {} },
+}));

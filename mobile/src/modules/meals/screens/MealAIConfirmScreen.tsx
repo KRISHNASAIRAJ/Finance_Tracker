@@ -95,7 +95,6 @@ export default function MealAIConfirmScreen() {
   const submittedTextRef = useRef(textDescription || '');
   const [inputText, setInputText] = useState('');
   const [describeDictating, setDescribeDictating] = useState(false);
-  const [replyDictating, setReplyDictating] = useState(false);
   const [voiceHint, setVoiceHint] = useState('');
 
   const hasAnalysis = conversation.length > 0 || items.length > 0;
@@ -138,7 +137,7 @@ export default function MealAIConfirmScreen() {
 
   const handleSendReply = async () => {
     const text = replyText.trim();
-    if (!text || sending || replyDictating) return;
+    if (!text || sending) return;
     setReplyText('');
     setSending(true);
     try {
@@ -334,9 +333,6 @@ Estimate realistic nutrition values for this specific item.`;
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.describeTitle}>What did you eat?</Text>
-                  <Text style={styles.describeSub}>
-                    Tap the mic and speak, or type — portions included helps.
-                  </Text>
                 </View>
               </View>
               <View style={styles.describeInputWrap}>
@@ -384,7 +380,6 @@ Estimate realistic nutrition values for this specific item.`;
                       FROM {prevSuggestion.label.toUpperCase()} ·{' '}
                       {MEAL_META[mealType].label.toUpperCase()}
                     </Text>
-                    <Text style={styles.prevMealUse}>Tap to use</Text>
                   </View>
                   <Text style={styles.prevMealText} numberOfLines={2}>
                     {prevSuggestion.description}
@@ -422,7 +417,7 @@ Estimate realistic nutrition values for this specific item.`;
                 ) : describeDictating ? (
                   <>
                     <Ionicons name="mic" size={16} color={tc.onAction} />
-                    <Text style={styles.describeSubmitText}>Listening… tap mic to stop</Text>
+                    <Text style={styles.describeSubmitText}>Listening…</Text>
                   </>
                 ) : (
                   <>
@@ -549,20 +544,10 @@ Estimate realistic nutrition values for this specific item.`;
               multiline
               maxLength={300}
             />
-            <VoiceMicButton
-              value={replyText}
-              onChangeText={setReplyText}
-              maxLength={300}
-              contextualStrings={MEAL_CONTEXTUAL_STRINGS}
-              disabled={sending}
-              onError={(m) => Alert.alert('Voice input', m)}
-              onListeningChange={setReplyDictating}
-              accessibilityLabel="Dictate reply"
-            />
-            <TouchableOpacity
-              style={[styles.sendBtn, (!replyText.trim() || sending || replyDictating) && styles.btnDisabled]}
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Send"
+              style={[styles.sendBtn, (!replyText.trim() || sending) && styles.btnDisabled]}
               onPress={handleSendReply}
-              disabled={!replyText.trim() || sending || replyDictating}
+              disabled={!replyText.trim() || sending}
             >
               {sending ? (
                 <ActivityIndicator size="small" color={tc.onAction} />

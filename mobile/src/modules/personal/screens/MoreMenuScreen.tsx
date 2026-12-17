@@ -22,6 +22,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { mc, mr } from '../../../shared/theme/meridian';
 import { Label, Screen, Toggle } from '../../../shared/components/meridian';
+import useReducedMotion from '../../../shared/components/meridian/useReducedMotion';
 import { useThemeStore } from '../../../shared/theme/themeStore';
 import { initialThemeMode } from '../../../shared/theme/themeMode';
 import { useFinanceStore } from '../../finance/store';
@@ -76,14 +77,20 @@ export default function MoreMenuScreen() {
   // Section entrance runs once on mount (transform only — it used to
   // reset an opacity 0→1 fade on EVERY focus, so merely opening More
   // flashed/faded the whole screen).
+  const reducedMotion = useReducedMotion();
   useEffect(() => {
+    if (reducedMotion) {
+      entrance.setValue(1);
+      return undefined;
+    }
     Animated.timing(entrance, {
       toValue: 1,
       duration: 450,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
-  }, [entrance]);
+    return undefined;
+  }, [entrance, reducedMotion]);
   const [backupState, setBackupState] = useState<'idle' | 'backing' | 'done' | 'error'>('idle');
   const [showAuth, setShowAuth] = useState(false);
   const [kiteSyncing, setKiteSyncing] = useState(false);
@@ -154,11 +161,17 @@ export default function MoreMenuScreen() {
   useEffect(() => {
     if (budgetModalVisible) {
       modalAnim.setValue(0);
-      Animated.spring(modalAnim, { toValue: 1, useNativeDriver: true, damping: 20, stiffness: 200 }).start();
+      if (reducedMotion) {
+        modalAnim.setValue(1);
+      } else {
+        Animated.spring(modalAnim, { toValue: 1, useNativeDriver: true, damping: 20, stiffness: 200 }).start();
+      }
+    } else if (reducedMotion) {
+      modalAnim.setValue(0);
     } else {
       Animated.timing(modalAnim, { toValue: 0, duration: 150, useNativeDriver: true }).start();
     }
-  }, [budgetModalVisible, modalAnim]);
+  }, [budgetModalVisible, modalAnim, reducedMotion]);
 
   const handleSyncNow = async () => {
     if (!user || syncing) return;

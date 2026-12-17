@@ -108,7 +108,12 @@ export const useIpoStore = create<IpoState>()(
 
       setFeed: (feed, fetchedAt) => set({ feed, feedFetchedAt: fetchedAt }),
 
-      setMarket: (market, fetchedAt) => set({ market, marketFetchedAt: fetchedAt }),
+      setMarket: (market, fetchedAt) => {
+        set({ market, marketFetchedAt: fetchedAt });
+        // The 2:55 strategy nudge embeds the GMP / QIB figures, so re-arm the
+        // IPO reminders with the fresh numbers whenever market data lands.
+        refreshReminders();
+      },
 
       setDecision: (ipo, status, userId) => {
         const existing = get().decisions[ipo.id];

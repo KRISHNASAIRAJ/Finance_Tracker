@@ -9,6 +9,7 @@
  */
 
 import type { Ipo } from '../../services/ipoFeed';
+import type { IpoMarket } from '../../services/ipoMarket';
 import type { IpoDecision } from './store';
 import { GMP_MIN_PCT, QIB_MIN_TIMES, REMINDER_HOUR, REMINDER_MINUTE } from './rulebook';
 
@@ -43,10 +44,35 @@ export function formatIpoRupees(paise: number): string {
   return `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 }
 
+/**
+ * The strategy line for the 2:55 PM nudge: the actual GMP / QIB figures and
+ * the verdict, instead of restating the rule.
+ *
+ * The figures are whatever the cached market data held when the reminder was
+ * armed (a local notification cannot fetch fresh numbers at fire time), so the
+ * wording reports missing values honestly instead of guessing.
+ */
+export function ipoStrategyLine(market?: IpoMarket | null): string {
+  const gmpPct = market?.gmpPct ?? null;
+  const qib = market?.subscription?.qib ?? null;
+  if (gmpPct === null && qib === null) {
+    return 'GMP & QIB not loaded · Please review and apply.';
+  }
+  const numbers = [
+    gmpPct === null ? 'GMP not loaded' : `GMP ${gmpPct}%`,
+    qib === null ? 'QIB not loaded' : `QIB ${qib}×`,
+  ].join(' · ');
+  const canApply = gmpPct !== null && qib !== null && gmpPct > GMP_MIN_PCT && qib > QIB_MIN_TIMES;
+  return canApply
+    ? `${numbers} · You can apply`
+    : `${numbers} · Conditions not met. Please review and apply.`;
+}
+
 export function planIpoReminders(
   ipo: Ipo,
   decision: IpoDecision | undefined,
   now: Date,
+  market?: IpoMarket | null,
 ): IpoReminder[] {
   // Defensive: the feed already drops SME issues, and reminders must never
   // fire for one even if a stale cached entry slips through.
@@ -78,11 +104,11 @@ export function planIpoReminders(
       `Final hours: ${ipo.name}`,
       `Bidding closes at 5 PM · ${band}${lot}.`,
     );
-    // The strategy nudge: judge after 2 PM, apply only after the 3 PM numbers.
+    // The strategy nudge: judge after 2 PM, with the actual GMP / QIB shown.
     add(
       ipo.closeDate, REMINDER_HOUR, REMINDER_MINUTE, 'close_255',
       `Last day · ${ipo.name}`,
-      `Check GMP & QIB after 3 PM. Apply only if GMP > ${GMP_MIN_PCT}% and QIB > ${QIB_MIN_TIMES}×.`,
+      ipoStrategyLine(market),
     );
     return out;
   }

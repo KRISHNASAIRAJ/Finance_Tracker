@@ -27,7 +27,6 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-import { colors } from '../theme/colors';
 import { rounded } from '../theme/spacing';
 import { mc } from '../theme/meridian';
 import CategoryIcon from '../CategoryIcon';
@@ -157,7 +156,7 @@ export default function ExpandableTransactionCard({
         <TouchableOpacity activeOpacity={0.9} onPress={toggle} style={styles.card}>
           <View style={styles.mainRow}>
             <View style={styles.left}>
-              <View style={[styles.iconBox, { backgroundColor: `${catColor}20` }]}>
+              <View style={[styles.iconBox, { backgroundColor: `${catColor}1F` }]}>
                 <CategoryIcon category={tx.category} size={18} color={catColor} />
               </View>
               <View style={styles.details}>
@@ -166,13 +165,14 @@ export default function ExpandableTransactionCard({
               </View>
             </View>
             <View style={styles.right}>
-              <Text style={[styles.amount, { color: isIncome ? colors.success : catColor }]}>
-                {isIncome ? '+' : '-'}{formatAmount(tx.amount)}
+              <Text style={styles.amount}>
+                <Text style={isIncome ? styles.plus : styles.minus}>{isIncome ? '+' : '\u2212'}</Text>
+                {formatAmount(tx.amount)}
               </Text>
               <Ionicons
                 name="chevron-forward"
                 size={14}
-                color={colors.outline}
+                color={mc.textFaint}
                 style={{ transform: [{ rotate: expanded ? '90deg' : '0deg' }] }}
               />
             </View>
@@ -206,7 +206,7 @@ export default function ExpandableTransactionCard({
                 </View>
               </View>
               <View style={styles.swipeHint}>
-                <Ionicons name="swap-horizontal-outline" size={11} color={colors.outline} />
+                <Ionicons name="swap-horizontal-outline" size={11} color={mc.textFaint} />
                 <Text style={styles.swipeHintText}>Swipe left for Edit / Delete</Text>
               </View>
             </View>
@@ -225,7 +225,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   rowSurface: {
-    backgroundColor: colors.surfaceContainer,
+    backgroundColor: mc.card,
   },
   actionsRow: {
     position: 'absolute',
@@ -255,8 +255,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   card: {
-    backgroundColor: colors.surfaceContainer,
-    borderColor: colors.border,
+    backgroundColor: mc.card,
+    borderColor: mc.glassBorder,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: rounded.DEFAULT,
     paddingHorizontal: 14,
@@ -275,9 +275,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   iconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 13,
+    width: 38,
+    height: 38,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -285,11 +285,11 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 14,
     fontWeight: '600',
-    color: colors.onSurface,
+    color: mc.text,
   },
   subtitle: {
     fontSize: 11,
-    color: colors.onSurfaceVariant,
+    color: mc.textDim,
     marginTop: 2,
   },
   right: {
@@ -299,11 +299,15 @@ const styles = StyleSheet.create({
   },
   amount: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
+    color: mc.text,
+    fontVariant: ['tabular-nums'],
   },
+  plus: { color: mc.mint },
+  minus: { color: mc.red },
   divider: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.border,
+    backgroundColor: mc.line,
     marginVertical: 10,
   },
   detailGrid: { gap: 8 },
@@ -317,14 +321,14 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 0.5,
-    color: colors.onSurfaceVariant,
+    color: mc.textDim,
     width: 64,
   },
   detailValue: {
     flex: 1,
     fontSize: 13,
     fontWeight: '500',
-    color: colors.onSurface,
+    color: mc.text,
     textAlign: 'right',
   },
   swipeHint: {
@@ -336,6 +340,6 @@ const styles = StyleSheet.create({
   },
   swipeHintText: {
     fontSize: 10,
-    color: colors.onSurfaceVariant,
+    color: mc.textFaint,
   },
 });

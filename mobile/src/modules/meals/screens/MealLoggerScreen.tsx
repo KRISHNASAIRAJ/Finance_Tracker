@@ -312,22 +312,21 @@ export default function MealLoggerScreen() {
       <MealHeader
         large
         title="Nutrition"
-        subtitle={dateIsToday ? 'Today' : formatDateFull(selectedDate)}
         right={
           <TouchableOpacity
             style={styles.headerWellBtn}
             onPress={() => { setTargetCal(dailyCalorieTarget.toString()); setTargetProt(dailyProteinTarget.toString()); setTargetCarbs(dailyCarbsTarget.toString()); setTargetFat(dailyFatTarget.toString()); setTargetWater(dailyWaterTarget.toString()); setShowTargets(true); }}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            accessibilityLabel="Daily targets"
+            accessibilityLabel="Meal settings"
           >
-            <Ionicons name="options-outline" size={18} color={tc.textPrimary} />
+            <Ionicons name="settings-outline" size={18} color={tc.textPrimary} />
           </TouchableOpacity>
         }
       />
 
       {/* Date Swapper */}
       <View style={styles.dateBar}>
-        <TouchableOpacity onPress={goToPrevDay} style={styles.dateArrow}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Previous day" onPress={goToPrevDay} style={styles.dateArrow}>
           <Ionicons name="chevron-back" size={20} color={tc.textSecondary} />
         </TouchableOpacity>
         <TouchableOpacity onPress={() => setShowDatePicker(true)} activeOpacity={0.7}>
@@ -335,29 +334,12 @@ export default function MealLoggerScreen() {
             {dateIsToday ? 'Today' : formatDateFull(selectedDate)}
           </Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={goToNextDay} style={[styles.dateArrow, dateIsToday && { opacity: 0.3 }]} disabled={dateIsToday}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Next day" onPress={goToNextDay} style={[styles.dateArrow, dateIsToday && { opacity: 0.3 }]} disabled={dateIsToday}>
           <Ionicons name="chevron-forward" size={20} color={tc.textSecondary} />
         </TouchableOpacity>
       </View>
 
-      {/* Meal reminder toggle */}
-      <View style={styles.remindersRow}>
-        <View style={styles.remindersIconWrap}>
-          <Ionicons name="notifications-outline" size={20} color={ox.red} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.remindersTitle}>Meal reminders</Text>
-          <Text style={styles.remindersSub}>
-            {mealRemindersEnabled ? 'Pings at each meal slot + missed-meal nudges' : 'Reminders are off'}
-          </Text>
-        </View>
-        <Toggle
-          value={mealRemindersEnabled}
-          onChange={handleToggleMealReminders}
-          accent={ox.red}
-          accessibilityLabel="Meal reminders"
-        />
-      </View>
+      {/* Meal reminders now live in the settings sheet (header gear). */}
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {/* Hero — energy intake (black widget card in light mode) */}
@@ -411,9 +393,6 @@ export default function MealLoggerScreen() {
           ) : (
             <Text style={styles.heroHint}>Set daily targets.</Text>
           )}
-          {selectedDateEntries.length > 0 && remainingCal > 0 && dailyCalorieTarget > 0 ? (
-            <Text style={styles.heroHint}>Build around lean protein for your next meal.</Text>
-          ) : null}
         </View>
         </Entrance>
 
@@ -445,14 +424,14 @@ export default function MealLoggerScreen() {
           </View>
           {graphMode === 'month' && (
             <View style={styles.monthNavRow}>
-              <TouchableOpacity onPress={() => shiftGraphMonth(-1)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Previous month" onPress={() => shiftGraphMonth(-1)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                 <Ionicons name="chevron-back" size={18} color={tc.textSecondary} />
               </TouchableOpacity>
               <TouchableOpacity style={styles.monthPickerBtn} onPress={() => setShowMonthPicker(true)}>
                 <Text style={styles.monthPickerText}>{monthLabel}</Text>
                 <Ionicons name="chevron-down" size={12} color={tc.textMuted} />
               </TouchableOpacity>
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Next month"
                 onPress={() => shiftGraphMonth(1)}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
@@ -508,6 +487,7 @@ export default function MealLoggerScreen() {
             });
 
             const protTargetY = padT + chartH - (dailyProteinTarget / maxGraphProt) * chartH;
+            const calTargetY = padT + chartH - (dailyCalorieTarget / maxV) * chartH;
 
             let protPath = '';
             if (protPoints.length > 1) {
@@ -527,6 +507,16 @@ export default function MealLoggerScreen() {
                   </LinearGradient>
                 </Defs>
                 {calFill ? <Path d={calFill} fill="url(#calGrad)" /> : null}
+                {dailyCalorieTarget > 0 && (
+                  <Path
+                    d={`M ${padX} ${calTargetY} L ${padX + (data.length - 1) * 40} ${calTargetY}`}
+                    stroke={tc.carbs}
+                    strokeWidth="1"
+                    strokeOpacity="0.4"
+                    fill="none"
+                    strokeDasharray="2,4"
+                  />
+                )}
                 {calPath ? <Path d={calPath} stroke={tc.carbs} strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /> : null}
                 {dailyProteinTarget > 0 && (
                   <Path
@@ -591,7 +581,12 @@ export default function MealLoggerScreen() {
               0
             );
             return (
-              <View key={type} style={{ gap: 8 }}>
+              <View key={type} style={styles.timelineGroup}>
+                <View style={styles.timelineRail}>
+                  <View style={[styles.timelineDot, { backgroundColor: meta.color }]} />
+                  <View style={styles.timelineConnector} />
+                </View>
+                <View style={styles.timelineBody}>
                 <View style={styles.timelineGroupHead}>
                   <View style={[styles.timelineIconWell, { backgroundColor: meta.bg }]}>
                     <Ionicons name={meta.icon as any} size={14} color={meta.color} />
@@ -643,6 +638,7 @@ export default function MealLoggerScreen() {
                     </Entrance>
                   );
                 })}
+                </View>
               </View>
             );
           })
@@ -666,7 +662,7 @@ export default function MealLoggerScreen() {
                 <View style={styles.reportCardHeader}>
                   <Ionicons name="sparkles" size={14} color={tc.action} />
                   <Text style={styles.reportCardTitle}>Daily Report</Text>
-                  <TouchableOpacity onPress={() => setShowReport(false)}>
+                  <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close report" onPress={() => setShowReport(false)}>
                     <Ionicons name="close-circle" size={18} color={tc.textSecondary} />
                   </TouchableOpacity>
                 </View>
@@ -684,7 +680,7 @@ export default function MealLoggerScreen() {
             <View style={styles.sheetHandle} />
             <View style={styles.sheetTitleRow}>
               <Text style={styles.sheetTitle}>Select Month</Text>
-              <TouchableOpacity onPress={() => setShowMonthPicker(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close month picker" onPress={() => setShowMonthPicker(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                 <Ionicons name="close" size={20} color={tc.textSecondary} />
               </TouchableOpacity>
             </View>
@@ -720,7 +716,7 @@ export default function MealLoggerScreen() {
             <View style={styles.sheetHandle} />
             <View style={styles.sheetTitleRow}>
               <Text style={styles.sheetTitle}>Log meal</Text>
-              <TouchableOpacity onPress={() => setShowLogOptions(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close log options" onPress={() => setShowLogOptions(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                 <Ionicons name="close" size={20} color={tc.textSecondary} />
               </TouchableOpacity>
             </View>
@@ -789,11 +785,20 @@ export default function MealLoggerScreen() {
         onClose={() => setShowDatePicker(false)}
       />
 
-      {/* Targets Modal */}
+      {/* Settings Modal — reminders + daily targets */}
       <Modal visible={showTargets} transparent animationType="none" onRequestClose={() => setShowTargets(false)}>
         <View style={styles.modalCenter}>
           <View style={styles.targetModalCard}>
-            <Text style={styles.modalTitle}>Daily targets</Text>
+            <Text style={styles.modalTitle}>Meals settings</Text>
+            <View style={styles.settingsToggleRow}>
+              <Text style={styles.targetFieldLabel}>Meal reminders</Text>
+              <Toggle
+                value={mealRemindersEnabled}
+                onChange={handleToggleMealReminders}
+                accent={ox.red}
+                accessibilityLabel="Meal reminders"
+              />
+            </View>
             {([
               ['Calorie Target', targetCal, setTargetCal, 'number-pad'],
               ['Protein (g)', targetProt, setTargetProt, 'number-pad'],
@@ -828,6 +833,7 @@ export default function MealLoggerScreen() {
         color={tc.canvas}
         storageKey="meridian-fab-meals"
         onPress={() => (navigation as any).navigate('MealAISuggestions')}
+        accessibilityLabel="Ask AI about meals"
       />
     </SafeAreaView>
   );
@@ -980,6 +986,11 @@ const styles = StyleSheet.create({
   },
 
   // ── Timeline groups ──
+  timelineGroup: { flexDirection: 'row', gap: 10 },
+  timelineRail: { width: 10, alignItems: 'center' },
+  timelineDot: { width: 10, height: 10, borderRadius: 5, marginTop: 8 },
+  timelineConnector: { width: 2, flex: 1, backgroundColor: tc.border, marginTop: 4 },
+  timelineBody: { flex: 1, gap: 8 },
   timelineGroupHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
   timelineIconWell: {
     width: 28,
@@ -1472,6 +1483,11 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   targetField: { gap: 6, marginBottom: 12 },
+  settingsToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   targetFieldLabel: {
     fontSize: 12,
     fontWeight: '600',

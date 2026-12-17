@@ -122,7 +122,7 @@ export default function SleepHistoryScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconBtn} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
@@ -190,7 +190,7 @@ export default function SleepHistoryScreen() {
                     {e.quality ? <Text style={styles.entryQuality}>Q {e.quality}/5</Text> : null}
                   </View>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.entryDelete} onPress={() => confirmDelete(e)}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Delete entry" style={styles.entryDelete} onPress={() => confirmDelete(e)}>
                   <Ionicons name="trash-outline" size={16} color={colors.error} />
                 </TouchableOpacity>
               </View>
@@ -221,7 +221,7 @@ export default function SleepHistoryScreen() {
             <Text style={styles.fieldLabel}>Quality (1–5, optional)</Text>
             <View style={styles.qualityRow}>
               {[1, 2, 3, 4, 5].map((q) => (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Quality ${q} of 5`}
                   key={q}
                   style={[styles.qualityBtn, form.quality === String(q) && styles.qualityBtnActive]}
                   onPress={() => setForm((f) => ({ ...f, quality: f.quality === String(q) ? '' : String(q) }))}

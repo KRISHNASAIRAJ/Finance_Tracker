@@ -174,11 +174,11 @@ export default function PersonalNotesScreen() {
       <View style={styles.appBar}>
         {openFolder === null ? (
           <>
-            <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconButton} onPress={() => navigation.goBack()}>
               <Ionicons name="chevron-back" size={24} color={colors.primary} />
             </TouchableOpacity>
             <Text style={styles.logoText}>Notes</Text>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="New folder"
               style={styles.iconButton}
               onPress={() => { setRenameOf(null); setFolderNameInput(''); setFolderModal(true); }}
             >
@@ -187,14 +187,14 @@ export default function PersonalNotesScreen() {
           </>
         ) : (
           <>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close folder"
               style={styles.iconButton}
               onPress={() => { setOpenFolder(null); setSearch(''); }}
             >
               <Ionicons name="chevron-back" size={24} color={colors.primary} />
             </TouchableOpacity>
             <Text style={styles.logoText} numberOfLines={1}>{openFolder}</Text>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="New note"
               style={styles.iconButton}
               onPress={() => openEditor(null)}
               disabled={openFolder === RECENTLY_DELETED}
@@ -248,7 +248,7 @@ export default function PersonalNotesScreen() {
                 onChangeText={setSearch}
               />
               {search.length > 0 && (
-                <TouchableOpacity onPress={() => setSearch('')} hitSlop={8}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearch('')} hitSlop={8}>
                   <Ionicons name="close-circle" size={15} color={(IS_LIGHT ? 'rgba(20,19,16,0.4)' : 'rgba(255,255,255,0.4)')} />
                 </TouchableOpacity>
               )}
@@ -383,14 +383,14 @@ export default function PersonalNotesScreen() {
       <Modal visible={editorOpen} animationType="slide" onRequestClose={closeEditor}>
         <SafeAreaView style={styles.editorContainer}>
           <View style={styles.editorBar}>
-            <TouchableOpacity style={styles.iconButton} onPress={closeEditor}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close editor" style={styles.iconButton} onPress={closeEditor}>
               <Ionicons name="chevron-back" size={24} color={colors.primary} />
             </TouchableOpacity>
             <Text style={styles.editorBarTitle} numberOfLines={1}>
               {editing?.folder ?? openFolder ?? 'Notes'}
             </Text>
             {editing && !editing.deletedAt ? (
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={editing.pinned ? 'Unpin note' : 'Pin note'}
                 style={styles.iconButton}
                 onPress={() => {
                   toggleNotePinned(editing.id, user?.id);

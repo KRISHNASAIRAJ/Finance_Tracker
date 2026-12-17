@@ -130,11 +130,11 @@ export default function EditTransactionScreen() {
           {/* Header */}
           <View style={styles.formHeader}>
             <View style={styles.rowBetween}>
-              <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" onPress={() => navigation.goBack()} style={styles.backBtn}>
                 <Ionicons name="arrow-back" size={24} color={colors.primary} />
               </TouchableOpacity>
               <Text style={styles.headerTitle}>Edit Transaction</Text>
-              <TouchableOpacity onPress={handleDelete} style={styles.deleteBtn}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Delete transaction" onPress={handleDelete} style={styles.deleteBtn}>
                 <Ionicons name="trash-outline" size={22} color={colors.error} />
               </TouchableOpacity>
             </View>

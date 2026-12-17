@@ -20,6 +20,7 @@ import {
 import { Modal } from '../../../shared/components/KeyboardModal';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { mc } from '../../../shared/theme/meridian';
 import {
@@ -32,6 +33,7 @@ import {
   Screen,
   Sparkline,
 } from '../../../shared/components/meridian';
+import useReducedMotion from '../../../shared/components/meridian/useReducedMotion';
 import DrawerTrigger from '../../../shared/components/DrawerTrigger';
 import { quoteForDate, stressTechniquesForDate, PRINCIPLES, manifestationForDate, imaginationForDate } from '../../../shared/dailyContent';
 import {
@@ -58,7 +60,12 @@ import { IS_LIGHT } from '../../../shared/theme/themeMode';
 interface FinanceComment {
   comment: string;
   fetchedAt: number;
+  /** Cheap fingerprint of the finance data the note was written from. */
+  signature?: string;
 }
+
+/** Last money note survives restarts, so an update never shows the empty hint. */
+const MONEY_NOTE_KEY = 'meridian-money-note-v1';
 
 const PRINCIPLE_ICONS: Array<keyof typeof Ionicons.glyphMap> = [
   'flash-outline', 'ban-outline', 'cube-outline', 'flag-outline', 'trending-up-outline', 'hardware-chip-outline',
@@ -129,11 +136,12 @@ export default function MainHomeScreen() {
   const [cityInput, setCityInput] = useState('');
   const [cityBusy, setCityBusy] = useState(false);
   const avatarPulse = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
-    if (!refreshing) {
+    if (!refreshing || reducedMotion) {
       avatarPulse.setValue(0);
-      return;
+      return undefined;
     }
     const loop = Animated.loop(
       Animated.sequence([
@@ -153,7 +161,7 @@ export default function MainHomeScreen() {
     );
     loop.start();
     return () => loop.stop();
-  }, [refreshing, avatarPulse]);
+  }, [refreshing, avatarPulse, reducedMotion]);
 
   const today = todayKey();
   const ticked = habitsForDay(days, today);
@@ -311,6 +319,9 @@ export default function MainHomeScreen() {
     };
   };
 
+  const moneySignature = () =>
+    `${transactions.length}|${monthSpend}|${monthlyBudget}`;
+
   const fetchFinanceComment = async (force = false) => {
     if (financeLoading) return;
     const cached = (financeCommentRef as unknown as { current: FinanceComment | null }).current;
@@ -321,11 +332,14 @@ export default function MainHomeScreen() {
         body: { context: buildFinanceContext() },
       });
       if (!error && data?.comment) {
-        (financeCommentRef as unknown as { current: FinanceComment | null }).current = {
+        const note: FinanceComment = {
           comment: data.comment as string,
           fetchedAt: Date.now(),
+          signature: moneySignature(),
         };
-        setFinanceComment({ comment: data.comment as string, fetchedAt: Date.now() });
+        (financeCommentRef as unknown as { current: FinanceComment | null }).current = note;
+        setFinanceComment(note);
+        AsyncStorage.setItem(MONEY_NOTE_KEY, JSON.stringify(note)).catch(() => {});
       }
     } catch (e) {
       /* offline-friendly: keep last comment */
@@ -339,21 +353,36 @@ export default function MainHomeScreen() {
   const financeCommentRef = useRef<FinanceComment | null>(null);
   const hasFetchedOnce = useRef(false);
 
+  // Restore the last note before the first fetch resolves, so a fresh install
+  // or an update shows the previous message instead of the empty-state text.
+  useEffect(() => {
+    AsyncStorage.getItem(MONEY_NOTE_KEY)
+      .then((raw) => {
+        if (!raw) return;
+        const saved = JSON.parse(raw) as FinanceComment;
+        if (saved?.comment) {
+          financeCommentRef.current = saved;
+          setFinanceComment(saved);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   useFocusEffect(
     React.useCallback(() => {
       if (!hasFetchedOnce.current) {
         hasFetchedOnce.current = true;
-        fetchFinanceComment();
-      } else {
-        // If transactions changed since the note was generated, refresh it so
-        // the note always reflects current data (not a stale cached comment).
-        const cached = (financeCommentRef as unknown as { current: FinanceComment | null }).current;
-        if (cached && Date.now() - cached.fetchedAt > 15 * 60 * 1000) {
-          fetchFinanceComment(true);
-        } else {
-          fetchFinanceComment(); // uses the cache guard
-        }
+        fetchFinanceComment(true);
+        return;
       }
+      // Refresh automatically whenever the finance data changed (or the note
+      // is old); otherwise keep showing the previous note.
+      const cached = (financeCommentRef as unknown as { current: FinanceComment | null }).current;
+      const stale =
+        !cached ||
+        cached.signature !== moneySignature() ||
+        Date.now() - cached.fetchedAt > 6 * 3600 * 1000;
+      if (stale) fetchFinanceComment(true);
     }, [transactions])
   );
 
@@ -364,6 +393,11 @@ export default function MainHomeScreen() {
 
   useEffect(() => {
     carouselTimer.current = setInterval(() => {
+      if (reducedMotion) {
+        // Rotate the principle with no slide; the text swap is the content.
+        setPrincipleIndex((i) => (i + 1) % PRINCIPLES.length);
+        return;
+      }
       Animated.timing(carouselAnim, {
         toValue: 1,
         duration: 350,
@@ -379,7 +413,7 @@ export default function MainHomeScreen() {
     return () => {
       if (carouselTimer.current) clearInterval(carouselTimer.current);
     };
-  }, [carouselAnim]);
+  }, [carouselAnim, reducedMotion]);
 
   const greeting = (() => {
     const h = new Date().getHours();
@@ -572,7 +606,6 @@ export default function MainHomeScreen() {
           <View style={styles.quoteBody}>
             <Label>TODAY'S QUOTE</Label>
             <Text style={styles.quoteText}>{quote.text}</Text>
-            <Text style={styles.quoteSource}>— {quote.source}</Text>
           </View>
         </Card>
       </Rise>
@@ -599,7 +632,7 @@ export default function MainHomeScreen() {
         <Card tone="mint" style={styles.noteCard}>
           <View style={styles.noteHead}>
             <Label color={mc.mint} style={styles.noteLabel}>MONEY NOTE</Label>
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Refresh money note"
               onPress={() => fetchFinanceComment(true)}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               disabled={financeLoading}
@@ -617,11 +650,13 @@ export default function MainHomeScreen() {
               <View style={[styles.skeletonLine, { width: '78%' }]} />
               <View style={[styles.skeletonLine, { width: '45%' }]} />
             </View>
-          ) : (
+          ) : financeComment?.comment ? (
+            <Text style={styles.noteText}>{financeComment.comment}</Text>
+          ) : transactions.length === 0 ? (
             <Text style={styles.noteText}>
-              {financeComment?.comment ?? 'Log a few transactions and I\u2019ll comment on your spending.'}
+              {'Log a few transactions and I\u2019ll comment on your spending.'}
             </Text>
-          )}
+          ) : null}
           {monthSpend > 0 || monthlyBudget > 0 ? (
             <View style={styles.noteChips}>
               <View style={styles.noteChip}>
@@ -1001,11 +1036,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: mc.text,
     lineHeight: 22,
-    marginTop: 6,
-  },
-  quoteSource: {
-    fontSize: 12,
-    color: mc.textDim,
     marginTop: 6,
   },
   focusRow2: {

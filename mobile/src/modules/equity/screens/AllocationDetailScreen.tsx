@@ -177,7 +177,6 @@ export default function AllocationDetailScreen() {
             const pnlPct = cost > 0 ? ((pnl / cost) * 100).toFixed(1) : '0.0';
             const isProfit = pnl >= 0;
             const isMF = h.type === 'mf';
-            const isin = h.isin || h.symbol;
             const kind = h.allocation ?? (h.type === 'mf' ? 'Mutual fund' : h.type === 'etf' ? 'ETF' : 'Equity');
             const sipTag = isMF && (h.sipAmount || h.sipDay) ? ' · SIP' : '';
 
@@ -194,12 +193,17 @@ export default function AllocationDetailScreen() {
                         {isMF ? holdingDisplayName(h) : h.symbol}
                       </Text>
                       <Text style={styles.holdingSub} numberOfLines={1}>
-                        {isin} · {kind}{sipTag}
+                        {kind}{sipTag}
                       </Text>
                     </View>
-                    <View style={[styles.plPill, { backgroundColor: isProfit ? mc.mintDim : mc.redDim }]}>
-                      <Text style={[styles.plPillText, { color: isProfit ? mc.mint : mc.redSoft }]}>
-                        {isProfit ? '+' : '-'}{formatCurrency(Math.abs(pnl))} ({isProfit ? '+' : ''}{pnlPct}%)
+                    {/* Amount and % stacked on their own lines: the two can
+                        never overlap the fund name or each other. */}
+                    <View style={styles.plPillCol}>
+                      <Text style={[styles.plAmount, { color: isProfit ? mc.mint : mc.redSoft }]}>
+                        {isProfit ? '+' : '-'}{formatCurrency(Math.abs(pnl))}
+                      </Text>
+                      <Text style={[styles.plPct, { color: isProfit ? mc.mint : mc.redSoft }]}>
+                        {isProfit ? '+' : ''}{pnlPct}%
                       </Text>
                     </View>
                   </View>
@@ -316,6 +320,19 @@ const styles = StyleSheet.create({
   plPillText: {
     fontSize: 12,
     fontWeight: '600',
+  },
+  plPillCol: {
+    alignItems: 'flex-end',
+    flexShrink: 0,
+  },
+  plAmount: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  plPct: {
+    fontSize: 11,
+    fontWeight: '500',
+    marginTop: 1,
   },
   metricsRow: {
     flexDirection: 'row',

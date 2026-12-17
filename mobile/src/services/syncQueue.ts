@@ -325,6 +325,9 @@ const FIELD_ALIASES: Record<string, Record<string, string>> = {
     appliedAt: 'applied_at',
     updatedAt: 'updated_at',
   },
+  // Payloads are already snake_case (built in the finance store); the empty
+  // map still enables the camelCase drop-guard.
+  sms_capture_log: {},
   // Entities whose payloads are already snake_case row builders. Empty
   // alias maps still matter: they enable the camelCase drop-guard so a
   // future camelCase key can never leak through to PostgREST raw.

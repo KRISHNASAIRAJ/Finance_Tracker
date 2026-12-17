@@ -9,7 +9,7 @@
  * Pure and offline: no network, no AI, no SMS permission of its own.
  */
 
-export type SmsSource = 'sms' | 'notification' | 'inbox';
+export type SmsSource = 'sms' | 'notification' | 'inbox' | 'email';
 
 export type CardSmsKind =
   | 'spend'
@@ -301,7 +301,9 @@ function firstCurrencyAmount(text: string): number | null {
 const REF_PATTERNS = [
   /\bUPI\s*(?:ref(?:erence)?(?:\s*(?:no|id))?)?\s*[:#-]?\s*(\d{6,})\b(?!@)/i,
   /\bRRN\s*[:#-]?\s*(\d{6,})\b/i,
-  /\b(?:ref(?:erence)?\s*(?:no|number|id)|txn\s*(?:id|no)|transaction\s*(?:id|no))\s*[:#-]?\s*([A-Z0-9]{6,})\b/i,
+  // Banks often mask their own ref ("Q…2491" / "Q•••2491", "ref no." with a
+  // dot), so the token may contain separators between alphanumerics.
+  /\b(?:ref(?:erence)?\s*(?:no|number|id)|txn\s*(?:id|no)|transaction\s*(?:id|no))\s*[.:#-]?\s*([A-Z0-9][A-Z0-9.•*xX-]{2,}[A-Z0-9])\b/i,
 ];
 
 function extractRefId(text: string): string | null {
@@ -414,6 +416,11 @@ export function extractMerchant(text: string): string | null {
     // Boilerplate that follows the real content ("to avoid late charges",
     // "reply STOP to unsubscribe") is never a merchant.
     if (/\b(?:avoid|late\s+charges|pay\s+on\s+time|unsubscribe|reply\s+stop|view\s+bill|click|http|customer\s+care|due\s+amount)\b/i.test(name)) continue;
+    // An institution is not a merchant: "credited to your SBI Card",
+    // "received on Axis Bank" are the bank talking about itself.
+    const institution = /\b(bank|card|account|a\/c)\b/i.test(name);
+    const personal = /\b(your|my)\b/i.test(name);
+    if (institution && (personal || name.split(/\s+/).length <= 3)) continue;
     return name.toUpperCase();
   }
   return null;

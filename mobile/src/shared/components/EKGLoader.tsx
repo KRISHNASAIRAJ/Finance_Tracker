@@ -13,6 +13,7 @@ import {
 import Svg, { Path } from 'react-native-svg';
 
 import { IS_LIGHT } from '../theme/themeMode';
+import useReducedMotion from './meridian/useReducedMotion';
 
 interface EKGLoaderProps {
   size?: number;
@@ -48,11 +49,17 @@ export default function EKGLoader({ size = 120, color = IS_LIGHT ? '#FF4B1F' : '
   const pathRef = useRef<any>(null);
   const progress = useRef(new Animated.Value(0)).current;
   const [dotPos, setDotPos] = React.useState({ x: 0, y: 0 });
+  const reduced = useReducedMotion();
 
   const pathD = ekgPath(svgW, svgH);
 
   // Animate the dot along the path
   useEffect(() => {
+    if (reduced) {
+      // Static trace: park the dot mid-path instead of looping.
+      progress.setValue(0.5);
+      return undefined;
+    }
     const loop = Animated.loop(
       Animated.timing(progress, {
         toValue: 1,
@@ -63,7 +70,7 @@ export default function EKGLoader({ size = 120, color = IS_LIGHT ? '#FF4B1F' : '
     );
     loop.start();
     return () => loop.stop();
-  }, [progress]);
+  }, [progress, reduced]);
 
   // Update dot position from path progress
   useEffect(() => {

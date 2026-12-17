@@ -27,6 +27,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { mc } from '../theme/meridian';
 import { useDrawerStore } from '../useDrawerStore';
+import useReducedMotion from './meridian/useReducedMotion';
 import { RootStackParamList } from '../../navigation/RootNavigator';
 import { navigationRef, getActiveRouteNameFromRef } from '../../navigation/navigationRef';
 import { navigateToMoreScreenFromOrigin, navigateToTabScreen } from '../../navigation/deepNavigate';
@@ -158,6 +159,7 @@ export default function DrawerMenu() {
 
   const progress = useRef(new Animated.Value(0)).current;
   const dragX = useRef(new Animated.Value(0)).current;
+  const reduced = useReducedMotion();
   const isOpenRef = useRef(false);
   isOpenRef.current = isOpen;
 
@@ -179,6 +181,10 @@ export default function DrawerMenu() {
 
   const openAnim = useCallback(() => {
     dragX.setValue(0);
+    if (reduced) {
+      progress.setValue(1);
+      return;
+    }
     Animated.spring(progress, {
       toValue: 1,
       useNativeDriver: true,
@@ -186,16 +192,21 @@ export default function DrawerMenu() {
       stiffness: 200,
       mass: 0.85,
     }).start();
-  }, [progress, dragX]);
+  }, [progress, dragX, reduced]);
 
   const closeAnim = useCallback(() => {
+    if (reduced) {
+      progress.setValue(0);
+      dragX.setValue(0);
+      return;
+    }
     Animated.timing(progress, {
       toValue: 0,
       duration: 200,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start(() => dragX.setValue(0));
-  }, [progress, dragX]);
+  }, [progress, dragX, reduced]);
 
   useEffect(() => {
     if (isOpen) openAnim();
@@ -309,14 +320,6 @@ export default function DrawerMenu() {
         color: mc.violet,
         bg: mc.violetDim,
         onPress: () => go(() => navigateToMoreScreenFromOrigin('SleepTracker')),
-      },
-      {
-        id: 'occipital',
-        label: 'Occipital care',
-        icon: 'medkit-outline',
-        color: mc.mint,
-        bg: mc.mintDim,
-        onPress: () => go(() => navigateToMoreScreenFromOrigin('OccipitalCare')),
       },
       {
         id: 'diary',
@@ -496,7 +499,7 @@ export default function DrawerMenu() {
                 </Text>
               </View>
             </View>
-            <TouchableOpacity style={styles.closeBtn} onPress={close} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close menu" style={styles.closeBtn} onPress={close} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <Ionicons name="close" size={18} color={mc.textDim} />
             </TouchableOpacity>
           </View>

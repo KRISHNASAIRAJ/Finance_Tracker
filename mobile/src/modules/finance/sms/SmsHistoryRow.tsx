@@ -15,9 +15,17 @@ import { styles } from '../screens/CardSmsInboxScreen.styles';
 interface Props {
   entry: SmsInboxEntry;
   onUndo?: () => void;
+  /** Re-open an ignored capture for review. */
+  onEdit?: () => void;
 }
 
-export function SmsHistoryRow({ entry, onUndo }: Props) {
+export function SmsHistoryRow({ entry, onUndo, onEdit }: Props) {
+  const sourceIcon =
+    entry.parsed.source === 'email'
+      ? 'mail-outline'
+      : entry.parsed.source === 'notification'
+        ? 'notifications-outline'
+        : 'chatbox-outline';
   return (
     <View style={styles.row}>
       <View style={[styles.rowIcon, { backgroundColor: `${kindColor(entry)}1A` }]}>
@@ -27,13 +35,16 @@ export function SmsHistoryRow({ entry, onUndo }: Props) {
         <Text style={styles.rowTitle} numberOfLines={1}>
           {entryTitle(entry)}
         </Text>
-        <Text style={styles.rowSub} numberOfLines={1}>
-          {[
-            entry.parsed.accountLast4 ? `A/c •••• ${entry.parsed.accountLast4}` : null,
-            entry.parsed.cardLast4 ? `•••• ${entry.parsed.cardLast4}` : null,
-            formatWhen(entry.parsed.receivedAt),
-          ].filter(Boolean).join(' · ')}
-        </Text>
+        <View style={styles.rowSubWrap}>
+          <Ionicons name={sourceIcon} size={11} color={mc.textFaint} />
+          <Text style={styles.rowSub} numberOfLines={1}>
+            {[
+              entry.parsed.accountLast4 ? `A/c •••• ${entry.parsed.accountLast4}` : null,
+              entry.parsed.cardLast4 ? `•••• ${entry.parsed.cardLast4}` : null,
+              formatWhen(entry.parsed.receivedAt),
+            ].filter(Boolean).join(' · ')}
+          </Text>
+        </View>
       </View>
       <View style={styles.rowRight}>
         <Chip size="sm" color={entry.status === 'applied' ? mc.mint : mc.textFaint}>
@@ -42,6 +53,11 @@ export function SmsHistoryRow({ entry, onUndo }: Props) {
         {entry.status === 'applied' && onUndo ? (
           <PressScale onPress={onUndo}>
             <Text style={styles.undoText}>Undo</Text>
+          </PressScale>
+        ) : null}
+        {entry.status === 'ignored' && onEdit ? (
+          <PressScale onPress={onEdit}>
+            <Text style={styles.undoText}>Edit</Text>
           </PressScale>
         ) : null}
       </View>

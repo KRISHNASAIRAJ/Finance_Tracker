@@ -45,7 +45,7 @@ export default function GoalsTrackerScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
         <Text style={styles.logoText}>2026 Goals</Text>
@@ -84,7 +84,7 @@ export default function GoalsTrackerScreen() {
             onChangeText={setGoalInput}
             onSubmitEditing={handleAddGoal}
           />
-          <TouchableOpacity style={styles.addButton} onPress={handleAddGoal}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Add goal" style={styles.addButton} onPress={handleAddGoal}>
               <Ionicons name="add" size={24} color={colors.onSurface} />
           </TouchableOpacity>
         </View>
@@ -109,7 +109,7 @@ export default function GoalsTrackerScreen() {
                   {g.name}
                 </Text>
               </TouchableOpacity>
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Delete goal"
                 style={styles.deleteButton}
                 onPress={() => {
                   const doDelete = () => { deleteGoal(g.id); if (user) queueGoalSync(user.id, 'delete', g); };

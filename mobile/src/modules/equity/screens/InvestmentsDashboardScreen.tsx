@@ -48,6 +48,7 @@ import {
 } from '../store';
 import { useEquitySync, syncActionPlan } from '../hooks/useEquitySync';
 import { equityHoldingTrend } from '../holdingTrend';
+import { BACKFILL_DAILY } from '../data/portfolioHistoryBackfill';
 import { useIpoFeed } from '../../ipos/hooks/useIpoFeed';
 import { ipoStatusOf, todayIst } from '../../../services/ipoFeed';
 import { useAuth } from '../../../services/AuthProvider';
@@ -139,23 +140,37 @@ export default function InvestmentsDashboardScreen() {
   const pnlPct = totalCost > 0 ? ((totalPnL / totalCost) * 100).toFixed(1) : '0.0';
   const isPositive = totalPnL >= 0;
 
-  // ---- Overall portfolio VALUE trend from the real daily snapshots ----
-  // Snapshots store the holdings value per day (portfolio-snapshot cron), so
-  // this line shows how the portfolio value itself rose/fell — not P&L.
+  // ---- Overall portfolio VALUE trend ----
+  // Real daily snapshots (portfolio-snapshot cron) merged with the bundled
+  // backfill rebuilt from actual purchase lots and market history, so "All
+  // time" really reaches back to the first trade in 2023. A live snapshot
+  // always wins over a backfilled day with the same date.
   // Keeps dates alongside values so chart scrubbing can label each point.
+  const mergedHistory = useMemo(() => {
+    const live = snapshots.map((s) => ({
+      date: String(s.date).slice(0, 10),
+      value: s.totalValue,
+    }));
+    const firstLive = live.reduce((min, s) => (s.date < min ? s.date : min), '9999-12-31');
+    const backfill = BACKFILL_DAILY.filter(([d]) => d < firstLive).map(([d, v]) => ({
+      date: d,
+      value: v,
+    }));
+    return [...backfill, ...live].sort((a, b) => a.date.localeCompare(b.date));
+  }, [snapshots]);
+
   const trendPoints = useMemo(() => {
-    if (snapshots.length === 0) return [] as Array<{ date: string; value: number }>;
-    const sorted = [...snapshots].sort(
-      (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
-    );
-    const days = range === '1W' ? 7 : range === '1M' ? 30 : range === '3M' ? 90 : 365;
-    const cutoff = Date.now() - days * 86400000;
-    const filtered = sorted.filter((s) => new Date(s.date).getTime() >= cutoff);
+    if (mergedHistory.length === 0) return [] as Array<{ date: string; value: number }>;
+    // Ranges on the net-worth card: 1W / 1M / 6M / 1Y / ALL.
+    const days =
+      range === '1W' ? 7 : range === '1M' ? 30 : range === '6M' ? 182 : range === 'ALL' ? Infinity : 365;
+    const cutoff = days === Infinity ? 0 : Date.now() - days * 86400000;
+    const filtered = mergedHistory.filter((s) => new Date(s.date).getTime() >= cutoff);
     // A range with fewer than 2 points still shows the full history so the
     // chart is never blank; the chips stay visible so the range can change.
-    const picked = filtered.length > 1 ? filtered : sorted;
-    return picked.map((s) => ({ date: s.date, value: s.totalValue / 100 }));
-  }, [snapshots, range]);
+    const picked = filtered.length > 1 ? filtered : mergedHistory;
+    return picked.map((s) => ({ date: s.date, value: s.value / 100 }));
+  }, [mergedHistory, range]);
   const trendSeries = useMemo(() => trendPoints.map((p) => p.value), [trendPoints]);
 
   // ---- Stock holding value trend ----
@@ -265,6 +280,38 @@ export default function InvestmentsDashboardScreen() {
     : 0;
   const firstLoan = loans[0];
 
+  // ---- Action plan as steps ----
+  // The plan is stored as plain text (bullets or paragraphs); every non-empty
+  // line is a step, `[x]` marks it done. Tapping a step rewrites the text, so
+  // the stored plan stays human-editable.
+  const planSteps = useMemo(() => {
+    if (!portfolioActionPlan) return [] as Array<{ raw: string; text: string; done: boolean }>;
+    return portfolioActionPlan
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((raw) => ({
+        raw,
+        done: /\[x\]/i.test(raw),
+        text: raw.replace(/^[-•]\s*/, '').replace(/^\[[ x]\]\s*/i, '').trim(),
+      }));
+  }, [portfolioActionPlan]);
+  const planDone = planSteps.filter((s) => s.done).length;
+
+  const togglePlanStep = (raw: string, done: boolean) => {
+    const next = (portfolioActionPlan || '')
+      .split('\n')
+      .map((line) => {
+        if (line.trim() !== raw) return line;
+        if (done) return line.replace(/\[x\]/i, '[ ]');
+        if (/\[ \]/.test(line)) return line.replace(/\[ \]/, '[x]');
+        return `- [x] ${line.replace(/^[-•]\s*/, '')}`;
+      })
+      .join('\n');
+    setPortfolioActionPlan(next);
+    if (user?.id) syncActionPlan(user.id, next).catch(() => {});
+  };
+
   return (
     <Screen
       bottomInset={120}
@@ -276,6 +323,7 @@ export default function InvestmentsDashboardScreen() {
           color={mc.white}
           storageKey="meridian-fab-wealth"
           onPress={() => navigation.navigate('AIRecommendations')}
+          accessibilityLabel="Ask AI for portfolio recommendations"
         />
       }
     >
@@ -346,7 +394,7 @@ export default function InvestmentsDashboardScreen() {
             </View>
           </View>
 
-          {snapshots.length === 0 ? (
+          {snapshots.length === 0 && BACKFILL_DAILY.length === 0 ? (
             <Text style={styles.scrubHint}>
               Portfolio value history builds up from daily snapshots
             </Text>
@@ -377,11 +425,7 @@ export default function InvestmentsDashboardScreen() {
                       {Math.round(trendPoints[trendSel].value).toLocaleString('en-IN')} portfolio
                       value
                     </Text>
-                  ) : (
-                    <Text style={styles.scrubHint}>
-                      Tap the chart to see portfolio value on a date
-                    </Text>
-                  )}
+                  ) : null}
                 </>
               ) : (
                 <Text style={styles.scrubHint}>
@@ -391,7 +435,7 @@ export default function InvestmentsDashboardScreen() {
               {/* Chips stay visible even when the range is empty, so there is
                   always a way back — an empty window can never trap the user. */}
               <RangeChips
-                options={['1W', '1M', '3M', '1Y']}
+                options={['1W', '1M', '6M', '1Y', 'ALL']}
                 value={range}
                 onChange={(v) => {
                   setRange(v);
@@ -630,7 +674,7 @@ export default function InvestmentsDashboardScreen() {
                 return (
                   <PressScale
                     key={h.id}
-                    onPress={() => navigation.navigate('AddEditHolding', { holdingId: h.id })}
+                    onPress={() => navigation.navigate('HoldingDetail', { holdingId: h.id })}
                     scale={0.99}
                     style={[styles.holdingRow, idx > 0 && styles.holdingDivider]}
                   >
@@ -811,12 +855,37 @@ export default function InvestmentsDashboardScreen() {
                 </PressScale>
               </View>
             </View>
-          ) : portfolioActionPlan ? (
-            <PressScale onPress={handleStartEditPlan} scale={0.99}>
-              <Text style={styles.planContent} numberOfLines={12}>
-                {portfolioActionPlan}
-              </Text>
-            </PressScale>
+          ) : planSteps.length > 0 ? (
+            <View style={styles.planSteps}>
+              <View style={styles.planProgressRow}>
+                <Text style={styles.planProgressText}>
+                  {planDone}/{planSteps.length} done
+                </Text>
+                <PressScale onPress={handleStartEditPlan} scale={0.95}>
+                  <Text style={styles.planEditLink}>Edit</Text>
+                </PressScale>
+              </View>
+              {planSteps.map((step) => (
+                <TouchableOpacity
+                  key={step.raw}
+                  style={styles.planStepRow}
+                  onPress={() => togglePlanStep(step.raw, step.done)}
+                  activeOpacity={0.7}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: step.done }}
+                  accessibilityLabel={step.text}
+                >
+                  <Ionicons
+                    name={step.done ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={16}
+                    color={step.done ? mc.mint : mc.textFaint}
+                  />
+                  <Text style={[styles.planStepText, step.done && styles.planStepDone]} numberOfLines={3}>
+                    {step.text}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           ) : (
             <PressScale onPress={handleStartEditPlan} scale={0.98}>
               <View style={styles.planEmptyState}>
@@ -1264,6 +1333,42 @@ const styles = StyleSheet.create({
     color: mc.text,
     lineHeight: 20,
     marginTop: 10,
+  },
+  planSteps: {
+    marginTop: 10,
+    gap: 4,
+  },
+  planProgressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  planProgressText: {
+    fontSize: 11,
+    color: mc.textDim,
+    letterSpacing: 0.4,
+  },
+  planEditLink: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: mc.redSoft,
+  },
+  planStepRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 9,
+    paddingVertical: 7,
+  },
+  planStepText: {
+    flex: 1,
+    fontSize: 13,
+    color: mc.text,
+    lineHeight: 19,
+  },
+  planStepDone: {
+    color: mc.textDim,
+    textDecorationLine: 'line-through',
   },
   planEmptyState: {
     flexDirection: 'row',

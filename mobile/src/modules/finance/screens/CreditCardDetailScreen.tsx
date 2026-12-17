@@ -31,7 +31,7 @@ import {
   TopBar,
 } from '../../../shared/components/meridian';
 import {
-  effectiveBillAmount,
+  cardBillNumbers,
   useFinanceStore,
   applyDueCardEmis,
   cardEmiCurrentStatement,
@@ -64,6 +64,8 @@ export default function CreditCardDetailScreen() {
   const [paymentInput, setPaymentInput] = useState('');
   const [showEditAmountModal, setShowEditAmountModal] = useState(false);
   const [editAmountInput, setEditAmountInput] = useState('');
+  const [editDueDate, setEditDueDate] = useState(new Date());
+  const [showEditDuePicker, setShowEditDuePicker] = useState(false);
   const [showPointsModal, setShowPointsModal] = useState(false);
   const [pointsInput, setPointsInput] = useState('');
   const [showEmiModal, setShowEmiModal] = useState(false);
@@ -137,8 +139,11 @@ export default function CreditCardDetailScreen() {
   // bill even before the bank posts it; a charge after it rolls into the
   // coming statement.
   const emiPendingThisStatement = cardEmiCurrentStatement(card);
-  const billAmount = effectiveBillAmount(card) + emiPendingThisStatement;
-  const paidAmount = card.paidAmount ?? 0;
+  // Bill / paid / left come from one reconciled helper, so LEFT always agrees
+  // with the outstanding shown at the top of the screen.
+  const billNumbers = cardBillNumbers(card);
+  const billAmount = billNumbers.bill + emiPendingThisStatement;
+  const paidAmount = billNumbers.paid;
   const billLeft = Math.max(0, billAmount - paidAmount);
   const paidFraction = billAmount > 0 ? clamp01(paidAmount / billAmount) : 0;
 
@@ -327,6 +332,7 @@ export default function CreditCardDetailScreen() {
             <TouchableOpacity
               onPress={() => {
                 setEditAmountInput((card.balance / 100).toString());
+                setEditDueDate(new Date(card.dueDate));
                 setShowEditAmountModal(true);
               }}
               activeOpacity={0.8}
@@ -660,6 +666,25 @@ export default function CreditCardDetailScreen() {
                 autoFocus
               />
             </View>
+            <View style={styles.inputGroup}>
+              <Text style={styles.settingsInputLabel}>DUE DATE</Text>
+              <TouchableOpacity
+                style={styles.settingsTextInput}
+                onPress={() => setShowEditDuePicker(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Change due date"
+              >
+                <Text style={{ color: mc.text, fontSize: 15 }}>
+                  {editDueDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <CalendarPicker
+              visible={showEditDuePicker}
+              selected={editDueDate}
+              onSelect={(d) => { setEditDueDate(d); setShowEditDuePicker(false); }}
+              onClose={() => setShowEditDuePicker(false)}
+            />
             <View style={styles.sheetButtons}>
               <TouchableOpacity style={[styles.sheetBtn, styles.sheetBtnCancel]} onPress={() => setShowEditAmountModal(false)}>
                 <Text style={styles.sheetBtnCancelText}>Cancel</Text>
@@ -669,7 +694,11 @@ export default function CreditCardDetailScreen() {
                 onPress={() => {
                   const amount = Math.round(parseFloat(editAmountInput) * 100);
                   if (isNaN(amount) || amount < 0) { alert('Enter a valid amount'); return; }
-                  editCard(cardId, { balance: amount, currentOutstanding: amount }, user?.id);
+                  editCard(
+                    cardId,
+                    { balance: amount, currentOutstanding: amount, dueDate: editDueDate.toISOString() },
+                    user?.id,
+                  );
                   setShowEditAmountModal(false);
                 }}
               >
@@ -735,7 +764,7 @@ export default function CreditCardDetailScreen() {
           <View style={styles.sheet}>
             <Text style={styles.sheetTitle}>Pay bill</Text>
             <Text style={styles.sheetSub}>
-              Total bill: {formatDecimal(effectiveBillAmount(card))} · Already paid: {formatDecimal(card.paidAmount ?? 0)}
+              Total bill: {formatDecimal(billNumbers.bill)} · Already paid: {formatDecimal(billNumbers.paid)}
             </Text>
             <View style={styles.inputGroup}>
               <Text style={styles.settingsInputLabel}>PAYMENT AMOUNT (₹)</Text>

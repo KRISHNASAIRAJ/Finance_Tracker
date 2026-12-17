@@ -204,7 +204,7 @@ export default function MealAISuggestionsScreen() {
             maxLength={500}
             onSubmitEditing={handleSend}
           />
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Send"
             style={[styles.sendBtn, (!input.trim() || loading) && { opacity: 0.3 }]}
             onPress={handleSend}
             disabled={!input.trim() || loading}

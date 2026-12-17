@@ -14,6 +14,10 @@ import {
   type RawCardSms,
 } from './sms/cardSms';
 import { applySmsMerchantHint, type SheetKind } from './sms/smsLearning';
+import { asMilkDelivery, isSidsFarmDelivery, milkDeliveryDate, SIDS_FARM_MERCHANT } from './sms/milkDelivery';
+import { isHpPayFuelPayment } from './sms/hpFuel';
+import { smsIdentity } from './sms/smsIdentity';
+import { learnedCategory } from './categoryLearning';
 import {
   isTransactionOtp,
   makeOtpQuestion,
@@ -33,6 +37,30 @@ export function effectiveBillAmount(
   if ((card.billAmount ?? 0) > 0) return card.billAmount as number;
   if ((card.currentOutstanding ?? 0) > 0) return card.currentOutstanding as number;
   return card.balance ?? 0;
+}
+
+/**
+ * The three numbers of the bill card, kept consistent with the (authoritative)
+ * outstanding: a payment lowers the outstanding, so when the outstanding is
+ * below the statement bill the difference IS what has been paid. The stored
+ * paidAmount can lag behind (a bank payment alert updates the balance only),
+ * which used to show ₹28,479 left next to a ₹30,004 outstanding.
+ */
+export function cardBillNumbers(
+  card: Pick<CreditCard, 'billAmount' | 'balance' | 'currentOutstanding' | 'paidAmount'>,
+): { bill: number; paid: number; left: number } {
+  const outstanding = Math.max(0, card.balance ?? 0);
+  const bill = effectiveBillAmount(card);
+  const storedPaid = Math.max(0, card.paidAmount ?? 0);
+  if (bill <= 0) return { bill: outstanding, paid: 0, left: outstanding };
+  if (outstanding < bill) {
+    // The outstanding is what is really left; the gap is the real payment.
+    return { bill, paid: bill - outstanding, left: outstanding };
+  }
+  // Outstanding covers the whole bill (unbilled spends, fees…): the stored
+  // paid amount is the only source for the statement view.
+  const paid = Math.min(storedPaid, bill);
+  return { bill, paid, left: bill - paid };
 }
 
 /**
@@ -315,8 +343,8 @@ function shareRupees(paise: number): string {
 
 /**
  * Build the per-person share text: one `NOTE -> amount DUE DATE` line per
- * entry (oldest first), then TOTAL, then — only when cashback was deducted —
- * a CASHBACK line stating it is not included in the total. Pure.
+ * entry (oldest first), then — only when cashback was deducted — a CASHBACK
+ * line stating it is not included in the total, then TOTAL last. Pure.
  */
 export function buildLentGroupShareMessage(items: readonly Receivable[]): string {
   const sorted = [...items].sort(
@@ -346,11 +374,12 @@ export function buildLentGroupShareMessage(items: readonly Receivable[]): string
     (sum, item) => sum + ((item.amount || 0) - (item.paidAmount || 0)),
     0,
   );
-  let text = `${lines.join('\n')}\n\nTOTAL ${shareRupees(total)}`;
+  let text = lines.join('\n');
   const cashback = groupCashbackPaise(sorted);
   if (cashback > 0) {
-    text += `\nCASHBACK ${shareRupees(cashback)} (NOT INCLUDED IN TOTAL)`;
+    text += `\n\nCASHBACK ${shareRupees(cashback)} (NOT INCLUDED IN TOTAL)`;
   }
+  text += `\n\nTOTAL ${shareRupees(total)}`;
   return text;
 }
 
@@ -554,6 +583,11 @@ export interface SmsInboxEntry {
     receivableId?: string;
     previousReceivablePaidAmount?: number;
     previousReceivableStatus?: Receivable['status'];
+    /** Wallet the milk subscription was taken from (exact undo). */
+    walletId?: string;
+    previousWalletAmount?: number;
+    /** Fuel fill logged from this message (HP Pay review). */
+    fuelFillId?: string;
   };
   note?: string;
 }
@@ -569,6 +603,15 @@ export interface SmsEntryPatch {
   eventDate?: string;
   /** Settle this lent entry with the received amount (money coming back). */
   receivableId?: string;
+  /**
+   * Settle a whole person (oldest due first) instead of one entry: the same
+   * maths as Receive on the Lent / Borrowed screen.
+   */
+  settlePerson?: string;
+  /** Bank account a card payment left (its balance is reduced too). */
+  payFromAccountId?: string;
+  /** A credit that isn't from a person: add it to this account instead. */
+  creditAccountId?: string;
 }
 
 /** What applying one message would do to a card. */
@@ -779,6 +822,16 @@ interface FinanceState {
   wallets: Wallet[];
   /** Captured bank/card SMS, already parsed and privacy-scrubbed. */
   smsInbox: SmsInboxEntry[];
+  /**
+   * Identities (see smsIdentity) of messages already applied or ignored.
+   * Persisted and mirrored to the cloud, so a message recovered after an
+   * update/reinstall can never be deducted a second time.
+   */
+  smsAppliedLedger: string[];
+  /** Record one identity in the ledger (idempotent, capped). */
+  rememberSmsIdentity: (parsed: ParsedCardSms) => void;
+  /** Union identities pulled from the cloud into the ledger. */
+  mergeSmsLedger: (identities: string[]) => void;
   /** OTPs that may need a "did the payment go through?" answer. */
   otpQuestions: OtpQuestion[];
   /** The user's corrections, keyed by the message's number-free template. */
@@ -867,7 +920,16 @@ interface FinanceState {
   ) => number;
   /** Apply one inbox entry to its card (with optional user corrections). */
   applySmsEntry: (id: string, patch?: SmsEntryPatch, userId?: string) => void;
+  /**
+   * Sid's Farm delivery: log the milk expense (₹66, PhonePe by default) or
+   * link the real payment alert when one arrived around the same time.
+   */
+  applyMilkDelivery: (id: string, userId?: string) => void;
+  /** The HP Pay fuel fill was saved: close its review entry. */
+  markFuelSmsLogged: (id: string, fuelFillId: string) => void;
   ignoreSmsEntry: (id: string) => void;
+  /** Put an ignored entry back into review (a decision can be reconsidered). */
+  reopenSmsEntry: (id: string, userId?: string) => void;
   undoSmsEntry: (id: string, userId?: string) => void;
   answerOtpQuestion: (id: string, answer: OtpAnswer) => void;
 }
@@ -998,7 +1060,7 @@ export function rolledCardDueDate(
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const dueDay = new Date(due.getFullYear(), due.getMonth(), due.getDate()).getTime();
   if (dueDay >= today) return null;
-  const billLeft = Math.max(0, effectiveBillAmount(card) - (card.paidAmount ?? 0));
+  const billLeft = cardBillNumbers(card).left;
   if (billLeft > 0) return null;
   return nextCardDueDate(card.billingDay, now).toISOString();
 }
@@ -1236,6 +1298,9 @@ const financeStorage: PersistStorage<any> = {
   removeItem: (name: string) => jsonStorage.removeItem(name),
 };
 
+/** How many applied message identities are kept (years of bank messages). */
+const LEDGER_CAP = 4000;
+
 /**
  * v16 — the welcome/name/DOB/goals flow is gone. Strip its persisted keys
  * while carrying every real entity (transactions, wallets, cards…) forward.
@@ -1252,7 +1317,44 @@ export function migrateFinancePersisted(persisted: any): any {
   // v17 — SMS auto-capture (inbox + OTP follow-ups) is additive.
   if (!Array.isArray(next.smsInbox)) next.smsInbox = [];
   if (!Array.isArray(next.otpQuestions)) next.otpQuestions = [];
+  // v18 — applied-identity ledger (cloud-mirrored, blocks second deductions).
+  if (!Array.isArray(next.smsAppliedLedger)) next.smsAppliedLedger = [];
   return next;
+}
+
+/**
+ * The cloud copy of one inbox entry: redacted, and deliberately missing the
+ * things that stay on the phone — OTPs, card/account last-four and the raw
+ * body. Long digit runs in the sender/merchant are masked too.
+ */
+function smsCloudRow(entry: SmsInboxEntry, userId?: string) {
+  const mask = (v: string | null | undefined) =>
+    (v ?? '').replace(/\d{4,}/g, '••••').slice(0, 120);
+  return {
+    id: entry.id,
+    user_id: userId || null,
+    identity: smsIdentity(entry.parsed),
+    sender: mask(entry.parsed.sender),
+    kind: entry.parsed.kind,
+    amount_paise: entry.parsed.amountPaise,
+    merchant: mask(entry.parsed.merchant),
+    event_date: entry.parsed.eventDate,
+    status: entry.status,
+    source: entry.parsed.source,
+    received_at: new Date(entry.parsed.receivedAt).toISOString(),
+  };
+}
+
+/** Queue one redacted cloud-log row (never for OTP messages). */
+function enqueueSmsCloudRow(entry: SmsInboxEntry | undefined, userId?: string) {
+  if (!entry || entry.parsed.isOtp || entry.parsed.kind === 'otp') return;
+  try {
+    const { enqueue } = require('../../services/syncQueue');
+    enqueue('sms_capture_log', 'create', smsCloudRow(entry, userId)).catch((e: Error) =>
+      console.warn('[FinanceStore] sms log enqueue failed:', e.message));
+  } catch (e) {
+    console.warn('[FinanceStore] sms log unavailable:', e);
+  }
 }
 
 export const useFinanceStore = create<FinanceState>()(
@@ -1271,6 +1373,26 @@ export const useFinanceStore = create<FinanceState>()(
       wallets: [],
       smsInbox: [],
       otpQuestions: [],
+      smsAppliedLedger: [],
+      rememberSmsIdentity: (parsed) => {
+        const identity = smsIdentity(parsed);
+        if (get().smsAppliedLedger.includes(identity)) return;
+        set((s) => ({
+          smsAppliedLedger: [...s.smsAppliedLedger, identity].slice(-LEDGER_CAP),
+        }));
+      },
+      mergeSmsLedger: (identities) =>
+        set((s) => {
+          const known = new Set(s.smsAppliedLedger);
+          const added: string[] = [];
+          for (const identity of identities) {
+            if (!identity || known.has(identity)) continue;
+            known.add(identity);
+            added.push(identity);
+          }
+          if (added.length === 0) return {};
+          return { smsAppliedLedger: [...s.smsAppliedLedger, ...added].slice(-LEDGER_CAP) };
+        }),
       smsKindHints: {},
       learnSmsKind: (templateKey, kind) =>
         set((state) => ({
@@ -1790,8 +1912,8 @@ export const useFinanceStore = create<FinanceState>()(
         const card = get().cards.find((c) => c.id === id);
         if (!card) return;
 
-        const billAmt = effectiveBillAmount(card);
-        const paidAmt = (card.paidAmount ?? 0) + paymentAmount;
+        const billAmt = cardBillNumbers(card).bill;
+        const paidAmt = cardBillNumbers(card).paid + paymentAmount;
         const billLeft = Math.max(0, billAmt - paidAmt);
 
         if (billLeft <= 0) {
@@ -2039,7 +2161,7 @@ export const useFinanceStore = create<FinanceState>()(
       ingestCapturedSms: (messages, otpAnswers = [], userId) => {
         const state = get();
         const parsed = messages
-          .map((m) => applySmsMerchantHint(parseCardSms(m), state.smsMerchantHints))
+          .map((m) => asMilkDelivery(applySmsMerchantHint(parseCardSms(m), state.smsMerchantHints)))
           .sort((a, b) => a.receivedAt - b.receivedAt);
 
         // Two copies of ONE event can arrive minutes apart across channels
@@ -2047,19 +2169,38 @@ export const useFinanceStore = create<FinanceState>()(
         // Inside one channel, identical text is a real second payment unless
         // it lands at the same instant: banks send the same "₹500 credited"
         // text three times for three payments.
+        //
+        // References are normalized first: the bank masks the middle of its
+        // own ref ("Q•••2491"), so "Q2491" must still equal "Q...2491".
+        const refKey = (ref?: string | null) =>
+          (ref ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const sameRef = (a: ParsedCardSms, b: ParsedCardSms) => {
+          const ra = refKey(a.refId);
+          const rb = refKey(b.refId);
+          if (!ra || !rb) return false;
+          if (ra === rb) return true;
+          // A masked/partial ref is still the same ref when the visible tail
+          // matches ("Q2491" vs "Q2491AB12").
+          return ra.length >= 4 && rb.length >= 4 && (ra.endsWith(rb) || rb.endsWith(ra));
+        };
         const isRepeatOf = (a: ParsedCardSms, b: ParsedCardSms) => {
           // An explicit bank/UPI reference is the event's identity: the same
           // ref is one event, different refs are different events (three
           // identical ₹500 payments carry three refs), whatever the channel
           // or the time.
-          if (a.refId && b.refId) return a.refId === b.refId;
+          if (a.refId && b.refId) return sameRef(a, b);
           if (a.kind !== b.kind) return false;
           if ((a.amountPaise ?? null) !== (b.amountPaise ?? null)) return false;
           if ((a.cardLast4 ?? a.accountLast4 ?? null) !== (b.cardLast4 ?? b.accountLast4 ?? null)) {
             return false;
           }
-          if (a.eventDate !== b.eventDate) return false;
           const delta = Math.abs(a.receivedAt - b.receivedAt);
+          if (Boolean(a.refId) !== Boolean(b.refId)) {
+            // A ref-bearing alert and its companion copy (BBPS credit, issuer
+            // echo): the amount and card agree and they land within minutes.
+            return delta < 10 * 60_000;
+          }
+          if (a.eventDate !== b.eventDate) return false;
           return delta < (a.source === b.source ? 2_000 : 10 * 60_000);
         };
 
@@ -2079,9 +2220,28 @@ export const useFinanceStore = create<FinanceState>()(
         const known = state.smsInbox.map((e) => e.parsed);
         const fresh: ParsedCardSms[] = [];
         const freshEntries: SmsInboxEntry[] = [];
+        const appliedLedger = new Set(get().smsAppliedLedger);
         for (const p of parsed) {
+          // Already applied or ignored once (possibly before an APK update or
+          // a reinstall): a recovered copy must never be deducted again.
+          if (appliedLedger.has(smsIdentity(p))) continue;
           if (known.some((e) => sameBill(e, p))) continue;
-          const match = known.findIndex((e) => isRepeatOf(e, p));
+          // A message quoting the same bank ref is the SAME payment (bank +
+          // card issuer + BBPS all quote it) and never consumes the entry:
+          // three payments carry three refs and stay three events.
+          if (known.some((e) => sameRef(e, p))) continue;
+          // Otherwise match the closest copy in time and consume it, so a
+          // batch of identical messages against one entry keeps the extras.
+          let match = -1;
+          let matchDelta = Number.POSITIVE_INFINITY;
+          known.forEach((e, i) => {
+            if (!isRepeatOf(e, p)) return;
+            const delta = Math.abs(e.receivedAt - p.receivedAt);
+            if (delta < matchDelta) {
+              matchDelta = delta;
+              match = i;
+            }
+          });
           if (match >= 0) {
             known.splice(match, 1);
             continue;
@@ -2173,17 +2333,26 @@ export const useFinanceStore = create<FinanceState>()(
           if (q?.status === 'answered') get().answerOtpQuestion(ans.id, 'yes');
         }
 
-        // Confident messages apply themselves; the rest wait in the inbox.
-        // A statement/reminder is never money movement, so it never applies
-        // itself (it would otherwise create a spend for the bill amount).
+        // Confirmation first: nothing applies itself. Every capture (milk,
+        // payments, spends) waits in "To review" until the user confirms it
+        // in the sheet, where it also shows what will be applied and where.
+        // HP Pay / HPCL payments additionally wait for the fuel review
+        // (litres from the last rate).
         for (const entry of freshEntries) {
-          const kind = entry.parsed.kind;
-          if (
-            entry.parsed.confidence === 'high' &&
-            kind !== 'otp' && kind !== 'declined' && kind !== 'unknown' && kind !== 'statement'
-          ) {
-            get().applySmsEntry(entry.id, undefined, userId);
+          if (isHpPayFuelPayment(entry.parsed)) {
+            set((s) => ({
+              smsInbox: s.smsInbox.map((e) =>
+                e.id === entry.id
+                  ? { ...e, status: 'needs_review', note: 'Fuel · review litres' }
+                  : e,
+              ),
+            }));
           }
+        }
+        // Mirror this batch to the cloud log (redacted, no OTPs). Later status
+        // changes enqueue their own update for the same row.
+        for (const entry of freshEntries) {
+          enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === entry.id), userId);
         }
         return freshEntries.length;
       },
@@ -2191,6 +2360,63 @@ export const useFinanceStore = create<FinanceState>()(
       applySmsEntry: (id, patch, userId) => {
         const entry = get().smsInbox.find((e) => e.id === id);
         if (!entry || entry.status === 'applied' || entry.status === 'ignored') return;
+
+        // Another copy of this very message (same ref, other channel or an
+        // earlier install) was already applied: applying again would deduct
+        // the card twice.
+        if (get().smsAppliedLedger.includes(smsIdentity(entry.parsed))) {
+          set((s) => ({
+            smsInbox: s.smsInbox.map((e) =>
+              e.id === id ? { ...e, status: 'ignored', note: 'Already applied' } : e),
+          }));
+          enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
+          return;
+        }
+
+        // A credit that isn't from someone in the list (refund, cashback,
+        // random transfer): the money goes into the chosen bank account and
+        // stays out of the lent / borrowed ledger.
+        if (patch?.creditAccountId) {
+          const amountPaise = patch.amountPaise ?? entry.parsed.amountPaise ?? 0;
+          const acc = get().accounts.find((a) => a.id === patch.creditAccountId);
+          if (!acc || amountPaise <= 0) return;
+          const previousAccountAmount = acc.amount;
+          get().editAccountBalance(acc.id, acc.amount + amountPaise, userId);
+          set((s) => ({
+            smsInbox: s.smsInbox.map((e) =>
+              e.id === id
+                ? {
+                    ...e,
+                    status: 'applied',
+                    note: `Credited · ${acc.title}`,
+                    applied: { accountId: acc.id, previousAccountAmount },
+                  }
+                : e),
+            otpQuestions: resolveOtpDraft(s.otpQuestions, id),
+          }));
+          get().rememberSmsIdentity(entry.parsed);
+          enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
+          return;
+        }
+
+        // Money received back from someone: settle their oldest entries and
+        // keep any excess as advance credit (same as the Receive button on
+        // the Lent / Borrowed screen) instead of demanding one entry.
+        if (patch?.settlePerson) {
+          const amountPaise = patch.amountPaise ?? entry.parsed.amountPaise ?? 0;
+          if (amountPaise <= 0) return;
+          get().receiveForPerson(patch.settlePerson, 'lent', amountPaise, userId);
+          set((s) => ({
+            smsInbox: s.smsInbox.map((e) =>
+              e.id === id
+                ? { ...e, status: 'applied', note: `Settled · ${patch.settlePerson}` }
+                : e),
+            otpQuestions: resolveOtpDraft(s.otpQuestions, id),
+          }));
+          get().rememberSmsIdentity(entry.parsed);
+          enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
+          return;
+        }
 
         // Money received back from someone: settle their lent entry instead
         // of touching a card.
@@ -2216,6 +2442,8 @@ export const useFinanceStore = create<FinanceState>()(
                 : e),
             otpQuestions: resolveOtpDraft(s.otpQuestions, id),
           }));
+          get().rememberSmsIdentity(entry.parsed);
+          enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
           return;
         }
 
@@ -2241,6 +2469,7 @@ export const useFinanceStore = create<FinanceState>()(
             smsInbox: s.smsInbox.map((e) =>
               e.id === id ? { ...e, status: 'needs_review' } : e),
           }));
+          enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
           return;
         }
 
@@ -2258,6 +2487,8 @@ export const useFinanceStore = create<FinanceState>()(
                 : e),
             otpQuestions: resolveOtpDraft(s.otpQuestions, id),
           }));
+          get().rememberSmsIdentity(entry.parsed);
+          enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
           return;
         }
         if (!plan) return;
@@ -2266,21 +2497,162 @@ export const useFinanceStore = create<FinanceState>()(
         let transactionId: string | undefined;
         if (plan.transaction) transactionId = get().addTransaction(plan.transaction, userId);
         get().editCard(plan.card.id, plan.next, userId);
+        // A card payment that left a bank account moves money there too: the
+        // same payment must not stay in both ledgers.
+        let paidFrom: { accountId: string; previousAccountAmount: number } | null = null;
+        if (patch?.payFromAccountId) {
+          const acc = get().accounts.find((a) => a.id === patch.payFromAccountId);
+          if (acc) {
+            paidFrom = { accountId: acc.id, previousAccountAmount: acc.amount };
+            get().editAccountBalance(acc.id, Math.max(0, acc.amount - plan.amountPaise), userId);
+          }
+        }
         set((s) => ({
           smsInbox: s.smsInbox.map((e) =>
             e.id === id
-              ? { ...e, status: 'applied', applied: { cardId: plan.card.id, transactionId, previousCard } }
+              ? {
+                  ...e,
+                  status: 'applied',
+                  applied: {
+                    cardId: plan.card.id,
+                    transactionId,
+                    previousCard,
+                    ...(paidFrom ?? {}),
+                  },
+                }
               : e),
           // Saving (or ignoring) an OTP follow-up draft closes its question.
           otpQuestions: resolveOtpDraft(s.otpQuestions, id),
         }));
+        get().rememberSmsIdentity(entry.parsed);
+        enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
       },
 
-      ignoreSmsEntry: (id) =>
+      applyMilkDelivery: (id, userId) => {
+        const entry = get().smsInbox.find((e) => e.id === id);
+        if (!entry || entry.status === 'applied' || entry.status === 'ignored') return;
+        const amount = entry.parsed.amountPaise ?? 0;
+        if (amount <= 0) return;
+
+        // The real payment alert (PhonePe, bank or card) is the source of
+        // truth when it arrived around the same time: apply it and link the
+        // milk row instead of counting the same money twice. Already-applied
+        // alerts count too (the payment may have landed in an earlier batch).
+        const payment = get().smsInbox.find(
+          (e) =>
+            e.id !== id &&
+            e.status !== 'ignored' &&
+            e.parsed.kind !== 'otp' &&
+            !isSidsFarmDelivery(e.parsed.sender, e.parsed.redactedBody) &&
+            e.parsed.amountPaise === amount &&
+            Math.abs(e.parsed.receivedAt - entry.parsed.receivedAt) <= 20 * 60_000,
+        );
+        if (payment) {
+          if (payment.status !== 'applied') get().applySmsEntry(payment.id, undefined, userId);
+          const appliedPayment = get().smsInbox.find((e) => e.id === payment.id);
+          if (appliedPayment?.status === 'applied') {
+            // The payment is the money movement; label its transaction as
+            // milk so the spend reads correctly everywhere.
+            const linkedTx = appliedPayment.applied?.transactionId;
+            if (linkedTx) {
+              const category = learnedCategory('milk', get().transactions) ?? 'Grocery';
+              get().editTransaction(linkedTx, { category, notes: `Milk · ${SIDS_FARM_MERCHANT}` }, userId);
+            }
+            set((s) => ({
+              smsInbox: s.smsInbox.map((e) =>
+                e.id === id
+                  ? {
+                      ...e,
+                      status: 'applied',
+                      note: `Linked · ${appliedPayment.parsed.issuer ?? appliedPayment.parsed.merchant ?? 'payment'}`,
+                    }
+                  : e),
+            }));
+            get().rememberSmsIdentity(entry.parsed);
+            enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
+            return;
+          }
+        }
+
+        // No payment alert arrived: log the milk expense and take it from the
+        // PhonePe balance (the usual source), keeping the old balance so the
+        // undo is exact.
+        const category = learnedCategory('milk', get().transactions) ?? 'Grocery';
+        // The delivery date in the message is the spend date; the receipt
+        // time is only the fallback.
+        const deliveryDate = milkDeliveryDate(entry.parsed.redactedBody);
+        const transactionId = get().addTransaction(
+          {
+            type: 'expense',
+            amount,
+            currency: 'INR',
+            date: deliveryDate
+              ? new Date(`${deliveryDate}T12:00:00`).toISOString()
+              : new Date(entry.parsed.receivedAt).toISOString(),
+            category,
+            notes: `Milk · ${SIDS_FARM_MERCHANT}`,
+            source: 'manual',
+            paymentMode: 'upi',
+          },
+          userId,
+        );
+        const wallet = get().wallets.find((w) => w.id === 'phonepe');
+        if (wallet) get().setWalletAmount('phonepe', wallet.amount - amount, userId);
+        set((s) => ({
+          smsInbox: s.smsInbox.map((e) =>
+            e.id === id
+              ? {
+                  ...e,
+                  status: 'applied',
+                  applied: {
+                    transactionId,
+                    walletId: wallet?.id,
+                    previousWalletAmount: wallet?.amount,
+                  },
+                }
+              : e),
+        }));
+        get().rememberSmsIdentity(entry.parsed);
+        enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
+      },
+
+      markFuelSmsLogged: (id, fuelFillId) => {
+        set((s) => ({
+          smsInbox: s.smsInbox.map((e) =>
+            e.id === id
+              ? { ...e, status: 'applied', note: 'Logged as fuel fill', applied: { fuelFillId } }
+              : e,
+          ),
+        }));
+        const entry = get().smsInbox.find((e) => e.id === id);
+        if (entry) get().rememberSmsIdentity(entry.parsed);
+        enqueueSmsCloudRow(entry);
+      },
+
+      ignoreSmsEntry: (id) => {
         set((s) => ({
           smsInbox: s.smsInbox.map((e) => (e.id === id ? { ...e, status: 'ignored' } : e)),
           otpQuestions: resolveOtpDraft(s.otpQuestions, id),
-        })),
+        }));
+        const entry = get().smsInbox.find((e) => e.id === id);
+        if (entry) get().rememberSmsIdentity(entry.parsed);
+        enqueueSmsCloudRow(entry);
+      },
+
+      reopenSmsEntry: (id, userId) => {
+        const entry = get().smsInbox.find((e) => e.id === id);
+        if (!entry) return;
+        // The decision is being reconsidered: drop the ledger mark too,
+        // otherwise applying it later would be blocked as "already applied".
+        const identity = smsIdentity(entry.parsed);
+        set((s) => ({
+          smsAppliedLedger: s.smsAppliedLedger.filter((i) => i !== identity),
+          smsInbox: s.smsInbox.map((e) =>
+            e.id === id ? { ...e, status: 'needs_review', note: undefined } : e,
+          ),
+        }));
+        enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
+      },
 
       undoSmsEntry: (id, userId) => {
         const entry = get().smsInbox.find((e) => e.id === id);
@@ -2304,10 +2676,14 @@ export const useFinanceStore = create<FinanceState>()(
             userId,
           );
         }
+        if (entry.applied.walletId && entry.applied.previousWalletAmount != null) {
+          get().setWalletAmount(entry.applied.walletId, entry.applied.previousWalletAmount, userId);
+        }
         set((s) => ({
           smsInbox: s.smsInbox.map((e) =>
             e.id === id ? { ...e, status: 'ignored', applied: undefined, note: 'Undone' } : e),
         }));
+        enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
       },
 
       answerOtpQuestion: (id, answer) => {

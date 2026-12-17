@@ -94,6 +94,14 @@ export default function OffersScreen() {
     setModalVisible(true);
   };
 
+  /** One-tap expiry: month end, +30 days, +90 days. */
+  const quickExpiry = (kind: 'month' | '30' | '90') => {
+    const d = new Date();
+    if (kind === 'month') d.setMonth(d.getMonth() + 1, 0);
+    else d.setDate(d.getDate() + Number(kind));
+    setExpiresOn(new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().split('T')[0]);
+  };
+
   const handleSave = () => {
     if (!title.trim()) {
       Alert.alert('Missing title', 'Please enter the offer name.');
@@ -193,7 +201,7 @@ export default function OffersScreen() {
         </TouchableOpacity>
 
         <View style={styles.cardActions}>
-          <TouchableOpacity onPress={() => confirmDelete(offer)} style={{ padding: 4 }}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Delete offer" onPress={() => confirmDelete(offer)} style={{ padding: 4 }}>
             <Ionicons name="trash-outline" size={16} color={colors.error} />
           </TouchableOpacity>
         </View>
@@ -205,11 +213,11 @@ export default function OffersScreen() {
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle={IS_LIGHT ? "dark-content" : "light-content"} backgroundColor={colors.background} />
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
         <Text style={styles.logoText}>Offers</Text>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Add offer"
           style={styles.fabSmall}
           onPress={() => {
             resetForm();
@@ -277,6 +285,23 @@ export default function OffersScreen() {
                   </Text>
                 </TouchableOpacity>
               </View>
+            </View>
+            <View style={styles.quickDateRow}>
+              {([
+                ['Month end', 'month'],
+                ['+30 days', '30'],
+                ['+90 days', '90'],
+              ] as Array<[string, 'month' | '30' | '90']>).map(([label, kind]) => (
+                <TouchableOpacity
+                  key={kind}
+                  style={styles.quickDateChip}
+                  onPress={() => quickExpiry(kind)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Set expiry ${label}`}
+                >
+                  <Text style={styles.quickDateText}>{label}</Text>
+                </TouchableOpacity>
+              ))}
             </View>
 
             <View style={styles.inputGroup}>
@@ -619,6 +644,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 10,
     marginTop: 6,
+  },
+  quickDateRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: -4,
+  },
+  quickDateChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  quickDateText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.onSurfaceVariant,
   },
   submitButton: {
     flex: 2,

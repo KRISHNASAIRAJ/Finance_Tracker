@@ -125,11 +125,11 @@ export default function DailyReportScreen() {
       <StatusBar barStyle={IS_LIGHT ? "dark-content" : "light-content"} backgroundColor={colors.background} />
       {/* AppBar */}
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
         <Text style={styles.logoText}>Daily Report</Text>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Generate report"
           style={styles.iconButton}
           onPress={handleGenerate}
           disabled={generating || loading}

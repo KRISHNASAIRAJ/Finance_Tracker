@@ -38,6 +38,7 @@ import {
   type ClockMode,
   type ClockPeriod,
 } from './clockMath';
+import useReducedMotion from './meridian/useReducedMotion';
 
 interface ClockFaceProps {
   /** The hour in 24h. */
@@ -82,6 +83,7 @@ export default function ClockFace({
   // --- the hands (animated) ------------------------------------------------
   const hourAnim = useRef(new Animated.Value(angleForHours(hour12))).current;
   const minuteAnim = useRef(new Animated.Value(angleForMinutes(minute))).current;
+  const reduced = useReducedMotion();
   const hourRef = useRef(angleForHours(hour12));
   const minuteRef = useRef(angleForMinutes(minute));
 
@@ -94,22 +96,30 @@ export default function ClockFace({
       hourRef.current
     );
     hourRef.current = targetHour;
-    Animated.timing(hourAnim, {
-      toValue: targetHour,
-      duration: 180,
-      easing: Easing.out(Easing.quad),
-      useNativeDriver: true,
-    }).start();
+    if (reduced) {
+      hourAnim.setValue(targetHour);
+    } else {
+      Animated.timing(hourAnim, {
+        toValue: targetHour,
+        duration: 180,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }).start();
+    }
 
     const targetMinute = nearestEquivalent(angleForMinutes(minute), minuteRef.current);
     minuteRef.current = targetMinute;
-    Animated.timing(minuteAnim, {
-      toValue: targetMinute,
-      duration: 180,
-      easing: Easing.out(Easing.quad),
-      useNativeDriver: true,
-    }).start();
-  }, [hour12, minute, mode, hourAnim, minuteAnim]);
+    if (reduced) {
+      minuteAnim.setValue(targetMinute);
+    } else {
+      Animated.timing(minuteAnim, {
+        toValue: targetMinute,
+        duration: 180,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [hour12, minute, mode, hourAnim, minuteAnim, reduced]);
 
   // --- the drag ------------------------------------------------------------
   const modeRef = useRef(mode);

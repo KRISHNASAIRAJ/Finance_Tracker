@@ -54,6 +54,10 @@ export interface BuyListItem {
   link: string;
   notes: string;
   completed: boolean;
+  /** ISO timestamp of creation (newest = highest priority by default). */
+  createdAt?: string;
+  /** Manual order; lower shows first. Long-press arrange overrides recency. */
+  position?: number;
 }
 
 export interface GroceryItem {
@@ -104,6 +108,8 @@ function listRow(userId: string | null | undefined, item: BuyOrGrocery): Record<
   if (item.notes !== undefined) row.notes = item.notes;
   if (item.completed !== undefined) row.completed = item.completed;
   if (item.quantity !== undefined) row.quantity = item.quantity;
+  if (item.createdAt !== undefined) row.created_at = item.createdAt;
+  if (item.position !== undefined) row.position = item.position;
   row.updated_at = new Date().toISOString();
   return row;
 }
@@ -189,6 +195,10 @@ interface PersonalState extends PersonalSyncMeta {
   updateBuyItem: (id: string, item: Partial<BuyListItem>, userId?: string) => void;
   deleteBuyItem: (id: string, userId?: string) => void;
   toggleBuyItem: (id: string, userId?: string) => void;
+  /** Put a deleted item back exactly as it was (undo toast). */
+  restoreBuyItem: (item: BuyListItem, userId?: string) => void;
+  /** Persist a manual order (long-press arrange). First id shows first. */
+  reorderBuyItems: (orderedIds: string[], userId?: string) => void;
   addGroceryItem: (item: Omit<GroceryItem, 'id' | 'completed'>, userId?: string) => string;
   updateGroceryItem: (id: string, item: Partial<GroceryItem>, userId?: string) => void;
   deleteGroceryItem: (id: string, userId?: string) => void;
@@ -361,7 +371,18 @@ export const usePersonalStore = create<PersonalState>()(
       // --- BUY LIST ---
       addBuyItem: (item, userId) => {
         const id = genId();
-        const newItem: BuyListItem = { ...item, id, completed: false };
+        // Newest first by default: a new item outranks everything pending.
+        const minPos = get().buyListItems.reduce(
+          (min, i) => (i.position !== undefined && i.position < min ? i.position : min),
+          0,
+        );
+        const newItem: BuyListItem = {
+          ...item,
+          id,
+          completed: false,
+          createdAt: new Date().toISOString(),
+          position: minPos - 1,
+        };
         set((state) => ({ buyListItems: [newItem, ...state.buyListItems] }));
         enqueueSync('buy_list_items', 'create', listRow(userId, newItem));
         return id;
@@ -387,6 +408,26 @@ export const usePersonalStore = create<PersonalState>()(
         }));
         const updated = get().buyListItems.find((i) => i.id === id);
         if (updated) enqueueSync('buy_list_items', 'create', listRow(userId, updated));
+      },
+      restoreBuyItem: (item, userId) => {
+        set((state) =>
+          state.buyListItems.some((i) => i.id === item.id)
+            ? state
+            : { buyListItems: [item, ...state.buyListItems] },
+        );
+        enqueueSync('buy_list_items', 'create', listRow(userId, item));
+      },
+      reorderBuyItems: (orderedIds, userId) => {
+        const rank = new Map(orderedIds.map((id, index) => [id, index]));
+        set((state) => ({
+          buyListItems: state.buyListItems.map((i) =>
+            rank.has(i.id) ? { ...i, position: rank.get(i.id) } : i,
+          ),
+        }));
+        for (const id of orderedIds) {
+          const item = get().buyListItems.find((i) => i.id === id);
+          if (item) enqueueSync('buy_list_items', 'create', listRow(userId, item));
+        }
       },
       // --- GROCERY LIST ---
       addGroceryItem: (item, userId) => {

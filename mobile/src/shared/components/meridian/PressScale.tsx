@@ -31,6 +31,7 @@ interface PressScaleProps {
   hitSlop?: number | { top?: number; bottom?: number; left?: number; right?: number };
   accessibilityLabel?: string;
   accessibilityRole?: 'button' | 'link' | 'none' | 'checkbox' | 'radio' | 'switch' | 'tab' | 'image' | 'text';
+  accessibilityState?: { disabled?: boolean; selected?: boolean; checked?: boolean | 'mixed'; busy?: boolean; expanded?: boolean };
   testID?: string;
 }
 
@@ -46,6 +47,7 @@ export default function PressScale({
   hitSlop,
   accessibilityLabel,
   accessibilityRole = 'button',
+  accessibilityState,
   testID,
 }: PressScaleProps) {
   const anim = useRef(new Animated.Value(1)).current;
@@ -72,6 +74,7 @@ export default function PressScale({
       hitSlop={hitSlop}
       accessibilityLabel={accessibilityLabel}
       accessibilityRole={accessibilityRole}
+      accessibilityState={accessibilityState}
       testID={testID}
       style={wrapStyle}
     >

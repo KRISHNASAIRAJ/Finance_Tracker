@@ -26,6 +26,7 @@ import {
   ShieldCheck,
   PiggyBank,
   Wrench,
+  Coins,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -69,6 +70,7 @@ export const INCOME_CATEGORIES: Category[] = [
   { name: 'Salary', icon: PiggyBank, color: '#4DA3FF' },
   { name: 'Freelance', icon: Briefcase, color: '#FF4D66' },
   { name: 'Investment', icon: TrendingUp, color: '#4DA3FF' },
+  { name: 'Cashback', icon: Coins, color: '#3EE6B0' },
   { name: 'Others', icon: MoreHorizontal, color: '#9B8CFF' },
 ]
 

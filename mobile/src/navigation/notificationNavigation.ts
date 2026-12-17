@@ -150,6 +150,15 @@ export function navigationStateForNotificationData(
     return taskId ? taskDetailNavigationState(taskId) : tasksDashboardNavigationState();
   }
 
+  if (screen === 'CardSmsInbox') {
+    // Captured SMS/email notification: the entry id opens its review row.
+    const entryId = typeof data.entryId === 'string' && data.entryId ? data.entryId : undefined;
+    return tabStackNavigationState('FinanceTab', [
+      { name: 'FinanceHome' },
+      { name: 'CardSmsInbox', ...(entryId ? { params: { entryId } } : {}) },
+    ]);
+  }
+
   if (screen === 'CreditCardDetail') {
     const cardId = typeof data.cardId === 'string' && data.cardId ? data.cardId : null;
     return cardId

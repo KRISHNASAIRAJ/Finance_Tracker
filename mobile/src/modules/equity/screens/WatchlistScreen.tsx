@@ -72,11 +72,11 @@ export default function WatchlistScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
         <Text style={styles.logoText}>Watchlist</Text>
-        <TouchableOpacity style={styles.iconButton} onPress={() => void refresh()} disabled={refreshing}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Refresh prices" style={styles.iconButton} onPress={() => void refresh()} disabled={refreshing}>
           {refreshing ? (
             <ActivityIndicator size="small" color={colors.primary} />
           ) : (

@@ -45,6 +45,7 @@ beforeEach(() => {
     receivables: [],
     receiveLog: [],
     smsInbox: [],
+    smsAppliedLedger: [],
     otpQuestions: [],
     smsKindHints: {},
   });

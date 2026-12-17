@@ -19,6 +19,9 @@ object SmsCaptureSpool {
     private const val KEY_EVENTS = "events"
     private const val KEY_OTPS = "pending_otps"
     private const val KEY_ANSWERS = "otp_answers"
+    /** Last handled message identities: dedupes across drains and rescans. */
+    private const val KEY_SEEN = "seen_events"
+    private const val MAX_SEEN = 800
     private const val MAX_EVENTS = 300
     private const val MAX_OTP_AGE_MS = 24 * 60 * 60 * 1000L
     private const val DEDUPE_WINDOW_MS = 5 * 60 * 1000L
@@ -56,6 +59,15 @@ object SmsCaptureSpool {
         isOtp: Boolean,
     ): String? {
         val p = prefs(context)
+        // Persistent identity ledger: a message already handled in an earlier
+        // drain (or before an APK update) must never be spooled again. The
+        // spool itself is empty after a drain, so this is what keeps a rescan
+        // of the SMS inbox from re-detecting old messages.
+        val seenKey = "$sender|$receivedAt|${body.hashCode()}"
+        val seen = readArray(p, KEY_SEEN)
+        for (i in 0 until seen.length()) {
+            if (seen.optString(i) == seenKey) return null
+        }
         val events = readArray(p, KEY_EVENTS)
         for (i in 0 until events.length()) {
             val e = events.optJSONObject(i) ?: continue
@@ -77,7 +89,9 @@ object SmsCaptureSpool {
         event.put("otp", isOtp)
         events.put(event)
         while (events.length() > MAX_EVENTS) events.remove(0)
-        p.edit().putString(KEY_EVENTS, events.toString()).apply()
+        seen.put(seenKey)
+        while (seen.length() > MAX_SEEN) seen.remove(0)
+        p.edit().putString(KEY_EVENTS, events.toString()).putString(KEY_SEEN, seen.toString()).apply()
         return id
     }
 

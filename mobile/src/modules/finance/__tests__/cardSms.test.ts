@@ -222,6 +222,20 @@ describe('cardSms — payee and amount edges', () => {
     expect(p.kind).toBe('spend');
     expect(p.amountPaise).toBe(120000);
   });
+
+  it('never reports the bank itself as the merchant', () => {
+    // Regression: "credited to your SBI Card" became the merchant text.
+    const p = parseCardSms(
+      raw('We have received payment of Rs.500.00 via BBPS & the same has been credited to your SBI Card.'),
+      NOW,
+    );
+    expect(p.merchant).toBeNull();
+    const q = parseCardSms(
+      raw('Bill payment of INR 500.00 for SBI Card and ref no. Q1232491 was received on Axis Bank.'),
+      NOW,
+    );
+    expect(q.merchant).toBeNull();
+  });
 });
 
 describe('cardSms — reference identity', () => {

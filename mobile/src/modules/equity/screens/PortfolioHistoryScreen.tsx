@@ -23,6 +23,7 @@ import { spacing, rounded } from '../../../shared/theme/spacing';
 import { useInvestmentsStore } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { deleteCloudSnapshot } from '../hooks/useEquitySync';
+import { BACKFILL_DAILY } from '../data/portfolioHistoryBackfill';
 import { InvestmentsStackParamList } from '../../../navigation/RootNavigator';
 import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
@@ -60,7 +61,7 @@ export default function PortfolioHistoryScreen() {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.appBar}>
-          <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconButton} onPress={() => navigation.goBack()}>
             <Ionicons name="arrow-back" size={24} color={colors.primary} />
           </TouchableOpacity>
           <Text style={styles.logoText}>Portfolio History</Text>
@@ -125,6 +126,51 @@ export default function PortfolioHistoryScreen() {
 
   const [selectedIndex, setSelectedIndex] = useState(points.length - 1);
 
+  // ---- Daily P&L from the first trade to today ----
+  // The merged history (backfill + live snapshots) makes the day-over-day
+  // change real for the whole span, not just since the snapshot cron started.
+  const mergedDays = React.useMemo(() => {
+    const live = snapshots.map((s) => ({ date: String(s.date).slice(0, 10), value: s.totalValue }));
+    const firstLive = live.reduce((min, s) => (s.date < min ? s.date : min), '9999-12-31');
+    const backfill = BACKFILL_DAILY.filter(([d]) => d < firstLive).map(([d, v]) => ({ date: d, value: v }));
+    return [...backfill, ...live].sort((a, b) => a.date.localeCompare(b.date));
+  }, [snapshots]);
+
+  const pnlSeries = React.useMemo(
+    () =>
+      mergedDays.slice(1).map((d, i) => ({
+        date: d.date,
+        value: d.value - mergedDays[i].value,
+      })),
+    [mergedDays],
+  );
+
+  const pnlChart = React.useMemo(() => {
+    if (pnlSeries.length < 2) return null;
+    // ~240 sampled points keep the SVG light on a 1,000+ day series.
+    const stride = Math.max(1, Math.ceil(pnlSeries.length / 240));
+    const sample = pnlSeries.filter((_, i) => i % stride === 0 || i === pnlSeries.length - 1);
+    const padX = 16;
+    const padY = 18;
+    const vals = sample.map((p) => p.value);
+    const maxV = Math.max(...vals, 1);
+    const minV = Math.min(...vals, -1);
+    const range = maxV - minV || 1;
+    const x = (i: number) => padX + (i / (sample.length - 1)) * (CHART_W - 2 * padX);
+    const y = (v: number) => padY + (CHART_H - 2 * padY) * (1 - (v - minV) / range);
+    const path = vals.map((v, i) => `${i === 0 ? 'M' : 'L'} ${x(i)} ${y(v)}`).join(' ');
+    return { path, zeroY: y(0), maxV, minV };
+  }, [pnlSeries]);
+
+  const bestDay = pnlSeries.reduce(
+    (best, p) => (p.value > best.value ? p : best),
+    pnlSeries[0] ?? { date: '', value: 0 },
+  );
+  const worstDay = pnlSeries.reduce(
+    (worst, p) => (p.value < worst.value ? p : worst),
+    pnlSeries[0] ?? { date: '', value: 0 },
+  );
+
   const ALLOC_COLORS: Record<string, string> = {
     Equity: (IS_LIGHT ? '#FF4B1F' : '#9BA5FF'),
     'Mutual Funds': (IS_LIGHT ? 'rgba(20,19,16,0.7)' : 'rgba(255,255,255,0.7)'),
@@ -137,7 +183,7 @@ export default function PortfolioHistoryScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
         <Text style={styles.logoText}>Portfolio History</Text>
@@ -182,6 +228,32 @@ export default function PortfolioHistoryScreen() {
             </Svg>
           </View>
         )}
+
+        {/* Daily P&L since the first trade */}
+        {pnlChart && pnlSeries.length > 1 ? (
+          <View style={styles.chartCard}>
+            <Text style={styles.chartTitle}>DAILY P&L · SINCE FIRST TRADE</Text>
+            <Svg width="100%" height={CHART_H} viewBox={`0 0 ${CHART_W} ${CHART_H}`}>
+              <Line
+                x1="0"
+                y1={pnlChart.zeroY}
+                x2={CHART_W}
+                y2={pnlChart.zeroY}
+                stroke={colors.border}
+                strokeWidth="1"
+              />
+              <Path d={pnlChart.path} stroke={colors.stable} strokeWidth="1.6" fill="none" />
+            </Svg>
+            <View style={styles.pnlLegend}>
+              <Text style={[styles.pnlLegendText, { color: colors.success }]}>
+                Best +{formatCurrency(bestDay.value)} · {bestDay.date}
+              </Text>
+              <Text style={[styles.pnlLegendText, { color: colors.error }]}>
+                Worst −{formatCurrency(Math.abs(worstDay.value))} · {worstDay.date}
+              </Text>
+            </View>
+          </View>
+        ) : null}
 
         {/* Date Points — newest first, same order as the "View All" screen */}
         <View style={styles.chartCard}>
@@ -393,5 +465,15 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: colors.primary,
+  },
+  pnlLegend: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginTop: 8,
+  },
+  pnlLegendText: {
+    fontSize: 11,
+    color: colors.onSurfaceVariant,
   },
 });

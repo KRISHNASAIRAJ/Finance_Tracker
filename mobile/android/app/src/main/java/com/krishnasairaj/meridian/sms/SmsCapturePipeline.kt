@@ -1,9 +1,14 @@
 package com.krishnasairaj.meridian.sms
 
 import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 
 /**
  * Privacy scrubbing and routing shared by the SMS receiver and the
@@ -53,6 +58,29 @@ object SmsCapturePipeline {
         """\b(spent|debited|credited|payment|purchase|txn|transaction|statement|total amount due|minimum due|withdrawn|used|charged|refund|reversed|declined|available limit|available bal|avl limit|avl bal)\b""",
         RegexOption.IGNORE_CASE,
     )
+    private val MILK_FARM = Regex("""\bsid'?s\s*farm\b""", RegexOption.IGNORE_CASE)
+    private val SIG_AMOUNT = Regex("""(?:Rs\.?|INR|₹)\s*([\d,]+(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
+    private val SIG_REF = Regex(
+        """\b(?:ref(?:erence)?(?:\s*(?:no|number|id))?|txn(?:\s*id)?|rrn|utr)\b[^A-Za-z0-9]{0,4}([A-Z0-9][A-Z0-9.•*xX-]{2,}[A-Z0-9])""",
+        RegexOption.IGNORE_CASE,
+    )
+    private const val CHANNEL_ID = "sms-capture-review"
+
+    /**
+     * One notification per PAYMENT, not per message: bank, card issuer and
+     * BBPS each send their own SMS about the same payment, so they share a
+     * signature and update one notification in place instead of stacking.
+     */
+    fun paymentSignature(text: String): String? {
+        val amount = SIG_AMOUNT.find(text)?.groupValues?.get(1)?.replace(",", "") ?: return null
+        val ref = SIG_REF.find(text)?.groupValues?.get(1)
+            ?.uppercase()?.filter { it.isLetterOrDigit() }?.takeLast(6)
+        return if (ref.isNullOrBlank()) "amt:$amount" else "amt:$amount|ref:$ref"
+    }
+
+    /** A Sid's Farm delivery: the merchant app has no bank sender id. */
+    fun isMilkDelivery(sender: String, text: String): Boolean =
+        MILK_FARM.containsMatchIn(sender) || MILK_FARM.containsMatchIn(text)
 
     fun isOtp(text: String): Boolean =
         OTP_WORD.containsMatchIn(text) && OTP_PATTERNS.any { it.containsMatchIn(text) }
@@ -111,8 +139,9 @@ object SmsCapturePipeline {
      */
     fun handle(context: Context, sender: String, body: String, receivedAt: Long, source: String) {
         if (body.isBlank()) return
-        if (!isBankMessage(sender, body)) return
-        val otp = isOtp(body)
+        val milk = isMilkDelivery(sender, body)
+        if (!milk && !isBankMessage(sender, body)) return
+        val otp = !milk && isOtp(body)
         val last4 = extractLast4(body)
         // The last four digits are not a secret and keep the OTP question
         // tied to the right card; they are re-attached after masking.
@@ -122,6 +151,9 @@ object SmsCapturePipeline {
         val id = SmsCaptureSpool.appendEvent(
             context, sender, redacted, receivedAt, source, otp,
         ) ?: return
+        // Tell the user something was captured; tapping opens that exact
+        // review entry. OTPs stay quiet (the bank's own OTP alert covers them).
+        if (!otp) notifyCaptured(context, id, redacted, milk)
         if (otp) {
             if (isTransactionOtp(body)) {
                 SmsCaptureSpool.addPendingOtp(context, id, sender, last4, receivedAt)
@@ -134,6 +166,55 @@ object SmsCapturePipeline {
 
     private fun isTransactionOtp(text: String): Boolean =
         !(LOGIN_WORD.containsMatchIn(text) && !TXN_WORD.containsMatchIn(text))
+
+    /**
+     * One notification per captured message, deep-linking to its review row
+     * (`meridian://sms-inbox?entry=<id>`). The body is the already-redacted
+     * text, kept private on the lock screen.
+     */
+    private fun notifyCaptured(context: Context, id: String, text: String, milk: Boolean) {
+        try {
+            val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                mgr.getNotificationChannel(CHANNEL_ID) == null
+            ) {
+                mgr.createNotificationChannel(
+                    NotificationChannel(CHANNEL_ID, "Captured messages", NotificationManager.IMPORTANCE_DEFAULT),
+                )
+            }
+            val open = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
+            open.data = Uri.parse("meridian://sms-inbox?entry=$id")
+            open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            // Same payment → same notification slot (updated, never stacked).
+            val slot = (paymentSignature(text) ?: "entry:$id").hashCode() and 0x7fffffff
+            val content = PendingIntent.getActivity(
+                context, slot, open,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val title = when {
+                milk -> "Milk delivery detected"
+                text.contains("HPCL", true) || text.contains("HP Pay", true) -> "Fuel payment detected"
+                else -> "Bank message detected"
+            }
+            @Suppress("DEPRECATION")
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(context, CHANNEL_ID)
+            } else {
+                Notification.Builder(context)
+            }
+            builder
+                .setSmallIcon(context.applicationInfo.icon)
+                .setContentTitle(title)
+                .setContentText(text.take(120))
+                .setStyle(Notification.BigTextStyle().bigText(text.take(300)))
+                .setContentIntent(content)
+                .setAutoCancel(true)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+            mgr.notify(slot, builder.build())
+        } catch (_: Exception) {
+            // Notifications are best-effort; capture never depends on them.
+        }
+    }
 
     private fun scheduleOtpCheck(context: Context, id: String, at: Long) {
         try {

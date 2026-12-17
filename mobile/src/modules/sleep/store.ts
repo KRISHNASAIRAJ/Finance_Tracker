@@ -10,6 +10,7 @@ import { DEFAULT_SLEEP_MOTION_CONFIG, type SleepMotionConfig } from './sleepMoti
 import type { WakeUp } from './sleepInference';
 import { dedupeEntries, findSameNight } from './sleepNights';
 import { tombstoneDeletedNightRange } from './deletedNights';
+import { applySleepHabitTicks } from './sleepHabitAutomation';
 
 export interface SleepEntry {
   id: string;
@@ -194,6 +195,9 @@ export const useSleepStore = create<SleepState>()(
           updated_at: new Date().toISOString(),
         });
         refreshWidget();
+        // A logged night earns the sleep habits (6h+ / bed by 11) for its
+        // wake-up day; manual untick afterwards always wins.
+        applySleepHabitTicks(full, userId);
         return id;
       },
 
@@ -221,6 +225,9 @@ export const useSleepStore = create<SleepState>()(
         });
         // The rating / times of a night also live on the home-screen widget.
         refreshWidget();
+        // Edited times may now earn (or no longer earn) the sleep habits;
+        // applySleepHabitTicks only ever adds, never removes.
+        applySleepHabitTicks(merged, userId);
       },
 
       deleteEntry: (id, userId) => {

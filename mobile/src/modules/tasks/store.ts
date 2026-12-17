@@ -115,6 +115,45 @@ export function dedupeRecurringOccurrences(tasks: Task[]): { tasks: Task[]; drop
   return { tasks: tasks.filter((t) => keep.has(t)), droppedIds };
 }
 
+/**
+ * Collapse rows that share an id. A double-merge race (initial sync and a
+ * realtime pull both setting state from stale snapshots) can leave the SAME
+ * row twice in the persisted array; the first copy wins because both copies
+ * describe the same row.
+ */
+export function dedupeTasksById(tasks: Task[]): Task[] {
+  const seen = new Set<string>();
+  const out: Task[] = [];
+  for (const t of tasks) {
+    if (seen.has(t.id)) continue;
+    seen.add(t.id);
+    out.push(t);
+  }
+  return out;
+}
+
+/**
+ * Initial-sync merge: local wins, cloud rows are only added when their id is
+ * unknown locally and has no pending local op. Add-only on purpose —
+ * local-only tasks may be brand-new offline rows that have not been pushed
+ * yet, so this merge must never drop them (the later pull reconciles).
+ */
+export function mergeInitialCloudTasks(
+  local: Task[],
+  remote: Task[],
+  pendingIds: Set<string>,
+): Task[] {
+  const byId = new Map<string, Task>();
+  for (const t of local) {
+    if (!byId.has(t.id)) byId.set(t.id, t);
+  }
+  for (const r of remote) {
+    if (byId.has(r.id) || pendingIds.has(`tasks|${r.id}`)) continue;
+    byId.set(r.id, r);
+  }
+  return Array.from(byId.values());
+}
+
 function makeTaskPayload(id: string, userId: string | undefined | null, name: string, description: string | undefined | null, priority: string, dueDate: string, isCompleted: boolean, subtasks: Subtask[], recurrence: string, completedAt: string | null = null) {
   return {
     id, user_id: userId || null, title: name,
@@ -279,6 +318,16 @@ export const useTasksStore = create<TasksState>()(
     {
       name: 'meridian-tasks-storage',
       storage: createJSONStorage(() => AsyncStorage),
+      // Heal duplicate rows persisted by older double-merge races: collapse by
+      // id on every rehydration so a stored array can never render twice.
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<TasksState>;
+        return {
+          ...current,
+          ...p,
+          tasks: dedupeTasksById((p.tasks ?? current.tasks) as Task[]),
+        };
+      },
     }
   )
 );

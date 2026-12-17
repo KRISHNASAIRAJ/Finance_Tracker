@@ -85,6 +85,7 @@ const resolved = (id: string): SmsInboxEntry => ({
 beforeEach(() => {
   useFinanceStore.setState({
     smsInbox: [],
+    smsAppliedLedger: [],
     otpQuestions: [],
     smsKindHints: {},
     smsMerchantHints: {},
@@ -127,5 +128,29 @@ describe('SMS ingestion', () => {
     useFinanceStore.getState().ingestCapturedSms([raw('m1', SPEND, AT, 'AX-SBICRD-S')], [], 'u1');
     const entry = useFinanceStore.getState().smsInbox.find((e) => e.parsed.id === 'm1');
     expect(entry!.parsed.merchant).toBe('Panipuri');
+  });
+
+  it('collapses the several messages one bill payment produces into one entry', () => {
+    // Reported: two ₹500 bill payments showed FOUR review entries because the
+    // bank, the card issuer and BBPS each send their own message.
+    const axis = (tail: string) =>
+      `Axis Bank Bill payment of INR 500.00 for SBI Card and ref no. Q...${tail} was received on 17-12-26.`;
+    const sbi = (tail: string) =>
+      `Bill payment of INR 500.00 for SBI Card and ref no. Q...${tail} was received on Axis Bank.`;
+    const bbps =
+      'We have received payment of Rs.500.00 via BBPS & the same has been credited to your SBI Card.';
+    useFinanceStore.getState().ingestCapturedSms(
+      [
+        raw('p1-a', axis('2491'), AT, 'AX-AXISBK-S'),
+        raw('p1-b', sbi('2491'), AT + 20_000, 'AX-SBICRD-S'),
+        raw('p1-c', bbps, AT + 40_000, 'AX-SBICRD-S'),
+        raw('p2-a', axis('6202'), AT + 60_000, 'AX-AXISBK-S'),
+        raw('p2-b', sbi('6202'), AT + 80_000, 'AX-SBICRD-S'),
+        raw('p2-c', bbps, AT + 100_000, 'AX-SBICRD-S'),
+      ],
+      [],
+      'u1',
+    );
+    expect(useFinanceStore.getState().smsInbox).toHaveLength(2);
   });
 });

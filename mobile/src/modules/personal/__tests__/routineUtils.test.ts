@@ -80,6 +80,11 @@ describe('canMarkPurchased', () => {
     expect(canMarkPurchased(item({ status: 'Low stock', reminderDate: '2027-01-12' }), TODAY)).toBe(true);
     expect(canMarkPurchased(item({ status: 'Need to buy', reminderDate: null }), TODAY)).toBe(true);
   });
+
+  it('stays available for a Using item with no reminder', () => {
+    // Regression: days === null used to hide the action forever.
+    expect(canMarkPurchased(item({ status: 'Using', reminderDate: null }), TODAY)).toBe(true);
+  });
 });
 
 describe('share text', () => {

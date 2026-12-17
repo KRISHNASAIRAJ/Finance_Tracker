@@ -23,7 +23,7 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 
-import { mc, mr } from '../../../shared/theme/meridian';
+import { alpha, mc } from '../../../shared/theme/meridian';
 import {
   Card,
   EmptyState,
@@ -35,6 +35,7 @@ import {
 import { useFinanceStore } from '../store';
 import { useGarageStore } from '../../garage/store';
 import ExpandableTransactionCard from '../../../shared/components/ExpandableTransactionCard';
+import CategoryIcon from '../../../shared/CategoryIcon';
 import { useAuth } from '../../../services/AuthProvider';
 import { FinanceStackParamList } from '../../../navigation/RootNavigator';
 import { navigateToTabScreen } from '../../../navigation/deepNavigate';
@@ -239,7 +240,7 @@ export default function AllTransactionsScreen() {
             autoCorrect={false}
           />
           {query.length > 0 ? (
-            <TouchableOpacity onPress={() => setQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <Ionicons name="close-circle" size={17} color={mc.textGhost} />
             </TouchableOpacity>
           ) : null}
@@ -260,11 +261,24 @@ export default function AllTransactionsScreen() {
               key={cat}
               onPress={() => setActiveCategory(active ? 'All' : cat)}
               scale={0.96}
-              style={[styles.filterChip, active && styles.filterChipActive]}
             >
-              <Text style={[styles.filterChipText, active && styles.filterChipTextActive]} numberOfLines={1}>
-                {cat}
-              </Text>
+              <View style={[styles.filterChip, active && styles.filterChipActive]}>
+                {cat === 'All' ? (
+                  <Ionicons name="apps" size={12} color={active ? mc.redSoft : mc.textDim} />
+                ) : (
+                  <CategoryIcon
+                    category={cat}
+                    size={12}
+                    color={active ? mc.redSoft : mc.textDim}
+                  />
+                )}
+                <Text
+                  style={[styles.filterChipText, active && styles.filterChipTextActive]}
+                  numberOfLines={1}
+                >
+                  {cat}
+                </Text>
+              </View>
             </PressScale>
           );
         })}
@@ -312,7 +326,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: mc.raised,
+    backgroundColor: mc.glass,
+    borderWidth: 1,
+    borderColor: mc.glassBorder,
     borderRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 11,
@@ -333,16 +349,21 @@ const styles = StyleSheet.create({
   filterChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: mr.chip,
-    backgroundColor: mc.raised,
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: mc.glassBorder,
+    backgroundColor: mc.glass,
   },
   filterChipActive: {
     backgroundColor: mc.redDim,
+    borderColor: alpha(mc.red, 0.32),
   },
   filterChipText: {
-    fontSize: 13,
+    fontSize: 12,
+    fontWeight: '500',
     color: mc.textDim,
   },
   filterChipTextActive: {
@@ -403,7 +424,8 @@ const styles = StyleSheet.create({
   groupTotal: {
     fontSize: 12,
     fontWeight: '500',
-    color: mc.textDim,
+    color: mc.textFaint,
+    fontVariant: ['tabular-nums'],
   },
   groupCard: {
     paddingVertical: 4,
@@ -419,7 +441,9 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: mc.card,
+    backgroundColor: mc.glass,
+    borderWidth: 1,
+    borderColor: mc.glassBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },

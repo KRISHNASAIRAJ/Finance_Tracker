@@ -112,12 +112,12 @@ describe('cashback totals', () => {
 });
 
 describe('buildLentGroupShareMessage', () => {
-  it('adds the CASHBACK line under TOTAL when cashback was deducted', () => {
+  it('puts the CASHBACK line above TOTAL when cashback was deducted', () => {
     const text = buildLentGroupShareMessage([
       rec({ id: 'a', note: 'CARD', amount: 95000, cashback: 5000 }),
     ]);
     expect(text).toBe(
-      'CARD -> 950 DECEMBER 20TH\n\nTOTAL 950\nCASHBACK 50 (NOT INCLUDED IN TOTAL)',
+      'CARD -> 950 DECEMBER 20TH\n\nCASHBACK 50 (NOT INCLUDED IN TOTAL)\n\nTOTAL 950',
     );
   });
 
@@ -131,8 +131,8 @@ describe('buildLentGroupShareMessage', () => {
     expect(lines[1]).toContain('B ->');
     expect(text).toContain('TOTAL 2,850');
     expect(text).toContain('CASHBACK 150 (NOT INCLUDED IN TOTAL)');
-    // Cashback line comes after the total line.
-    expect(text.indexOf('TOTAL')).toBeLessThan(text.indexOf('CASHBACK'));
+    // Cashback line comes before the total line.
+    expect(text.indexOf('CASHBACK')).toBeLessThan(text.indexOf('TOTAL'));
   });
 
   it('keeps the legacy format when no cashback was deducted', () => {
@@ -154,7 +154,8 @@ describe('buildLentGroupShareMessage', () => {
       rec({ id: 'a', amount: 95000, cashback: 5000 }),
     ]);
     const without = buildLentGroupShareMessage([rec({ id: 'a', amount: 95000 })]);
-    expect(withCashback.split('\n\n')[1].split('\n')[0]).toBe(without.split('\n\n')[1]);
+    const totalLine = (t: string) => t.split('\n').find((l) => l.startsWith('TOTAL'));
+    expect(totalLine(withCashback)).toBe(totalLine(without));
   });
 });
 

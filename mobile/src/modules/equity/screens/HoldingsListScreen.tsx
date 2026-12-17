@@ -61,7 +61,7 @@ export default function HoldingsListScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
         <Text style={styles.logoText}>
@@ -75,7 +75,7 @@ export default function HoldingsListScreen() {
           >
             <Ionicons name="star-outline" size={22} color={colors.primary} />
           </TouchableOpacity>
-          <TouchableOpacity onPress={() => navigation.navigate('AddEditHolding', {})}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Add holding" onPress={() => navigation.navigate('AddEditHolding', {})}>
             <Ionicons name="add-circle" size={24} color={colors.primary} />
           </TouchableOpacity>
         </View>
@@ -127,7 +127,7 @@ export default function HoldingsListScreen() {
                 <TouchableOpacity
                   key={h.id}
                   style={styles.holdingRow}
-                  onPress={() => navigation.navigate('AddEditHolding', { holdingId: h.id })}
+                  onPress={() => navigation.navigate('HoldingDetail', { holdingId: h.id })}
                 >
                   <HoldingLogo symbol={h.symbol} name={h.name} type={h.type} amc={h.amc} size={36} />
                   <View style={styles.holdingLeft}>

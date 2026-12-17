@@ -107,14 +107,14 @@ export default function PillReminderScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={styles.appBarLabel}>health</Text>
           <Text style={styles.appBarTitle}>Pill Reminder</Text>
         </View>
-        <TouchableOpacity style={styles.iconButton} onPress={openAdd}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Add medicine" style={styles.iconButton} onPress={openAdd}>
           <Ionicons name="add-circle-outline" size={26} color={colors.primary} />
         </TouchableOpacity>
       </View>
@@ -144,14 +144,14 @@ export default function PillReminderScreen() {
                 <Text style={styles.medName}>{med.name}</Text>
                 {med.dosage ? <Text style={styles.medDosage}>{med.dosage}</Text> : null}
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => toggleActive(med)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={med.active ? 'Turn reminders off' : 'Turn reminders on'} onPress={() => toggleActive(med)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                 <Ionicons
                   name={med.active ? 'notifications' : 'notifications-off-outline'}
                   size={20}
                   color={med.active ? colors.primary : colors.onSurfaceVariant}
                 />
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => confirmDelete(med)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Delete medicine" onPress={() => confirmDelete(med)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                 <Ionicons name="trash-outline" size={19} color={colors.error} />
               </TouchableOpacity>
             </View>

@@ -44,8 +44,13 @@ class SmsCaptureModule(private val reactContext: ReactApplicationContext) :
 
     /**
      * Safety net for messages missed while the process was stopped: read the
-     * SMS inbox since the last scan and run each one through the same
-     * pipeline. The spool and the JS inbox both dedupe, so a re-read is safe.
+     * SMS inbox and run each one through the same pipeline.
+     *
+     * Two overlapping windows, not just a cursor: everything after the last
+     * seen _id, PLUS the last seven days again. An APK update (or an uninstall
+     * that clears app data) must recover messages that were never reviewed;
+     * the spool's persistent seen-ledger and the JS inbox dedupe make the
+     * re-read idempotent, so nothing is detected (or deducted) twice.
      */
     @ReactMethod
     fun scanInbox(promise: Promise) {
@@ -59,14 +64,13 @@ class SmsCaptureModule(private val reactContext: ReactApplicationContext) :
             val prefs = reactContext.getSharedPreferences("meridian_sms_capture", 0)
             // An _id cursor, not a date cursor: a message delayed by the
             // carrier keeps an OLD timestamp but still gets a NEW inbox id,
-            // so a date filter could skip it forever. First run reads 24h.
+            // so a date filter alone could skip it forever.
             val lastId = prefs.getLong("last_inbox_id", 0L)
-            val firstRunSince =
-                if (lastId == 0L) System.currentTimeMillis() - 24L * 60 * 60 * 1000 else 0L
-            val selection = if (firstRunSince > 0) "_id > ? AND date > ?" else "_id > ?"
+            val lookbackSince = System.currentTimeMillis() - LOOKBACK_MS
+            val selection = if (lastId > 0L) "_id > ? OR date > ?" else "date > ?"
             val selectionArgs =
-                if (firstRunSince > 0) arrayOf(lastId.toString(), firstRunSince.toString())
-                else arrayOf(lastId.toString())
+                if (lastId > 0L) arrayOf(lastId.toString(), lookbackSince.toString())
+                else arrayOf(lookbackSince.toString())
             var count = 0
             var maxId = lastId
             val cursor = reactContext.contentResolver.query(
@@ -81,7 +85,7 @@ class SmsCaptureModule(private val reactContext: ReactApplicationContext) :
                 val address = c.getColumnIndex("address")
                 val body = c.getColumnIndex("body")
                 val date = c.getColumnIndex("date")
-                while (c.moveToNext() && count < 200) {
+                while (c.moveToNext() && count < MAX_SCAN) {
                     val rowId = if (id >= 0) c.getLong(id) else 0L
                     if (rowId > maxId) maxId = rowId
                     val sender = if (address >= 0) c.getString(address) ?: "" else ""
@@ -131,6 +135,13 @@ class SmsCaptureModule(private val reactContext: ReactApplicationContext) :
     private fun hasSmsPermission(): Boolean =
         reactContext.checkSelfPermission(Manifest.permission.RECEIVE_SMS) ==
             PackageManager.PERMISSION_GRANTED
+
+    private companion object {
+        /** Re-read window on every scan, independent of the _id cursor. */
+        const val LOOKBACK_MS = 7L * 24 * 60 * 60 * 1000
+        /** Messages handled per scan (the rest are picked up next time). */
+        const val MAX_SCAN = 500
+    }
 
     private fun hasNotificationAccess(): Boolean {
         val enabled = Settings.Secure.getString(

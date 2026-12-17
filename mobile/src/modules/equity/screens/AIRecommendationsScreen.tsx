@@ -147,7 +147,7 @@ export default function AIRecommendationsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
         <View>
@@ -246,7 +246,7 @@ export default function AIRecommendationsScreen() {
             onChangeText={setInputText}
             multiline
           />
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Send"
             style={[styles.sendButton, loading && styles.sendDisabled]}
             onPress={handleSend}
             disabled={loading}

@@ -20,9 +20,11 @@ import {
   KeyboardAvoidingView,
   Platform,
   Alert,
+  Linking,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Contacts from 'expo-contacts';
 
 import { colors } from '../../../shared/theme/colors';
 import { spacing, rounded } from '../../../shared/theme/spacing';
@@ -133,6 +135,28 @@ export default function PeopleScreen() {
     ]);
   };
 
+  const pickContact = async () => {
+    try {
+      const contact = await Contacts.presentContactPickerAsync();
+      if (!contact) return;
+      const phone = contact.phoneNumbers?.[0]?.number?.replace(/[^\d+]/g, '') ?? '';
+      const name = contact.name?.trim() || form.name;
+      setForm((f) => ({ ...f, name: name || f.name, phone: phone || f.phone }));
+    } catch {
+      Alert.alert('Contacts', 'Could not open your contacts. Enter the number instead.');
+    }
+  };
+
+  const callPerson = async (phone?: string) => {
+    const number = (phone || '').trim();
+    if (!number) return;
+    try {
+      await Linking.openURL(`tel:${number}`);
+    } catch {
+      Alert.alert('Cannot call', number);
+    }
+  };
+
   const renderRow = (p: Person, highlight: boolean) => {
     const overdue = isOverdue(p.nextDueAt, now);
     const dueNow = isDue(p.nextDueAt, now);
@@ -156,18 +180,35 @@ export default function PeopleScreen() {
                 {dueNow ? (overdue ? `• ${dueLabel(p.nextDueAt, now)}` : '• Due today') : `• ${dueLabel(p.nextDueAt, now)}`}
               </Text>
             </View>
-            {p.phone ? <Text style={styles.rowSub}>{p.phone}</Text> : null}
+            <View style={styles.phoneRow}>
+              {p.phone ? (
+                <TouchableOpacity onPress={() => callPerson(p.phone)} accessibilityRole="button" accessibilityLabel={`Call ${p.name}`}>
+                  <Text style={styles.rowPhone}>{p.phone}</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
           </View>
         </TouchableOpacity>
         <View style={styles.rowActions}>
-          <TouchableOpacity
+          {p.phone ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={`Call ${p.name}`}
+              style={styles.callBtn}
+              onPress={() => callPerson(p.phone)}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="call-outline" size={15} color={colors.primary} />
+            </TouchableOpacity>
+          ) : null}
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Mark contacted"
             style={styles.doneBtn}
             onPress={() => markContacted(p.id, user?.id)}
             activeOpacity={0.8}
           >
             <Ionicons name="checkmark" size={16} color={colors.onSurface} />
           </TouchableOpacity>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Delete person"
             style={styles.deleteBtn}
             onPress={() => confirmDelete(p)}
             activeOpacity={0.8}
@@ -184,7 +225,7 @@ export default function PeopleScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconBtn} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
@@ -196,7 +237,7 @@ export default function PeopleScreen() {
             </Text>
           )}
         </View>
-        <TouchableOpacity style={styles.iconBtn} onPress={openAdd}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Add person" style={styles.iconBtn} onPress={openAdd}>
           <Ionicons name="add" size={26} color={colors.primary} />
         </TouchableOpacity>
       </View>
@@ -257,14 +298,24 @@ export default function PeopleScreen() {
             />
 
             <Text style={styles.fieldLabel}>PHONE (OPTIONAL)</Text>
-            <TextInput
-              style={styles.fieldInput}
-              value={form.phone}
-              onChangeText={(t) => setForm((f) => ({ ...f, phone: t }))}
-              placeholder="+91 …"
-              placeholderTextColor={colors.onSurfaceVariant}
-              keyboardType="phone-pad"
-            />
+            <View style={styles.phoneInputRow}>
+              <TextInput
+                style={[styles.fieldInput, { flex: 1 }]}
+                value={form.phone}
+                onChangeText={(t) => setForm((f) => ({ ...f, phone: t }))}
+                placeholder="+91 …"
+                placeholderTextColor={colors.onSurfaceVariant}
+                keyboardType="phone-pad"
+              />
+              <TouchableOpacity
+                style={styles.contactBtn}
+                onPress={pickContact}
+                accessibilityRole="button"
+                accessibilityLabel="Pick from contacts"
+              >
+                <Ionicons name="person-circle-outline" size={22} color={colors.primary} />
+              </TouchableOpacity>
+            </View>
 
             <Text style={styles.fieldLabel}>HOW OFTEN</Text>
             <View style={styles.chipRow}>
@@ -378,6 +429,18 @@ const styles = StyleSheet.create({
   rowCadence: { fontSize: 11, color: colors.primary, fontWeight: '600' },
   rowDueText: { fontSize: 11, color: colors.onSurfaceVariant },
   rowSub: { fontSize: 11, color: colors.onSurfaceVariant, marginTop: 2 },
+  phoneRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  rowPhone: { fontSize: 11, color: colors.primary, marginTop: 2, textDecorationLine: 'underline' },
+  callBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.primaryContainer,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  phoneInputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  contactBtn: { padding: 6 },
   rowActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   doneBtn: {
     width: 32,

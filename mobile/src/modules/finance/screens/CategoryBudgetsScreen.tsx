@@ -88,11 +88,11 @@ export default function CategoryBudgetsScreen() {
     <SafeAreaView style={styles.container}>
       {/* AppBar */}
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
         <Text style={styles.logoText}>Category Limits</Text>
-        <TouchableOpacity style={styles.iconButton} onPress={openAdd}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Add budget" style={styles.iconButton} onPress={openAdd}>
           <Ionicons name="add" size={26} color={colors.primary} />
         </TouchableOpacity>
       </View>
@@ -154,7 +154,7 @@ export default function CategoryBudgetsScreen() {
                     </View>
                   </View>
                   <View style={styles.itemRight}>
-                    <TouchableOpacity
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Delete budget"
                       style={styles.deleteButton}
                       onPress={() => deleteCategoryBudget(budget.category, user?.id)}
                       activeOpacity={0.8}

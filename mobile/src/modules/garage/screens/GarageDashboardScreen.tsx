@@ -21,10 +21,10 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { mc, mr } from '../../../shared/theme/meridian';
 import {
-  BarChart,
   Card,
   IconTile,
   Label,
+  LineChart,
   PressScale,
   ProgressBar,
   Rise,
@@ -317,16 +317,16 @@ export default function GarageDashboardScreen() {
 
           {chartData.length > 1 ? (
             <>
-              <BarChart
-                data={chartData.map((v, i) => ({
-                  value: v,
-                  color: i === chartData.length - 1 ? mc.red : mc.barDim,
-                }))}
+              <LineChart
+                data={chartData}
                 width={300}
                 height={104}
+                color={mc.red}
+                area
                 reference={chartAverage}
                 referenceColor={mc.sky}
-                onSelect={(i) => setSelectedPointIndex(i)}
+                referenceLabel={`avg ${chartAverage.toFixed(1)}`}
+                onSelectPoint={(i) => setSelectedPointIndex(i)}
                 selectedIndex={activeIndex}
                 style={styles.chart}
               />

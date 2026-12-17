@@ -2,7 +2,7 @@
  * notificationService — Central notification scheduling for tasks, finance goals, meals, and vehicles.
  */
 import { Platform, PermissionsAndroid } from 'react-native';
-import { effectiveBillAmount, useFinanceStore } from '../modules/finance/store';
+import { effectiveBillAmount, cardBillNumbers, useFinanceStore } from '../modules/finance/store';
 import { useTasksStore } from '../modules/tasks/store';
 import { useMealStore } from '../modules/meals/store';
 import { useGarageStore } from '../modules/garage/store';
@@ -26,6 +26,10 @@ export const MEDICATION_ACTION_REMIND_30 = 'medication_remind_30';
 export const TASK_CATEGORY = 'task-reminder';
 export const TASK_ACTION_COMPLETE = 'task_complete';
 export const TASK_ACTION_SNOOZE = 'task_snooze_30';
+
+/** Notification category + action for the keep-in-touch digest. */
+export const PEOPLE_CATEGORY = 'people-catchup';
+export const PEOPLE_ACTION_CALL = 'people_call';
 
 interface MealSlot { slot: string; hour: number; minute: number; label: string }
 
@@ -429,6 +433,11 @@ async function setupChannels() {
       await Notifications.setNotificationCategoryAsync(TASK_CATEGORY, [
         { identifier: TASK_ACTION_COMPLETE, buttonTitle: 'Mark as complete', options: { opensAppToForeground: false } },
         { identifier: TASK_ACTION_SNOOZE, buttonTitle: 'Snooze 30 min', options: { opensAppToForeground: false } },
+      ]);
+      // Keep in touch: expanding the digest offers a Call button for the
+      // person it names (armed only when exactly one due person has a phone).
+      await Notifications.setNotificationCategoryAsync(PEOPLE_CATEGORY, [
+        { identifier: PEOPLE_ACTION_CALL, buttonTitle: 'Call' },
       ]);
     }
     channelsCreated = true;
@@ -841,10 +850,10 @@ export async function refreshIpoReminders(): Promise<void> {
 
   try {
     const { useIpoStore } = require('../modules/ipos/store');
-    const { feed, decisions } = useIpoStore.getState();
+    const { feed, decisions, market } = useIpoStore.getState();
     const now = new Date();
     for (const ipo of feed) {
-      for (const plan of planIpoReminders(ipo, decisions[ipo.id], now)) {
+      for (const plan of planIpoReminders(ipo, decisions[ipo.id], now, market?.[ipo.id])) {
         await scheduleLocal(
           plan.title,
           plan.body,
@@ -869,7 +878,7 @@ export async function schedulePeopleDigest(): Promise<void> {
   if (!ensureInit() || !Notifications) return;
   try {
     const { usePeopleStore } = require('../modules/people/store');
-    const due = (usePeopleStore.getState().getDue?.(new Date()) || []) as Array<{ name: string }>;
+    const due = (usePeopleStore.getState().getDue?.(new Date()) || []) as Array<{ name: string; phone?: string }>;
 
     // Cancel the previous digest (today's or tomorrow's). During a rebuild
     // the reconciliation pass owns cancellations, so leave it untouched.
@@ -896,12 +905,21 @@ export async function schedulePeopleDigest(): Promise<void> {
     const title = due.length === 1 ? 'Time to catch up' : `${due.length} people to catch up with`;
     const body = `${names}${more}`;
 
+    // A Call action only makes sense for ONE person; with several due the
+    // tap opens the list where every phone number is one tap away.
+    const callable = due.length === 1 ? due[0].phone?.trim() : '';
     await scheduleLocal(
       title,
       body,
       at,
       'people_digest',
-      { dedupKey: `people_digest_${dateKey}`, url: 'meridian://people', screen: 'People' },
+      {
+        dedupKey: `people_digest_${dateKey}`,
+        url: 'meridian://people',
+        screen: 'People',
+        ...(callable ? { phone: callable } : {}),
+      },
+      callable ? PEOPLE_CATEGORY : undefined,
     );
   } catch (e) {
     console.warn('[notificationService] people digest failed:', e);
@@ -1003,8 +1021,7 @@ export async function scheduleAllReminders(force = false) {
     // Credit card bill reminders
     for (const card of (cards || [])) {
       const billAmt = effectiveBillAmount(card);
-      const paidAmt = card.paidAmount ?? 0;
-      const billLeft = Math.max(0, billAmt - paidAmt);
+      const billLeft = cardBillNumbers(card).left;
       if (billLeft <= 0) continue;
 
       const dueDate = new Date(card.dueDate);
@@ -1038,19 +1055,22 @@ export async function scheduleAllReminders(force = false) {
         );
       }
 
-      // Overdue reminders — if bill is past due and unpaid, schedule recurring nudges
+      // Overdue: one reminder EVERY DAY at 10:00 IST until the bill is paid.
+      // Only the next 14 days are armed (OS alarm budget); each app open
+      // rebuilds the pass and extends them while the bill stays unpaid, and
+      // paying the bill stops re-arming them (the rebuild cancels the rest).
       if (dueDateStart < now) {
-        // Schedule for today + 1h, tomorrow, 3d, 7d
-        const overdueIntervals = [1, 24, 72, 168]; // hours from now
-        for (const hours of overdueIntervals) {
-          const overdueDate = new Date(now.getTime() + hours * 3600000);
-          overdueDate.setMinutes(0, 0, 0);
+        const horizon = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 10, 0, 0);
+        for (let day = 0; day < 14; day++) {
+          const at = new Date(horizon.getTime() + day * 86400000);
+          if (at <= now) continue;
+          const dayKey = at.toISOString().slice(0, 10);
           await scheduleLocal(
             `\u23F0 ${cardName} Bill Overdue`,
             `${leftStr} still pending. Due was ${dueDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}.`,
-            overdueDate,
+            at,
             'bills_due',
-            { screen: 'CreditCardDetail', cardId: card.id, dedupKey: `card_${card.id}_overdue_${hours}h` }
+            { screen: 'CreditCardDetail', cardId: card.id, dedupKey: `card_${card.id}_overdue_daily_${dayKey}` }
           );
         }
       }

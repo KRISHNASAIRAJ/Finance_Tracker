@@ -13,21 +13,22 @@ import {
   View,
   FlatList,
   TouchableOpacity,
+  Alert,
 } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 
-import { mc, mr } from '../../../shared/theme/meridian';
+import { alpha, mc, mr } from '../../../shared/theme/meridian';
 import {
   Chip,
-  Label,
   PressScale,
   Ring,
   Rise,
   Screen,
 } from '../../../shared/components/meridian';
 import DrawerTrigger from '../../../shared/components/DrawerTrigger';
+import SwipeActions from '../../../shared/components/SwipeActions';
 import { useTasksStore, Task } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { TasksStackParamList } from '../../../navigation/RootNavigator';
@@ -40,7 +41,7 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export default function TasksDashboardScreen() {
   const navigation = useNavigation<NavigationProp>();
-  const { tasks, toggleTaskCompleted, purgeOldCompletedTasks } = useTasksStore();
+  const { tasks, toggleTaskCompleted, deleteTask, purgeOldCompletedTasks } = useTasksStore();
   const { user } = useAuth();
 
   React.useEffect(() => {
@@ -202,20 +203,66 @@ export default function TasksDashboardScreen() {
 
   const monthLabel = new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 
+  /** Section titles stay sentence case in the UI (OxygenOS language). */
+  const sectionLabel = (title: string) => {
+    const known: Record<string, string> = {
+      TODAY: 'Today',
+      'COMING UP': 'Coming up',
+      COMPLETED: 'Completed',
+    };
+    return (
+      known[title] ??
+      title
+        .toLowerCase()
+        .replace(/\b\w/g, (c) => c.toUpperCase())
+    );
+  };
+
   const renderTaskItem = ({ item, index }: { item: Task; index: number }) => {
     const subtasks = item.subtasks || [];
     const completedSubtasks = subtasks.filter((st) => st.completed).length;
     const totalSubtasks = subtasks.length;
     const priorityColor = getPriorityColor(item.priority);
 
+    const confirmDeleteTask = () => {
+      Alert.alert('Delete task', `Remove "${item.name}"?`, [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => deleteTask(item.id, user?.id),
+        },
+      ]);
+    };
+
     return (
       <Rise index={index} step={40} distance={12}>
+        <SwipeActions
+          actions={[
+            {
+              key: 'edit',
+              label: 'Edit',
+              icon: 'create-outline',
+              color: mc.text,
+              bg: mc.raised,
+              onPress: () => navigation.navigate('AddEditTask', { taskId: item.id }),
+            },
+            {
+              key: 'delete',
+              label: 'Delete',
+              icon: 'trash-outline',
+              color: mc.redSoft,
+              bg: mc.redDim,
+              onPress: confirmDeleteTask,
+            },
+          ]}
+        >
         <PressScale
           onPress={() => navigation.navigate('TaskDetail', { taskId: item.id })}
           scale={0.99}
           style={styles.taskRow}
         >
-          <View style={[styles.priorityBar, { backgroundColor: priorityColor }]} />
+          <View style={[styles.priorityDot, { backgroundColor: priorityColor }]} />
           <PressScale
             onPress={() => toggleTaskCompleted(item.id, user?.id)}
             scale={0.9}
@@ -287,6 +334,7 @@ export default function TasksDashboardScreen() {
           </View>
           <Ionicons name="chevron-forward" size={16} color={mc.textFaint} />
         </PressScale>
+        </SwipeActions>
       </Rise>
     );
   };
@@ -317,14 +365,15 @@ export default function TasksDashboardScreen() {
             <DrawerTrigger />
           </View>
           <View style={styles.headerText}>
-            <Label small>{monthLabel.toUpperCase()}</Label>
+            <Text style={styles.monthLabel}>{monthLabel.toUpperCase()}</Text>
             <Text style={styles.headerTitle}>Tasks</Text>
           </View>
           <Ring
             progress={todayStats.total > 0 ? todayStats.done / todayStats.total : 0}
-            size={54}
-            stroke={6}
+            size={48}
+            stroke={4}
             color={mc.mint}
+            trackColor="rgba(255,255,255,0.1)"
           >
             <Text style={styles.ringText}>
               {todayStats.done}/{todayStats.total}
@@ -345,6 +394,7 @@ export default function TasksDashboardScreen() {
                 onPress={() => setSelectedDay((prev) => (prev === d.key ? null : d.key))}
                 scale={0.94}
                 accessibilityLabel={`Tasks for ${d.label} ${d.date}`}
+                accessibilityState={{ selected: isSelected }}
               >
                 <View
                   style={[
@@ -388,24 +438,29 @@ export default function TasksDashboardScreen() {
 
       {/* Filter tabs */}
       <Rise index={2}>
-        <View style={styles.tabContainer}>
-          {(['all', 'upcoming'] as const).map((t) => (
-            <PressScale
-              key={t}
-              onPress={() => {
-                setActiveTab(t);
-                setSelectedDay(null);
-              }}
-              scale={0.96}
-              wrapStyle={{ flex: 1 }}
-            >
-              <View style={[styles.tabButton, activeTab === t && !selectedDay && styles.tabActive]}>
-                <Text style={[styles.tabText, activeTab === t && !selectedDay && styles.tabTextActive]}>
-                  {t === 'all' ? 'Active' : 'Upcoming'}
-                </Text>
-              </View>
-            </PressScale>
-          ))}
+        <View style={styles.tabRow}>
+          <View style={styles.tabContainer}>
+            {(['all', 'upcoming'] as const).map((t) => (
+              <PressScale
+                key={t}
+                onPress={() => {
+                  setActiveTab(t);
+                  setSelectedDay(null);
+                }}
+                scale={0.96}
+                wrapStyle={{ flex: 1 }}
+                accessibilityRole="tab"
+                accessibilityLabel={t === 'all' ? 'Active tasks' : 'Upcoming tasks'}
+                accessibilityState={{ selected: activeTab === t && !selectedDay }}
+              >
+                <View style={[styles.tabButton, activeTab === t && !selectedDay && styles.tabActive]}>
+                  <Text style={[styles.tabText, activeTab === t && !selectedDay && styles.tabTextActive]}>
+                    {t === 'all' ? 'Active' : 'Upcoming'}
+                  </Text>
+                </View>
+              </PressScale>
+            ))}
+          </View>
           <PressScale
             onPress={() => {
               setActiveTab(activeTab === 'done' ? 'all' : 'done');
@@ -414,10 +469,11 @@ export default function TasksDashboardScreen() {
             scale={0.9}
             style={[styles.trashBtn, activeTab === 'done' && styles.trashBtnActive]}
             accessibilityLabel="Show completed tasks"
+            accessibilityState={{ selected: activeTab === 'done' }}
           >
             <Ionicons
               name="trash-outline"
-              size={18}
+              size={17}
               color={activeTab === 'done' ? mc.redSoft : mc.textDim}
             />
           </PressScale>
@@ -441,7 +497,7 @@ export default function TasksDashboardScreen() {
         renderItem={({ item: section }) => (
           <View>
             <View style={styles.sectionHeaderRow}>
-              <Label style={styles.sectionTitle}>{section.title}</Label>
+              <Text style={styles.sectionTitle}>{sectionLabel(section.title)}</Text>
               {selectedDay ? (
                 <TouchableOpacity
                   onPress={() => setSelectedDay(null)}
@@ -475,23 +531,32 @@ const styles = StyleSheet.create({
   },
   headerText: {
     flex: 1,
+    minWidth: 0,
+  },
+  monthLabel: {
+    fontSize: 10.5,
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    color: mc.textDim,
   },
   headerTitle: {
-    fontSize: 26,
-    fontWeight: '500',
+    fontSize: 34,
+    fontWeight: '600',
+    letterSpacing: -0.9,
     color: mc.text,
-    marginTop: 2,
+    marginTop: 1,
+    lineHeight: 38,
   },
   ringText: {
-    fontSize: 12,
-    fontWeight: '500',
+    fontSize: 11,
+    fontWeight: '600',
     color: mc.text,
   },
 
   weekRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: 6,
+    gap: 4,
     marginTop: 4,
   },
   dayChip: {
@@ -499,28 +564,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: mc.card,
+    borderRadius: 16,
+    backgroundColor: mc.glass,
+    borderWidth: 1,
+    borderColor: mc.glassBorder,
   },
   dayChipToday: {
     backgroundColor: mc.red,
+    borderColor: 'transparent',
   },
   dayChipSelected: {
-    backgroundColor: mc.redDim,
+    backgroundColor: alpha(mc.red, 0.18),
+    borderColor: alpha(mc.red, 0.4),
   },
   dayLabel: {
-    fontSize: 11,
+    fontSize: 10,
     color: mc.textDim,
   },
   dayLabelToday: {
-    color: mc.redLav,
+    color: 'rgba(255,255,255,0.78)',
   },
   dayLabelSelected: {
-    color: mc.redSoft,
+    color: '#FFB2B9',
   },
   dayNumber: {
-    fontSize: 17,
-    fontWeight: '500',
+    fontSize: 15,
+    fontWeight: '600',
     color: mc.text,
     marginTop: 2,
   },
@@ -528,13 +597,13 @@ const styles = StyleSheet.create({
     color: mc.white,
   },
   dayNumberSelected: {
-    color: mc.redSoft,
+    color: '#FFB2B9',
   },
   dayDot: {
     width: 4,
     height: 4,
     borderRadius: 2,
-    marginTop: 4,
+    marginTop: 3,
   },
   dayDotToday: {
     backgroundColor: mc.white,
@@ -545,33 +614,44 @@ const styles = StyleSheet.create({
   dayDotSpacer: {
     width: 4,
     height: 4,
-    marginTop: 4,
+    marginTop: 3,
   },
 
+  tabRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   tabContainer: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: mc.card,
-    borderRadius: mr.chip,
+    backgroundColor: mc.glass,
+    borderWidth: 1,
+    borderColor: mc.glassBorder,
+    borderRadius: 24,
     padding: 4,
   },
   tabButton: {
     flex: 1,
     alignItems: 'center',
     paddingVertical: 9,
-    borderRadius: mr.chip - 4,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'transparent',
   },
   tabActive: {
-    backgroundColor: mc.red,
+    backgroundColor: alpha(mc.red, 0.22),
+    borderColor: alpha(mc.red, 0.45),
   },
   tabText: {
-    fontSize: 14,
+    fontSize: 13,
+    fontWeight: '600',
     color: mc.textDim,
   },
   tabTextActive: {
-    color: mc.white,
-    fontWeight: '600',
+    color: '#FFB2B9',
   },
   trashBtn: {
     width: 38,
@@ -579,9 +659,13 @@ const styles = StyleSheet.create({
     borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: mc.glass,
+    borderWidth: 1,
+    borderColor: mc.glassBorder,
   },
   trashBtnActive: {
-    backgroundColor: mc.redDim,
+    backgroundColor: alpha(mc.red, 0.22),
+    borderColor: alpha(mc.red, 0.45),
   },
 
   sectionHeaderRow: {
@@ -589,11 +673,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingRight: 4,
-    marginTop: 10,
+    marginTop: 16,
     marginBottom: 8,
   },
   sectionTitle: {
     marginLeft: 4,
+    fontSize: 13,
+    fontWeight: '600',
+    color: mc.text,
   },
   clearDayText: {
     fontSize: 12,
@@ -606,25 +693,28 @@ const styles = StyleSheet.create({
   taskRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    backgroundColor: mc.card,
+    gap: 11,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: mc.glassBorder,
     borderRadius: mr.row,
     paddingVertical: 12,
     paddingRight: 12,
-    paddingLeft: 10,
+    paddingLeft: 14,
     marginBottom: 8,
   },
-  priorityBar: {
-    width: 4,
-    alignSelf: 'stretch',
-    borderRadius: 2,
+  priorityDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
   },
   checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: mc.checkbox,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: 'rgba(255,255,255,0.04)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -643,7 +733,8 @@ const styles = StyleSheet.create({
   },
   taskName: {
     flexShrink: 1,
-    fontSize: 15,
+    fontSize: 14.5,
+    fontWeight: '500',
     color: mc.text,
   },
   taskNameCompleted: {
@@ -654,7 +745,7 @@ const styles = StyleSheet.create({
     marginLeft: 0,
   },
   taskDesc: {
-    fontSize: 12,
+    fontSize: 11.5,
     color: mc.textDim,
     marginTop: 2,
   },

@@ -35,6 +35,7 @@ export default function Fab({
       onPress={onPress}
       scale={0.92}
       accessibilityLabel={accessibilityLabel}
+      hitSlop={Math.max(0, Math.ceil((44 - size) / 2))}
       style={[styles.fab, { width: size, height: size, borderRadius: size / 2, backgroundColor: color }, style]}
     >
       <Ionicons name={icon} size={Math.round(size * 0.5)} color={iconColor} />

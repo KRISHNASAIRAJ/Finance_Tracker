@@ -117,11 +117,11 @@ export default function CareerGoalsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} activeOpacity={0.7}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.backBtn} onPress={() => navigation.goBack()} activeOpacity={0.7}>
           <Ionicons name="chevron-back" size={22} color={colors.onSurface} />
         </TouchableOpacity>
         <Text style={styles.appBarTitle}>Career Goals</Text>
-        <TouchableOpacity style={styles.appBarSide} onPress={resetToDefault} activeOpacity={0.7}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Reset to default" style={styles.appBarSide} onPress={resetToDefault} activeOpacity={0.7}>
           <Ionicons name="refresh" size={18} color={tc.textMuted} />
         </TouchableOpacity>
       </View>

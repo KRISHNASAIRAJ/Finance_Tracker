@@ -33,7 +33,7 @@ import { KeyboardRisingComposer } from '../../../shared/components/KeyboardRisin
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import TimePicker from '../../../shared/components/TimePicker';
 import { useAuth } from '../../../services/AuthProvider';
-import { useVoiceInput } from '../../../hooks/useVoiceInput';
+import { useWhisperVoice } from '../../../hooks/useWhisperVoice';
 import { parseUtterance, humanizeFields, validateFields } from '../../../services/assistant/parseAssistant';
 import { executeIntent, getActionDef } from '../../../services/assistant/intentRegistry';
 import type { FieldDef, ViewTarget } from '../../../services/assistant/assistantTypes';
@@ -170,7 +170,6 @@ export default function AssistantScreen() {
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [phase, setPhase] = useState<Phase>('idle');
   const [input, setInput] = useState('');
-  const [interim, setInterim] = useState('');
 
   const [intentId, setIntentId] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, any>>({});
@@ -211,35 +210,16 @@ export default function AssistantScreen() {
   }, [pushMsg]);  useEffect(() => {
     const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
     return () => clearTimeout(t);
-  }, [messages, phase, interim]);
+  }, [messages, phase]);
 
-  const voice = useVoiceInput({
-    // Same recognizer setup as the working meal dictation: the Google
-    // on-device engine, Indian English with Hinglish switching when the
-    // offline packs exist, and formatted transcripts.
-    lang: 'en-IN',
-    languageSwitch: ['en-IN', 'hi-IN'],
-    preferGoogleService: true,
-    addsPunctuation: true,
-    onFinal: (text) => {
-      setInterim('');
+  const voice = useWhisperVoice({
+    // One engine everywhere: record, then Groq Whisper transcribes.
+    prompt: 'Meridian personal assistant. Finance, tasks, habits, meals, sleep, garage, subscriptions.',
+    language: 'en-IN',
+    onText: (text) => {
       void send(text);
     },
-    onInterim: (text) => setInterim(text),
-    onError: (err) => {
-      setInterim('');
-      setVoiceHint(
-        err === 'permission-denied'
-          ? 'Microphone permission denied — you can type instead, or allow it in system settings.'
-          : err === 'not-supported'
-            ? 'Voice isn’t available on this device — type instead.'
-            : err === 'network'
-              ? 'Voice recognition needs a network connection here — type instead.'
-              : err === 'no-speech'
-                ? 'I didn’t catch that — tap the mic and try again.'
-                : 'Voice hit a problem — type instead.',
-      );
-    },
+    onError: (message) => setVoiceHint(message),
   });
 
   const askNextMissing = useCallback(
@@ -807,13 +787,7 @@ export default function AssistantScreen() {
             <View style={styles.emptyWrap}>
               {/* Mic orb — tap to talk (same action as the composer mic). */}
               <PressScale
-                onPress={
-                  voice.supported
-                    ? voice.listening
-                      ? () => void voice.stop()
-                      : () => void voice.start()
-                    : undefined
-                }
+                onPress={voice.toggle}
                 accessibilityLabel={voice.listening ? 'Stop listening' : 'Tap to speak'}
                 style={styles.orbOuter}
               >
@@ -880,14 +854,6 @@ export default function AssistantScreen() {
             ))
           )}
 
-          {interim ? (
-            <View style={[styles.bubbleRow, styles.bubbleRowUser]}>
-              <View style={[styles.bubble, styles.bubbleUser, styles.bubbleInterim]}>
-                <Text style={[styles.bubbleText, styles.bubbleTextUser]}>{interim}…</Text>
-              </View>
-            </View>
-          ) : null}
-
           {thinking ? (
             <View style={styles.thinkingRow}>
               <ActivityIndicator size="small" color={mc.violet} />
@@ -931,15 +897,13 @@ export default function AssistantScreen() {
           >
             <Ionicons name="image-outline" size={21} color={mc.text} />
           </PressScale>
-          {voice.supported ? (
-            <PressScale
-              onPress={voice.listening ? () => void voice.stop() : () => void voice.start()}
-              accessibilityLabel={voice.listening ? 'Stop listening' : 'Start voice input'}
-              style={[styles.micBtn, voice.listening && styles.micBtnActive]}
-            >
-              <Ionicons name={voice.listening ? 'stop' : 'mic-outline'} size={21} color={voice.listening ? mc.white : mc.ink} />
-            </PressScale>
-          ) : null}
+          <PressScale
+            onPress={voice.toggle}
+            accessibilityLabel={voice.listening ? 'Stop listening' : 'Start voice input'}
+            style={[styles.micBtn, voice.listening && styles.micBtnActive]}
+          >
+            <Ionicons name={voice.listening ? 'stop' : 'mic-outline'} size={21} color={voice.listening ? mc.white : mc.ink} />
+          </PressScale>
           <PressScale
             onPress={() => void send(input, image)}
             accessibilityLabel="Send"

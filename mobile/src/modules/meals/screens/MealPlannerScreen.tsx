@@ -220,7 +220,7 @@ export default function MealPlannerScreen() {
                           )}
                         </View>
                         {item && (
-                          <TouchableOpacity
+                          <TouchableOpacity accessibilityRole="button" accessibilityLabel={item.done ? 'Mark not eaten' : 'Mark eaten'}
                             style={[styles.eatBtn, item.done && styles.eatBtnDone]}
                             onPress={() => logEaten(item)}
                             hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}

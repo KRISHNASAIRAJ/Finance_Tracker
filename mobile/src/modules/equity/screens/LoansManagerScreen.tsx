@@ -53,6 +53,10 @@ export default function LoansManagerScreen() {
 
   const loansTotal = loans.reduce((sum, l) => sum + l.amount, 0);
   const fdsTotal = fds.reduce((sum, f) => sum + f.amount, 0);
+  const netPosition = fdsTotal - loansTotal;
+  // Biggest exposure first, like every wealth app's liability view.
+  const sortedLoans = [...loans].sort((a, b) => b.amount - a.amount);
+  const sortedFds = [...fds].sort((a, b) => b.amount - a.amount);
 
   const openAdd = (k: 'loan' | 'fd') => {
     setEditing(null);
@@ -148,6 +152,17 @@ export default function LoansManagerScreen() {
               <Text style={[styles.itemAmount, { color: isLoan ? mc.redSoft : mc.mint }]}>
                 {isLoan ? '−' : '+'}{formatCurrency(item.amount)}
               </Text>
+              <View style={styles.shareTrack}>
+                <View
+                  style={[
+                    styles.shareFill,
+                    {
+                      width: `${Math.max(2, Math.round((item.amount / Math.max(1, isLoan ? loansTotal : fdsTotal)) * 100))}%`,
+                      backgroundColor: isLoan ? mc.redSoft : mc.mint,
+                    },
+                  ]}
+                />
+              </View>
             </PressScale>
             {isLoan && (
               <PressScale
@@ -193,6 +208,25 @@ export default function LoansManagerScreen() {
         }
       />
 
+      {/* Net position summary */}
+      <Card style={styles.summaryCard}>
+        <Label>NET POSITION</Label>
+        <Text style={[styles.netValue, { color: netPosition >= 0 ? mc.mint : mc.redSoft }]}>
+          {netPosition >= 0 ? '+' : '−'}{formatCurrency(Math.abs(netPosition))}
+        </Text>
+        <View style={styles.summaryRow}>
+          <View style={styles.summaryCell}>
+            <Text style={styles.summaryCellValue}>{formatCurrency(loansTotal)}</Text>
+            <Label small color={mc.redSoft}>OWED</Label>
+          </View>
+          <View style={styles.summaryDivider} />
+          <View style={styles.summaryCell}>
+            <Text style={styles.summaryCellValue}>{formatCurrency(fdsTotal)}</Text>
+            <Label small color={mc.mint}>DEPOSITS</Label>
+          </View>
+        </View>
+      </Card>
+
       {/* LOANS section */}
       <View style={styles.sectionHeader}>
         <Label color={mc.redSoft}>LOANS</Label>
@@ -205,7 +239,7 @@ export default function LoansManagerScreen() {
           </Text>
         </Card>
       ) : (
-        renderRows(loans, 'loan')
+        renderRows(sortedLoans, 'loan')
       )}
 
       {/* FIXED DEPOSITS section */}
@@ -232,7 +266,7 @@ export default function LoansManagerScreen() {
           </PressScale>
         </Card>
       ) : (
-        renderRows(fds, 'fd')
+        renderRows(sortedFds, 'fd')
       )}
 
       {/* Add / Edit Modal — bottom sheet */}
@@ -413,6 +447,46 @@ const styles = StyleSheet.create({
   loanFootnote: {
     fontSize: 11,
     color: mc.textDim,
+  },
+  summaryCard: {
+    gap: 4,
+  },
+  netValue: {
+    fontSize: 30,
+    fontWeight: '600',
+    letterSpacing: -0.8,
+    marginTop: 2,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  summaryCell: {
+    flex: 1,
+    gap: 3,
+  },
+  summaryCellValue: {
+    fontSize: 15,
+    fontWeight: '500',
+    color: mc.text,
+  },
+  summaryDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 30,
+    backgroundColor: mc.line,
+    marginHorizontal: 12,
+  },
+  shareTrack: {
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: mc.track,
+    overflow: 'hidden',
+    marginTop: 4,
+  },
+  shareFill: {
+    height: 3,
+    borderRadius: 2,
   },
 
   // FD empty card

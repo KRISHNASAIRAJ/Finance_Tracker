@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { History, Lock, Plus, RefreshCw, Sparkles, Target, Wallet, ChevronRight, TrendingUp } from 'lucide-react'
+import { History, Lock, Plus, RefreshCw, Sparkles, Target, Wallet, ChevronRight, TrendingUp, Check } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import {
   useFDs,
@@ -22,6 +22,7 @@ import { useRealizedTrades } from '../../hooks/data/useRealized'
 import { useIpoFeed } from '../../hooks/data/useIpos'
 import { ipoStatusOf, todayIst } from '../../lib/ipoFeed'
 import { equityHoldingTrend } from '../../lib/holdingTrend'
+import { BACKFILL_DAILY } from '../../data/portfolioHistoryBackfill'
 import { Button } from '../../components/ui/Button'
 import { PageHeader, Skeleton, StatCard } from '../../components/ui/Shared'
 import { Field } from '../../components/ui/Field'
@@ -67,7 +68,7 @@ export function WealthDashboardPage() {
   const [savingPlan, setSavingPlan] = useState(false)
   const { data: realizedTrades } = useRealizedTrades(userId)
   const { data: snapshots } = usePortfolioSnapshots(userId)
-  const [portfolioRange, setPortfolioRange] = useState<'1W' | '1M' | '3M' | '1Y'>('1M')
+  const [portfolioRange, setPortfolioRange] = useState<'1W' | '1M' | '6M' | '1Y' | 'ALL'>('1M')
   const { data: ipoFeed } = useIpoFeed()
   const ipoToday = todayIst()
   const openIpos = (ipoFeed ?? []).filter((ipo) => ipoStatusOf(ipo, ipoToday) === 'open')
@@ -138,19 +139,31 @@ export function WealthDashboardPage() {
       .map(([name, value]) => ({ name, value, color: ALLOC_COLORS[idx++ % ALLOC_COLORS.length] }))
   }, [holdings])
 
-  // Overall portfolio VALUE series from the daily snapshots (paise) — how
-  // the portfolio itself rose/fell over the selected range.
+  // Overall portfolio VALUE series (paise): live daily snapshots merged with
+  // the bundled backfill rebuilt from real purchase lots (2023 →), a live
+  // snapshot always winning on the same date.
+  const mergedHistory = useMemo(() => {
+    const live = (snapshots ?? []).map((s) => ({ date: String(s.date).slice(0, 10), value: s.total_value }))
+    const firstLive = live.reduce((min, s) => (s.date < min ? s.date : min), '9999-12-31')
+    const backfill = BACKFILL_DAILY.filter(([d]) => d < firstLive).map(([d, v]) => ({ date: d, value: v }))
+    return [...backfill, ...live].sort((a, b) => a.date.localeCompare(b.date))
+  }, [snapshots])
+
   const portfolioSeries = useMemo(() => {
-    const sorted = [...(snapshots ?? [])].sort((a, b) => a.date.localeCompare(b.date))
+    const sorted = mergedHistory
     const days =
-      portfolioRange === '1W' ? 7 : portfolioRange === '1M' ? 30 : portfolioRange === '3M' ? 90 : 365
-    const cutoff = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10)
+      portfolioRange === '1W' ? 7 : portfolioRange === '1M' ? 30 : portfolioRange === '6M' ? 182
+        : portfolioRange === 'ALL' ? Number.POSITIVE_INFINITY : 365
+    const cutoff =
+      days === Number.POSITIVE_INFINITY
+        ? '0000-00-00'
+        : new Date(Date.now() - days * 86400000).toISOString().slice(0, 10)
     // A range with fewer than 2 points still shows the full history so the
     // chart is never blank; the range buttons stay visible to switch back.
     const inRange = sorted.filter((s) => s.date >= cutoff)
     const picked = inRange.length > 1 ? inRange : sorted
-    return picked.map((s) => ({ label: formatDate(s.date), value: s.total_value }))
-  }, [snapshots, portfolioRange])
+    return picked.map((s) => ({ label: formatDate(s.date), value: s.value }))
+  }, [mergedHistory, portfolioRange])
   const portfolioUp =
     portfolioSeries.length > 1 &&
     portfolioSeries[portfolioSeries.length - 1].value >= portfolioSeries[0].value
@@ -206,6 +219,35 @@ export function WealthDashboardPage() {
     } finally {
       setSavingPlan(false)
     }
+  }
+
+  // Same step model as mobile: every non-empty line is a step, `[x]` is done.
+  const planSteps = useMemo(() => {
+    if (!draft) return [] as Array<{ raw: string; text: string; done: boolean }>
+    return draft
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((raw) => ({
+        raw,
+        done: /\[x\]/i.test(raw),
+        text: raw.replace(/^[-•]\s*/, '').replace(/^\[[ x]\]\s*/i, '').trim(),
+      }))
+  }, [draft])
+  const planDone = planSteps.filter((s) => s.done).length
+
+  const togglePlanStep = (raw: string, done: boolean) => {
+    setDraft(
+      draft
+        .split('\n')
+        .map((line) => {
+          if (line.trim() !== raw) return line
+          if (done) return line.replace(/\[x\]/i, '[ ]')
+          if (/\[ \]/.test(line)) return line.replace(/\[ \]/, '[x]')
+          return `- [x] ${line.replace(/^[-•]\s*/, '')}`
+        })
+        .join('\n')
+    )
   }
 
   return (
@@ -305,21 +347,19 @@ export function WealthDashboardPage() {
               <p className="text-[11px] font-bold tracking-[0.15em] text-white/60">
                 OVERALL PORTFOLIO VALUE
               </p>
-              {(snapshots ?? []).length > 0 && (
-                <div className="flex gap-1 rounded-full bg-raised p-1">
-                  {(['1W', '1M', '3M', '1Y'] as const).map((r) => (
-                    <button
-                      key={r}
-                      onClick={() => setPortfolioRange(r)}
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                        portfolioRange === r ? 'bg-text text-[#0A0A0C]' : 'text-text-dim hover:text-text'
-                      }`}
-                    >
-                      {r}
-                    </button>
-                  ))}
-                </div>
-              )}
+              <div className="flex gap-1 rounded-full bg-raised p-1">
+                {(['1W', '1M', '6M', '1Y', 'ALL'] as const).map((r) => (
+                  <button
+                    key={r}
+                    onClick={() => setPortfolioRange(r)}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                      portfolioRange === r ? 'bg-text text-[#0A0A0C]' : 'text-text-dim hover:text-text'
+                    }`}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
             </div>
             {portfolioSeries.length > 1 ? (
               <TrendArea
@@ -604,6 +644,32 @@ export function WealthDashboardPage() {
           }
         />
         <CardBody>
+          {planSteps.length > 0 && (
+            <div className="mb-3 space-y-1">
+              <p className="text-[11px] font-bold uppercase tracking-widest text-white/40">
+                {planDone}/{planSteps.length} done
+              </p>
+              {planSteps.map((step) => (
+                <button
+                  key={step.raw}
+                  type="button"
+                  onClick={() => togglePlanStep(step.raw, step.done)}
+                  className="flex w-full items-start gap-2.5 rounded-lg px-1 py-1 text-left"
+                >
+                  <span
+                    className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                      step.done ? 'border-mint bg-mint text-black' : 'border-white/25'
+                    }`}
+                  >
+                    {step.done && <Check className="h-3 w-3" />}
+                  </span>
+                  <span className={`text-sm ${step.done ? 'text-white/35 line-through' : 'text-white/80'}`}>
+                    {step.text}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
           <Field.Textarea
             value={draft}
             onChange={(e) => setDraft(e.target.value)}

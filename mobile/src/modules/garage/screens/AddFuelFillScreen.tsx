@@ -17,7 +17,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -52,31 +52,57 @@ function lastFuelPriceText(vehicle?: string): string {
 
 export default function AddFuelFillScreen() {
   const navigation = useNavigation<NavigationProp>();
+  const route = useRoute<RouteProp<GarageStackParamList, 'AddFuelFill'>>();
+  const prefill = route.params;
   const { vehicles, addFuelFill } = useGarageStore();
   const { user } = useAuth();
   const { scrollRef: kbScrollRef, onScroll: kbOnScroll, onFocus: kbOnFocus } = useKeyboardScrollIntoView();
 
+  /** The amount actually debited (HP Pay SMS); litres are the estimate. */
+  const capturedAmountPaise = prefill?.smsId ? prefill.amountPaise : undefined;
+  const initialPriceText = lastFuelPriceText(vehicles[0]);
+
   const [selectedVehicle, setSelectedVehicle] = useState<string | undefined>(undefined);
   const activeVehicle = selectedVehicle ?? vehicles[0] ?? '';
-  const [liters, setLiters] = useState('');
-  const [pricePerLiter, setPricePerLiter] = useState(() => lastFuelPriceText(vehicles[0]));
+  const [liters, setLiters] = useState(() => {
+    const price = parseFloat(initialPriceText);
+    if (!capturedAmountPaise || !(price > 0)) return '';
+    return (capturedAmountPaise / 100 / price).toFixed(2);
+  });
+  const [pricePerLiter, setPricePerLiter] = useState(initialPriceText);
   const [odometer, setOdometer] = useState('');
-  const [station, setStation] = useState('');
+  const [station, setStation] = useState(() => {
+    if (!prefill?.station) return '';
+    return STATION_OPTIONS.includes(prefill.station) ? prefill.station : 'Other';
+  });
   const [showStationDropdown, setShowStationDropdown] = useState(false);
-  const [customStation, setCustomStation] = useState('');
+  const [customStation, setCustomStation] = useState(() => {
+    if (!prefill?.station || STATION_OPTIONS.includes(prefill.station)) return '';
+    return prefill.station;
+  });
   const [fillDate, setFillDate] = useState(new Date());
   const [calendarVisible, setCalendarVisible] = useState(false);
-  const [paymentMode, setPaymentMode] = useState<(typeof PAYMENT_MODES)[number]['id']>('cash');
+  const [paymentMode, setPaymentMode] = useState<(typeof PAYMENT_MODES)[number]['id']>(
+    prefill?.smsId ? 'hp_pay' : 'cash',
+  );
 
   const selectVehicle = (v: string) => {
     const suggestion = lastFuelPriceText(v);
     setPricePerLiter((prev) =>
       prev.trim() === '' || prev === lastFuelPriceText(activeVehicle) ? suggestion : prev
     );
+    // A captured amount is fixed: re-derive the litres from this vehicle's rate.
+    if (capturedAmountPaise) {
+      const price = parseFloat(suggestion);
+      if (price > 0) setLiters((capturedAmountPaise / 100 / price).toFixed(2));
+    }
     setSelectedVehicle(v);
   };
 
   const calculatedTotal = () => {
+    if (capturedAmountPaise) {
+      return `₹${(capturedAmountPaise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2, minimumFractionDigits: 2 })}`;
+    }
     const l = parseFloat(liters);
     const p = parseFloat(pricePerLiter);
     if (isNaN(l) || isNaN(p)) return '₹0.00';
@@ -106,11 +132,13 @@ export default function AddFuelFillScreen() {
     }
 
     const priceInPaise = Math.round(rawPrice * 100);
-    const totalAmountInPaise = Math.round(rawLiters * priceInPaise);
+    // A captured HP Pay amount is the real debit; litres × price only
+    // estimates it (pump price rounding), so never invent a different total.
+    const totalAmountInPaise = capturedAmountPaise ?? Math.round(rawLiters * priceInPaise);
 
     const finalStation = station === 'Other' ? customStation.trim() : station;
 
-    addFuelFill(
+    const fillId = addFuelFill(
       {
         vehicle: activeVehicle,
         amount: totalAmountInPaise,
@@ -123,6 +151,14 @@ export default function AddFuelFillScreen() {
       },
       user?.id
     );
+    // The SMS review is done once its fill is saved (lazy require: the
+    // finance store and this module must not import each other statically).
+    if (prefill?.smsId) {
+      try {
+        const { useFinanceStore } = require('../../finance/store');
+        useFinanceStore.getState().markFuelSmsLogged(prefill.smsId, fillId);
+      } catch (e) { __DEV__ && console.warn('[AddFuelFill] SMS link failed', e); }
+    }
     navigation.goBack();
   };
 

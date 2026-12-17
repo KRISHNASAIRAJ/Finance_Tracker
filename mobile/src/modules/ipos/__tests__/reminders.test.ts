@@ -1,5 +1,6 @@
 import { istInstant, nextDay, planIpoReminders } from '../reminders';
 import type { Ipo } from '../../../services/ipoFeed';
+import type { IpoMarket } from '../../../services/ipoMarket';
 import type { IpoDecision } from '../store';
 
 const IPO: Ipo = {
@@ -35,6 +36,23 @@ function decision(status: IpoDecision['status']): IpoDecision {
   };
 }
 
+function market(gmpPct: number | null, qib: number | null): IpoMarket {
+  return {
+    gmp: null,
+    gmpPct,
+    gmpUpdatedAt: null,
+    subscription:
+      qib === null
+        ? null
+        : { total: null, qib, nii: null, shni: null, bhni: null, retail: null, asOf: null },
+  };
+}
+
+const strategyBody = (m?: IpoMarket | null) =>
+  planIpoReminders(IPO, undefined, istInstant('2026-12-07', 12), m).find((p) =>
+    p.key.endsWith('close_255')
+  )?.body;
+
 describe('planIpoReminders', () => {
   it('arms opening day 9 AM and last day 8 AM / 1 PM / 2:55 PM when undecided', () => {
     const now = istInstant('2026-12-07', 12);
@@ -50,9 +68,23 @@ describe('planIpoReminders', () => {
     expect(plans[1].at.toISOString()).toBe('2026-12-10T02:30:00.000Z');
     expect(plans[2].at.toISOString()).toBe('2026-12-10T07:30:00.000Z');
     expect(plans[3].at.toISOString()).toBe('2026-12-10T09:25:00.000Z');
-    expect(plans[3].body).toContain('GMP > 10%');
-    expect(plans[3].body).toContain('QIB > 30×');
     expect(plans[0].body).toContain('1 lot ₹14,850');
+  });
+
+  it('strategy nudge shows the GMP and QIB figures with the verdict', () => {
+    expect(strategyBody(market(14.2, 48.6))).toBe('GMP 14.2% · QIB 48.6× · You can apply');
+    expect(strategyBody(market(6.8, 12.4))).toBe(
+      'GMP 6.8% · QIB 12.4× · Conditions not met. Please review and apply.'
+    );
+    // The rule is strictly greater: exactly 10% / 30× does not qualify.
+    expect(strategyBody(market(10, 30))).toContain('Conditions not met');
+    // Half the data cannot confirm the rule.
+    expect(strategyBody(market(18, null))).toBe(
+      'GMP 18% · QIB not loaded · Conditions not met. Please review and apply.'
+    );
+    // Nothing cached yet.
+    expect(strategyBody(undefined)).toBe('GMP & QIB not loaded · Please review and apply.');
+    expect(strategyBody(market(null, null))).toBe('GMP & QIB not loaded · Please review and apply.');
   });
 
   it('skips reminders already in the past', () => {

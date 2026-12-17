@@ -109,7 +109,7 @@ export default function GroceryListScreen() {
 
   const renderItem = (item: GroceryItem) => (
     <View key={item.id} style={[styles.itemCard, item.completed && styles.itemCardDone]}>
-      <TouchableOpacity style={styles.tickBtn} onPress={() => toggleGroceryItem(item.id, user?.id)}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={item.completed ? 'Mark not bought' : 'Mark bought'} style={styles.tickBtn} onPress={() => toggleGroceryItem(item.id, user?.id)}>
         <Ionicons
           name={item.completed ? 'checkmark-circle' : 'ellipse-outline'}
           size={24}
@@ -148,7 +148,7 @@ export default function GroceryListScreen() {
         {item.notes ? <Text style={styles.itemNotes}>{item.notes}</Text> : null}
       </TouchableOpacity>
       <View style={styles.itemActions}>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Delete item"
           onPress={() => {
             deleteGroceryItem(item.id, user?.id);
           }}
@@ -165,11 +165,11 @@ export default function GroceryListScreen() {
       <StatusBar barStyle={IS_LIGHT ? "dark-content" : "light-content"} backgroundColor={colors.background} />
       {/* AppBar */}
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
         <Text style={styles.logoText}>Grocery List</Text>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Add item"
           style={styles.fabSmall}
           onPress={() => {
             resetForm();

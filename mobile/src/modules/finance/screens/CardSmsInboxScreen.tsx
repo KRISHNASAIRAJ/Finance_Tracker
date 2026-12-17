@@ -6,9 +6,10 @@
  * wait here for one tap. An OTP with no following transaction alert becomes
  * a "did the payment go through?" question.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Text, View } from 'react-native';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { Modal } from '../../../shared/components/KeyboardModal';
+import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -27,6 +28,7 @@ import { OTP_ASK_AFTER_MS } from '../sms/otpFollowUp';
 import { entryTitle, formatPaise, formatWhen, kindColor, kindIcon } from '../sms/smsPresentation';
 import { SmsHistoryRow } from '../sms/SmsHistoryRow';
 import SmsReviewSheet from '../sms/SmsReviewSheet';
+import GmailConnectCard from '../sms/GmailConnectCard';
 import { useFinanceStore, type SmsInboxEntry } from '../store';
 import type { FinanceStackParamList } from '../../../navigation/RootNavigator';
 import { styles } from './CardSmsInboxScreen.styles';
@@ -42,16 +44,49 @@ const EMPTY_STATUS: SmsCaptureStatus = {
 
 export default function CardSmsInboxScreen() {
   const navigation = useNavigation<Nav>();
+  const route = useRoute<RouteProp<FinanceStackParamList, 'CardSmsInbox'>>();
+  const entryId = route.params?.entryId;
   const { user } = useAuth();
   const smsInbox = useFinanceStore((s) => s.smsInbox);
   const otpQuestions = useFinanceStore((s) => s.otpQuestions);
   const undoSmsEntry = useFinanceStore((s) => s.undoSmsEntry);
+  const reopenSmsEntry = useFinanceStore((s) => s.reopenSmsEntry);
   const answerOtpQuestion = useFinanceStore((s) => s.answerOtpQuestion);
 
   const supported = isSmsCaptureSupported();
   const [status, setStatus] = useState<SmsCaptureStatus>(EMPTY_STATUS);
   const [selected, setSelected] = useState<SmsInboxEntry | null>(null);
   const [now, setNow] = useState(Date.now());
+  /** Access popup (SMS / notification permission) behind the gear icon. */
+  const [showAccess, setShowAccess] = useState(false);
+  /** Last manual SMS sync in this session (the Gmail row tracks its own). */
+  const [smsSyncedAt, setSmsSyncedAt] = useState<number | null>(null);
+  const [syncingSms, setSyncingSms] = useState(false);
+
+  // A notification tap carries the entry id: open that review row as soon as
+  // the drained capture lands in the inbox (cold start included).
+  const openedEntry = useRef<string | null>(null);
+  const [drained, setDrained] = useState(false);
+  useEffect(() => {
+    if (!entryId || openedEntry.current === entryId) return;
+    const entry = smsInbox.find((e) => e.id === entryId || e.parsed.id === entryId);
+    if (entry) {
+      openedEntry.current = entryId;
+      setSelected(entry);
+      return;
+    }
+    // The tapped message may have been merged into a sibling copy (bank +
+    // issuer + BBPS) or capped out of the inbox: never leave the user on a
+    // dead screen. After the drain, fall back to the newest entry waiting
+    // for review.
+    if (drained) {
+      openedEntry.current = entryId;
+      const fallback = smsInbox.find(
+        (e) => e.status === 'pending' || e.status === 'needs_review',
+      );
+      if (fallback) setSelected(fallback);
+    }
+  }, [entryId, smsInbox, drained]);
 
   useFocusEffect(
     useCallback(() => {
@@ -63,6 +98,7 @@ export default function CardSmsInboxScreen() {
         }
         const next = await getSmsCaptureStatus();
         if (alive) setStatus(next);
+        if (alive) setDrained(true);
       })().catch(() => {});
       const tick = setInterval(() => setNow(Date.now()), 30_000);
       return () => { alive = false; clearInterval(tick); };
@@ -80,6 +116,7 @@ export default function CardSmsInboxScreen() {
           if (events.length > 0 || otpAnswers.length > 0) {
             useFinanceStore.getState().ingestCapturedSms(events, otpAnswers, user?.id);
           }
+          setDrained(true);
         })
         .catch(() => {});
     });
@@ -98,6 +135,9 @@ export default function CardSmsInboxScreen() {
       .filter((e) => e.parsed.kind !== 'otp' && (e.status === 'applied' || e.status === 'ignored')),
     [smsInbox],
   );
+  // History is split (applied / ignored), three each, the rest behind View all.
+  const appliedHistory = useMemo(() => history.filter((e) => e.status === 'applied'), [history]);
+  const ignoredHistory = useMemo(() => history.filter((e) => e.status === 'ignored'), [history]);
   const questions = useMemo(
     () => otpQuestions
       .filter((q) => q.status === 'open' || q.status === 'answered')
@@ -115,15 +155,41 @@ export default function CardSmsInboxScreen() {
     }
   };
 
+  /** Manual SMS sync: drain the native spool into the review inbox now. */
+  const syncSms = async () => {
+    if (syncingSms) return;
+    setSyncingSms(true);
+    try {
+      const { events, otpAnswers } = await drainSmsCapture();
+      if (events.length > 0 || otpAnswers.length > 0) {
+        useFinanceStore.getState().ingestCapturedSms(events, otpAnswers, user?.id);
+      }
+      setStatus(await getSmsCaptureStatus());
+      setSmsSyncedAt(Date.now());
+    } catch {
+      /* offline / native unavailable: the launch scan retries */
+    } finally {
+      setSyncingSms(false);
+    }
+  };
+
   return (
     <Screen bottomInset={40}>
       <Rise index={0}>
         <View style={styles.appBar}>
-          <PressScale onPress={() => navigation.goBack()} scale={0.9} style={styles.iconButton}>
+          <PressScale accessibilityRole="button" accessibilityLabel="Go back" onPress={() => navigation.goBack()} scale={0.9} style={styles.iconButton}>
             <Ionicons name="arrow-back" size={19} color={mc.text} />
           </PressScale>
           <Text style={styles.logoText}>Auto-capture</Text>
-          <View style={styles.appBarSpacer} />
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel="Capture settings"
+            onPress={() => setShowAccess(true)}
+            scale={0.9}
+            style={styles.iconButton}
+          >
+            <Ionicons name="settings-outline" size={19} color={mc.text} />
+          </PressScale>
         </View>
       </Rise>
 
@@ -146,45 +212,7 @@ export default function CardSmsInboxScreen() {
         </Card>
       </Rise>
 
-      {supported ? (
-        <Rise index={2}>
-          <Card pad={false} style={styles.setupCard}>
-            <View style={styles.permRow}>
-              <Ionicons
-                name={status.smsPermission ? 'checkmark-circle' : 'ellipse-outline'}
-                size={17}
-                color={status.smsPermission ? mc.mint : mc.textFaint}
-              />
-              <Text style={styles.permText}>SMS access</Text>
-              {status.smsPermission ? (
-                <Text style={styles.permOk}>On</Text>
-              ) : (
-                <PressScale style={styles.permBtn} onPress={grantSms}>
-                  <Text style={styles.permBtnText}>Grant</Text>
-                </PressScale>
-              )}
-            </View>
-            <View style={[styles.permRow, styles.permDivider]}>
-              <Ionicons
-                name={status.notificationAccess ? 'checkmark-circle' : 'ellipse-outline'}
-                size={17}
-                color={status.notificationAccess ? mc.mint : mc.textFaint}
-              />
-              <Text style={styles.permText}>Notification access</Text>
-              {status.notificationAccess ? (
-                <Text style={styles.permOk}>On</Text>
-              ) : (
-                <PressScale style={styles.permBtn} onPress={openNotificationAccessSettings}>
-                  <Text style={styles.permBtnText}>Enable</Text>
-                </PressScale>
-              )}
-            </View>
-            <Text style={styles.setupHint}>
-              Greyed out? App info → ⋮ → Allow restricted settings.
-            </Text>
-          </Card>
-        </Rise>
-      ) : (
+      {!supported ? (
         <Rise index={2}>
           <Card>
             <Text style={styles.emptyText}>
@@ -192,7 +220,7 @@ export default function CardSmsInboxScreen() {
             </Text>
           </Card>
         </Rise>
-      )}
+      ) : null}
 
       {questions.length > 0 && (
         <Rise index={3}>
@@ -287,17 +315,143 @@ export default function CardSmsInboxScreen() {
       {history.length > 0 && (
         <Rise index={5}>
           <Text style={styles.sectionTitle}>History</Text>
-          {history.map((entry) => (
-            <SmsHistoryRow
-              key={entry.id}
-              entry={entry}
-              onUndo={() => undoSmsEntry(entry.id, user?.id)}
-            />
-          ))}
+          {([
+            ['Applied', appliedHistory],
+            ['Ignored', ignoredHistory],
+          ] as Array<[string, SmsInboxEntry[]]>).map(([label, list]) =>
+            list.length === 0 ? null : (
+              <View key={label}>
+                <Text style={styles.historyGroupLabel}>{label}</Text>
+                {list.slice(0, 3).map((entry) => (
+                  <SmsHistoryRow
+                    key={entry.id}
+                    entry={entry}
+                    onUndo={() => undoSmsEntry(entry.id, user?.id)}
+                    // Both groups can be reconsidered: an applied row is
+                    // undone first, then reopened for review.
+                    onEdit={
+                      entry.status === 'ignored' || entry.applied
+                        ? () => {
+                            if (entry.status === 'applied') undoSmsEntry(entry.id, user?.id);
+                            reopenSmsEntry(entry.id, user?.id);
+                            setSelected({
+                              ...entry,
+                              status: 'needs_review',
+                              note: undefined,
+                              applied: undefined,
+                            });
+                          }
+                        : undefined
+                    }
+                  />
+                ))}
+                {list.length > 3 ? (
+                  <PressScale
+                    onPress={() => navigation.navigate('SmsHistory')}
+                    accessibilityLabel={`View all ${label.toLowerCase()}`}
+                    style={styles.viewAllHistory}
+                  >
+                    <Text style={styles.viewAllHistoryText}>View all {label.toLowerCase()}</Text>
+                  </PressScale>
+                ) : null}
+              </View>
+            ),
+          )}
         </Rise>
       )}
 
+      {/* Sources at the bottom: Gmail and the SMS inbox sync in parallel. */}
+      <Rise index={6}>
+        <Text style={styles.sectionTitle}>Sources</Text>
+        <GmailConnectCard />
+        <Card pad={false} style={styles.sourceCard}>
+          <View style={styles.permRow}>
+            <Ionicons name="chatbox-outline" size={17} color={mc.sky} />
+            <View style={styles.sourceMain}>
+              <Text style={styles.permText}>SMS inbox</Text>
+              {smsSyncedAt ? (
+                <Text style={styles.sourceSub}>
+                  Synced{' '}
+                  {new Date(smsSyncedAt).toLocaleTimeString('en-IN', {
+                    hour: 'numeric',
+                    minute: '2-digit',
+                    hour12: true,
+                  })}
+                </Text>
+              ) : null}
+            </View>
+            <PressScale
+              style={styles.permBtn}
+              onPress={syncSms}
+              disabled={syncingSms || !supported}
+              accessibilityLabel="Sync SMS now"
+            >
+              <Ionicons
+                name={syncingSms ? 'hourglass-outline' : 'refresh'}
+                size={14}
+                color={mc.text}
+              />
+            </PressScale>
+          </View>
+        </Card>
+      </Rise>
+
       <SmsReviewSheet entry={selected} onClose={() => setSelected(null)} />
+
+      {/* Capture access popup (the gear icon) */}
+      <Modal visible={showAccess} transparent animationType="none" onRequestClose={() => setShowAccess(false)}>
+        <View style={styles.accessOverlay}>
+          <View style={styles.accessSheet}>
+            <View style={styles.accessHead}>
+              <Text style={styles.accessTitle}>Capture access</Text>
+              <PressScale onPress={() => setShowAccess(false)} accessibilityLabel="Close">
+                <Ionicons name="close" size={20} color={mc.textDim} />
+              </PressScale>
+            </View>
+            {supported ? (
+              <>
+                <View style={styles.accessRow}>
+                  <View style={[styles.accessIcon, { backgroundColor: `${mc.sky}1A` }]}>
+                    <Ionicons name="chatbox-outline" size={17} color={mc.sky} />
+                  </View>
+                  <View style={styles.accessMain}>
+                    <Text style={styles.accessLabel}>SMS access</Text>
+                    <Text style={styles.accessSub}>{status.smsPermission ? 'On' : 'Off'}</Text>
+                  </View>
+                  {status.smsPermission ? (
+                    <Ionicons name="checkmark-circle" size={18} color={mc.mint} />
+                  ) : (
+                    <PressScale style={styles.permBtn} onPress={grantSms}>
+                      <Text style={styles.permBtnText}>Grant</Text>
+                    </PressScale>
+                  )}
+                </View>
+                <View style={styles.accessRow}>
+                  <View style={[styles.accessIcon, { backgroundColor: `${mc.violet}1A` }]}>
+                    <Ionicons name="notifications-outline" size={17} color={mc.violet} />
+                  </View>
+                  <View style={styles.accessMain}>
+                    <Text style={styles.accessLabel}>Notification access</Text>
+                    <Text style={styles.accessSub}>{status.notificationAccess ? 'On' : 'Off'}</Text>
+                  </View>
+                  {status.notificationAccess ? (
+                    <Ionicons name="checkmark-circle" size={18} color={mc.mint} />
+                  ) : (
+                    <PressScale style={styles.permBtn} onPress={openNotificationAccessSettings}>
+                      <Text style={styles.permBtnText}>Enable</Text>
+                    </PressScale>
+                  )}
+                </View>
+                <Text style={styles.accessHint}>
+                  Greyed out? App info → ⋮ → Allow restricted settings.
+                </Text>
+              </>
+            ) : (
+              <Text style={styles.emptyText}>Bank SMS capture runs on Android.</Text>
+            )}
+          </View>
+        </View>
+      </Modal>
     </Screen>
   );
 }

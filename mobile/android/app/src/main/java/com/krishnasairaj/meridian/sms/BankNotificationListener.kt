@@ -24,11 +24,21 @@ class BankNotificationListener : NotificationListenerService() {
             )?.toString().orEmpty()
         if (text.isBlank()) return
         val combined = listOf(title, text).filter { it.isNotBlank() }.joinToString(" ")
+        // Sid's Farm delivery notifications carry no amount; forward them as
+        // a normalized milk event so the app can log the subscription.
+        if (looksLikeMilkDelivery(posted.packageName, combined)) {
+            SmsCapturePipeline.handle(this, "Sid's Farm", "Sid's Farm milk order: $combined", posted.postTime, "notification")
+            return
+        }
         if (!looksLikeBankAlert(combined)) return
         // OTP notifications duplicate the SMS receiver and often hide the code.
         if (SmsCapturePipeline.isOtp(combined)) return
         SmsCapturePipeline.handle(this, posted.packageName, combined, posted.postTime, "notification")
     }
+
+    private fun looksLikeMilkDelivery(pkg: String, text: String): Boolean =
+        (MILK_FARM.containsMatchIn(text) || pkg.contains("sid", ignoreCase = true)) &&
+            DELIVERY_WORD.containsMatchIn(text)
 
     private fun looksLikeBankAlert(text: String): Boolean =
         AMOUNT.containsMatchIn(text) && BANK_WORD.containsMatchIn(text) && VERB.containsMatchIn(text)
@@ -37,5 +47,7 @@ class BankNotificationListener : NotificationListenerService() {
         val AMOUNT = Regex("""(?:₹|INR|Rs\.?)\s*[\d,]+(?:\.\d{1,2})?""", RegexOption.IGNORE_CASE)
         val BANK_WORD = Regex("""\b(bank|card|a/c|account|upi)\b""", RegexOption.IGNORE_CASE)
         val VERB = Regex("""\b(debited|credited|spent|paid|received|sent|withdrawn|purchase|payment)\b""", RegexOption.IGNORE_CASE)
+        val MILK_FARM = Regex("""\bsid'?s\s*farm\b""", RegexOption.IGNORE_CASE)
+        val DELIVERY_WORD = Regex("""\b(order|delivered|delivery)\b""", RegexOption.IGNORE_CASE)
     }
 }

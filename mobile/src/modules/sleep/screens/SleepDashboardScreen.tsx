@@ -1283,7 +1283,7 @@ export default function SleepDashboardScreen() {
             <Text style={styles.fieldLabel}>Quality (1–5, optional)</Text>
             <View style={styles.qualityRow}>
               {[1, 2, 3, 4, 5].map((q) => (
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Quality ${q} of 5`}
                   key={q}
                   style={[styles.qualityBtn, form.quality === String(q) && styles.qualityBtnActive]}
                   onPress={() => setForm((f) => ({ ...f, quality: f.quality === String(q) ? '' : String(q) }))}

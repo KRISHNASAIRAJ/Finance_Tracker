@@ -32,6 +32,15 @@ type RouteParams = {
 
 const PRIORITIES: InvestmentGoal['priority'][] = ['low', 'medium', 'high'];
 
+const GOAL_TYPES: Array<{ key: NonNullable<InvestmentGoal['type']>; label: string }> = [
+  { key: 'equity', label: 'Equity' },
+  { key: 'mutual_fund', label: 'Mutual fund' },
+  { key: 'etf', label: 'ETF' },
+  { key: 'gold', label: 'Gold' },
+  { key: 'liquid_fund', label: 'Liquid fund' },
+  { key: 'other', label: 'Other' },
+];
+
 export default function AddEditGoalScreen() {
   const navigation = useNavigation();
   const route = useRoute<RouteProp<RouteParams, 'AddEditGoal'>>();
@@ -48,6 +57,7 @@ export default function AddEditGoalScreen() {
   const [current, setCurrent] = useState(existing ? String(existing.current / 100) : '');
   const [dueDate, setDueDate] = useState(existing?.dueDate ? new Date(existing.dueDate) : new Date());
   const [priority, setPriority] = useState<InvestmentGoal['priority']>(existing?.priority ?? 'medium');
+  const [goalType, setGoalType] = useState<InvestmentGoal['type']>(existing?.type ?? 'mutual_fund');
   const [showDatePicker, setShowDatePicker] = useState(false);
 
   const handleSave = () => {
@@ -72,6 +82,7 @@ export default function AddEditGoalScreen() {
         current: currentPaise,
         dueDate: dueDate.toISOString(),
         priority,
+        type: goalType,
       });
       if (user) {
         queueGoalSync(user.id, 'update', {
@@ -81,6 +92,7 @@ export default function AddEditGoalScreen() {
           current: currentPaise,
           dueDate: dueDate.toISOString(),
           priority,
+          type: goalType,
         });
       }
     } else {
@@ -90,6 +102,7 @@ export default function AddEditGoalScreen() {
         current: currentPaise,
         dueDate: dueDate.toISOString(),
         priority,
+        type: goalType,
       });
       if (user) {
         queueGoalSync(user.id, 'create', {
@@ -99,6 +112,7 @@ export default function AddEditGoalScreen() {
           current: currentPaise,
           dueDate: dueDate.toISOString(),
           priority,
+          type: goalType,
         });
       }
     }
@@ -180,6 +194,23 @@ export default function AddEditGoalScreen() {
           onClose={() => setShowDatePicker(false)}
         />
 
+        <Text style={styles.label}>Goal Type</Text>
+        <View style={styles.typeWrap}>
+          {GOAL_TYPES.map((t) => (
+            <TouchableOpacity
+              key={t.key}
+              style={[styles.typeChip, goalType === t.key && styles.typeChipActive]}
+              onPress={() => setGoalType(t.key)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: goalType === t.key }}
+            >
+              <Text style={[styles.typeChipText, goalType === t.key && styles.typeChipTextActive]}>
+                {t.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
         <Text style={styles.label}>Priority</Text>
         <View style={styles.priorityRow}>
           {PRIORITIES.map((p) => (
@@ -246,6 +277,31 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
   },
+  typeWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  typeChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: rounded.DEFAULT,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  typeChipActive: {
+    backgroundColor: `${colors.primary}20`,
+    borderColor: colors.primary,
+  },
+  typeChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.onSurfaceVariant,
+  },
+  typeChipTextActive: {
+    color: colors.primary,
+  },
   priorityBtn: {
     flex: 1,
     paddingVertical: 10,
@@ -277,7 +333,7 @@ const styles = StyleSheet.create({
   saveBtnText: {
     fontSize: 16,
     fontWeight: '700',
-    color: colors.onPrimaryContainer,
+    color: colors.onPrimary,
   },
   deleteBtn: {
     flexDirection: 'row',

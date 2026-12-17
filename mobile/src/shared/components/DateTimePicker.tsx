@@ -115,7 +115,7 @@ export default function DateTimePicker({ visible, selected, onSelect, onClose }:
         <View style={styles.card}>
           <View style={styles.header}>
             <Text style={styles.headerTitle}>Select Date &amp; Time</Text>
-            <Pressable
+            <Pressable accessibilityRole="button" accessibilityLabel="Close date picker"
               style={styles.closeBtn}
               onPress={onClose}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -188,13 +188,13 @@ export default function DateTimePicker({ visible, selected, onSelect, onClose }:
           {tab === 'date' ? (
             <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
               <View style={styles.monthNav}>
-                <Pressable style={styles.navBtn} onPress={() => changeMonth(-1)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Previous month" style={styles.navBtn} onPress={() => changeMonth(-1)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                   <Ionicons name="chevron-back" size={20} color={op.whiteDim} />
                 </Pressable>
                 <Text style={styles.monthLabel}>
                   {MONTHS[viewMonth.getMonth()]} {viewMonth.getFullYear()}
                 </Text>
-                <Pressable style={styles.navBtn} onPress={() => changeMonth(1)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Next month" style={styles.navBtn} onPress={() => changeMonth(1)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                   <Ionicons name="chevron-forward" size={20} color={op.whiteDim} />
                 </Pressable>
               </View>

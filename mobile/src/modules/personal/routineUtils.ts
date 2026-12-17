@@ -109,12 +109,13 @@ export function routineGroup(item: RoutineEssentialItem, today = new Date()): Ro
 }
 
 /** "Mark purchased" is offered unless finished — and (per design) for Using
- *  items only once the reminder is within 7 days. */
+ *  items only once the reminder is within 7 days; with no reminder there is
+ *  nothing to wait for, so it stays available. */
 export function canMarkPurchased(item: RoutineEssentialItem, today = new Date()): boolean {
   if (item.status === 'Finished') return false;
   if (item.status !== 'Using') return true;
   const { days } = reminderInfo(item, today);
-  return days !== null && days <= 7;
+  return days === null || days <= 7;
 }
 
 /** ₹ display for a paise amount; '' when no price was entered. */

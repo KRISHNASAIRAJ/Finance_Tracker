@@ -203,7 +203,7 @@ ${recent || '- none'}`;
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} activeOpacity={0.7}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.backBtn} onPress={() => navigation.goBack()} activeOpacity={0.7}>
           <Ionicons name="arrow-back" size={22} color={colors.primary} />
         </TouchableOpacity>
         <View style={{ flex: 1, alignItems: 'center' }}>
@@ -216,7 +216,7 @@ ${recent || '- none'}`;
         </View>
         <View style={{ width: 32 }}>
           {messages.length > 0 && (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Save chat"
               style={styles.backBtn}
               onPress={() => saveAIChatToFile(
                 messages.map((m) => ({ role: m.sender, text: m.text, date: m.date })),
@@ -303,7 +303,7 @@ ${recent || '- none'}`;
             onChangeText={setInputText}
             multiline
           />
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Send"
             style={[styles.sendButton, loading && styles.sendDisabled]}
             onPress={() => handleSend()}
             disabled={loading}

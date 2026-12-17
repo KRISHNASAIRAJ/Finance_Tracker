@@ -191,6 +191,7 @@ async function doPull(userId: string) {
         current: (r.current_progress as number) ?? 0,
         dueDate: (r.target_date as string) ?? "",
         priority: (r.priority as InvestmentGoal["priority"]) ?? "medium",
+        type: (r.goal_type as InvestmentGoal["type"]) ?? undefined,
       }));
     // Rows with pending local ops keep their (newer) local state.
     const localProtected = store.getState().goals.filter((g) => pendingIds.has(`investment_goals|${g.id}`));
@@ -210,6 +211,7 @@ async function doPull(userId: string) {
       id: g.id, user_id: userId, goal_name: g.name,
       target_amount: g.target, current_progress: g.current,
       target_date: g.dueDate, priority: g.priority,
+      goal_type: g.type ?? null,
       updated_at: new Date().toISOString(),
     }));
     supabase.from("investment_goals").upsert(rows, { onConflict: "id" }).then(({ error }) => {
@@ -407,6 +409,7 @@ export function queueGoalSync(
   if (goal.current !== undefined) data.current_progress = goal.current;
   if (goal.dueDate !== undefined) data.target_date = goal.dueDate;
   if (goal.priority !== undefined) data.priority = goal.priority;
+  if (goal.type !== undefined) data.goal_type = goal.type;
   data.updated_at = new Date().toISOString();
   enqueue("investment_goals", action, data).catch((e: Error) =>
     console.warn('[EquitySync] queueGoalSync failed:', e)

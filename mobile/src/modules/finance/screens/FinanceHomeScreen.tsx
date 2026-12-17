@@ -37,6 +37,7 @@ import {
   SemicircleGauge,
   StatTile,
 } from '../../../shared/components/meridian';
+import useReducedMotion from '../../../shared/components/meridian/useReducedMotion';
 import DrawerTrigger from '../../../shared/components/DrawerTrigger';
 import CategoryIcon from '../../../shared/CategoryIcon';
 import { getCategoryColor } from '../../../shared/categoryMap';
@@ -79,14 +80,20 @@ export default function FinanceHomeScreen() {
 
   // ---- Donut entrance (kept from the original screen) ----
   const donutAnim = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
   useEffect(() => {
+    if (reducedMotion) {
+      donutAnim.setValue(1);
+      return undefined;
+    }
     Animated.timing(donutAnim, {
       toValue: 1,
       duration: 900,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
-  }, [donutAnim]);
+    return undefined;
+  }, [donutAnim, reducedMotion]);
   // Rotation only — the donut used to fade 0→1 over 900ms on mount.
   const donutRotate = donutAnim.interpolate({ inputRange: [0, 1], outputRange: ['-90deg', '0deg'] });
 
@@ -466,38 +473,22 @@ export default function FinanceHomeScreen() {
         </Card>
       </Rise>
 
-      {/* Insights — the two foresight screens (s35 / s36) */}
+      {/* Tools, then insights — order chosen by the user:
+          smart capturing → recurring → weekly review → cash flow */}
       <View style={styles.twoUp}>
         <Rise index={7} style={styles.flexCell}>
-          <PressScale onPress={() => navigation.navigate('CashFlowForecast')} scale={0.98}>
+          <PressScale onPress={() => navigation.navigate('CardAssistant')} scale={0.98}>
             <Card style={styles.insightCard}>
               <View style={styles.insightHead}>
-                <Ionicons name="trending-up-outline" size={17} color={mc.red} />
-                <Label small>CASH FLOW</Label>
+                <Ionicons name="sparkles-outline" size={17} color={mc.violet} />
+                <Label small>SMART CAPTURING</Label>
               </View>
-              <Text style={styles.insightTitle}>Cash flow</Text>
-              <Text style={styles.insightSub}>Next 30 days, bills &amp; arrivals</Text>
+              <Text style={styles.insightTitle}>Smart capturing</Text>
+              <Text style={styles.insightSub}>Bank messages &amp; card mapping</Text>
             </Card>
           </PressScale>
         </Rise>
         <Rise index={8} style={styles.flexCell}>
-          <PressScale onPress={() => navigation.navigate('WeeklyReview')} scale={0.98}>
-            <Card style={styles.insightCard}>
-              <View style={styles.insightHead}>
-                <Ionicons name="calendar-outline" size={17} color={mc.mint} />
-                <Label small>WEEKLY REVIEW</Label>
-              </View>
-              <Text style={styles.insightTitle}>Weekly review</Text>
-              <Text style={styles.insightSub}>Score, wins &amp; next week&apos;s focus</Text>
-            </Card>
-          </PressScale>
-        </Rise>
-      </View>
-
-      {/* Tools — recurring expenses + the card assistant (previously
-          registered but unreachable from anywhere in the app) */}
-      <View style={styles.twoUp}>
-        <Rise index={9} style={styles.flexCell}>
           <PressScale onPress={() => navigation.navigate('RecurringExpenses')} scale={0.98}>
             <Card style={styles.insightCard}>
               <View style={styles.insightHead}>
@@ -509,15 +500,29 @@ export default function FinanceHomeScreen() {
             </Card>
           </PressScale>
         </Rise>
-        <Rise index={10} style={styles.flexCell}>
-          <PressScale onPress={() => navigation.navigate('CardAssistant')} scale={0.98}>
+      </View>
+      <View style={styles.twoUp}>
+        <Rise index={9} style={styles.flexCell}>
+          <PressScale onPress={() => navigation.navigate('WeeklyReview')} scale={0.98}>
             <Card style={styles.insightCard}>
               <View style={styles.insightHead}>
-                <Ionicons name="sparkles-outline" size={17} color={mc.violet} />
-                <Label small>SMART CAPTURING</Label>
+                <Ionicons name="calendar-outline" size={17} color={mc.mint} />
+                <Label small>WEEKLY REVIEW</Label>
               </View>
-              <Text style={styles.insightTitle}>Smart capturing</Text>
-              <Text style={styles.insightSub}>Bank messages &amp; card mapping</Text>
+              <Text style={styles.insightTitle}>Weekly review</Text>
+              <Text style={styles.insightSub}>Score, wins &amp; next week&apos;s focus</Text>
+            </Card>
+          </PressScale>
+        </Rise>
+        <Rise index={10} style={styles.flexCell}>
+          <PressScale onPress={() => navigation.navigate('CashFlowForecast')} scale={0.98}>
+            <Card style={styles.insightCard}>
+              <View style={styles.insightHead}>
+                <Ionicons name="trending-up-outline" size={17} color={mc.red} />
+                <Label small>CASH FLOW</Label>
+              </View>
+              <Text style={styles.insightTitle}>Cash flow</Text>
+              <Text style={styles.insightSub}>Next 30 days, bills &amp; arrivals</Text>
             </Card>
           </PressScale>
         </Rise>

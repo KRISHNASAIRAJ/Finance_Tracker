@@ -326,7 +326,7 @@ export default function AddEditTaskScreen() {
                   <View key={`${st}-${index}`} style={styles.subtaskRow}>
                     <Ionicons name="ellipse-outline" size={10} color={mc.redSoft} />
                     <Text style={styles.subtaskText} numberOfLines={1}>{st}</Text>
-                    <TouchableOpacity onPress={() => handleRemoveSubtask(index)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Remove subtask" onPress={() => handleRemoveSubtask(index)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                       <Ionicons name="close-circle" size={18} color={mc.textFaint} />
                     </TouchableOpacity>
                   </View>

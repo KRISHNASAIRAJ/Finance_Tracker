@@ -12,6 +12,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { colors } from '../shared/theme/colors';
 import { mc } from '../shared/theme/meridian';
 import { IS_LIGHT } from '../shared/theme/themeMode';
+import useReducedMotion from '../shared/components/meridian/useReducedMotion';
 import { GarageSyncInitializer } from '../modules/garage/hooks/useGarageSync';
 import { useSmsCaptureSync } from '../modules/finance/hooks/useSmsCaptureSync';
 import AppSyncInitializer from '../services/AppSyncInitializer';
@@ -49,6 +50,7 @@ import EditFuelFillScreen from '../modules/garage/screens/EditFuelFillScreen';
 import AllFuelFillsScreen from '../modules/garage/screens/AllFuelFillsScreen';
 import VehicleSpendScreen from '../modules/garage/screens/VehicleSpendScreen';
 import VehicleReportsScreen from '../modules/garage/screens/VehicleReportsScreen';
+import MonthlyFuelSpendScreen from '../modules/garage/screens/MonthlyFuelSpendScreen';
 import AddMaintenanceScreen from '../modules/garage/screens/AddMaintenanceScreen';
 import AllMaintenanceScreen from '../modules/garage/screens/AllMaintenanceScreen';
 
@@ -63,6 +65,7 @@ import AIRecommendationsScreen from '../modules/equity/screens/AIRecommendations
 import AddEditHoldingScreen from '../modules/equity/screens/AddEditHoldingScreen';
 import AddEditGoalScreen from '../modules/equity/screens/AddEditGoalScreen';
 import HoldingsListScreen from '../modules/equity/screens/HoldingsListScreen';
+import HoldingDetailScreen from '../modules/equity/screens/HoldingDetailScreen';
 import WatchlistScreen from '../modules/equity/screens/WatchlistScreen';
 import AllocationDetailScreen from '../modules/equity/screens/AllocationDetailScreen';
 import LoansManagerScreen from '../modules/equity/screens/LoansManagerScreen';
@@ -128,7 +131,7 @@ export type FinanceStackParamList = {
   BalanceSummary: undefined;
   CreditCardDetail: { cardId: string };
   CardAssistant: undefined;
-  CardSmsInbox: undefined;
+  CardSmsInbox: { entryId?: string } | undefined;
   SmsHistory: undefined;
   PayzappWallet: undefined;
   CardChat: { documentId?: string; documentName?: string } | undefined;
@@ -138,11 +141,18 @@ export type FinanceStackParamList = {
 
 export type GarageStackParamList = {
   GarageDashboard: undefined;
-  AddFuelFill: undefined;
+  /**
+   * `amountPaise`/`smsId`/`station` prefill the form from an HP Pay SMS
+   * review; saving marks that inbox entry as logged.
+   */
+  AddFuelFill:
+    | { amountPaise?: number; smsId?: string; station?: string }
+    | undefined;
   EditFuelFill: { fillId: string };
   AllFuelFills: undefined;
   VehicleSpend: undefined;
   VehicleReports: undefined;
+  MonthlyFuelSpend: { vehicle: string };
   AddMaintenance: { maintenanceId?: string } | undefined;
   AllMaintenance: undefined;
 };
@@ -160,6 +170,7 @@ export type InvestmentsStackParamList = {
   AIRecommendations: undefined;
   HoldingsList: { tab?: 'equity' | 'mf' } | undefined;
   Watchlist: undefined;
+  HoldingDetail: { holdingId: string };
   AddEditHolding: { holdingId?: string } | undefined;
   AddEditGoal: { goalId?: string } | undefined;
   AllocationDetail: undefined;
@@ -314,6 +325,7 @@ function GarageStackNavigator() {
       <GarageStack.Screen name="AllFuelFills" component={AllFuelFillsScreen} />
       <GarageStack.Screen name="VehicleSpend" component={VehicleSpendScreen} />
       <GarageStack.Screen name="VehicleReports" component={VehicleReportsScreen} />
+      <GarageStack.Screen name="MonthlyFuelSpend" component={MonthlyFuelSpendScreen} />
       <GarageStack.Screen name="AddMaintenance" component={AddMaintenanceScreen} />
       <GarageStack.Screen name="AllMaintenance" component={AllMaintenanceScreen} />
     </GarageStack.Navigator>
@@ -340,6 +352,7 @@ function InvestmentsStackNavigator() {
       <InvestmentsStack.Screen name="AddEditHolding" component={AddEditHoldingScreen} />
       <InvestmentsStack.Screen name="AddEditGoal" component={AddEditGoalScreen} />
       <InvestmentsStack.Screen name="HoldingsList" component={HoldingsListScreen} />
+      <InvestmentsStack.Screen name="HoldingDetail" component={HoldingDetailScreen} />
       <InvestmentsStack.Screen name="Watchlist" component={WatchlistScreen} />
       <InvestmentsStack.Screen name="AllocationDetail" component={AllocationDetailScreen} />
       <InvestmentsStack.Screen name="LoansManager" component={LoansManagerScreen} />
@@ -389,6 +402,7 @@ function MoreStackNavigator() {
 }
 
 function TabNavigator() {
+  const reducedMotion = useReducedMotion();
   return (
     <Tab.Navigator
       screenOptions={({ route }) => {
@@ -446,11 +460,23 @@ function TabNavigator() {
             fontWeight: '600',
           },
           headerShown: false,
-          // Instant tab switches: 'shift' cross-faded/slid the incoming
-          // screen while it mounted, stacking under the cards' Rise
-          // springs — screens started blank and blinked in (the reported
-          // flicker, clearest on the first Wealth visit).
-          animation: 'none' as const,
+          // Tab switches glide instead of cutting. 'shift' slides the old
+          // scene out and the new one in; Rise animates transforms only, so
+          // the incoming screen is fully painted from the first frame (the
+          // old blank-frame flicker came from a cross-fade, not the slide).
+          // Snappy spring with clamped overshoot.
+          animation: (reducedMotion ? 'none' : 'shift') as 'none' | 'shift',
+          transitionSpec: {
+            animation: 'spring' as const,
+            config: {
+              stiffness: 1000,
+              damping: 500,
+              mass: 3,
+              overshootClamping: true,
+              restDisplacementThreshold: 0.01,
+              restSpeedThreshold: 2,
+            },
+          },
         };
       }}
     >
@@ -568,7 +594,11 @@ export default function RootNavigator() {
         }}
       >
         <RootStack.Screen name="MainTabs" component={TabNavigator} />
-        <RootStack.Screen name="MoreStack" component={MoreStackNavigator} />
+        <RootStack.Screen
+          name="MoreStack"
+          component={MoreStackNavigator}
+          options={{ animation: 'slide_from_right' }}
+        />
         <RootStack.Screen name="Notifications" component={NotificationsScreen} options={modalScreenOptions} />
         {/* Assistant is a root-level modal (like Notifications) so the FAB
             and drawer open it directly and Back always returns to the

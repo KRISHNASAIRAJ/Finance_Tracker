@@ -1,47 +1,40 @@
 /**
- * VoiceMicButton — Gboard-style voice typing for a text field.
+ * VoiceMicButton — Wispr-style voice typing for a text field.
  *
- * Tap the mic and speak: live interim words stream into the field exactly
- * like Google Keyboard dictation, finals commit segment by segment, and the
- * recognizer keeps listening (continuous) until tapped again. Accuracy
- * settings mirror Gboard's engine: Google on-device ASR service when
- * available, quality formatting/punctuation, Hinglish language switching
- * (en-IN ⇄ hi-IN), plus caller-supplied contextual vocabulary biasing.
+ * Tap the mic, speak, tap again: the clip is recorded and transcribed by
+ * Groq Whisper (see useWhisperVoice) and appended to the field. Caller
+ * vocabulary (`contextualStrings`) is passed to the model as a prompt so
+ * meal/finance words are recognised correctly.
  *
- * Renders nothing where speech recognition is unavailable (Expo Go, iOS
- * without permission, emulator) — the text field remains fully usable.
  * Errors go to `onError` (screen shows its own hint) or a default alert.
  */
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useEffect } from 'react';
 import {
-  Animated,
+  ActivityIndicator,
   Alert,
   StyleSheet,
   TouchableOpacity,
+  View,
   ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-import { useVoiceInput, type VoiceError } from '../../hooks/useVoiceInput';
+import { useWhisperVoice } from '../../hooks/useWhisperVoice';
 import { joinDictation } from '../voiceText';
-import { tc, tr } from '../theme/tracend';
+import { tc } from '../theme/tracend';
 
-export function voiceErrorMessage(err: VoiceError): string {
+export function voiceErrorMessage(err: string): string {
   switch (err) {
     case 'permission-denied':
       return 'Microphone permission denied. Allow microphone access for Meridian in system Settings, or type instead.';
     case 'not-supported':
       return 'Voice input is not available on this device. Type instead.';
     case 'network':
-      return 'Voice recognition needs a network connection here. Reconnect and try again, or type.';
+      return 'Voice input needs a network connection here. Reconnect and try again, or type.';
     case 'no-speech':
       return "I didn't catch that. Tap the mic and speak clearly.";
     case 'audio':
       return 'The microphone is busy right now. Close other recording apps and try again.';
-    case 'language':
-      return "This device couldn't load the speech language for voice typing. Type instead, or tap the mic again.";
-    case 'unavailable':
-      return 'Speech recognition is busy right now. Try again in a moment.';
     default:
       return 'Voice input hit a problem. Type instead.';
   }
@@ -56,13 +49,13 @@ interface Props {
   /** Vocabulary biasing for the recognizer (e.g. food names for meals). */
   contextualStrings?: string[];
   lang?: string;
-  /** Allow en-IN ⇄ hi-IN switching mid-speech (Hinglish). Default true. */
+  /** Accepted for compatibility; Whisper detects the language itself. */
   languageSwitch?: boolean;
   /** Button diameter in dp. Default 40. */
   size?: number;
   disabled?: boolean;
   onError?: (message: string) => void;
-  /** Fires on listen start/stop so screens can disable submit while live. */
+  /** Fires on record start/stop so screens can disable submit while live. */
   onListeningChange?: (listening: boolean) => void;
   accessibilityLabel?: string;
   style?: ViewStyle;
@@ -74,143 +67,79 @@ export default function VoiceMicButton({
   maxLength,
   contextualStrings,
   lang,
-  languageSwitch = true,
+  languageSwitch: _languageSwitch = true,
   size = 40,
   disabled,
   onError,
   onListeningChange,
-  accessibilityLabel,
+  accessibilityLabel = 'Voice input',
   style,
 }: Props) {
-  const valueRef = useRef(value);
-  valueRef.current = value;
-  const onChangeRef = useRef(onChangeText);
-  onChangeRef.current = onChangeText;
-  const maxRef = useRef(maxLength);
-  maxRef.current = maxLength;
-  const onErrorRef = useRef(onError);
-  onErrorRef.current = onError;
-  const onListeningRef = useRef(onListeningChange);
-  onListeningRef.current = onListeningChange;
-
-  // Committed dictation base for the live session: interim results are
-  // base + tail; each final folds its segment into the base.
-  const baseRef = useRef('');
-  const activeRef = useRef(false);
-  const pulse = useRef(new Animated.Value(1)).current;
-
-  const applyText = useCallback((text: string) => {
-    const max = maxRef.current;
-    onChangeRef.current(max ? text.slice(0, max) : text);
-  }, []);
-
-  const voice = useVoiceInput({
-    lang: lang || 'en-IN',
-    continuous: true,
-    addsPunctuation: true,
-    contextualStrings,
-    preferGoogleService: true,
-    languageSwitch: languageSwitch ? ['en-IN', 'hi-IN'] : undefined,
-    onInterim: (text) => {
-      if (!activeRef.current) return;
-      applyText(joinDictation(baseRef.current, text));
+  const voice = useWhisperVoice({
+    prompt: contextualStrings?.slice(0, 60).join(', '),
+    language: lang,
+    onText: (text) => {
+      const next = joinDictation(value, text);
+      onChangeText(maxLength ? next.slice(0, maxLength) : next);
     },
-    onFinal: (text) => {
-      if (!activeRef.current) return;
-      baseRef.current = joinDictation(baseRef.current, text);
-      applyText(baseRef.current);
-    },
-    onError: (err) => {
-      activeRef.current = false;
-      const message = voiceErrorMessage(err);
-      if (onErrorRef.current) onErrorRef.current(message);
+    onError: (message) => {
+      if (onError) onError(message);
       else Alert.alert('Voice input', message);
     },
   });
 
   const { listening } = voice;
   useEffect(() => {
-    onListeningRef.current?.(listening);
-    if (!listening) {
-      activeRef.current = false;
-      pulse.stopAnimation();
-      pulse.setValue(1);
-      return undefined;
-    }
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 1.14, duration: 550, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 1, duration: 550, useNativeDriver: true }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [listening, pulse]);
+    onListeningChange?.(listening);
+  }, [listening, onListeningChange]);
 
-  const toggle = useCallback(async () => {
-    if (disabled) return;
-    if (voice.listening) {
-      // Keep activeRef true during stop() so the final segment lands before
-      // the session closes; the listening=false effect ends it after.
-      await voice.stop().catch(() => {});
-      activeRef.current = false;
-      return;
-    }
-    baseRef.current = valueRef.current;
-    activeRef.current = true;
-    await voice.start();
-  }, [disabled, voice]);
-
-  if (!voice.supported) return null;
+  const diameter = size;
 
   return (
-    <Animated.View
+    <TouchableOpacity
+      onPress={voice.toggle}
+      activeOpacity={0.7}
+      disabled={disabled || voice.transcribing}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ busy: voice.transcribing, selected: listening }}
       style={[
-        styles.wrap,
+        styles.btn,
+        {
+          width: diameter,
+          height: diameter,
+          borderRadius: diameter / 2,
+          backgroundColor: listening ? tc.proteinBg : 'transparent',
+        },
         style,
-        { width: size, height: size, borderRadius: size / 2, transform: [{ scale: pulse }] },
-        listening ? styles.wrapActive : styles.wrapIdle,
       ]}
     >
-      <TouchableOpacity
-        style={styles.touch}
-        onPress={toggle}
-        disabled={disabled}
-        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-        accessibilityRole="button"
-        accessibilityLabel={
-          accessibilityLabel || (listening ? 'Stop voice input' : 'Start voice input')
-        }
-        accessibilityState={{ disabled: !!disabled, selected: listening }}
-      >
+      {voice.transcribing ? (
+        <ActivityIndicator size="small" color={tc.protein} />
+      ) : (
         <Ionicons
           name={listening ? 'stop' : 'mic-outline'}
-          size={Math.round(size * 0.52)}
-          color={listening ? '#FFFFFF' : tc.action}
+          size={Math.round(diameter * 0.48)}
+          color={listening ? tc.protein : tc.textMuted}
         />
-      </TouchableOpacity>
-    </Animated.View>
+      )}
+      {listening ? <View style={styles.liveDot} /> : null}
+    </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: {
+  btn: {
     alignItems: 'center',
     justifyContent: 'center',
   },
-  wrapIdle: {
-    backgroundColor: tc.actionDim,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: tc.border,
-  },
-  wrapActive: {
-    backgroundColor: tc.attention,
-  },
-  touch: {
-    flex: 1,
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: tr.full,
+  liveDot: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: tc.protein,
   },
 });

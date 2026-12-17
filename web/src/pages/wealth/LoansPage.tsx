@@ -38,6 +38,10 @@ export function LoansPage() {
 
   const totalLoans = (loans ?? []).reduce((s, l) => s + (l.amount || 0), 0)
   const totalFDs = (fds ?? []).reduce((s, f) => s + (f.amount || 0), 0)
+  const netPosition = totalFDs - totalLoans
+  // Biggest exposure first, like the mobile list.
+  const sortedLoans = [...(loans ?? [])].sort((a, b) => (b.amount || 0) - (a.amount || 0))
+  const sortedFDs = [...(fds ?? [])].sort((a, b) => (b.amount || 0) - (a.amount || 0))
 
   const doDelete = async () => {
     if (!deleting) return
@@ -130,6 +134,25 @@ export function LoansPage() {
         }
       />
 
+      {/* Net position */}
+      <div className="rounded-2xl border border-white/5 bg-white/[0.03] px-4 py-4">
+        <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-white/40">Net position</p>
+        <p className={`mt-1 text-3xl font-extrabold tracking-tight tnum ${netPosition >= 0 ? 'text-mint' : 'text-red-soft'}`}>
+          {netPosition >= 0 ? '+' : '−'}{paiseToRupees(Math.abs(netPosition))}
+        </p>
+        <div className="mt-3 flex items-center gap-4">
+          <div>
+            <p className="text-sm font-semibold text-white">{paiseToRupees(totalLoans)}</p>
+            <p className="text-[10px] uppercase tracking-widest text-white/40">Owed</p>
+          </div>
+          <div className="h-6 w-px bg-white/10" />
+          <div>
+            <p className="text-sm font-semibold text-white">{paiseToRupees(totalFDs)}</p>
+            <p className="text-[10px] uppercase tracking-widest text-white/40">Deposits</p>
+          </div>
+        </div>
+      </div>
+
       {/* Loans section */}
       <div className="flex items-center gap-2 pt-1">
         <Wallet className="h-4 w-4 text-red-soft" />
@@ -145,7 +168,7 @@ export function LoansPage() {
           No loans tracked.
         </p>
       ) : (
-        <div className="space-y-3">{(loans ?? []).map((l) => renderEntry(l, 'loan'))}</div>
+        <div className="space-y-3">{sortedLoans.map((l) => renderEntry(l, 'loan'))}</div>
       )}
 
       {/* FDs section */}
@@ -160,7 +183,7 @@ export function LoansPage() {
           No FDs tracked. FD amounts add to your net wealth.
         </p>
       ) : (
-        <div className="space-y-3">{(fds ?? []).map((f) => renderEntry(f, 'fd'))}</div>
+        <div className="space-y-3">{sortedFDs.map((f) => renderEntry(f, 'fd'))}</div>
       )}
 
       <EntryModal

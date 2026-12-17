@@ -746,6 +746,8 @@ async function doPull(userId: string) {
       link: (r.link as string | null) ?? '',
       notes: (r.notes as string | null) ?? '',
       completed: Boolean(r.completed),
+      createdAt: (r.created_at as string | null) ?? undefined,
+      position: r.position == null ? undefined : Number(r.position),
     }));
     const merged = reconcileById(store.getState().buyListItems, cloudItems, 'buy_list_items', pendingIds);
     if (JSON.stringify(merged) !== JSON.stringify(store.getState().buyListItems)) {
@@ -760,7 +762,9 @@ async function doPull(userId: string) {
     const rows = localOnlyBuy.map((i) => ({
       id: i.id, user_id: userId, name: i.name, price: i.price,
       item_date: i.itemDate, link: i.link || null, notes: i.notes || null,
-      completed: i.completed, updated_at: new Date().toISOString(),
+      completed: i.completed, position: i.position ?? null,
+      created_at: i.createdAt ?? new Date().toISOString(),
+      updated_at: new Date().toISOString(),
     }));
     supabase.from("buy_list_items").upsert(rows, { onConflict: "id" }).then(({ error }) => {
       if (error) console.warn('[PersonalSync] pushMissing buy_list_items:', error.message);

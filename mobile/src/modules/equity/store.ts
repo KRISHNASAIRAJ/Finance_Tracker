@@ -83,6 +83,8 @@ export interface InvestmentGoal {
   current: number;
   dueDate: string;
   priority: 'low' | 'medium' | 'high';
+  /** What the money goes into; descriptive, optional on old rows. */
+  type?: 'equity' | 'mutual_fund' | 'etf' | 'gold' | 'liquid_fund' | 'other';
 }
 
 export interface ChatMessage {
@@ -339,6 +341,7 @@ export const useInvestmentsStore = create<InvestmentsState>()(
           enqFlush('investment_goals', 'create', {
             id, user_id: userId || null, goal_name: goal.name, target_amount: goal.target,
             current_progress: goal.current, target_date: goal.dueDate, priority: goal.priority,
+            goal_type: goal.type ?? null,
             updated_at: new Date().toISOString(),
           });
         } catch (e) { console.warn('[EquityStore] sync enqueue failed:', e); }
@@ -351,7 +354,7 @@ export const useInvestmentsStore = create<InvestmentsState>()(
         try {
           const goal = get().goals.find((g) => g.id === id);
           if (goal) {
-            const data: Record<string, unknown> = { id, user_id: userId || null, goal_name: goal.name, target_amount: goal.target, current_progress: goal.current, target_date: goal.dueDate, priority: goal.priority, updated_at: new Date().toISOString() };
+            const data: Record<string, unknown> = { id, user_id: userId || null, goal_name: goal.name, target_amount: goal.target, current_progress: goal.current, target_date: goal.dueDate, priority: goal.priority, goal_type: goal.type ?? null, updated_at: new Date().toISOString() };
             enqFlush('investment_goals', 'update', data);
           }
         } catch (e) { console.warn('[EquityStore] sync enqueue failed:', e); }

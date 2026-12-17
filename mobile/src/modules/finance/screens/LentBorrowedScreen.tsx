@@ -36,7 +36,7 @@ import {
   SegmentedControl,
   StackedShareBar,
 } from '../../../shared/components/meridian';
-import { useFinanceStore, Receivable, ExpectedIncome, personAdvanceCreditPaise, receivablePersonKey, applyPercentDiscountPaise, buildLentGroupShareMessage } from '../store';
+import { useFinanceStore, Receivable, ExpectedIncome, personAdvanceCreditPaise, receivablePersonKey, applyPercentDiscountPaise, buildLentGroupShareMessage, groupCashbackPaise } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import { sanitizeMoneyInput } from '../../../shared/moneyInput';
@@ -162,7 +162,12 @@ export default function LentBorrowedScreen() {
         const latestDue = positive.length
           ? new Date(Math.min(...positive.map((i) => new Date(i.dueDate).getTime())))
           : g.latestDue;
-        return { ...g, latestDue };
+        // Nearest due date first inside each person, so the next thing to
+        // settle is always the top row of their expanded list.
+        const items = [...g.items].sort(
+          (a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime(),
+        );
+        return { ...g, items, latestDue };
       })
       .sort((a, b) => a.latestDue.getTime() - b.latestDue.getTime());
   }, [filteredItems]);
@@ -320,8 +325,8 @@ export default function LentBorrowedScreen() {
   );
 
   const copyGroupDetails = async (group: { personName: string; items: Receivable[] }) => {
-    // Shared builder: lines + TOTAL + (when deducted) a CASHBACK line marked
-    // "NOT INCLUDED IN TOTAL" right under the total.
+    // Shared builder: lines + (when deducted) a CASHBACK line marked
+    // "NOT INCLUDED IN TOTAL" + the TOTAL last.
     const text = buildLentGroupShareMessage(group.items);
     // Native share sheet (WhatsApp, Instagram, Telegram, ...) with a
     // clipboard fallback only when sharing genuinely fails — dismissing
@@ -845,6 +850,22 @@ export default function LentBorrowedScreen() {
                           </PressScale>
                         );
                       })}
+                      {/* Summary: gap above the cashback note, gap above the
+                          total, so the total always reads last. */}
+                      <View style={styles.groupSummary}>
+                        {(() => {
+                          const cashback = groupCashbackPaise(group.items);
+                          return cashback > 0 ? (
+                            <Text style={styles.groupCashback}>
+                              Cashback {formatCurrency(cashback)} not included in total
+                            </Text>
+                          ) : null;
+                        })()}
+                        <View style={styles.groupTotalRow}>
+                          <Text style={styles.groupTotalLabel}>Total</Text>
+                          <Text style={styles.groupTotalValue}>{formatNet(group.total)}</Text>
+                        </View>
+                      </View>
                       <PressScale
                         onPress={() => {
                           openAddModal();
@@ -1504,6 +1525,29 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     padding: 10,
     gap: 8,
+  },
+  groupSummary: {
+    marginTop: 4,
+    gap: 8,
+  },
+  groupCashback: {
+    fontSize: 11,
+    color: mc.amber,
+  },
+  groupTotalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  groupTotalLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: mc.textDim,
+  },
+  groupTotalValue: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: mc.text,
   },
   groupActions: {
     flexDirection: 'row',

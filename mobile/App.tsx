@@ -23,7 +23,7 @@ import AuthGate from './src/shared/components/AuthGate';
 import { HoldConfirmHost, installHoldAlerts } from './src/shared/components/HoldConfirm';
 import { exportAllData, TASK_NAME, cleanOldBackups } from './src/services/backupService';
 import { scheduleNextBackup, registerBackupTask } from './src/services/backupScheduler';
-import { scheduleAllReminders, TASK_ACTION_COMPLETE, TASK_ACTION_SNOOZE } from './src/services/notificationService';
+import { scheduleAllReminders, TASK_ACTION_COMPLETE, TASK_ACTION_SNOOZE, PEOPLE_ACTION_CALL } from './src/services/notificationService';
 import { loadIpos } from './src/modules/ipos/hooks/useIpoFeed';
 import { setupNotificationHandler } from './src/services/pushNotifications';
 import { applyMealReminderUpdatePolicy } from './src/services/mealReminderPolicy';
@@ -329,6 +329,16 @@ export default function App() {
     } catch (_e) { /* notifications unavailable (Expo Go) */  __DEV__ && console.warn('[App] suppressed error', _e); }
 
     setupNotificationHandler(async (data: Record<string, string>, actionIdentifier?: string, notificationId?: string) => {
+      // Keep-in-touch Call button: dial the person the digest names.
+      if (actionIdentifier === PEOPLE_ACTION_CALL) {
+        const phone = data?.phone;
+        if (phone) {
+          try {
+            await Linking.openURL(`tel:${phone}`);
+          } catch (_e) { /* dialer unavailable */ }
+        }
+        return;
+      }
       // Pill-reminder action buttons (Skip / Remind in 30 min) are handled
       // first — they must not also trigger navigation.
       if (actionIdentifier) {
@@ -417,9 +427,11 @@ export default function App() {
             { name: 'FinanceHome' }, { name: 'BankAccounts' },
           ]) as any));
         } else if (url.includes('sms-inbox')) {
-          // The OTP reminder notification: answer the payment question.
+          // A captured-message notification: open that exact review row.
+          const entryId = url.split('entry=')[1]?.split('&')[0]?.trim();
           nav.dispatch(CommonActions.reset(tabStackNavigationState('FinanceTab', [
-            { name: 'FinanceHome' }, { name: 'CardSmsInbox' },
+            { name: 'FinanceHome' },
+            { name: 'CardSmsInbox', params: entryId ? { entryId } : undefined },
           ]) as any));
         } else if (url.includes('lent-borrowed')) {
           nav.dispatch(CommonActions.reset(tabStackNavigationState('FinanceTab', [

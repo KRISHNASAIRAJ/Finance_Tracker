@@ -37,6 +37,14 @@ verify_jwt = false
 [functions.ai-daily-report]
 verify_jwt = false
 
+# Gmail: the callback is the browser redirect from Google and the sync is
+# cron/service-role driven; neither carries a Supabase user JWT.
+[functions.gmail-oauth-callback]
+verify_jwt = false
+
+[functions.gmail-sync]
+verify_jwt = false
+
 [analytics]
 enabled = false
 

@@ -218,8 +218,8 @@ export const mr = {
 export const mtx = {
   /** The all-caps label used on every card. */
   label: { fontSize: 11, fontWeight: '500', letterSpacing: 1.2, color: mc.textDim },
-  /** A small all-caps label. */
-  labelSm: { fontSize: 10, fontWeight: '500', letterSpacing: 1, color: mc.textDim },
+  /** A small all-caps label. 11 is the legibility floor. */
+  labelSm: { fontSize: 11, fontWeight: '500', letterSpacing: 1, color: mc.textDim },
   /** A screen title. */
   title: { fontSize: 26, fontWeight: '500', color: mc.text },
   /** A sub-screen title. */

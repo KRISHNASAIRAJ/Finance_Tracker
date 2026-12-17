@@ -64,6 +64,7 @@ function autoDetectCategory(text: string, type: 'expense' | 'income'): string {
   if (type === 'income') {
     if (n.includes('salary') || n.includes('paycheck')) return 'Salary'
     if (n.includes('freelance') || n.includes('project') || n.includes('consulting')) return 'Freelance'
+    if (n.includes('cashback') || n.includes('cash back') || n.includes('reward') || n.includes('reversal')) return 'Cashback'
     return 'Others'
   }
   if (n.includes('instamart') || n.includes('zepto') || n.includes('blinkit') || n.includes('bigbasket') ||

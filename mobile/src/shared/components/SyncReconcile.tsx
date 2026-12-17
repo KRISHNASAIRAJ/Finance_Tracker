@@ -8,6 +8,7 @@ import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { IS_LIGHT } from '../theme/themeMode';
+import useReducedMotion from './meridian/useReducedMotion';
 
 interface SyncReconcileProps {
   /** Called when the animation finishes one full cycle. */
@@ -26,9 +27,15 @@ export default function SyncReconcile({
   rightLabel = 'CLOUD',
 }: SyncReconcileProps) {
   const progress = useRef(new Animated.Value(0)).current;
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     progress.setValue(0);
+    if (reduced) {
+      // Static resolved pose instead of the looping reconciliation.
+      progress.setValue(1);
+      return undefined;
+    }
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(progress, {
@@ -46,7 +53,7 @@ export default function SyncReconcile({
     );
     loop.start();
     return () => loop.stop();
-  }, [progress]);
+  }, [progress, reduced]);
 
   // Track phases via listener
   useEffect(() => {

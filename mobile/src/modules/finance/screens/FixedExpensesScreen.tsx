@@ -123,7 +123,7 @@ export default function FixedExpensesScreen() {
       {/* Header */}
       <Rise index={0}>
         <View style={styles.appBar}>
-          <PressScale onPress={() => navigation.goBack()} scale={0.9} style={styles.iconButton}>
+          <PressScale accessibilityRole="button" accessibilityLabel="Go back" onPress={() => navigation.goBack()} scale={0.9} style={styles.iconButton}>
             <Ionicons name="arrow-back" size={19} color={mc.text} />
           </PressScale>
           <Text style={styles.logoText}>Fixed expenses</Text>

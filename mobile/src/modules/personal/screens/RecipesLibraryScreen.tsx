@@ -113,11 +113,11 @@ export default function RecipesLibraryScreen() {
     <SafeAreaView style={styles.container}>
       {/* AppBar */}
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
         <Text style={styles.logoText}>Recipes Library</Text>
-        <TouchableOpacity style={styles.fabSmall} onPress={() => { resetForm(); setModalVisible(true); }}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Add recipe" style={styles.fabSmall} onPress={() => { resetForm(); setModalVisible(true); }}>
           <Ionicons name="add" size={22} color={colors.onPrimary} />
         </TouchableOpacity>
       </View>
@@ -137,10 +137,10 @@ export default function RecipesLibraryScreen() {
                 <Text style={styles.recipeTitle}>{recipe.title}</Text>
               </TouchableOpacity>
               <View style={styles.recipeActions}>
-                <TouchableOpacity onPress={() => shareRecipe(recipe)} style={{ padding: 4 }}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Share recipe" onPress={() => shareRecipe(recipe)} style={{ padding: 4 }}>
                   <Ionicons name="share-social-outline" size={16} color={colors.onSurfaceVariant} />
                 </TouchableOpacity>
-                <TouchableOpacity
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Delete recipe"
                   onPress={() => { deleteRecipe(recipe.id); if (user) queueRecipeSync(user.id, 'delete', { id: recipe.id }); }}
                 >
                   <Ionicons name="trash-outline" size={16} color={colors.error} />

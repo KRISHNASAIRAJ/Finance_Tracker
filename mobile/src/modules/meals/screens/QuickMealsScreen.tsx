@@ -249,7 +249,7 @@ Return ONLY JSON: {"name":"...","quantity":"1 serving","calories":N,"protein":N,
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle} numberOfLines={1}>{selectedTitle}</Text>
-              <TouchableOpacity onPress={() => setSelectedTitle(null)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close detail" onPress={() => setSelectedTitle(null)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                 <Ionicons name="close" size={20} color={tc.textSecondary} />
               </TouchableOpacity>
             </View>

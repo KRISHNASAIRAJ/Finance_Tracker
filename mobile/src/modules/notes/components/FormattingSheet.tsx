@@ -53,7 +53,7 @@ export default function FormattingSheet({ visible, activeStyle, onFormat, onClos
           </View>
           <View style={styles.grid}>
             {[...BLOCKS, ...STRUCTURE].map((option) => (
-              <PressScale
+              <PressScale accessibilityRole="button" accessibilityLabel={option.kind}
                 key={option.kind}
                 onPress={() => choose(option.kind)}
                 scale={0.94}

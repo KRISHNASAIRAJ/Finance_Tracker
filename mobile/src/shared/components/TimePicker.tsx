@@ -107,7 +107,7 @@ export default function TimePicker({ visible, selected, onSelect, onClose }: Tim
                 </Pressable>
               </View>
             </View>
-            <Pressable style={styles.closeBtn} onPress={onClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close time picker" style={styles.closeBtn} onPress={onClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <Ionicons name="close" size={20} color={op.muted} />
             </Pressable>
           </View>

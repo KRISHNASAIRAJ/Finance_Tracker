@@ -15,7 +15,6 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
-import Svg, { Path, Defs, LinearGradient, Stop } from 'react-native-svg';
 
 import { colors } from '../../../shared/theme/colors';
 import { spacing, rounded } from '../../../shared/theme/spacing';
@@ -67,51 +66,28 @@ export default function VehicleReportsScreen() {
     serviceBreakdown[m.serviceType] = (serviceBreakdown[m.serviceType] || 0) + m.amount;
   });
 
-  // Monthly fuel spend
-  const monthlyFuel: Record<string, number> = {};
+  // Monthly fuel spend — keyed by a sortable month so "latest first" is
+  // chronological, not "biggest spend first".
+  const monthlyFuelMap: Record<string, { label: string; amount: number }> = {};
   vehicleFills.forEach((f) => {
-    const month = new Date(f.date).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
-    monthlyFuel[month] = (monthlyFuel[month] || 0) + f.amount;
-  });
-
-  // Chart data
-  const CHART_W = 320;
-  const CHART_H = 120;
-  const padX = 30;
-  const padY = 25;
-
-  const chartData = perFillMileage.length >= 2 ? perFillMileage.slice(-10) : [];
-  const chartMax = chartData.length > 0 ? Math.max(...chartData) : 0;
-  const chartMin = chartData.length > 0 ? Math.min(...chartData) : 0;
-  const chartRange = chartMax === chartMin ? 1 : chartMax - chartMin;
-  const norm = (v: number) => (v - chartMin) / chartRange;
-
-  const points = chartData.map((val, i) => {
-    const x = padX + (i / Math.max(chartData.length - 1, 1)) * (CHART_W - 2 * padX);
-    const y = CHART_H - padY - norm(val) * (CHART_H - 2 * padY - 10);
-    return { x, y };
-  });
-
-  let pathD = '';
-  let fillD = '';
-  if (points.length > 1) {
-    pathD = `M ${points[0].x} ${points[0].y}`;
-    for (let i = 0; i < points.length - 1; i++) {
-      const curr = points[i];
-      const next = points[i + 1];
-      const cpX1 = curr.x + (next.x - curr.x) / 2;
-      const cpY1 = curr.y;
-      const cpX2 = curr.x + (next.x - curr.x) / 2;
-      const cpY2 = next.y;
-      pathD += ` C ${cpX1} ${cpY1}, ${cpX2} ${cpY2}, ${next.x} ${next.y}`;
+    const d = new Date(f.date);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    if (!monthlyFuelMap[key]) {
+      monthlyFuelMap[key] = {
+        label: d.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }),
+        amount: 0,
+      };
     }
-    fillD = `${pathD} L ${points[points.length - 1].x} ${CHART_H - padY + 10} L ${points[0].x} ${CHART_H - padY + 10} Z`;
-  }
+    monthlyFuelMap[key].amount += f.amount;
+  });
+  const monthlyFuel = Object.entries(monthlyFuelMap)
+    .map(([key, v]) => ({ key, ...v }))
+    .sort((a, b) => b.key.localeCompare(a.key));
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
         <Text style={styles.logoText}>Vehicle Reports</Text>
@@ -157,29 +133,6 @@ export default function VehicleReportsScreen() {
           </View>
         </View>
 
-        {/* Mileage Chart */}
-        <View style={styles.chartCard}>
-          <Text style={styles.chartTitle}>MILEAGE TREND</Text>
-          {points.length > 1 ? (
-            <View style={styles.chartContainer}>
-              <Svg width="100%" height={CHART_H} viewBox={`0 0 ${CHART_W} ${CHART_H}`}>
-                <Defs>
-                  <LinearGradient id="reportGrad" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0%" stopColor={colors.action} stopOpacity="0.35" />
-                    <Stop offset="100%" stopColor={colors.action} stopOpacity="0.0" />
-                  </LinearGradient>
-                </Defs>
-                <Path d={fillD} fill="url(#reportGrad)" />
-                <Path d={pathD} stroke={colors.action} strokeWidth="2.5" fill="none" />
-              </Svg>
-            </View>
-          ) : (
-            <View style={{ height: CHART_H, justifyContent: 'center', alignItems: 'center' }}>
-              <Text style={{ color: colors.onSurfaceVariant, fontSize: 13 }}>Not enough data</Text>
-            </View>
-          )}
-        </View>
-
         {/* Cost Breakdown */}
         <View style={styles.costCard}>
           <Text style={styles.costTitle}>COST BREAKDOWN</Text>
@@ -219,18 +172,27 @@ export default function VehicleReportsScreen() {
           </View>
         )}
 
-        {/* Monthly Fuel Spend */}
-        {Object.keys(monthlyFuel).length > 0 && (
+        {/* Monthly Fuel Spend — 3 latest months, the rest behind View All */}
+        {monthlyFuel.length > 0 && (
           <View style={styles.breakdownCard}>
             <Text style={styles.costTitle}>MONTHLY FUEL SPEND</Text>
-            {Object.entries(monthlyFuel)
-              .sort((a, b) => b[1] - a[1])
-              .map(([month, amount]) => (
-                <View key={month} style={styles.costRow}>
-                  <Text style={styles.costLabel}>{month}</Text>
-                  <Text style={styles.costValue}>{formatCurrency(amount)}</Text>
-                </View>
-              ))}
+            {monthlyFuel.slice(0, 3).map((m) => (
+              <View key={m.key} style={styles.costRow}>
+                <Text style={styles.costLabel}>{m.label}</Text>
+                <Text style={styles.costValue}>{formatCurrency(m.amount)}</Text>
+              </View>
+            ))}
+            {monthlyFuel.length > 3 && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="View all monthly fuel spend"
+                style={styles.viewAllBtn}
+                onPress={() => navigation.navigate('MonthlyFuelSpend', { vehicle: activeVehicle })}
+              >
+                <Text style={styles.viewAllText}>View All</Text>
+                <Ionicons name="chevron-forward" size={14} color={colors.primary} />
+              </TouchableOpacity>
+            )}
           </View>
         )}
       </ScrollView>
@@ -410,5 +372,19 @@ const styles = StyleSheet.create({
     borderRadius: rounded.lg,
     padding: 16,
     gap: 12,
+  },
+  viewAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  viewAllText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.primary,
   },
 });
