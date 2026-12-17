@@ -250,13 +250,21 @@ export function autoDetectCategory(text: string, type: "expense" | "income"): st
   const n = text.toLowerCase().trim();
   if (!n) return "Others";
 
+  // Word-start matching, not plain substring: the short keys ("lic", "hp",
+  // "pg"…) used to match inside unrelated names — "Slice" contains "lic"
+  // and every Slice card payment was tagged Insurance.
+  const hit = (keyword: string) => {
+    const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`\\b${escaped}`).test(n);
+  };
+
   const rules = type === "income" ? INCOME_RULES : EXPENSE_RULES;
   for (const [keywords, category] of rules) {
     if (category === "Card Annual Charges") {
       if (n.includes("card") && (n.includes("annual") || n.includes("fee") || n.includes("charge"))) return category;
       continue;
     }
-    if (keywords.some((k) => n.includes(k))) return category;
+    if (keywords.some(hit)) return category;
   }
   return "Others";
 }

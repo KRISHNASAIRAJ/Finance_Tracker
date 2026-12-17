@@ -95,6 +95,79 @@ carries a short `(later: …)` note.
       `gmail-sync`, `gmail-status` and `gmail-oauth-callback` deployed;
       migration 0073 applied to production.
 
+### Batch 41 — widgets: real picker previews + stage lanes that survive duplicates (2026-12-17)
+
+> User: "In widgets it still shows the back or old logo. For the sleep plus clock
+> widget the bars for awake, light, and deep (or not at all) are not filling with
+> the information that it got during the sleep cycle."
+
+- [x] **The picker shows the widget, not the app icon.** `widget_clock_sleep.xml`,
+      `widget_sleep_stats.xml` and `widget_stats.xml` declare `previewLayout`
+      (Android 12+; the Stats widget keeps its vector `previewImage` for older
+      launchers). The Clock & Sleep block ImageView carries a static vector
+      stand-in (`drawable/widget_sleep_block_placeholder.xml`; the same 292x132
+      design units and palette as SleepBlockRenderer) so the preview - and any
+      failed render - shows the red block with sample lanes, not an empty hole.
+- [x] **Lane segments are no longer lost when a night already exists.**
+      `addEntry`'s duplicate guard carries the tracker's `stageSegments` onto the
+      existing record (a manual log or a cloud row usually has none), and the
+      hydration dedupe copies them from the dropped duplicates before keeping the
+      earliest record. `autoSave` attaches them to an already-logged non-live
+      night too, and the widget push backfills when the stored lanes are empty
+      (not only when the field is missing) - the widget lanes no longer depend on
+      the 36 h motion timeline surviving.
+- [x] Tests: `store.test.ts` (segments kept on a duplicate night),
+      `autoSave.test.ts` (segments attached to an existing log).
+- [x] Verification: mobile tsc ✓ · ESLint 0 errors ✓ · 929 tests / 111 suites ✓ ·
+      release APK builds ✓.
+
+### Batch 42 — capture matching, review categories, equity charts, bell toggle (2026-12-17)
+
+> User reports: the category showed the card name ("Slice"), the merchant
+> stayed the card/bank instead of the payee, one payment arrived as three
+> messages, the SBI card picked the SBI bank account, the Mutual Funds screen
+> charted equity, the holding lines were flat, the fund performance was
+> missing, the capture notification opened Home, the widget picker showed the
+> app icon, and Gmail should refresh hourly in the day only.
+
+- [x] **Category detection**: keywords now match at word starts, not as plain
+      substrings — "Slice" contains "lic" and every Slice payment was tagged
+      Insurance. The review sheet gained a Category field: the user's own past
+      categorisation first (merchant, then UPI id), the keyword detector after
+      it; it re-detects while the merchant is edited (unless one was tapped) and
+      the confirmed category is written into the transaction (card and bank
+      paths). `detectCategoryFor` lives in `categoryLearning.ts`.
+- [x] **Merchant extraction**: `paid to Miso RRN 123456789012` → `MISO` (ref
+      tails dropped, issuer names stripped from the edges, the 42-char cap that
+      made a long "paid to …" message match nothing raised to 80).
+- [x] **One payment, three voices**: the platform + bank + card messages of one
+      payment merge into one row; the kept row is enriched with what the later
+      copies know (the card number, the payee) instead of only being dropped.
+      Two identical real payments (same sender, different refs) stay two.
+- [x] **SBI card vs SBI bank**: a card message that also names an A/c still
+      matches the card; a card spend no longer preselects the same bank's
+      account, and "paid from bank account" applies to card bill payments only
+      (no double deduction from the card and the bank).
+- [x] **Equity**: the Mutual Funds list charts the Mutual Funds bucket
+      (`allocationHoldingTrend`), holding sparklines use the real NAV/price
+      history, a missing scheme code is resolved from the fund name
+      (mfapi.in search, cached; direct-growth preferred, never a different
+      fund), monthly invested is cumulative (a constant SIP draws a rising
+      staircase), and Realized P&L no longer repeats the portfolio chart.
+- [x] **Capture notification deep link**: the `meridian://sms-inbox?entry=`
+      link retries for 30 s while navigation boots (was 2 s, so a cold start
+      landed on Home). The Gmail refresh is hourly at :30, 6:30 AM–11:30 PM IST
+      (migration `0074`, applied to production).
+- [x] **Bell toggle**: new `BellToggle` in the Meridian kit (bell swings and the
+      badge pops in when on; a slash crosses it when off; reduced-motion aware,
+      switch accessibility) used for the meal reminders. Local demo of the
+      original UI Moments control (MIT) served with `python -m http.server`.
+- [x] Tests: word-start category match, RRN merchant, three-voice merge + card
+      kept, two real payments stay two, both-A/c-and-card matching, MF trend
+      bucket, scheme-code resolution, cloud row redaction.
+- [x] Verification: mobile tsc ✓ · ESLint 0 errors ✓ · 939 tests / 111 suites ✓ ·
+      release APK builds ✓.
+
 ### Batch 39 — health: animated Occipital Care module (2026-11-23)
 
 > User asked to add the occipital-neuralgia exercises/habits (with animation)

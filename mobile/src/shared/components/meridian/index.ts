@@ -7,6 +7,7 @@
  */
 export { default as AuroraBackdrop } from './AuroraBackdrop';
 export { default as BarChart } from './BarChart';
+export { default as BellToggle } from './BellToggle';
 export { default as Card, type CardTone } from './Card';
 export { default as Chip } from './Chip';
 export { default as CountUp } from './CountUp';

@@ -166,6 +166,41 @@ describe('Sleep Store — CRUD + queue behaviour', () => {
     expect(store.getState().entries.length).toBe(2);
   });
 
+  it('keeps the lane segments when the same night is logged again', () => {
+    // Regression: a manual log of the night already existed, so the tracker's
+    // addEntry hit the duplicate guard and its DEEP/LIGHT/AWAKE segments were
+    // thrown away. The widget lanes then stayed empty forever once the motion
+    // timeline expired.
+    const store = freshStore();
+    const first = store.getState().addEntry({
+      startTime: '2026-09-11T18:00:00Z',
+      endTime: '2026-09-12T01:00:00Z',
+      quality: null,
+      mood: null,
+      interruptions: 0,
+      notes: 'Logged by hand',
+      source: 'manual',
+    });
+    const segments = {
+      deep: [[0, 0.4]],
+      light: [[0.4, 0.5]],
+      awake: [[0.9, 0.1]],
+    };
+    const again = store.getState().addEntry({
+      startTime: '2026-09-11T18:02:00Z',
+      endTime: '2026-09-12T01:01:00Z',
+      quality: null,
+      mood: null,
+      interruptions: 2,
+      stageSegments: segments,
+      notes: 'Detected automatically (motion sensor)',
+      source: 'auto-motion',
+    });
+    expect(again).toBe(first);
+    expect(store.getState().entries).toHaveLength(1);
+    expect(store.getState().entries[0].stageSegments).toEqual(segments);
+  });
+
   it('setReminderTime persists locally without queueing a sync', () => {
     const store = freshStore();
     store.getState().setReminderTime({ hour: 23, minute: 0 });

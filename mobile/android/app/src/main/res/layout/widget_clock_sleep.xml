@@ -132,6 +132,7 @@
             android:layout_weight="94"
             android:adjustViewBounds="true"
             android:scaleType="fitCenter"
+            android:src="@drawable/widget_sleep_block_placeholder"
             android:contentDescription="Sleep stages" />
 
         <LinearLayout

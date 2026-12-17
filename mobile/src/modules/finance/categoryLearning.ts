@@ -7,6 +7,7 @@
  * price, category and note suggestions.
  */
 import type { Transaction } from './store';
+import { autoDetectCategory } from '../../shared/categoryMap';
 
 export interface NameSuggestion {
   /** Category of the last matching transaction. */
@@ -104,6 +105,22 @@ export function learnedCategory(
   kind: 'expense' | 'income' = 'expense',
 ): string | null {
   return suggestForName(name, transactions, kind)?.category ?? null;
+}
+
+/**
+ * The category for a captured payee: the user's own earlier categorisation
+ * first (by merchant, then by UPI id), the keyword detector after it.
+ */
+export function detectCategoryFor(
+  name: string | null | undefined,
+  vpa: string | null | undefined,
+  transactions: ReadonlyArray<Transaction>,
+  kind: 'expense' | 'income' = 'expense',
+): string {
+  return (
+    learnedCategoryFor(name, vpa, transactions, kind) ??
+    autoDetectCategory(name ?? '', kind)
+  );
 }
 
 /**

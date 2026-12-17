@@ -368,7 +368,7 @@ export function detectKind(text: string, otp: boolean): CardSmsKind {
   if (/(?:₹|INR|Rs\.?)\s*[\d,]+(?:\.\d{1,2})?\s*(?:cr|credit)\b/i.test(text)) {
     return 'credit';
   }
-  if (/\b(spent|debited|deducted|charged|purchase|paid\s+at|txn\s+of|transaction\s+of|withdrawn|swiped|used\s+(?:at|for|on)|emi|instal?lment)\b/i.test(text)) {
+  if (/\b(spent|debited|deducted|charged|purchase|paid\s+(?:at|to)|sent\s+to|transferred\s+to|txn\s+of|transaction\s+of|withdrawn|swiped|used\s+(?:at|for|on)|emi|instal?lment)\b/i.test(text)) {
     return 'spend';
   }
   // "Thank you for using HSBC Debit Card … for INR 883.00" carries no
@@ -419,16 +419,26 @@ export function extractMerchant(text: string): string | null {
   if (vpa) return vpa.toUpperCase();
 
   const patterns: RegExp[] = [
-    /\bat\s+([A-Za-z0-9][A-Za-z0-9&*.'_\- ]{1,42}?)(?:\s+on\s|\s*,|\s*\.|$)/i,
-    /\btowards\s+([A-Za-z0-9][A-Za-z0-9&*.'_\- ]{1,42}?)(?:\s+on\s|\s*,|\s*\.|$)/i,
-    /\bto\s+([A-Za-z0-9][A-Za-z0-9&*.'_\- ]{1,42}?)(?:\s+on\s|\s*,|\s*\.|$)/i,
+    /\bat\s+([A-Za-z0-9][A-Za-z0-9&*.'_\- ]{1,80}?)(?:\s+on\s|\s*,|\s*\.|$)/i,
+    /\btowards\s+([A-Za-z0-9][A-Za-z0-9&*.'_\- ]{1,80}?)(?:\s+on\s|\s*,|\s*\.|$)/i,
+    /\bto\s+([A-Za-z0-9][A-Za-z0-9&*.'_\- ]{1,80}?)(?:\s+on\s|\s*,|\s*\.|$)/i,
   ];
   for (const re of patterns) {
     const m = re.exec(cleaned);
     if (!m) continue;
-    const name = m[1]
+    let name = m[1]
       .replace(/\s+(via|using|for|inr|rs\.?|₹).*$/i, '')
+      // A reference tail is not part of the payee: "Miso RRN 123456789012".
+      .replace(/\s+\b(?:rrn|ref(?:erence)?|utr|arn|txn|trxn)\b[\s:.#-]*.*$/i, '')
       .replace(/[.,;:-]+$/, '')
+      .trim();
+    // The card issuer is not the payee either: "Slice Miso" / "Miso SBI Card"
+    // keep only the merchant in the middle.
+    const issuerEdge =
+      '(?:sbi|hdfc|icici|axis|kotak|hsbc|slice|amex|american\\s+express|visa|mastercard|rupay|onecard)';
+    name = name
+      .replace(new RegExp(`^${issuerEdge}[\\s:/.-]*`, 'i'), '')
+      .replace(new RegExp(`[\\s:/.-]*${issuerEdge}$`, 'i'), '')
       .trim();
     if (name.length < 2 || MERCHANT_STOP_WORDS.test(name)) continue;
     if (/credit card|debit card|card ending|bank a\/c|your card|thank you/i.test(name)) continue;

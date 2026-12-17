@@ -8,6 +8,7 @@ import {
   fetchMfNavHistory,
   parseMfApiHistory,
   parseYahooHistory,
+  pickBestScheme,
 } from '../marketHistory';
 
 const MF_JSON = {
@@ -99,5 +100,35 @@ describe('fetching + cache', () => {
     mockFetchOnce(MF_JSON);
     await fetchHoldingHistory({ type: 'mf', symbol: 'X', schemeCode: '120503' });
     expect((global as any).fetch.mock.calls[0][0]).toContain('api.mfapi.in');
+  });
+
+  it('resolves a missing scheme code from the fund name', async () => {
+    // A manually added fund has no scheme code: the search endpoint finds it
+    // instead of leaving the performance chart empty.
+    const search = [
+      { schemeCode: 120503, schemeName: 'Parag Parikh ELSS Tax Saver Fund - Direct Plan - Growth' },
+      { schemeCode: 999999, schemeName: 'Some Other Fund - Direct Plan - Growth' },
+    ];
+    (global as any).fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => search })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => MF_JSON });
+    const points = await fetchHoldingHistory({
+      type: 'mf',
+      symbol: 'INF879O01100',
+      name: 'Parag Parikh ELSS Tax Saver',
+      amc: 'Parag Parikh',
+    });
+    expect(points.length).toBeGreaterThan(0);
+    expect((global as any).fetch.mock.calls[1][0]).toContain('/mf/120503');
+  });
+
+  it('never picks a different fund with a matching word', () => {
+    expect(
+      pickBestScheme('Parag Parikh ELSS Tax Saver', [
+        { schemeCode: 1, schemeName: 'Parag Parikh Flexi Cap Fund - Direct Plan - Growth' },
+        { schemeCode: 2, schemeName: 'HDFC ELSS Tax Saver Fund - Direct Plan - Growth' },
+      ]),
+    ).toBeNull();
   });
 });

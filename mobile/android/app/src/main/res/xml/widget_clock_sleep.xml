@@ -7,5 +7,6 @@
     android:resizeMode="none"
     android:widgetCategory="home_screen"
     android:initialLayout="@layout/widget_clock_sleep"
+    android:previewLayout="@layout/widget_clock_sleep"
     android:description="@string/widget_clock_sleep_description"
     android:label="Clock &amp; Sleep" />

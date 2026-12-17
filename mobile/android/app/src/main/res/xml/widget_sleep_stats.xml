@@ -7,5 +7,6 @@
     android:resizeMode="none"
     android:widgetCategory="home_screen"
     android:initialLayout="@layout/widget_sleep_stats"
+    android:previewLayout="@layout/widget_sleep_stats"
     android:description="@string/widget_sleep_stats_description"
     android:label="Sleep" />

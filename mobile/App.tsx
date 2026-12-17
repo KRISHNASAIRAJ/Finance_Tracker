@@ -375,7 +375,10 @@ export default function App() {
 
       const tryRoute = (attempt = 0) => {
         if (!navigationRef.isReady()) {
-          if (attempt < 10) setTimeout(() => tryRoute(attempt + 1), 200);
+          // A cold start can take many seconds (permission gate, auth, store
+          // hydration): keep the link pending instead of dropping it and
+          // landing on Home. 60 × 500 ms = 30 s.
+          if (attempt < 60) setTimeout(() => tryRoute(attempt + 1), 500);
           return;
         }
         const nav = navigationRef as any;

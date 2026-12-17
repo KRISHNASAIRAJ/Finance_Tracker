@@ -3,6 +3,7 @@
  */
 import type { Transaction } from '../store';
 import {
+  detectCategoryFor,
   lastMatchingTransaction,
   learnedCategory,
   learnedCategoryFor,
@@ -98,5 +99,20 @@ describe('categoryLearning', () => {
   it('returns null without history', () => {
     expect(suggestForName('milk', [])).toBeNull();
     expect(lastMatchingTransaction('milk', [tx({ notes: 'Bread' })])).toBeNull();
+  });
+
+  it('detects a captured payee: history first, keywords after', () => {
+    const history = [
+      tx({ notes: 'Fermi Store', category: 'Shopping', date: '2026-12-01T10:00:00.000Z' }),
+    ];
+    // The user's own tag for this merchant wins.
+    expect(detectCategoryFor('Fermi Store', null, history)).toBe('Shopping');
+    // A UPI id found in past notes is the same payee.
+    const vpaHistory = [tx({ notes: 'fermi@ybl', category: 'Shopping' })];
+    expect(detectCategoryFor('MISO', 'fermi@ybl', vpaHistory)).toBe('Shopping');
+    // No history: the keyword detector decides, never the card name.
+    expect(detectCategoryFor('SWIGGY', null, [])).toBe('Food & Dining');
+    expect(detectCategoryFor('Miso', null, [])).toBe('Others');
+    expect(detectCategoryFor('Slice', null, [])).toBe('Others');
   });
 });

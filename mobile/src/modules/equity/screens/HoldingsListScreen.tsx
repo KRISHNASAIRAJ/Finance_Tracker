@@ -22,7 +22,7 @@ import { spacing, rounded } from '../../../shared/theme/spacing';
 import { useInvestmentsStore, holdingDisplayName, allocationCategoryOf } from '../store';
 import HoldingLogo from '../../../shared/components/HoldingLogo';
 import LineChart from '../../../shared/components/meridian/LineChart';
-import { equityHoldingTrend } from '../holdingTrend';
+import { allocationHoldingTrend } from '../holdingTrend';
 import { InvestmentsStackParamList } from '../../../navigation/RootNavigator';
 import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
@@ -49,13 +49,14 @@ export default function HoldingsListScreen() {
 
   const totalValue = filtered.reduce((s, h) => s + h.quantity * h.currentPrice, 0);
 
-  // Equity bucket value over time: the stored daily snapshots plus today's
-  // live value, so the chart ends at "now".
-  const liveEquityValue = holdings
-    .filter((h) => allocationCategoryOf(h) === 'Equity')
+  // The trend card follows the tab: the Mutual Funds screen charts the
+  // Mutual Funds bucket (it used to read the equity bucket on both tabs).
+  const allocationBucket = isMF ? 'Mutual Funds' : 'Equity';
+  const liveBucketValue = holdings
+    .filter((h) => allocationCategoryOf(h) === allocationBucket)
     .reduce((s, h) => s + h.quantity * h.currentPrice, 0);
   const istToday = new Date(Date.now() + 5.5 * 3600000).toISOString().slice(0, 10);
-  const trend = equityHoldingTrend(snapshots, liveEquityValue, istToday);
+  const trend = allocationHoldingTrend(snapshots, allocationBucket, liveBucketValue, istToday);
   const chartWidth = Math.max(180, width - spacing.containerPadding * 2 - 40);
 
   return (
@@ -91,7 +92,7 @@ export default function HoldingsListScreen() {
         {trend.length >= 2 ? (
           <View style={styles.chartCard}>
             <View style={styles.chartHead}>
-              <Text style={styles.heroLabel}>EQUITY TREND</Text>
+              <Text style={styles.heroLabel}>{isMF ? 'MUTUAL FUND TREND' : 'EQUITY TREND'}</Text>
               <Text style={styles.chartValue}>{formatCurrency(trend[trend.length - 1].value)}</Text>
             </View>
             <LineChart

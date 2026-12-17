@@ -600,6 +600,8 @@ export interface SmsEntryPatch {
   accountId?: string;
   amountPaise?: number;
   merchant?: string | null;
+  /** The category the user confirmed (or corrected) for the new transaction. */
+  category?: string;
   kind?: 'spend' | 'payment' | 'balance';
   eventDate?: string;
   /** Settle this lent entry with the received amount (money coming back). */
@@ -637,8 +639,10 @@ const SMS_DEDUPE_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 
 /** The card a message belongs to: last four first, then the only bank match. */
 export function findCardForSms(cards: CreditCard[], parsed: ParsedCardSms): CreditCard | null {
-  // "A/c XX0955" is a bank account, never a credit card.
-  if (parsed.accountLast4) return null;
+  // "A/c XX0955" alone is a bank account, never a credit card. A message that
+  // names BOTH (the merged platform + bank + card copies) is still a card
+  // message: the card number decides.
+  if (parsed.accountLast4 && !parsed.cardLast4) return null;
   const last4 = (parsed.cardLast4 ?? '').replace(/\D/g, '').slice(-4);
   if (last4) {
     const byLast4 = cards.filter((c) => (c.endingWith ?? '').replace(/\D/g, '').slice(-4) === last4);
@@ -1354,7 +1358,8 @@ export function migrateFinancePersisted(persisted: any): any {
  * things that stay on the phone — OTPs, card/account last-four and the raw
  * body. Long digit runs in the sender/merchant are masked too.
  */
-function smsCloudRow(entry: SmsInboxEntry, userId?: string) {
+/** The cloud history row: no body, no OTP, every long number masked. */
+export function smsCloudRow(entry: SmsInboxEntry, userId?: string) {
   const mask = (v: string | null | undefined) =>
     (v ?? '').replace(/\d{4,}/g, '••••').slice(0, 120);
   return {
@@ -2210,6 +2215,37 @@ export const useFinanceStore = create<FinanceState>()(
           // matches ("Q2491" vs "Q2491AB12").
           return ra.length >= 4 && rb.length >= 4 && (ra.endsWith(rb) || rb.endsWith(ra));
         };
+        // A payment platform is one of the three voices of one payment
+        // (platform + bank + card issuer) - see isEchoCopy.
+        const PLATFORM = /\b(phonepe|phone\s*pe|gpay|google\s*pay|paytm|amazon\s*pay|bhim|razorpay|cred|jupiter|navi)\b/i;
+        const normMerchant = (s?: string | null) => (s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        /**
+         * One payment reported by three different senders: the platform, the
+         * bank and the card issuer each quote THEIR OWN reference, so a ref
+         * mismatch alone cannot mean "two payments" for this pair.
+         * Conservative: different senders, same amount (checked by the
+         * caller), same payee (or one of them is a platform / has no payee),
+         * and within five minutes.
+         */
+        const isEchoCopy = (a: ParsedCardSms, b: ParsedCardSms) => {
+          if (a.sender.trim().toLowerCase() === b.sender.trim().toLowerCase()) return false;
+          if (Math.abs(a.receivedAt - b.receivedAt) > 5 * 60_000) return false;
+          // The milk notification is its own row - it links to the real
+          // payment later (applyMilkDelivery), it is never absorbed by it.
+          if (
+            isSidsFarmDelivery(a.sender, a.redactedBody) ||
+            isSidsFarmDelivery(b.sender, b.redactedBody)
+          ) {
+            return false;
+          }
+          const ma = normMerchant(a.merchant);
+          const mb = normMerchant(b.merchant);
+          const platform =
+            PLATFORM.test(`${a.sender} ${a.redactedBody}`) ||
+            PLATFORM.test(`${b.sender} ${b.redactedBody}`);
+          if (ma && mb) return ma === mb; // one payee, several voices
+          return platform; // only the platform copy may arrive without a payee
+        };
         const isRepeatOf = (a: ParsedCardSms, b: ParsedCardSms) => {
           const crossChannel = a.source !== b.source;
           // An email alert for one payment can land hours away from the SMS
@@ -2224,13 +2260,21 @@ export const useFinanceStore = create<FinanceState>()(
           // same payment, so a cross-channel pair still compares the rest.
           if (a.refId && b.refId) {
             if (sameRef(a, b)) return true;
-            if (!crossChannel) return false;
+            if (!crossChannel && !isEchoCopy(a, b)) return false;
           }
           if (a.kind !== b.kind) return false;
           if ((a.amountPaise ?? null) !== (b.amountPaise ?? null)) return false;
-          if ((a.cardLast4 ?? a.accountLast4 ?? null) !== (b.cardLast4 ?? b.accountLast4 ?? null)) {
-            return false;
-          }
+          const echo = isEchoCopy(a, b);
+          // A conflict only exists within the same identifier kind: the bank
+          // copy carries an A/c and the card copy a card number for the SAME
+          // payment, while the platform copy may carry neither.
+          if (a.cardLast4 && b.cardLast4 && a.cardLast4 !== b.cardLast4) return false;
+          if (a.accountLast4 && b.accountLast4 && a.accountLast4 !== b.accountLast4) return false;
+          const na = a.cardLast4 ?? a.accountLast4 ?? null;
+          const nb = b.cardLast4 ?? b.accountLast4 ?? null;
+          // One copy names an instrument, the other names none: only an echo
+          // voice can be the same payment (a bank copy and an issuer copy).
+          if ((na === null) !== (nb === null) && !echo) return false;
           const delta = Math.abs(a.receivedAt - b.receivedAt);
           if (Boolean(a.refId) !== Boolean(b.refId)) {
             // A ref-bearing alert and its companion copy (BBPS credit, issuer
@@ -2238,7 +2282,11 @@ export const useFinanceStore = create<FinanceState>()(
             return delta < (crossChannel ? crossWindow : 10 * 60_000);
           }
           if (a.eventDate !== b.eventDate) return false;
-          return delta < (crossChannel ? crossWindow : 2_000);
+          // Same-channel copies normally have to land at the same instant
+          // (three identical payments stay three events). The three voices of
+          // ONE payment arrive seconds apart from different senders - the
+          // echo window covers them.
+          return delta < (crossChannel ? crossWindow : echo ? 5 * 60_000 : 2_000);
         };
 
         // Each existing copy absorbs at most one incoming copy, so a batch of
@@ -2258,6 +2306,24 @@ export const useFinanceStore = create<FinanceState>()(
         const fresh: ParsedCardSms[] = [];
         const freshEntries: SmsInboxEntry[] = [];
         const appliedLedger = new Set(get().smsAppliedLedger);
+        // One payment, several voices (platform + bank + card): the kept row
+        // is enriched with the identifiers the later copies carry (the card
+        // number, the payee) instead of only dropping them.
+        const enrich = new Map<string, ParsedCardSms>();
+        const knownIds: Array<string | null> = state.smsInbox.map((e) => e.id);
+        const mergeCopy = (a: ParsedCardSms, b: ParsedCardSms): ParsedCardSms => {
+          const merged: ParsedCardSms = {
+            ...a,
+            issuer: a.issuer ?? b.issuer,
+            bankKey: a.bankKey ?? b.bankKey,
+            cardLast4: a.cardLast4 ?? b.cardLast4,
+            accountLast4: a.accountLast4 ?? b.accountLast4,
+            merchant: a.merchant ?? b.merchant,
+            refId: a.refId ?? b.refId,
+            amountPaise: a.amountPaise ?? b.amountPaise,
+          };
+          return JSON.stringify(merged) === JSON.stringify(a) ? a : merged;
+        };
         for (const p of parsed) {
           // Already applied or ignored once (possibly before an APK update or
           // a reinstall): a recovered copy must never be deducted again.
@@ -2280,10 +2346,24 @@ export const useFinanceStore = create<FinanceState>()(
             }
           });
           if (match >= 0) {
+            const keptId = knownIds[match];
+            const kept = known[match];
+            if (keptId && kept) {
+              const mergedCopy = mergeCopy(kept, p);
+              if (mergedCopy !== kept) {
+                // The copy learned something (the card number): keep it in
+                // the list so the third voice merges into the same row too.
+                enrich.set(keptId, mergedCopy);
+                known[match] = mergedCopy;
+                continue;
+              }
+            }
             known.splice(match, 1);
+            knownIds.splice(match, 1);
             continue;
           }
           known.push(p);
+          knownIds.push(p.id);
           fresh.push(p);
           freshEntries.push({
             id: p.id,
@@ -2293,7 +2373,7 @@ export const useFinanceStore = create<FinanceState>()(
             createdAt: new Date().toISOString(),
           });
         }
-        if (freshEntries.length === 0 && otpAnswers.length === 0) return 0;
+        if (freshEntries.length === 0 && otpAnswers.length === 0 && enrich.size === 0) return 0;
 
         const allParsed = [...state.smsInbox.map((e) => e.parsed), ...fresh];
         let questions = [...state.otpQuestions];
@@ -2346,7 +2426,20 @@ export const useFinanceStore = create<FinanceState>()(
         // Pending entries are never dropped by the cap below: the inbox is a
         // review log, and silently losing an un-reviewed message is worse
         // than a longer queue.
-        const merged = [...state.smsInbox, ...freshEntries];
+        // The kept copy picks up what the later voices knew (the card number).
+        const inboxBase = enrich.size
+          ? state.smsInbox.map((e) => {
+              const parsedCopy = enrich.get(e.id);
+              return parsedCopy ? { ...e, parsed: parsedCopy } : e;
+            })
+          : state.smsInbox;
+        const freshFinal = enrich.size
+          ? freshEntries.map((e) => {
+              const parsedCopy = enrich.get(e.id);
+              return parsedCopy ? { ...e, parsed: parsedCopy } : e;
+            })
+          : freshEntries;
+        const merged = [...inboxBase, ...freshFinal];
         let inbox = merged;
         if (merged.length > 400) {
           let excess = merged.length - 400;
@@ -2583,8 +2676,9 @@ export const useFinanceStore = create<FinanceState>()(
               currency: 'INR',
               date: new Date(entry.parsed.receivedAt).toISOString(),
               category:
-                learnedCategory(merged.merchant ?? '', get().transactions, isCredit ? 'income' : 'expense') ??
-                autoDetectCategory(merged.merchant ?? merged.redactedBody, isCredit ? 'income' : 'expense'),
+                patch?.category?.trim() ||
+                (learnedCategory(merged.merchant ?? '', get().transactions, isCredit ? 'income' : 'expense') ??
+                  autoDetectCategory(merged.merchant ?? merged.redactedBody, isCredit ? 'income' : 'expense')),
               notes: `${merged.merchant ?? 'Bank transaction'}${merged.refId ? ` — Ref ${merged.refId}` : ' — SMS'}`,
               source: 'manual',
               paymentMode: 'upi',
@@ -2610,7 +2704,14 @@ export const useFinanceStore = create<FinanceState>()(
 
         const previousCard = cardSnapshot(plan.card);
         let transactionId: string | undefined;
-        if (plan.transaction) transactionId = get().addTransaction(plan.transaction, userId);
+        // The category confirmed in the review sheet wins over the detector.
+        const planned = plan.transaction
+          ? {
+              ...plan.transaction,
+              category: patch?.category?.trim() || plan.transaction.category,
+            }
+          : undefined;
+        if (planned) transactionId = get().addTransaction(planned, userId);
         get().editCard(plan.card.id, plan.next, userId);
         // A card payment that left a bank account moves money there too: the
         // same payment must not stay in both ledgers.

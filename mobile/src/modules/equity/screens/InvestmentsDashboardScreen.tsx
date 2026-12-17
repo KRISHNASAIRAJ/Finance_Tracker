@@ -6,7 +6,7 @@
  * ring and a loan summary. Price refresh, the action plan, goals, loans,
  * fixed deposits and the AI recommendations button all still work.
  */
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import {
   StyleSheet,
   Text,
@@ -47,6 +47,7 @@ import {
   todayPnLSplit,
 } from '../store';
 import { useEquitySync, syncActionPlan } from '../hooks/useEquitySync';
+import { fetchHoldingHistory } from '../marketHistory';
 import { BACKFILL_DAILY } from '../data/portfolioHistoryBackfill';
 import { useIpoFeed } from '../../ipos/hooks/useIpoFeed';
 import { ipoStatusOf, todayIst } from '../../../services/ipoFeed';
@@ -95,7 +96,6 @@ export default function InvestmentsDashboardScreen() {
   const [range, setRange] = useState('1M');
   // Chart scrubbing (tap/drag a chart to see the value at that point)
   const [trendSel, setTrendSel] = useState<number | null>(null);
-  const [holdingSel, setHoldingSel] = useState<number | null>(null);
   const { pullFromCloud } = useEquitySync();
   const { feed: ipoFeed } = useIpoFeed();
   const ipoToday = todayIst();
@@ -119,6 +119,39 @@ export default function InvestmentsDashboardScreen() {
   const activeHoldings = activeTab === 'equity' ? equityHoldings : mfHoldings;
   const previewHoldings = activeHoldings.slice(0, 3);
   const hasMore = activeHoldings.length > 3;
+
+  // Real per-holding history for the row sparklines (cached a day on device).
+  // Keyed by the holding identity so a price refresh does not refetch.
+  const previewKey = previewHoldings.map((h) => `${h.id}:${h.schemeCode ?? ''}:${h.symbol}`).join('|');
+  const [sparkData, setSparkData] = useState<Record<string, number[]>>({});
+  useEffect(() => {
+    let alive = true;
+    const rows = previewKey
+      ? previewKey.split('|').map((k) => previewHoldings.find((h) => h.id === k.split(':')[0]))
+      : [];
+    const load = async () => {
+      const next: Record<string, number[]> = {};
+      await Promise.all(
+        rows.map(async (h) => {
+          if (!h) return;
+          const points = await fetchHoldingHistory(h).catch(() => []);
+          // A 48 px sparkline needs the shape, not thousands of NAV points.
+          if (points.length < 2) return;
+          const step = Math.max(1, Math.ceil(points.length / 24));
+          next[h.id] = points
+            .filter((_, i) => i % step === 0 || i === points.length - 1)
+            .map((p) => p.value / 100);
+        }),
+      );
+      if (alive) setSparkData(next);
+    };
+    load();
+    return () => {
+      alive = false;
+    };
+    // previewKey is the stable identity of the three rows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewKey]);
 
   const formatCurrency = (paise: number) => {
     return `₹${(paise / 100).toLocaleString('en-IN', {
@@ -171,14 +204,6 @@ export default function InvestmentsDashboardScreen() {
     return picked.map((s) => ({ date: s.date, value: s.value / 100 }));
   }, [mergedHistory, range]);
   const trendSeries = useMemo(() => trendPoints.map((p) => p.value), [trendPoints]);
-
-  // ---- Holdings value trend ----
-  // Same all-time merged history as the net-worth card (backfill rebuilt from
-  // purchase lots + real snapshots). The old version charted only the Equity
-  // bucket of portfolio_snapshots, which only exist for 2026 — so tapping the
-  // graph never reached the earlier trades.
-  const holdingTrend = mergedHistory;
-  const holdingSeries = useMemo(() => holdingTrend.map((p) => p.value / 100), [holdingTrend]);
 
   // ---- Realized P&L (closed trades) — a NUMBER only, never a chart line ----
   // The value trend lives in the Net Wealth card above; P&L range windows
@@ -510,41 +535,6 @@ export default function InvestmentsDashboardScreen() {
               {formatSigned(realizedSummary.totalProfitPaise)}
             </Text>
 
-            {holdingSeries.length > 1 ? (
-              <>
-                <Label small>PORTFOLIO VALUE</Label>
-                <LineChart
-                  data={holdingSeries}
-                  width={280}
-                  height={84}
-                  color={
-                    holdingSeries[holdingSeries.length - 1] >= holdingSeries[0]
-                      ? mc.mint
-                      : mc.redSoft
-                  }
-                  area
-                  selectedIndex={holdingSel}
-                  onSelectPoint={setHoldingSel}
-                  style={styles.nwChart}
-                />
-                {holdingSel !== null && holdingTrend[holdingSel] ? (
-                  <Text style={styles.scrubLabel}>
-                    {formatDay(holdingTrend[holdingSel].date)} · ₹
-                    {Math.round(holdingTrend[holdingSel].value / 100).toLocaleString('en-IN')} portfolio
-                    value
-                  </Text>
-                ) : (
-                  <Text style={styles.scrubHint}>
-                    Tap the chart to see your portfolio value on a date
-                  </Text>
-                )}
-              </>
-            ) : (
-              <Text style={styles.scrubHint}>
-                Portfolio value history builds up from daily snapshots
-              </Text>
-            )}
-
             <View style={styles.statRow}>
               <View style={styles.statItem}>
                 <Text style={styles.statValue}>{realizedSummary.winRatePct.toFixed(0)}%</Text>
@@ -690,12 +680,14 @@ export default function InvestmentsDashboardScreen() {
                           : `${h.quantity} share${h.quantity === 1 ? '' : 's'} · avg ${formatCurrencyDetailed(h.avgPrice)}`}
                       </Text>
                     </View>
-                    <Sparkline
-                      data={[h.avgPrice / 100, h.currentPrice / 100]}
-                      width={48}
-                      height={22}
-                      color={isProfit ? mc.mint : mc.redSoft}
-                    />
+                    {sparkData[h.id] ? (
+                      <Sparkline
+                        data={sparkData[h.id]}
+                        width={48}
+                        height={22}
+                        color={isProfit ? mc.mint : mc.redSoft}
+                      />
+                    ) : null}
                     <View style={styles.holdingRight}>
                       <Text style={styles.holdingValue}>{formatCurrency(totalValue)}</Text>
                       <Text style={[styles.holdingPct, { color: isProfit ? mc.mint : mc.redSoft }]}>

@@ -34,7 +34,7 @@ jest.mock('../../../services/syncQueue', () => ({
   getQueueLength: jest.fn(() => 0),
 }));
 
-import { useFinanceStore } from '../store';
+import { smsCloudRow, useFinanceStore } from '../store';
 import type { SmsInboxEntry } from '../store';
 
 const AT = Date.parse('2026-12-15T03:40:00.000Z');
@@ -152,5 +152,56 @@ describe('SMS ingestion', () => {
       'u1',
     );
     expect(useFinanceStore.getState().smsInbox).toHaveLength(2);
+  });
+
+  it('one payment from the platform, the bank and the card becomes one row', () => {
+    // Reported: paying through a platform produces three messages - the
+    // platform, the bank and the card - each with its own reference. They
+    // are one payment, and the row must keep the card that was used.
+    const platform = 'Rs.500.00 paid to Miso via PhonePe. UPI ref 111111111111.';
+    const bank = 'Rs.500.00 debited from A/c XX0955 to Miso. Ref no 222222222222.';
+    const card = 'Rs.500.00 spent on SBI Credit Card ending 4432 at Miso. RRN 333333333333.';
+    useFinanceStore.getState().ingestCapturedSms(
+      [
+        raw('v1', platform, AT, 'PHONEPE'),
+        raw('v2', bank, AT + 15_000, 'AX-SBIBK-S'),
+        raw('v3', card, AT + 30_000, 'AX-SBICRD-S'),
+      ],
+      [],
+      'u1',
+    );
+    const inbox = useFinanceStore.getState().smsInbox;
+    expect(inbox).toHaveLength(1);
+    expect(inbox[0].parsed.cardLast4).toBe('4432');
+    expect(inbox[0].parsed.merchant).toBe('MISO');
+  });
+
+  it('two real payments with the same text stay two events', () => {
+    const spend = (tail: string) =>
+      `Rs.500.00 spent on SBI Credit Card ending 4432 at Miso. RRN ${tail}.`;
+    useFinanceStore.getState().ingestCapturedSms(
+      [
+        raw('r1', spend('111111111111'), AT, 'AX-SBICRD-S'),
+        raw('r2', spend('222222222222'), AT + 60_000, 'AX-SBICRD-S'),
+      ],
+      [],
+      'u1',
+    );
+    expect(useFinanceStore.getState().smsInbox).toHaveLength(2);
+  });
+
+  it('the cloud history row hides every sensitive value', () => {
+    // Cloud history is kept at the end of the day, but never the card
+    // number, the CVV, the expiry or an OTP.
+    const body =
+      'Rs.500.00 spent on SBI Credit Card 4026 9412 3456 7890 at Miso. CVV 123 Exp 09/28.';
+    useFinanceStore.getState().ingestCapturedSms([raw('sec-1', body, AT, 'AX-SBICRD-S')], [], 'u1');
+    const entry = useFinanceStore
+      .getState()
+      .smsInbox.find((e) => e.parsed.id === 'sec-1')!;
+    const flat = JSON.stringify(smsCloudRow(entry, 'u1'));
+    for (const secret of ['4026', '7890', 'CVV', '09/28']) {
+      expect(flat).not.toContain(secret);
+    }
   });
 });

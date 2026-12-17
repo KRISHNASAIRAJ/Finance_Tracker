@@ -8,7 +8,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_SLEEP_MOTION_CONFIG, type SleepMotionConfig } from './sleepMotion';
 import type { WakeUp } from './sleepInference';
-import { dedupeEntries, findSameNight } from './sleepNights';
+import { dedupeEntries, findSameNight, isSameNight } from './sleepNights';
 import { tombstoneDeletedNightRange } from './deletedNights';
 import { applySleepHabitTicks } from './sleepHabitAutomation';
 
@@ -155,7 +155,21 @@ export const useSleepStore = create<SleepState>()(
         // dashboard's SharedPreferences fallback and the motion tracker can all
         // log the same night — keep the first, skip the rest.
         const dup = findSameNight(get().entries, entry);
-        if (dup) return dup.id;
+        if (dup) {
+          // The existing record wins, but the device-local lane segments must
+          // never be lost: the widget draws from them after the 36 h motion
+          // timeline is gone. A manual log or a cloud row usually has none, so
+          // the tracker's segments are carried onto it here.
+          if (entry.stageSegments && !dup.stageSegments) {
+            set((s) => ({
+              entries: s.entries.map((e) =>
+                e.id === dup.id ? { ...e, stageSegments: entry.stageSegments } : e
+              ),
+            }));
+            refreshWidget();
+          }
+          return dup.id;
+        }
 
         const id = Math.random().toString(36).substring(2, 9);
         const full: SleepEntry = {
@@ -312,8 +326,20 @@ export const useSleepStore = create<SleepState>()(
         const sorted = [...entries].sort(
           (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
         );
-        const deduped = dedupeEntries(sorted);
-        if (deduped.length === entries.length) return;
+        // The record kept by the dedupe is the EARLIEST one of a night, and it
+        // can be the one without the device-local lane segments (a manual log
+        // next to the tracker's record). Carry them over before dropping the
+        // extras so the widget never loses a night's DEEP / LIGHT / AWAKE bars.
+        const carried = sorted.map((e) => {
+          if (e.stageSegments) return e;
+          const donor = sorted.find(
+            (o) => o !== e && o.stageSegments && isSameNight(o, e)
+          );
+          return donor ? { ...e, stageSegments: donor.stageSegments } : e;
+        });
+        const carriedAny = carried.some((e, i) => e !== sorted[i]);
+        const deduped = dedupeEntries(carried);
+        if (!carriedAny && deduped.length === entries.length) return;
         // Deferred: the store is still being created while this runs.
         setTimeout(() => {
           useSleepStore.setState({ entries: deduped });

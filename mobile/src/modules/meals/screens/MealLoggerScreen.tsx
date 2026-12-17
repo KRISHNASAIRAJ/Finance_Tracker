@@ -29,7 +29,7 @@ import { useFinanceStore } from '../../finance/store';
 import { tc, ts, tr, card, labelMuted, progressTrack, macroDot } from '../../../shared/theme/tracend';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import DraggableFab from '../../../shared/components/DraggableFab';
-import Toggle from '../../../shared/components/meridian/Toggle';
+import BellToggle from '../../../shared/components/meridian/BellToggle';
 import { ox } from '../../../shared/theme/meridian';
 import Entrance from '../../../shared/components/Entrance';
 import { IS_LIGHT } from '../../../shared/theme/themeMode';
@@ -792,7 +792,7 @@ export default function MealLoggerScreen() {
             <Text style={styles.modalTitle}>Meals settings</Text>
             <View style={styles.settingsToggleRow}>
               <Text style={styles.targetFieldLabel}>Meal reminders</Text>
-              <Toggle
+              <BellToggle
                 value={mealRemindersEnabled}
                 onChange={handleToggleMealReminders}
                 accent={ox.red}

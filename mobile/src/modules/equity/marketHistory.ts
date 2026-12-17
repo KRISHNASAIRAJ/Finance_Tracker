@@ -17,6 +17,8 @@ export interface HistoryPoint {
 }
 
 const CACHE_PREFIX = 'meridian-market-history-v1:';
+/** Resolved scheme code per normalized fund name ('' = looked up, no match). */
+const SCHEME_CACHE_PREFIX = 'meridian-mf-scheme-v1:';
 const CACHE_TTL_MS = 24 * 3600 * 1000;
 const FETCH_TIMEOUT_MS = 12000;
 
@@ -144,13 +146,114 @@ export function fetchEquityPriceHistory(symbol: string, force = false): Promise<
 }
 
 /** History for any holding, choosing the right feed from its type. */
-export function fetchHoldingHistory(
-  holding: { type: string; symbol: string; schemeCode?: string },
+export async function fetchHoldingHistory(
+  holding: { type: string; symbol: string; schemeCode?: string; name?: string; amc?: string },
   force = false,
 ): Promise<HistoryPoint[]> {
   if (holding.type === 'mf') {
     if (holding.schemeCode) return fetchMfNavHistory(holding.schemeCode, force);
-    return fetchEquityPriceHistory(holding.symbol, force);
+    // A manually added fund often has no scheme code: resolve it from the
+    // name so the performance chart is not silently missing.
+    if (holding.name) {
+      const scheme = await resolveMfSchemeCode(holding.name, holding.amc);
+      if (scheme) return fetchMfNavHistory(scheme, force);
+    }
+    // No scheme code and no confident name match: an ISIN is not a Yahoo
+    // symbol, so there is nothing honest to chart.
+    return [];
   }
   return fetchEquityPriceHistory(holding.symbol, force);
+}
+
+/** Plan/option noise that must not decide which fund a name is. */
+const SCHEME_NOISE = new Set([
+  'fund', 'scheme', 'plan', 'option', 'growth', 'direct', 'regular', 'dividend',
+  'idcw', 'payout', 'reinvestment', 'open', 'ended', 'the', 'of', 'and', 'sip',
+]);
+
+/** Significant tokens of a fund name: "Parag Parikh ELSS Tax Saver (SIP)". */
+export function schemeTokens(name: string): Set<string> {
+  return new Set(
+    name
+      .toLowerCase()
+      .replace(/\(.*?\)/g, ' ')
+      .replace(/[^a-z0-9 ]/g, ' ')
+      .split(/\s+/)
+      .filter((t) => t && !SCHEME_NOISE.has(t) && !/^\d+$/.test(t)),
+  );
+}
+
+/**
+ * The scheme code for a fund among mfapi.in search hits.
+ *
+ * Every significant token of the fund name must appear in the scheme name, so
+ * a different fund is never picked. Among the real matches the direct-growth
+ * plan wins (the plan the portfolio tracks), then the first hit.
+ */
+export function pickBestScheme(
+  name: string,
+  candidates: Array<{ schemeCode: number | string; schemeName: string }>,
+): string | null {
+  const target = schemeTokens(name);
+  if (target.size === 0) return null;
+  let best: { code: string; rank: number } | null = null;
+  for (const c of candidates) {
+    const tokens = schemeTokens(String(c.schemeName ?? ''));
+    let hit = 0;
+    for (const t of target) if (tokens.has(t)) hit++;
+    if (hit < target.size) continue;
+    const n = String(c.schemeName ?? '').toLowerCase();
+    const rank = (n.includes('direct') ? 2 : 0) + (n.includes('growth') ? 1 : 0);
+    const code = String(c.schemeCode ?? '').trim();
+    if (!code) continue;
+    if (!best || rank > best.rank) best = { code, rank };
+  }
+  return best?.code ?? null;
+}
+
+/**
+ * The mfapi.in scheme code for a fund name, cached (a search is one network
+ * call per name ever). Returns null when nothing matches.
+ */
+export async function resolveMfSchemeCode(name: string, amc?: string): Promise<string | null> {
+  const query = (name || '').trim();
+  if (!query) return null;
+  const key = [...schemeTokens(`${amc ?? ''} ${query}`)].sort().join('-');
+  if (!key) return null;
+  try {
+    const cached = await AsyncStorage.getItem(SCHEME_CACHE_PREFIX + key);
+    if (cached !== null) return cached || null;
+  } catch {
+    /* cache is best-effort */
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(`https://api.mfapi.in/mf/search?q=${encodeURIComponent(query)}`, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json', 'User-Agent': 'Meridian/1.0' },
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const candidates = (Array.isArray(json) ? json : [])
+      .filter(
+        (c: { schemeCode?: unknown; schemeName?: unknown }) =>
+          c && c.schemeCode != null && c.schemeName,
+      )
+      .map((c: { schemeCode: number | string; schemeName: string }) => ({
+        schemeCode: c.schemeCode,
+        schemeName: String(c.schemeName),
+      }));
+    const code = pickBestScheme(`${amc ?? ''} ${query}`, candidates);
+    try {
+      await AsyncStorage.setItem(SCHEME_CACHE_PREFIX + key, code ?? '');
+    } catch {
+      /* cache is best-effort */
+    }
+    return code;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }

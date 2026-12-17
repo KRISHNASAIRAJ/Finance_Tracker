@@ -63,6 +63,16 @@ describe('findCardForSms', () => {
     expect(findCardForSms([card()], parsed)?.id).toBe('c1');
     expect(findCardForSms([card(), card({ id: 'c2', endingWith: '1111' })], parsed)).toBeNull();
   });
+
+  it('a message naming both an A/c and a card still matches the card', () => {
+    // The merged platform + bank + card copy carries the bank's A/c AND the
+    // card number: the card number decides, the SBI bank account is not
+    // picked just because the user has one.
+    const parsed = { ...parseCardSms(raw(SBI_SPEND), NOW), accountLast4: '0955' };
+    expect(findCardForSms([card()], parsed)?.id).toBe('c1');
+    // An A/c-only message is still never a card.
+    expect(findCardForSms([card()], { ...parsed, cardLast4: null })).toBeNull();
+  });
 });
 
 describe('planSmsApplication', () => {

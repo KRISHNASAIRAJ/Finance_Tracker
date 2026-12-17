@@ -237,6 +237,9 @@ export default function TasksDashboardScreen() {
 
     return (
       <Rise index={index} step={40} distance={12}>
+        {/* The gap lives OUTSIDE the swipe wrap: a margin on the row itself
+            made the red action panel peek out under every closed row. */}
+        <View style={styles.taskSwipeWrap}>
         <SwipeActions
           actions={[
             {
@@ -327,6 +330,7 @@ export default function TasksDashboardScreen() {
           <Ionicons name="chevron-forward" size={16} color={mc.textFaint} />
         </PressScale>
         </SwipeActions>
+        </View>
       </Rise>
     );
   };
@@ -683,18 +687,22 @@ const styles = StyleSheet.create({
     // Clear of the floating buttons and the tab bar.
     paddingBottom: 160,
   },
+  taskSwipeWrap: {
+    marginBottom: 8,
+  },
   taskRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 11,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    // Opaque: the swipe action sits behind the row, and a translucent row
+    // let the red Delete panel show through (and in the gap under it).
+    backgroundColor: mc.card,
     borderWidth: 1,
     borderColor: mc.glassBorder,
     borderRadius: mr.row,
     paddingVertical: 12,
     paddingRight: 12,
     paddingLeft: 14,
-    marginBottom: 8,
   },
   priorityDot: {
     width: 7,

@@ -568,12 +568,17 @@ export async function pushSleepWidget(payload?: SleepWidgetPayload): Promise<voi
       const latest = latestSleepEntry(entries, new Date());
       const segTotal =
         data.stages.deep.length + data.stages.light.length + data.stages.awake.length;
+      const storedTotal = latest?.stageSegments
+        ? latest.stageSegments.deep.length +
+          latest.stageSegments.light.length +
+          latest.stageSegments.awake.length
+        : 0;
       if (
         data.hasSleep &&
         segTotal > 0 &&
         latest &&
         latest.id !== 'live-session' &&
-        !latest.stageSegments
+        storedTotal === 0
       ) {
         const id = latest.id;
         useSleepStore.setState((s) => ({

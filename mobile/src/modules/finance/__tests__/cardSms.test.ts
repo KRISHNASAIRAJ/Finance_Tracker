@@ -84,6 +84,25 @@ describe('cardSms — HSBC', () => {
   });
 });
 
+describe('cardSms — payee extraction', () => {
+  it('keeps the payee and drops the RRN tail', () => {
+    const p = parseCardSms(
+      raw('INR 499.00 paid to Miso RRN 123456789012 using Slice Card ending 1234.', 'SLICE'),
+      NOW,
+    );
+    expect(p.merchant).toBe('MISO');
+    expect(p.cardLast4).toBe('1234');
+  });
+
+  it('never takes the card name for the payee', () => {
+    const p = parseCardSms(
+      raw('Slice Card: Rs.499 paid to MISO RRN 123456789012.', 'SLICE'),
+      NOW,
+    );
+    expect(p.merchant).toBe('MISO');
+  });
+});
+
 describe('cardSms — bank account balance', () => {
   const HDFC_BALANCE =
     'Available Bal in HDFC Bank A/c XX0955 as on yesterday:13-DEC-26 is INR 4,513.60. Cheques are subject to clearing.';

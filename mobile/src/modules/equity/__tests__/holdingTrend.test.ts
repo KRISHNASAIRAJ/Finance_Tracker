@@ -1,8 +1,27 @@
-import { equityHoldingTrend } from '../holdingTrend';
+import { allocationHoldingTrend, equityHoldingTrend } from '../holdingTrend';
 
 const snap = (date: string, allocation: Record<string, number> | null) => ({
   date,
   allocation,
+});
+
+describe('allocationHoldingTrend', () => {
+  it('charts the requested bucket, not always equity', () => {
+    // The Mutual Funds screen used to show the equity bucket.
+    const points = allocationHoldingTrend(
+      [
+        snap('2026-01-01', { Equity: 100, 'Mutual Funds': 500 }),
+        snap('2026-01-02', { Equity: 200, 'Mutual Funds': 900 }),
+      ],
+      'Mutual Funds',
+      0,
+      '2026-01-03'
+    );
+    expect(points).toEqual([
+      { date: '2026-01-01', value: 500 },
+      { date: '2026-01-02', value: 900 },
+    ]);
+  });
 });
 
 describe('equityHoldingTrend', () => {

@@ -87,9 +87,18 @@ export default function HoldingDetailScreen() {
     [holding?.name, holding?.symbol]
   );
   const lastMonths = useMemo(() => monthly.slice(-12), [monthly]);
+  // The invested value only grows: chart the running total, so a constant SIP
+  // draws a rising staircase instead of twelve equal flat bars.
+  const cumulativeMonths = useMemo(() => {
+    let run = 0;
+    return lastMonths.map((m) => {
+      run += m.amount;
+      return { month: m.month, amount: run };
+    });
+  }, [lastMonths]);
   const monthlyMax = useMemo(
-    () => Math.max(1, ...lastMonths.map((m) => m.amount)),
-    [lastMonths],
+    () => Math.max(1, ...cumulativeMonths.map((m) => m.amount)),
+    [cumulativeMonths],
   );
 
   if (!holding) {
@@ -186,8 +195,8 @@ export default function HoldingDetailScreen() {
           </>
         ) : (
           <Text style={styles.empty}>
-            {isMF && !holding.schemeCode
-              ? 'Add this fund’s scheme code to load its NAV history.'
+            {isMF
+              ? 'No NAV history found for this fund yet.'
               : 'No market history available right now.'}
           </Text>
         )}
@@ -201,14 +210,15 @@ export default function HoldingDetailScreen() {
             <Text style={styles.sourceText}>last 12 months</Text>
           </View>
           <View style={styles.barsRow}>
-            {lastMonths.map((m) => (
+            {cumulativeMonths.map((m) => (
               <View key={m.month} style={styles.barCol}>
                 <View
                   style={[
                     styles.bar,
                     {
                       height: Math.max(3, Math.round((m.amount / monthlyMax) * 64)),
-                      backgroundColor: m === lastMonths[lastMonths.length - 1] ? mc.red : mc.textFaint,
+                      backgroundColor:
+                        m === cumulativeMonths[cumulativeMonths.length - 1] ? mc.red : mc.textFaint,
                     },
                   ]}
                 />
@@ -216,8 +226,10 @@ export default function HoldingDetailScreen() {
             ))}
           </View>
           <View style={styles.barsLabels}>
-            <Text style={styles.barsLabel}>{lastMonths[0].month}</Text>
-            <Text style={styles.barsLabel}>{lastMonths[lastMonths.length - 1].month}</Text>
+            <Text style={styles.barsLabel}>{cumulativeMonths[0].month}</Text>
+            <Text style={styles.barsLabel}>
+              {cumulativeMonths[cumulativeMonths.length - 1].month}
+            </Text>
           </View>
         </Card>
       ) : null}

@@ -38,7 +38,15 @@ import {
   suggestedSmsKind,
   type SheetKind,
 } from './smsLearning';
-import { findAccountForSms, findCardForSms, useFinanceStore, type SmsInboxEntry } from '../store';
+import { extractVpa } from './cardSms';
+import { EXPENSE_CATEGORIES, rankCategoriesByUsage } from '../../../shared/categoryMap';
+import { detectCategoryFor } from '../categoryLearning';
+import {
+  findAccountForSms,
+  findCardForSms,
+  useFinanceStore,
+  type SmsInboxEntry,
+} from '../store';
 import { usePeopleStore } from '../../people/store';
 import { isHpPayFuelPayment } from './hpFuel';
 import { navigateToTabScreen } from '../../../navigation/deepNavigate';
@@ -62,6 +70,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
   const accounts = useFinanceStore((s) => s.accounts);
   const wallets = useFinanceStore((s) => s.wallets);
   const receivables = useFinanceStore((s) => s.receivables);
+  const transactions = useFinanceStore((s) => s.transactions);
   const smsKindHints = useFinanceStore((s) => s.smsKindHints);
   const learnSmsKind = useFinanceStore((s) => s.learnSmsKind);
   const rememberSmsCard = useFinanceStore((s) => s.rememberSmsCard);
@@ -76,6 +85,8 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
   const [flagged, setFlagged] = useState(false);
   const [amountInput, setAmountInput] = useState('');
   const [merchantInput, setMerchantInput] = useState('');
+  /** The category picked by hand; ignored while the merchant keeps changing. */
+  const [categoryPicked, setCategoryPicked] = useState<string | null>(null);
   const [cardId, setCardId] = useState<string | undefined>(undefined);
   const [accountId, setAccountId] = useState<string | undefined>(undefined);
   const [walletId, setWalletId] = useState<string | undefined>(undefined);
@@ -90,12 +101,20 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
   // be pushed off the bottom.
   const sheetListMax = Math.max(240, windowHeight - STATUS_BAR_TOP_INSET - 190);
 
+  // The category: re-detected from the merchant on every edit, unless the user
+  // tapped one by hand.
+  const detectedCategory = entry
+    ? detectCategoryFor(merchantInput.trim(), extractVpa(entry.parsed.redactedBody), transactions)
+    : '';
+  const category = categoryPicked ?? detectedCategory;
+
   /** Form value at open: Save with no change keeps the previous action. */
   const baselineRef = useRef<string | null>(null);
   const signature = (v: {
     kind: SheetKind;
     amountInput: string;
     merchantInput: string;
+    category: string;
     cardId?: string;
     accountId?: string;
     walletId?: string;
@@ -106,11 +125,11 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     flagged: boolean;
   }) =>
     JSON.stringify([
-      v.kind, v.amountInput, v.merchantInput, v.cardId ?? '', v.accountId ?? '',
+      v.kind, v.amountInput, v.merchantInput, v.category, v.cardId ?? '', v.accountId ?? '',
       v.walletId ?? '', v.personName ?? '', v.notFromList, v.forSomeone, v.friendName ?? '', v.flagged,
     ]);
   const currentSignature = signature({
-    kind, amountInput, merchantInput, cardId, accountId, walletId, personName,
+    kind, amountInput, merchantInput, category, cardId, accountId, walletId, personName,
     notFromList, forSomeone, friendName, flagged,
   });
 
@@ -129,7 +148,10 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     const autoCard = findCardForSms(st.cards, p);
     // No digits in the message → reuse the card picked last time for this bank.
     const nextCardId = autoCard?.id ?? st.smsCardHints[p.bankKey ?? p.issuer ?? p.sender];
-    const nextAccountId = findAccountForSms(st.accounts, p)?.id;
+    // An A/c balance alert is matched to its bank account. A CARD spend must
+    // never preselect the same bank's account (an SBI Card message used to
+    // pick the SBI Bank account and deduct the amount from both).
+    const nextAccountId = nextKind === 'balance' ? findAccountForSms(st.accounts, p)?.id : undefined;
     // A wallet balance alert (HP Pay, Amazon Pay) targets the wallet, not a bank.
     const walletFor = (body: string) =>
       st.wallets.find(
@@ -142,6 +164,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     setFlagged(false);
     setAmountInput(nextAmount);
     setMerchantInput(nextMerchant);
+    setCategoryPicked(null);
     setCardId(nextCardId);
     setAccountId(nextAccountId);
     setWalletId(nextWalletId);
@@ -151,6 +174,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     setFriendName(undefined);
     baselineRef.current = signature({
       kind: nextKind, amountInput: nextAmount, merchantInput: nextMerchant,
+      category: detectCategoryFor(nextMerchant.trim(), extractVpa(p.redactedBody), st.transactions),
       cardId: nextCardId, accountId: nextAccountId, walletId: nextWalletId,
       personName: undefined,
       notFromList: false, forSomeone: false, friendName: undefined, flagged: false,
@@ -188,6 +212,21 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     for (const p of people) if (p.name.trim()) names.add(p.name.trim());
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [receivables, people]);
+
+  // The category chips: the detected one first, then the ones used most.
+  const categoryOptions = useMemo(() => {
+    if (!entry) return [] as string[];
+    const ranked = rankCategoriesByUsage(EXPENSE_CATEGORIES, transactions, 'expense').map(
+      (c) => c.name,
+    );
+    const out: string[] = [];
+    for (const name of [detectedCategory, ...ranked, 'Others']) {
+      if (!name || out.includes(name)) continue;
+      out.push(name);
+      if (out.length >= 8) break;
+    }
+    return out;
+  }, [entry, detectedCategory, transactions]);
 
   /** A changed type is a correction: remember it for this message template. */
   const rememberKind = () => {
@@ -281,10 +320,13 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
       kind,
       amountPaise,
       merchant: merchantInput.trim() || null,
+      category: category || undefined,
       cardId: kind === 'balance' ? undefined : cardId,
       accountId: kind === 'balance' || !cardId ? accountId : undefined,
       walletId: kind === 'balance' ? walletId : undefined,
-      payFromAccountId: kind !== 'balance' && cardId ? accountId : undefined,
+      // Only a CARD BILL PAYMENT can leave a bank account while charging the
+      // card. A spend is either on the card or from the account, never both.
+      payFromAccountId: kind === 'payment' && cardId ? accountId : undefined,
     }, user?.id);
     // The card spend is real (the card was charged); the friend's share is
     // settled on the attribution screen (existing or new entry, transaction
@@ -584,10 +626,39 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                 <TextInput
                   style={styles.sheetInput}
                   value={merchantInput}
-                  onChangeText={setMerchantInput}
+                  onChangeText={(t) => {
+                    setMerchantInput(t);
+                    // The merchant changed: the detection follows it again.
+                    setCategoryPicked(null);
+                  }}
                   placeholder="Merchant"
                   placeholderTextColor={mc.textGhost}
                 />
+
+                {merchantInput.trim() ? (
+                  <>
+                    <Text style={styles.sheetLabel}>Category</Text>
+                    <View style={styles.cardChips}>
+                      {categoryOptions.map((name) => {
+                        const active = name === category;
+                        return (
+                          <PressScale
+                            key={name}
+                            onPress={() => setCategoryPicked(name)}
+                            style={[styles.cardChip, active && styles.cardChipActive]}
+                          >
+                            <Text
+                              style={[styles.cardChipText, active && styles.cardChipTextActive]}
+                              numberOfLines={1}
+                            >
+                              {name}
+                            </Text>
+                          </PressScale>
+                        );
+                      })}
+                    </View>
+                  </>
+                ) : null}
 
                 {hpFuel ? null : (
                   <>

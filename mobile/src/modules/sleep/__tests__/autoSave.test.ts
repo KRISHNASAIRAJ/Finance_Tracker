@@ -107,6 +107,29 @@ describe('autoSaveLastNight', () => {
     expect(entry.cutoffUsed).toBeGreaterThan(0);
   });
 
+  it('attaches the lane segments to a night that was already logged', async () => {
+    // Regression: a manual log of the night existed, so the auto-save hit the
+    // duplicate guard and the DEEP/LIGHT/AWAKE segments were lost. Once the
+    // motion timeline expired the widget lanes stayed empty for good.
+    enableTracker(useSleepStore);
+    const id = useSleepStore.getState().addEntry({
+      startTime: new Date(BED_MIN * MINUTE).toISOString(),
+      endTime: new Date(WAKE_MIN * MINUTE).toISOString(),
+      quality: 4,
+      mood: null,
+      interruptions: 0,
+      notes: 'Logged by hand',
+      source: 'manual',
+    });
+    const saved = await autoSaveLastNight(WAKE_MIN * MINUTE + 10 * MINUTE);
+    expect(saved).toBe(id);
+    expect(useSleepStore.getState().entries).toHaveLength(1);
+    const entry = useSleepStore.getState().entries[0];
+    expect(entry.stageSegments).toBeTruthy();
+    const lanes = entry.stageSegments!;
+    expect(lanes.deep.length + lanes.light.length + lanes.awake.length).toBeGreaterThan(0);
+  });
+
   it('does nothing when auto-tracking is disabled', async () => {
     useSleepStore.setState({ autoConfig: { ...DEFAULT_SLEEP_MOTION_CONFIG, enabled: false, autoSave: true } });
     const id = await autoSaveLastNight(WAKE_MIN * MINUTE + 10 * MINUTE);

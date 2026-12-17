@@ -33,6 +33,15 @@ export const MIN_SESSION_MIN = 120;
  */
 export const SETTLE_MS = 5 * 60 * 1000;
 
+/** True when a lane set carries at least one bar. */
+function hasSegments(segments: {
+  deep: number[][];
+  light: number[][];
+  awake: number[][];
+}): boolean {
+  return segments.deep.length + segments.light.length + segments.awake.length > 0;
+}
+
 export async function autoSaveLastNight(
   now: number = Date.now(),
   userId?: string
@@ -107,6 +116,11 @@ export async function autoSaveLastNight(
           },
           userId,
         );
+      } else if (!existing.stageSegments && hasSegments(stageSegments)) {
+        // The night is already logged (a manual row, a cloud row) but without
+        // the device-local lane segments. Attach them now: the widget draws
+        // from them once the 36 h motion timeline has expired.
+        state.editEntry(existing.id, { stageSegments }, userId);
       }
       return existing.id;
     }
