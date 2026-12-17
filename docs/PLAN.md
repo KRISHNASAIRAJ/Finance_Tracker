@@ -84,6 +84,13 @@ carries a short `(later: …)` note.
 - [x] **OTP formats.** "123456 is OTP …" and wider OTP-to-code gaps are
       recognised in both the TS parser and the native scrubber, so the code is
       masked before it can ever be stored.
+- [x] **Milk detection is delivery-only.** The native notification check now
+      needs a real delivery ("delivered", not any "delivery" word) and no
+      in-transit / wallet wording, so a PR notification quoting a description
+      can never log a milk expense.
+- [x] **expo-doctor 18/18.** `expo-asset` (the expo-audio peer) is a direct
+      dependency, and the dead `plugins` entries are gone from `app.json`
+      (the committed android/ folder never prebuilds).
 - [x] Verification: mobile tsc ✓ · ESLint 0 errors ✓ · 927 tests / 111 suites ✓.
       `gmail-sync`, `gmail-status` and `gmail-oauth-callback` deployed;
       migration 0073 applied to production.

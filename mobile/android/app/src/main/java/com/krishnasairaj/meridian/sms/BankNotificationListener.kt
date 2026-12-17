@@ -37,8 +37,13 @@ class BankNotificationListener : NotificationListenerService() {
     }
 
     private fun looksLikeMilkDelivery(pkg: String, text: String): Boolean =
-        (MILK_FARM.containsMatchIn(text) || pkg.contains("sid", ignoreCase = true)) &&
-            DELIVERY_WORD.containsMatchIn(text)
+        // The text must be a real Sid's Farm DELIVERY: a farm mention (or the
+        // farm app itself) plus "delivered" - the bare word "delivery" in any
+        // other notification (a PR description, a promo) is not a delivery.
+        (MILK_FARM.containsMatchIn(text) || SID_PACKAGE.containsMatchIn(pkg)) &&
+            DELIVERED_WORD.containsMatchIn(text) &&
+            !MILK_NOT_YET.containsMatchIn(text) &&
+            !MILK_WALLET.containsMatchIn(text)
 
     private fun looksLikeBankAlert(text: String): Boolean =
         AMOUNT.containsMatchIn(text) && BANK_WORD.containsMatchIn(text) && VERB.containsMatchIn(text)
@@ -48,6 +53,9 @@ class BankNotificationListener : NotificationListenerService() {
         val BANK_WORD = Regex("""\b(bank|card|a/c|account|upi)\b""", RegexOption.IGNORE_CASE)
         val VERB = Regex("""\b(debited|credited|spent|paid|received|sent|withdrawn|purchase|payment)\b""", RegexOption.IGNORE_CASE)
         val MILK_FARM = Regex("""\bsid'?s\s*farm\b""", RegexOption.IGNORE_CASE)
-        val DELIVERY_WORD = Regex("""\b(order|delivered|delivery)\b""", RegexOption.IGNORE_CASE)
+        val SID_PACKAGE = Regex("""sid'?s?[\s._-]*farm""", RegexOption.IGNORE_CASE)
+        val DELIVERED_WORD = Regex("""\b(delivered|delivery\s+completed)\b""", RegexOption.IGNORE_CASE)
+        val MILK_NOT_YET = Regex("""\b(will\s+be\s+delivered|out\s+for\s+delivery|expected|scheduled|preparing)\b""", RegexOption.IGNORE_CASE)
+        val MILK_WALLET = Regex("""\b(wallet|loaded|top[-\s]?up|recharge)\b""", RegexOption.IGNORE_CASE)
     }
 }
