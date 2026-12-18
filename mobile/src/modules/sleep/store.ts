@@ -7,6 +7,12 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_SLEEP_MOTION_CONFIG, type SleepMotionConfig } from './sleepMotion';
+import {
+  DEFAULT_CLOCK_ALARM,
+  type ClockAlarmGroup,
+  type ClockAlarmGroupKey,
+  type ClockAlarmState,
+} from './clockAlarm';
 import type { WakeUp } from './sleepInference';
 import { dedupeEntries, findSameNight, isSameNight } from './sleepNights';
 import { tombstoneDeletedNightRange } from './deletedNights';
@@ -74,12 +80,16 @@ interface SleepState {
   autoConfig: SleepMotionConfig;
   /** Latest session detected by the motion tracker (not saved yet). */
   autoSession: DetectedSleepSession | null;
+  /** The two repeating clock alarms (Mon-Wed / rest) - device-local. */
+  clockAlarm: ClockAlarmState;
   addEntry: (entry: Omit<SleepEntry, 'id'>, userId?: string) => string;
   editEntry: (id: string, data: Partial<SleepEntry>, userId?: string) => void;
   deleteEntry: (id: string, userId?: string) => void;
   setReminderTime: (time: { hour: number; minute: number } | null) => void;
   setAutoConfig: (patch: Partial<SleepMotionConfig>) => void;
   setAutoSession: (session: DetectedSleepSession | null) => void;
+  setClockAlarmGroup: (key: ClockAlarmGroupKey, patch: Partial<ClockAlarmGroup>) => void;
+  markClockAlarmsSynced: (key: string | null) => void;
 }
 
 function flush() {
@@ -150,6 +160,7 @@ export const useSleepStore = create<SleepState>()(
       reminderTime: null,
       autoConfig: { ...DEFAULT_SLEEP_MOTION_CONFIG },
       autoSession: null,
+      clockAlarm: { ...DEFAULT_CLOCK_ALARM },
       addEntry: (entry, userId) => {
         // Idempotency guard: one NIGHT = one record. The widget deep link, the
         // dashboard's SharedPreferences fallback and the motion tracker can all
@@ -284,6 +295,22 @@ export const useSleepStore = create<SleepState>()(
       setAutoSession: (session) => {
         set({ autoSession: session });
       },
+
+      setClockAlarmGroup: (key, patch) => {
+        set((s) => ({
+          clockAlarm: {
+            ...s.clockAlarm,
+            [key]: { ...s.clockAlarm[key], ...patch },
+            // The Clock app still holds the previous schedule until the new
+            // one is sent - bring the "Set in Clock" action back.
+            lastSyncedKey: null,
+          },
+        }));
+      },
+
+      markClockAlarmsSynced: (key) => {
+        set((s) => ({ clockAlarm: { ...s.clockAlarm, lastSyncedKey: key } }));
+      },
     }),
     {
       name: 'meridian-sleep-storage',
@@ -306,6 +333,14 @@ export const useSleepStore = create<SleepState>()(
             sleepEndMin: DEFAULT_SLEEP_MOTION_CONFIG.sleepEndMin,
           };
         }
+        // The clock alarm arrived after v2 - fill its groups on old installs.
+        const alarm = state.clockAlarm;
+        state.clockAlarm = {
+          ...DEFAULT_CLOCK_ALARM,
+          ...(alarm ?? {}),
+          monTueWed: { ...DEFAULT_CLOCK_ALARM.monTueWed, ...(alarm?.monTueWed ?? {}) },
+          rest: { ...DEFAULT_CLOCK_ALARM.rest, ...(alarm?.rest ?? {}) },
+        };
         return state;
       },
       // Older installs can carry several records for the same night (the

@@ -44,6 +44,7 @@ import {
 } from '../../habits/habits';
 import { useHabitStore, habitsForDay, useHabitDefs } from '../../habits/store';
 import { useSleepStore, sleepDurationHours, formatSleepDuration } from '../../sleep/store';
+import { formatAlarmTime, nextAlarmAt } from '../../sleep/clockAlarm';
 import { useFinanceStore } from '../../finance/store';
 import { useTasksStore } from '../../tasks/store';
 import { useAuth } from '../../../services/AuthProvider';
@@ -124,6 +125,7 @@ const formatRupees = (rupees: number) =>
 export default function MainHomeScreen() {
   const days = useHabitStore((s) => s.days);
   const sleepEntries = useSleepStore((s) => s.entries);
+  const clockAlarm = useSleepStore((s) => s.clockAlarm);
   const tasks = useTasksStore((s) => s.tasks);
   const transactions = useFinanceStore((s) => s.transactions);
   const monthlyBudget = useFinanceStore((s) => s.monthlyBudget);
@@ -437,6 +439,9 @@ export default function MainHomeScreen() {
   const sleepWake = sleepInfo.last
     ? new Date(sleepInfo.last.endTime).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })
     : null;
+  // The next clock alarm (Mon-Wed / rest schedule) - computed per render so
+  // it rolls over as the day moves on.
+  const nextAlarm = nextAlarmAt(clockAlarm);
 
   const nextTaskTime = dueToday.next
     ? new Date(dueToday.next.dueDate).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })
@@ -557,14 +562,28 @@ export default function MainHomeScreen() {
                   {sleepInfo.trend.length > 1 ? (
                     <Sparkline data={sleepInfo.trend} width={140} height={30} color={mc.violet} />
                   ) : null}
-                  <View style={styles.footRow}>
-                    <Text style={styles.footText}>{sleepBed}</Text>
-                    <Text style={styles.footText}>{sleepWake}</Text>
-                  </View>
                 </>
               ) : (
                 <Text style={styles.cardValueSmall}>No nights yet</Text>
               )}
+              <View style={styles.sleepFoot}>
+                {sleepInfo.last ? (
+                  <View style={styles.footLine}>
+                    <Text style={styles.footText}>{sleepBed}</Text>
+                    <Text style={styles.footText}>{sleepWake}</Text>
+                  </View>
+                ) : null}
+                {nextAlarm ? (
+                  <View style={styles.footLine}>
+                    <View style={styles.footAlarm}>
+                      <Ionicons name="alarm-outline" size={11} color={mc.violet} />
+                      <Text style={[styles.footText, styles.footAlarmText]}>
+                        {formatAlarmTime(nextAlarm.getHours(), nextAlarm.getMinutes())}
+                      </Text>
+                    </View>
+                  </View>
+                ) : null}
+              </View>
             </Card>
           </TouchableOpacity>
         </Rise>
@@ -1010,14 +1029,26 @@ const styles = StyleSheet.create({
   cardBar: {
     marginTop: 'auto',
   },
-  footRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 'auto',
-  },
   footText: {
     fontSize: 11,
     color: mc.textDim,
+  },
+  sleepFoot: {
+    marginTop: 'auto',
+    gap: 3,
+  },
+  footLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  footAlarm: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  footAlarmText: {
+    color: mc.violet,
   },
 
   quoteCard: {

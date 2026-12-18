@@ -71,6 +71,7 @@ import { supabase } from '../../../services/supabaseClient';
 import { HomeStackParamList, MoreStackParamList } from '../../../navigation/RootNavigator';
 import { toLocalInput, parseLocalInput } from './sleepTime';
 import DateTimePicker from '../../../shared/components/DateTimePicker';
+import ClockAlarmCard from '../ClockAlarmCard';
 import { mc } from '../../../shared/theme/meridian';
 import {
   BarChart,
@@ -738,6 +739,11 @@ export default function SleepDashboardScreen() {
             <Ionicons name="add" size={19} color={mc.ink} />
           </PressScale>
         </View>
+      </Rise>
+
+      {/* Clock + the phone's real alarms (Mon-Wed / rest of the week) */}
+      <Rise index={1}>
+        <ClockAlarmCard />
       </Rise>
 
       {/* Rate last night out of 5 */}

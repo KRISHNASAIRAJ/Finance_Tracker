@@ -15,6 +15,7 @@ import com.facebook.react.defaults.DefaultReactNativeHost
 
 import expo.modules.ApplicationLifecycleDispatcher
 import expo.modules.ReactNativeHostWrapper
+import com.krishnasairaj.meridian.sleep.ClockAlarmPackage
 import com.krishnasairaj.meridian.sleep.SleepMotionPackage
 import com.krishnasairaj.meridian.sms.SmsCapturePackage
 import com.krishnasairaj.meridian.widgets.ClockSleepWidgetPackage
@@ -32,6 +33,7 @@ class MainApplication : Application(), ReactApplication {
               // Packages that cannot be autolinked yet can be added manually here, for example:
               // add(MyReactNativePackage())
               add(SleepMotionPackage())
+              add(ClockAlarmPackage())
               add(SmsCapturePackage())
               add(ClockSleepWidgetPackage())
               add(SleepStatsWidgetPackage())

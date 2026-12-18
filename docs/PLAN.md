@@ -29,6 +29,33 @@ carries a short `(later: …)` note.
 
 # Batch log (newest first)
 
+### Batch 44 — the sleep card's clock + real Clock-app alarms (2026-12-18)
+
+> User: add a clock like that to the sleep card and set the alarm from there
+> instead of going to the Clock app; Mon/Tue/Wed have their own timing and
+> the rest of the week another, and it should land in the phone's Clock app.
+
+- [x] **Clock card** (`sleep/ClockAlarmCard.tsx`, first card on Sleep
+      tracker): a live analog dial + big digital time, then two repeating
+      alarms — Mon–Wed and Thu–Sun — each with its own time (the existing
+      round clock dial opens on tap) and switch.
+- [x] **Real alarms in the phone's Clock app.** A native `ClockAlarm`
+      bridge (`sleep/ClockAlarmModule.kt`) fires
+      `AlarmClock.ACTION_SET_ALARM` with `EXTRA_DAYS` (Calendar weekday
+      constants) and `EXTRA_SKIP_UI`, so the system rings, snoozes and
+      dismisses them; `SET_ALARM` is declared in the manifest. The app never
+      rings an alarm itself.
+- [x] **No duplicates.** Android has no API to delete an alarm, so the
+      schedule's key is stored after a successful write: the action reads
+      "In Clock" (opens the Clock alarm list) until something changes, and
+      only then does it send again.
+- [x] **Home sleep card** shows the next alarm time (the two-group schedule,
+      computed per render) under the bed/wake footer.
+- [x] Tests: the day groups, the plan, the sync key, next-alarm roll-over
+      across days and disabled groups, and the store round-trip.
+- [x] Verification: mobile tsc ✓ · ESLint 0 errors ✓ · 953 tests / 112 suites ✓ ·
+      release APK builds ✓.
+
 ### Batch 43 — notification deep link, duplicate voices, latest balance, wallets, edit sheet, fund charts (2026-12-18)
 
 > User: the capture notification still opens nothing; SMS + email copies still
