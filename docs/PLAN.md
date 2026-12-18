@@ -29,6 +29,33 @@ carries a short `(later: …)` note.
 
 # Batch log (newest first)
 
+### Batch 46 — meals by weight from labels and photos, saved foods (2026-12-18)
+
+> User: I'll send nutrient information (mostly images) or save it in the app;
+> calculate intake by weight from it, improve the meal logger design, build APK.
+
+- [x] **A per-100 g basis on every meal item.** `MealFoodItem` gains optional
+      `grams` and `per100g`: the macros shown are always
+      `per100g × grams / 100`, so changing the weight is exact maths instead
+      of a new AI estimate. AI items whose quantity carries a weight
+      ("200g", "1 cup (240 ml)") enter label mode automatically.
+- [x] **Nutrition maths in one pure module** (`meals/nutrition.ts`):
+      `scaleMacros`, `per100gFrom`, `gramsFromQuantity` and
+      `parseNutritionLabel` (per-100 g tables, per-serving tables with the
+      serving weight, kcal or kJ, skipping saturated-fat lines).
+- [x] **Confirm screen item cards** now switch between a free portion and
+      label mode: WEIGHT (g) + editable per-100 g values with the scaled
+      result ("45 g → 203 kcal · 5.4P · 27C · 9F"), or the old quantity +
+      macro fields with a "Per 100 g" chip.
+- [x] **Saved foods.** A per-100 g library in the meal store (persisted, one
+      row per food name): bookmark any item to save it, tap a saved food to
+      add it at 100 g with an editable weight, trash to remove. The Log meal
+      sheet has a "My foods" tile.
+- [x] Tests: scaling, the inverse, zero weights, quantity weights, per-100 g
+      and per-serving label tables, kJ conversion, saturated-fat skip.
+- [x] Verification: mobile tsc ✓ · ESLint 0 errors ✓ · full jest suite ✓ ·
+      release APK built locally.
+
 ### Batch 45 — SMS review saves, merchant names, categories, source picking + Buy list polish (2026-12-18)
 
 > User: reviewing a message and saving did nothing; the merchant is always

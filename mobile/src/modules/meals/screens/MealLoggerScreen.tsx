@@ -173,6 +173,11 @@ export default function MealLoggerScreen() {
     (navigation as any).navigate('MealChat', { date: selectedDate });
   };
 
+  const handleSavedFoods = () => {
+    setShowLogOptions(false);
+    (navigation as any).navigate('MealAIConfirm', { mealType: logMealType, date: selectedDate });
+  };
+
   const openEdit = (entry: MealLogEntry) => {
     (navigation as any).navigate('MealEdit', { entryId: entry.id, date: selectedDate });
   };
@@ -756,6 +761,14 @@ export default function MealLoggerScreen() {
                 </View>
                 <Text style={styles.sheetTileTitle}>Quick Meals</Text>
                 <Text style={styles.sheetTileSub}>Log a saved recipe</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity style={styles.sheetTile} onPress={handleSavedFoods} activeOpacity={0.7}>
+                <View style={[styles.sheetTileIcon, { backgroundColor: tc.proteinBg }]}>
+                  <Ionicons name="scale-outline" size={22} color={tc.protein} />
+                </View>
+                <Text style={styles.sheetTileTitle}>My foods</Text>
+                <Text style={styles.sheetTileSub}>Saved per 100 g</Text>
               </TouchableOpacity>
 
               <TouchableOpacity style={styles.sheetTile} onPress={handleMealChat} activeOpacity={0.7}>

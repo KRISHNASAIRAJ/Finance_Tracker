@@ -23,7 +23,7 @@ import {
 } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { useMealStore, MealFoodItem, MealLogEntry } from '../store';
+import { useMealStore, MealFoodItem, MealLogEntry, SavedFood } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import {
   analyzeMealImage,
@@ -31,6 +31,7 @@ import {
   normalizeMealItems,
   ConversationTurn,
 } from '../../../services/aiServices';
+import { gramsFromQuantity, per100gFrom, scaleMacros, type MacroSet } from '../nutrition';
 import { tc, ts, tr, card } from '../../../shared/theme/tracend';
 import { ox } from '../../../shared/theme/meridian';
 import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
@@ -67,6 +68,24 @@ const NUTRI_FIELDS: { label: string; key: 'calories' | 'protein' | 'carbs' | 'fa
   { label: 'Fat', key: 'fat', color: tc.fat },
 ];
 
+/**
+ * The AI's values become per-100g facts when its quantity carries a weight
+ * ("200g", "1 cup (240ml)"): the weight can then be changed and the macros
+ * follow exactly, instead of being re-estimated.
+ */
+function withLabelBasis(items: MealFoodItem[]): MealFoodItem[] {
+  return items.map((it) => {
+    if (it.per100g) return it;
+    const grams = gramsFromQuantity(it.quantity);
+    if (grams == null || grams <= 0) return it;
+    const per100g = per100gFrom(
+      { calories: it.calories, protein: it.protein, carbs: it.carbs, fat: it.fat },
+      grams,
+    );
+    return { ...it, per100g, grams };
+  });
+}
+
 export default function MealAIConfirmScreen() {
   const navigation = useNavigation();
   const route = useRoute<RouteProp<RouteParams, 'MealAIConfirm'>>();
@@ -78,6 +97,9 @@ export default function MealAIConfirmScreen() {
   const dailyProteinTarget = useMealStore((s) => s.dailyProteinTarget) || 0;
   const dailyCarbsTarget = useMealStore((s) => s.dailyCarbsTarget) || 0;
   const dailyFatTarget = useMealStore((s) => s.dailyFatTarget) || 0;
+  const savedFoods = useMealStore((s) => s.savedFoods) || [];
+  const saveFood = useMealStore((s) => s.saveFood);
+  const removeSavedFood = useMealStore((s) => s.removeSavedFood);
 
   const [mealType, setMealType] = useState<MealType>(initialMealType || 'lunch');
   const [items, setItems] = useState<MealFoodItem[]>([]);
@@ -125,7 +147,7 @@ export default function MealAIConfirmScreen() {
       } else {
         return;
       }
-      setItems(normalizeMealItems(result.items));
+      setItems(withLabelBasis(normalizeMealItems(result.items)));
       setAiMessage(result.message || '');
       setConversation([{ role: 'assistant', content: result.message || '' }]);
     } catch (e: any) {
@@ -155,7 +177,7 @@ export default function MealAIConfirmScreen() {
         submittedTextRef.current = text;
         result = await analyzeMealText(text);
       }
-      const nextItems = normalizeMealItems(result.items);
+      const nextItems = withLabelBasis(normalizeMealItems(result.items));
       if (nextItems.length > 0) {
         // Merge instead of wholesale replace: fewer items than staged means
         // a removal was requested — replace. Otherwise replace matching
@@ -193,7 +215,7 @@ export default function MealAIConfirmScreen() {
     setInputText('');
     try {
       const result = await analyzeMealText(text);
-      setItems(normalizeMealItems(result.items));
+      setItems(withLabelBasis(normalizeMealItems(result.items)));
       setAiMessage(result.message || '');
       setConversation([{ role: 'assistant', content: result.message || '' }]);
     } catch (e: any) {
@@ -230,12 +252,26 @@ Food to estimate: ${item.name}${item.quantity ? ` (${item.quantity})` : ''}.
 Estimate realistic nutrition values for this specific item.`;
 
       const result = await analyzeMealText(prompt);
-      const next = normalizeMealItems(result.items);
+      const next = withLabelBasis(normalizeMealItems(result.items));
       if (next.length > 0) {
         setItems((prev) => {
           if (!prev[index]) return prev;
           const updated = [...prev];
-          updated[index] = { ...updated[index], ...next[0] };
+          const base = prev[index];
+          if (base.per100g != null) {
+            // Keep the weight the user set; a new estimate only moves the
+            // per-100g values.
+            const grams = base.grams ?? 100;
+            const per100g = per100gFrom(next[0], grams);
+            updated[index] = {
+              ...base,
+              name: next[0].name || base.name,
+              per100g,
+              ...scaleMacros(per100g, grams),
+            };
+          } else {
+            updated[index] = { ...base, ...next[0] };
+          }
           return updated;
         });
       }
@@ -261,6 +297,68 @@ Estimate realistic nutrition values for this specific item.`;
 
   const addItem = () => {
     setItems((prev) => [...prev, { name: '', quantity: '', calories: 0, protein: 0, carbs: 0, fat: 0 }]);
+  };
+
+  /** Weight changed: the macros follow the per-100g values exactly. */
+  const setItemWeight = (index: number, grams: number) => {
+    setItems((prev) =>
+      prev.map((it, i) => {
+        if (i !== index || !it.per100g) return it;
+        return { ...it, grams, ...scaleMacros(it.per100g, grams) };
+      }),
+    );
+  };
+
+  /** A per-100g value changed: re-scale at the item's current weight. */
+  const updatePer100g = (index: number, key: keyof MacroSet, value: number) => {
+    setItems((prev) =>
+      prev.map((it, i) => {
+        if (i !== index || !it.per100g) return it;
+        const per100g = { ...it.per100g, [key]: value };
+        return { ...it, per100g, ...scaleMacros(per100g, it.grams ?? 100) };
+      }),
+    );
+  };
+
+  /** Switch an item to label mode: its current values become per 100 g. */
+  const enableLabelMode = (index: number) => {
+    setItems((prev) =>
+      prev.map((it, i) => {
+        if (i !== index) return it;
+        const grams = gramsFromQuantity(it.quantity) ?? 100;
+        const per100g = per100gFrom(it, grams);
+        return { ...it, per100g, grams, ...scaleMacros(per100g, grams) };
+      }),
+    );
+  };
+
+  /** Back to a free portion; the values stay, the per-100g basis is dropped. */
+  const clearLabelMode = (index: number) => {
+    setItems((prev) =>
+      prev.map((it, i) => (i === index ? { ...it, per100g: undefined, grams: undefined } : it)),
+    );
+  };
+
+  /** Keep this item's per-100g values for the next meal. */
+  const saveItemFood = (index: number) => {
+    const it = items[index];
+    if (!it?.name.trim()) return;
+    const per100g = it.per100g ?? per100gFrom(it, gramsFromQuantity(it.quantity) ?? 100);
+    saveFood(it.name, per100g);
+  };
+
+  /** Re-use a saved food at 100 g; the weight is editable right away. */
+  const addSavedFood = (food: SavedFood) => {
+    setItems((prev) => [
+      ...prev,
+      {
+        name: food.name,
+        quantity: '100g',
+        per100g: food.per100g,
+        grams: 100,
+        ...scaleMacros(food.per100g, 100),
+      },
+    ]);
   };
 
   const handleConfirm = () => {
@@ -289,6 +387,39 @@ Estimate realistic nutrition values for this specific item.`;
     { label: 'Carbs', value: totalCarbs, unit: 'g', target: dailyCarbsTarget, color: tc.carbs },
     { label: 'Fat', value: totalFat, unit: 'g', target: dailyFatTarget, color: tc.fat },
   ];
+
+  // The saved per-100g foods: tap re-adds one at 100 g with an editable weight.
+  const savedFoodsCard =
+    savedFoods.length > 0 ? (
+      <View style={styles.savedCard}>
+        <View style={styles.savedHead}>
+          <Text style={styles.sectionLabel}>My foods</Text>
+          <Text style={styles.savedHint}>tap to add · 100 g</Text>
+        </View>
+        {savedFoods.map((f) => (
+          <View key={f.id} style={styles.savedRow}>
+            <TouchableOpacity
+              style={styles.savedMain}
+              onPress={() => addSavedFood(f)}
+              activeOpacity={0.7}
+              accessibilityLabel={`Add ${f.name}`}
+            >
+              <Text style={styles.savedName} numberOfLines={1}>{f.name}</Text>
+              <Text style={styles.savedMeta} numberOfLines={1}>
+                {f.per100g.calories} kcal · {f.per100g.protein}P · {f.per100g.carbs}C · {f.per100g.fat}F / 100g
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => removeSavedFood(f.id)}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel={`Remove ${f.name}`}
+            >
+              <Ionicons name="trash-outline" size={15} color={tc.textMuted} />
+            </TouchableOpacity>
+          </View>
+        ))}
+      </View>
+    ) : null;
 
   return (
     <SafeAreaView style={mealChromeStyles.container}>
@@ -429,6 +560,8 @@ Estimate realistic nutrition values for this specific item.`;
             </View>
           ) : null}
 
+          {items.length === 0 ? savedFoodsCard : null}
+
           {loading ? (
             <View style={styles.loadingRow}>
               <ActivityIndicator size="small" color={tc.protein} />
@@ -480,32 +613,98 @@ Estimate realistic nutrition values for this specific item.`;
                     </TouchableOpacity>
                   </View>
 
-                  <View style={styles.itemDetailRow}>
-                    <View style={styles.qtyField}>
-                      <Text style={styles.nutriLabel}>QUANTITY</Text>
-                      <TextInput
-                        style={styles.qtyInput}
-                        value={item.quantity}
-                        onChangeText={(v) => updateItem(i, 'quantity', v)}
-                        onFocus={kbOnFocus}
-                        placeholder="200g"
-                        placeholderTextColor={tc.textMuted}
-                        textAlign="center"
-                      />
-                    </View>
-                    <View style={styles.nutriGroup}>
-                      {NUTRI_FIELDS.map((f) => (
-                        <NutrientField
-                          key={f.key}
-                          label={f.label}
-                          color={f.color}
-                          value={(item as any)[f.key] ? String((item as any)[f.key]) : ''}
-                          onChangeText={(v) => updateItem(i, f.key, parseFloat(v) || 0)}
-                          onFocus={kbOnFocus}
-                        />
-                      ))}
-                    </View>
-                  </View>
+                  {item.per100g ? (
+                    <>
+                      <View style={styles.itemDetailRow}>
+                        <View style={styles.qtyField}>
+                          <Text style={styles.nutriLabel}>WEIGHT (g)</Text>
+                          <TextInput
+                            style={styles.qtyInput}
+                            value={item.grams != null ? String(item.grams) : ''}
+                            onChangeText={(v) => setItemWeight(i, parseFloat(v) || 0)}
+                            onFocus={kbOnFocus}
+                            keyboardType="decimal-pad"
+                            placeholder="100"
+                            placeholderTextColor={tc.textMuted}
+                            textAlign="center"
+                          />
+                        </View>
+                        <View style={styles.nutriGroup}>
+                          {NUTRI_FIELDS.map((f) => (
+                            <NutrientField
+                              key={f.key}
+                              label={`${f.label}/100`}
+                              color={f.color}
+                              value={
+                                item.per100g && item.per100g[f.key] ? String(item.per100g[f.key]) : ''
+                              }
+                              onChangeText={(v) => updatePer100g(i, f.key, parseFloat(v) || 0)}
+                              onFocus={kbOnFocus}
+                            />
+                          ))}
+                        </View>
+                      </View>
+                      <View style={styles.labelFoot}>
+                        <Text style={styles.labelDerived} numberOfLines={1}>
+                          {item.grams ?? 0} g → {Math.round(item.calories)} kcal · {item.protein}P ·{' '}
+                          {item.carbs}C · {item.fat}F
+                        </Text>
+                        <TouchableOpacity
+                          style={styles.labelAction}
+                          onPress={() => saveItemFood(i)}
+                          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                          accessibilityLabel="Save this food for later"
+                        >
+                          <Ionicons name="bookmark-outline" size={14} color={tc.protein} />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.labelAction}
+                          onPress={() => clearLabelMode(i)}
+                          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                          accessibilityLabel="Stop using per 100 grams"
+                        >
+                          <Ionicons name="close" size={15} color={tc.textMuted} />
+                        </TouchableOpacity>
+                      </View>
+                    </>
+                  ) : (
+                    <>
+                      <View style={styles.itemDetailRow}>
+                        <View style={styles.qtyField}>
+                          <Text style={styles.nutriLabel}>QUANTITY</Text>
+                          <TextInput
+                            style={styles.qtyInput}
+                            value={item.quantity}
+                            onChangeText={(v) => updateItem(i, 'quantity', v)}
+                            onFocus={kbOnFocus}
+                            placeholder="200g"
+                            placeholderTextColor={tc.textMuted}
+                            textAlign="center"
+                          />
+                        </View>
+                        <View style={styles.nutriGroup}>
+                          {NUTRI_FIELDS.map((f) => (
+                            <NutrientField
+                              key={f.key}
+                              label={f.label}
+                              color={f.color}
+                              value={(item as any)[f.key] ? String((item as any)[f.key]) : ''}
+                              onChangeText={(v) => updateItem(i, f.key, parseFloat(v) || 0)}
+                              onFocus={kbOnFocus}
+                            />
+                          ))}
+                        </View>
+                      </View>
+                      <TouchableOpacity
+                        style={styles.labelChip}
+                        onPress={() => enableLabelMode(i)}
+                        accessibilityLabel="Enter values per 100 grams"
+                      >
+                        <Ionicons name="scale-outline" size={13} color={tc.protein} />
+                        <Text style={styles.labelChipText}>Per 100 g</Text>
+                      </TouchableOpacity>
+                    </>
+                  )}
                 </View>
               ))}
 
@@ -530,6 +729,8 @@ Estimate realistic nutrition values for this specific item.`;
               />
             </>
           ) : null}
+
+          {items.length > 0 ? savedFoodsCard : null}
         </ScrollView>
 
         {/* Reply composer — only once there is an analysis to reply to */}
@@ -775,6 +976,65 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: tc.border,
   },
+
+  // Per-100g mode + the saved-foods list
+  labelFoot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  labelDerived: {
+    flex: 1,
+    fontSize: 11,
+    fontWeight: '600',
+    color: tc.textSecondary,
+    fontVariant: ['tabular-nums'],
+  },
+  labelAction: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: wellBg(0.05),
+  },
+  labelChip: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: tc.proteinBg,
+  },
+  labelChipText: { fontSize: 11, fontWeight: '600', color: tc.protein },
+  savedCard: {
+    backgroundColor: tc.surface,
+    borderRadius: tr.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: tc.border,
+    padding: 14,
+    gap: 4,
+  },
+  savedHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  savedHint: { fontSize: 10.5, color: tc.textMuted },
+  savedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 9,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: tc.border,
+  },
+  savedMain: { flex: 1, gap: 2 },
+  savedName: { fontSize: 13.5, fontWeight: '600', color: tc.textPrimary },
+  savedMeta: { fontSize: 10.5, color: tc.textMuted, fontVariant: ['tabular-nums'] },
 
   replyRow: {
     flexDirection: 'row',
