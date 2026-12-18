@@ -309,3 +309,52 @@ describe('SMS ingestion', () => {
     expect(useFinanceStore.getState().transactions).toHaveLength(1);
   });
 });
+
+describe('SMS review save', () => {
+  it('a save with no target keeps the entry in review and says why', () => {
+    useFinanceStore.setState({ cards: [], accounts: [], wallets: [] });
+    useFinanceStore.getState().ingestCapturedSms([raw('sp-1', SPEND)], [], 'u1');
+    const result = useFinanceStore.getState().applySmsEntry('sp-1', undefined, 'u1');
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBeTruthy();
+    expect(
+      useFinanceStore.getState().smsInbox.find((e) => e.parsed.id === 'sp-1')!.status,
+    ).toBe('needs_review');
+  });
+
+  it('a spend already in the ledger closes as tracked instead of staying pending', () => {
+    useFinanceStore.setState({
+      cards: [
+        {
+          id: 'c1',
+          name: 'SBI Card',
+          network: 'VISA',
+          endingWith: '4432',
+          billingDay: 20,
+          balance: 0,
+          dueDate: '2026-12-20T00:00:00.000Z',
+        },
+      ],
+      accounts: [],
+      wallets: [],
+      transactions: [
+        {
+          id: 't1',
+          type: 'expense',
+          amount: 2000,
+          currency: 'INR',
+          date: new Date(AT).toISOString(),
+          category: 'Shopping',
+          source: 'manual',
+          linkedCardId: 'c1',
+        },
+      ],
+    });
+    useFinanceStore.getState().ingestCapturedSms([raw('sp-2', SPEND)], [], 'u1');
+    const result = useFinanceStore.getState().applySmsEntry('sp-2', undefined, 'u1');
+    expect(result.ok).toBe(true);
+    expect(
+      useFinanceStore.getState().smsInbox.find((e) => e.parsed.id === 'sp-2')!.status,
+    ).toBe('ignored');
+  });
+});

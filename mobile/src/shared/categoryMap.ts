@@ -221,7 +221,7 @@ const INCOME_RULES: Array<[string[], string]> = [
 const EXPENSE_RULES: Array<[string[], string]> = [
   [["instamart", "zepto", "blinkit", "bigbasket", "amazonnow", "grocery", "kirana", "vegetables", "market"], "Grocery"],
   [["kitchen", "utensil", "cookware", "vessel", "mixer", "grinder", "nonstick", "kadai", "cooker", "stove"], "Kitchen"],
-  [["swiggy", "zomato", "restaurant", "food", "pizza", "burger", "cafe", "tiffin", "lunch", "dinner", "breakfast", "dosa", "biryani", "idly", "chapati", "rice", "kachori", "samosa", "puri", "paratha", "starbucks", "coffee", "tea", "ccd", "costa", "chaayos", "chai"], "Food & Dining"],
+  [["swiggy", "zomato", "restaurant", "food", "pizza", "burger", "cafe", "tiffin", "lunch", "dinner", "breakfast", "dosa", "biryani", "idly", "chapati", "rice", "kachori", "samosa", "puri", "paratha", "starbucks", "coffee", "tea", "ccd", "costa", "chaayos", "chai", "ice cream", "icecream", "ice-cream", "snack", "bakery", "cake", "dessert", "sweet", "juice", "milkshake", "shake", "sandwich", "pasta", "noodle", "momo", "chaat", "pani puri", "vada", "pav bhaji", "canteen", "kulfi", "falooda", "popcorn", "chocolate", "maggi"], "Food & Dining"],
   [["petrol", "fuel", "diesel", "hp", "bpcl", "ioc"], "Fuel"],
   [["service", "oil change", "engine oil", "spare", "puncture", "chain lube", "brake", "tyre", "battery", "puc"], "Vehicle Maintenance"],
   [["rent", "pg", "apartment", "flat"], "Rent"],

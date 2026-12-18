@@ -637,6 +637,35 @@ export interface SmsAccountApplicationPlan {
 
 const SMS_DEDUPE_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 
+/** What applying one inbox entry actually did (the sheet stays open on !ok). */
+export interface SmsApplyResult {
+  ok: boolean;
+  /** Why nothing was applied, in words the sheet can show. */
+  reason?: string;
+  /** A short confirmation when something was recorded without a visible change. */
+  note?: string;
+}
+
+/**
+ * The spend this message repeats: same card, same amount, inside three days.
+ * One helper for the plan and for the apply path, so a duplicate can never
+ * be silently dropped by one and applied by the other.
+ */
+export function duplicateSmsSpend(
+  parsed: ParsedCardSms,
+  card: CreditCard,
+  transactions: Transaction[],
+): Transaction | undefined {
+  if (parsed.kind !== 'spend' || parsed.amountPaise == null) return undefined;
+  return transactions.find(
+    (t) =>
+      t.linkedCardId === card.id &&
+      t.type === 'expense' &&
+      t.amount === parsed.amountPaise &&
+      Math.abs(new Date(t.date).getTime() - parsed.receivedAt) < SMS_DEDUPE_WINDOW_MS,
+  );
+}
+
 /** The card a message belongs to: last four first, then the only bank match. */
 export function findCardForSms(cards: CreditCard[], parsed: ParsedCardSms): CreditCard | null {
   // "A/c XX0955" alone is a bank account, never a credit card. A message that
@@ -776,14 +805,7 @@ export function planSmsApplication(
       parsed.kind === 'refund' || parsed.kind === 'credit')
   ) {
     if (parsed.kind === 'spend') {
-      const duplicate = transactions.find(
-        (t) =>
-          t.linkedCardId === card.id &&
-          t.type === 'expense' &&
-          t.amount === amount &&
-          Math.abs(new Date(t.date).getTime() - parsed.receivedAt) < SMS_DEDUPE_WINDOW_MS,
-      );
-      if (duplicate) return null;
+      if (duplicateSmsSpend(parsed, card, transactions)) return null;
       const merchantName = parsed.merchant ?? parsed.redactedBody;
       // The user's own earlier categorisation wins over the generic detector;
       // a UPI id seen in past notes counts as the same payee.
@@ -958,7 +980,7 @@ interface FinanceState {
     userId?: string,
   ) => number;
   /** Apply one inbox entry to its card (with optional user corrections). */
-  applySmsEntry: (id: string, patch?: SmsEntryPatch, userId?: string) => void;
+  applySmsEntry: (id: string, patch?: SmsEntryPatch, userId?: string) => SmsApplyResult;
   /**
    * Sid's Farm delivery: log the milk expense (₹66, PhonePe by default) or
    * link the real payment alert when one arrived around the same time.
@@ -2575,7 +2597,9 @@ export const useFinanceStore = create<FinanceState>()(
 
       applySmsEntry: (id, patch, userId) => {
         const entry = get().smsInbox.find((e) => e.id === id);
-        if (!entry || entry.status === 'applied' || entry.status === 'ignored') return;
+        if (!entry || entry.status === 'applied' || entry.status === 'ignored') {
+          return { ok: false, reason: 'This message was already reviewed.' };
+        }
 
         // Another copy of this very message (same ref, other channel or an
         // earlier install) was already applied: applying again would deduct
@@ -2586,25 +2610,25 @@ export const useFinanceStore = create<FinanceState>()(
               e.id === id ? { ...e, status: 'ignored', note: 'Already applied' } : e),
           }));
           enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
-          return;
+          return { ok: true, note: 'Already applied earlier' };
         }
 
         // A wallet target: a balance alert sets the reported balance, a spend
         // or credit moves the wallet and logs the transaction.
         if (patch?.walletId) {
           const wallet = get().wallets.find((w) => w.id === patch.walletId);
-          if (!wallet) return;
+          if (!wallet) return { ok: false, reason: 'That wallet no longer exists.' };
           const kindNow = patch.kind ?? entry.parsed.kind;
           const previousWalletAmount = wallet.amount;
           let transactionId: string | undefined;
           if (kindNow === 'balance') {
             const balancePaise =
               patch.amountPaise ?? entry.parsed.availableBalancePaise ?? entry.parsed.amountPaise ?? 0;
-            if (balancePaise < 0) return;
+            if (balancePaise < 0) return { ok: false, reason: 'Enter a valid balance.' };
             get().setWalletAmount(wallet.id, balancePaise, userId);
           } else {
             const amountPaise = patch.amountPaise ?? entry.parsed.amountPaise ?? 0;
-            if (amountPaise <= 0) return;
+            if (amountPaise <= 0) return { ok: false, reason: 'Enter a valid amount.' };
             const isCredit = kindNow === 'credit' || kindNow === 'refund';
             get().setWalletAmount(
               wallet.id,
@@ -2642,7 +2666,7 @@ export const useFinanceStore = create<FinanceState>()(
           }));
           get().rememberSmsIdentity(entry.parsed);
           enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
-          return;
+          return { ok: true };
         }
 
         // A credit that isn't from someone in the list (refund, cashback,
@@ -2651,7 +2675,8 @@ export const useFinanceStore = create<FinanceState>()(
         if (patch?.creditAccountId) {
           const amountPaise = patch.amountPaise ?? entry.parsed.amountPaise ?? 0;
           const acc = get().accounts.find((a) => a.id === patch.creditAccountId);
-          if (!acc || amountPaise <= 0) return;
+          if (!acc) return { ok: false, reason: 'That bank account no longer exists.' };
+          if (amountPaise <= 0) return { ok: false, reason: 'Enter a valid amount.' };
           const previousAccountAmount = acc.amount;
           get().editAccountBalance(acc.id, acc.amount + amountPaise, userId);
           set((s) => ({
@@ -2668,7 +2693,7 @@ export const useFinanceStore = create<FinanceState>()(
           }));
           get().rememberSmsIdentity(entry.parsed);
           enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
-          return;
+          return { ok: true };
         }
 
         // Money received back from someone: settle their oldest entries and
@@ -2676,7 +2701,7 @@ export const useFinanceStore = create<FinanceState>()(
         // the Lent / Borrowed screen) instead of demanding one entry.
         if (patch?.settlePerson) {
           const amountPaise = patch.amountPaise ?? entry.parsed.amountPaise ?? 0;
-          if (amountPaise <= 0) return;
+          if (amountPaise <= 0) return { ok: false, reason: 'Enter a valid amount.' };
           get().receiveForPerson(patch.settlePerson, 'lent', amountPaise, userId);
           set((s) => ({
             smsInbox: s.smsInbox.map((e) =>
@@ -2687,16 +2712,16 @@ export const useFinanceStore = create<FinanceState>()(
           }));
           get().rememberSmsIdentity(entry.parsed);
           enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
-          return;
+          return { ok: true };
         }
 
         // Money received back from someone: settle their lent entry instead
         // of touching a card.
         if (patch?.receivableId) {
           const rec = get().receivables.find((r) => r.id === patch.receivableId);
-          if (!rec) return;
+          if (!rec) return { ok: false, reason: 'That lent entry no longer exists.' };
           const amountPaise = patch.amountPaise ?? entry.parsed.amountPaise ?? 0;
-          if (amountPaise <= 0) return;
+          if (amountPaise <= 0) return { ok: false, reason: 'Enter a valid amount.' };
           get().markReceivablePayment(rec.id, amountPaise, userId);
           set((s) => ({
             smsInbox: s.smsInbox.map((e) =>
@@ -2716,7 +2741,7 @@ export const useFinanceStore = create<FinanceState>()(
           }));
           get().rememberSmsIdentity(entry.parsed);
           enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
-          return;
+          return { ok: true };
         }
 
         const merged: ParsedCardSms = {
@@ -2764,12 +2789,30 @@ export const useFinanceStore = create<FinanceState>()(
               merged.kind === 'credit' || merged.kind === 'refund'),
           );
           if (!canBankSpend) {
+            // The same spend is already in the ledger (a previous copy, or
+            // the user logged it by hand): record the decision instead of
+            // leaving the row pending forever.
+            const targetCard = patch?.cardId
+              ? get().cards.find((c) => c.id === patch.cardId)
+              : findCardForSms(get().cards, merged);
+            if (targetCard && duplicateSmsSpend(merged, targetCard, get().transactions)) {
+              set((s) => ({
+                smsInbox: s.smsInbox.map((e) =>
+                  e.id === id ? { ...e, status: 'ignored', note: 'Already tracked' } : e),
+              }));
+              get().rememberSmsIdentity(entry.parsed);
+              enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
+              return { ok: true, note: 'Already tracked as a transaction' };
+            }
             set((s) => ({
               smsInbox: s.smsInbox.map((e) =>
                 e.id === id ? { ...e, status: 'needs_review' } : e),
             }));
             enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
-            return;
+            return {
+              ok: false,
+              reason: 'Pick the card, bank account or wallet this was paid from.',
+            };
           }
         }
 
@@ -2782,7 +2825,7 @@ export const useFinanceStore = create<FinanceState>()(
                 e.id === id ? { ...e, status: 'ignored', note: 'Newer balance applied' } : e),
             }));
             enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
-            return;
+            return { ok: true, note: 'A newer balance was already applied' };
           }
           const previousAccountAmount = accountPlan.account.amount;
           get().editAccountBalance(accountPlan.account.id, accountPlan.balancePaise, userId);
@@ -2799,7 +2842,7 @@ export const useFinanceStore = create<FinanceState>()(
           }));
           get().rememberSmsIdentity(entry.parsed);
           enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
-          return;
+          return { ok: true };
         }
 
         // A spend/credit handled by a bank account (UPI from the bank): move
@@ -2812,7 +2855,7 @@ export const useFinanceStore = create<FinanceState>()(
             merged.kind === 'credit' || merged.kind === 'refund')
         ) {
           const acc = get().accounts.find((a) => a.id === patch.accountId);
-          if (!acc) return;
+          if (!acc) return { ok: false, reason: 'That bank account no longer exists.' };
           const isCredit = merged.kind === 'credit' || merged.kind === 'refund';
           const amount = merged.amountPaise;
           const previousAccountAmount = acc.amount;
@@ -2854,9 +2897,19 @@ export const useFinanceStore = create<FinanceState>()(
           }));
           get().rememberSmsIdentity(entry.parsed);
           enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
-          return;
+          return { ok: true };
         }
-        if (!plan) return;
+        if (!plan) {
+          set((s) => ({
+            smsInbox: s.smsInbox.map((e) =>
+              e.id === id ? { ...e, status: 'needs_review' } : e),
+          }));
+          enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
+          return {
+            ok: false,
+            reason: 'Could not match this message to a card or account.',
+          };
+        }
 
         const previousCard = cardSnapshot(plan.card);
         let transactionId: string | undefined;
@@ -2900,6 +2953,7 @@ export const useFinanceStore = create<FinanceState>()(
         }));
         get().rememberSmsIdentity(entry.parsed);
         enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
+        return { ok: true };
       },
 
       applyMilkDelivery: (id, userId) => {

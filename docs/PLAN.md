@@ -29,6 +29,50 @@ carries a short `(later: …)` note.
 
 # Batch log (newest first)
 
+### Batch 45 — SMS review saves, merchant names, categories, source picking + Buy list polish (2026-12-18)
+
+> User: reviewing a message and saving did nothing; the merchant is always
+> wrong; typing a name should auto-pick the category like Add transaction;
+> pick the bank account properly; and the review sheet + Buy list screens
+> look bad and congested.
+
+- [x] **A save can no longer silently do nothing.** `applySmsEntry` now
+      returns `{ ok, reason }` for every path instead of a bare `return`, and
+      the sheet only closes when the store actually recorded the decision -
+      otherwise the reason shows above the Save button (a needs_review row
+      used to stay pending with no feedback).
+- [x] **Stale card hints are dropped.** A remembered card id that no longer
+      exists used to preselect nothing visible yet pass the save guard; it is
+      validated against the current cards first.
+- [x] **Duplicates close as tracked.** A spend already in the ledger is
+      marked ignored ("Already tracked") with a confirmation instead of
+      staying in review forever; the plan and the apply path share one
+      `duplicateSmsSpend` helper.
+- [x] **Merchant names.** Bank support mailboxes (`help@slice.bank.in`) are
+      no longer read as UPI ids, and "talk to us / drop an email" boilerplate
+      is never a payee: the Slice message now yields SNACKBITE instead of
+      HELP@SLICE.BANK.IN (whose rename then leaked to every Slice message).
+- [x] **Auto category.** More food keywords (ice cream/icecream, snack,
+      bakery, cake, dessert, juice, sandwich, pasta, momos, chaat...) so a
+      typed name like "Icecream" picks Food & Dining; the review sheet uses
+      the same `detectCategoryFor` as Add transaction.
+- [x] **Bank account picking.** A UPI/bank message with no card number now
+      preselects its matched bank account; a message that names a card never
+      does (the SBI Card / SBI Bank double-deduct rule stays).
+- [x] **Review sheet redesign** in the Add transaction language: collapsible
+      message, segmented type control, big ₹ amount block, category chips
+      with icons, ONE source decision (Card / Bank / Wallet segmented)
+      instead of three chip clouds, person rows for "for someone else", and
+      the inline error line.
+- [x] **Buy list polish.** Price inline with the name, completed rows stay
+      neutral (no whole-row opacity), and the add sheet folds Link/Notes
+      behind one toggle with the actions pinned outside the scroll.
+- [x] Tests: support-mailbox merchant + VPA, Icecream/Snackbite categories,
+      a no-target save keeping the entry in review with a reason, and a
+      duplicate spend closing as tracked.
+- [x] Verification: mobile tsc ✓ · ESLint 0 errors ✓ · 957 tests / 112 suites ✓ ·
+      release APK builds locally.
+
 ### Batch 44 — the sleep card's clock + real Clock-app alarms (2026-12-18)
 
 > User: add a clock like that to the sleep card and set the alarm from there

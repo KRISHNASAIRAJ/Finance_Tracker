@@ -404,10 +404,21 @@ export function detectKind(text: string, otp: boolean): CardSmsKind {
 
 const MERCHANT_STOP_WORDS = /^(your|the|a|an|account|card|credit|debit|bank|sbi|hdfc|icici|axis|kotak|hsbc|clearing|cheque)\b/i;
 
+/**
+ * A bank's own mailbox, never a payee. "Drop an email to help@slice.bank.in"
+ * reads as a "to <vpa>" to the extractor, and every Slice message was then
+ * named HELP@SLICE.BANK.IN (and a rename of it leaked to all of them).
+ */
+const SUPPORT_MAILBOX =
+  /^(?:help|support|care|customercare|customer\.?care|noreply|no-?reply|info|grievance|contact|feedback|service|mailer|mail|email)$/i;
+
 /** The UPI id after at/to/from-VPA, when the message names one. */
 export function extractVpa(text: string): string | null {
-  const m = /\b(?:at|to|towards|from\s+vpa|paid\s+to|pay\s+to)\s+\*?([a-z0-9][a-z0-9._-]*@[a-z]{2,})\b/i.exec(text);
-  return m ? m[1] : null;
+  const re = /\b(?:at|to|towards|from\s+vpa|paid\s+to|pay\s+to)\s+\*?([a-z0-9][a-z0-9._-]*@[a-z]{2,})\b/gi;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    if (!SUPPORT_MAILBOX.test(m[1].split('@')[0])) return m[1];
+  }
+  return null;
 }
 
 /** Merchant / payee name after "at", "to" or "towards". */
@@ -448,8 +459,9 @@ export function extractMerchant(text: string): string | null {
     if (name.length < 2 || MERCHANT_STOP_WORDS.test(name)) continue;
     if (/credit card|debit card|card ending|bank a\/c|your card|thank you/i.test(name)) continue;
     // Boilerplate that follows the real content ("to avoid late charges",
-    // "reply STOP to unsubscribe") is never a merchant.
-    if (/\b(?:avoid|late\s+charges|pay\s+on\s+time|unsubscribe|reply\s+stop|view\s+bill|click|http|customer\s+care|due\s+amount)\b/i.test(name)) continue;
+    // "reply STOP to unsubscribe", "to talk to us, drop an email") is never
+    // a merchant.
+    if (/\b(?:avoid|late\s+charges|pay\s+on\s+time|unsubscribe|reply\s+stop|view\s+bill|click|http|customer\s+care|due\s+amount|talk\s+to\s+us|drop\s+an?\s+email|email\s+us|write\s+to\s+us)\b/i.test(name)) continue;
     // An institution is not a merchant: "credited to your SBI Card",
     // "received on Axis Bank" are the bank talking about itself.
     const institution = /\b(bank|card|account|a\/c)\b/i.test(name);

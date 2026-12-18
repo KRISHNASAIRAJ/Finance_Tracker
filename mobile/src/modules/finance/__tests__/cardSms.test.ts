@@ -9,6 +9,7 @@ import {
   redactSensitive,
   isOtpMessage,
   smsFingerprint,
+  extractVpa,
   type RawCardSms,
 } from '../sms/cardSms';
 import {
@@ -100,6 +101,25 @@ describe('cardSms — payee extraction', () => {
       NOW,
     );
     expect(p.merchant).toBe('MISO');
+  });
+
+  it('never takes the bank support mailbox for the payee', () => {
+    // Reported: every Slice message was named HELP@SLICE.BANK.IN (the "email
+    // to help@slice.bank.in" line), and a rename of it leaked to all of them.
+    const p = parseCardSms(
+      raw(
+        '₹30 spent on your credit card Hi PONNEBOINA, ₹30 spent on your slice credit card xx2804 via UPI. Transaction date 18-Dec-26 To Snackbite RRN 635268175291 Best, Team slice Digital safety tips To talk to us, drop an email to help@slice.bank.in @ slice small finance bank. All rights reserved.',
+        'SLICE',
+      ),
+      NOW,
+    );
+    expect(p.merchant).toBe('SNACKBITE');
+    expect(p.merchant).not.toMatch(/slice/i);
+  });
+
+  it('ignores support mailboxes when looking for a UPI id', () => {
+    expect(extractVpa('For help, email to help@slice.bank.in')).toBeNull();
+    expect(extractVpa('Amount paid to abc@ybl. Help: care@slice.bank.in')).toBe('abc@ybl');
   });
 });
 

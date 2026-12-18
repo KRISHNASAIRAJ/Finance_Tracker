@@ -8,11 +8,11 @@
  */
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
   ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   useWindowDimensions,
@@ -23,7 +23,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 
-import { mc } from '../../../shared/theme/meridian';
+import { mc, alpha } from '../../../shared/theme/meridian';
 import { PressScale, Toggle } from '../../../shared/components/meridian';
 import { useAuth } from '../../../services/AuthProvider';
 import { formatPaise, formatWhen, kindIcon } from './smsPresentation';
@@ -39,7 +39,8 @@ import {
   type SheetKind,
 } from './smsLearning';
 import { extractVpa } from './cardSms';
-import { EXPENSE_CATEGORIES, rankCategoriesByUsage } from '../../../shared/categoryMap';
+import { EXPENSE_CATEGORIES, getCategoryColor, rankCategoriesByUsage } from '../../../shared/categoryMap';
+import CategoryIcon from '../../../shared/CategoryIcon';
 import { detectCategoryFor } from '../categoryLearning';
 import {
   findAccountForSms,
@@ -96,6 +97,12 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
   /** The expense was paid for someone else: record a lent entry too. */
   const [forSomeone, setForSomeone] = useState(false);
   const [friendName, setFriendName] = useState<string | undefined>(undefined);
+  /** The long bank message is collapsed to its first lines by default. */
+  const [messageOpen, setMessageOpen] = useState(false);
+  /** Which source list is showing: card, bank account or wallet. */
+  const [sourceMode, setSourceMode] = useState<'card' | 'bank' | 'wallet'>('card');
+  /** Why the last Save did nothing; hidden again once the form changes. */
+  const [sheetError, setSheetError] = useState<{ text: string; at: string } | null>(null);
 
   // Hard cap for the scrolling part of the sheet: the Save button can never
   // be pushed off the bottom.
@@ -132,6 +139,9 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     kind, amountInput, merchantInput, category, cardId, accountId, walletId, personName,
     notFromList, forSomeone, friendName, flagged,
   });
+  // The error belongs to the form as it was when Save failed: any change
+  // (a picked chip, a typed merchant) clears it without extra handlers.
+  const visibleError = sheetError && sheetError.at === currentSignature ? sheetError.text : null;
 
   // Load the entry into the form. Store getters are read from getState so a
   // store update while the sheet is open can't wipe what the user typed.
@@ -147,11 +157,26 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     const nextMerchant = applySmsMerchantHint(p, st.smsMerchantHints).merchant ?? '';
     const autoCard = findCardForSms(st.cards, p);
     // No digits in the message → reuse the card picked last time for this bank.
-    const nextCardId = autoCard?.id ?? st.smsCardHints[p.bankKey ?? p.issuer ?? p.sender];
+    // The hint may point at a card that was deleted since: a preselected id
+    // with no chip would pass the save guard and then match nothing.
+    const hintedCard = st.smsCardHints[p.bankKey ?? p.issuer ?? p.sender];
+    // A balance alert targets an account or wallet: never a hidden card.
+    const nextCardId =
+      nextKind === 'balance' ? undefined : autoCard?.id ?? st.cards.find((c) => c.id === hintedCard)?.id;
     // An A/c balance alert is matched to its bank account. A CARD spend must
     // never preselect the same bank's account (an SBI Card message used to
     // pick the SBI Bank account and deduct the amount from both).
-    const nextAccountId = nextKind === 'balance' ? findAccountForSms(st.accounts, p)?.id : undefined;
+    const matchedAccount = findAccountForSms(st.accounts, p)?.id;
+    const mentionsCard = Boolean(p.cardLast4) || /credit\s+card|debit\s+card|card\s+(?:ending|no|xx)/i.test(p.redactedBody);
+    const nextAccountId =
+      nextKind === 'balance'
+        ? matchedAccount
+        : !mentionsCard &&
+            (nextKind === 'spend' || nextKind === 'payment') &&
+            !nextCardId &&
+            p.kind !== 'credit'
+          ? matchedAccount
+          : undefined;
     // A wallet balance alert (HP Pay, Amazon Pay) targets the wallet, not a bank.
     const walletFor = (body: string) =>
       st.wallets.find(
@@ -172,6 +197,11 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     setNotFromList(false);
     setForSomeone(false);
     setFriendName(undefined);
+    setMessageOpen(false);
+    setSheetError(null);
+    setSourceMode(
+      nextCardId ? 'card' : nextAccountId ? 'bank' : nextWalletId ? 'wallet' : st.cards.length ? 'card' : 'bank',
+    );
     baselineRef.current = signature({
       kind: nextKind, amountInput: nextAmount, merchantInput: nextMerchant,
       category: detectCategoryFor(nextMerchant.trim(), extractVpa(p.redactedBody), st.transactions),
@@ -246,6 +276,20 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     onClose();
   };
 
+  /** Show a validation reason above the actions; the sheet stays open. */
+  const fail = (text: string) => {
+    setSheetError({ text, at: currentSignature });
+  };
+
+  /** Close only when the store actually recorded the decision. */
+  const applied = (result: { ok: boolean; reason?: string }) => {
+    if (!result.ok) {
+      fail(result.reason ?? 'Could not save this message.');
+      return;
+    }
+    onClose();
+  };
+
   const saveSheet = () => {
     if (!entry) return;
     // Re-opened applied/ignored capture: saving an untouched form is a close,
@@ -257,7 +301,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     }
     const amount = parseFloat(amountInput);
     if (isNaN(amount) || amount <= 0) {
-      alert('Enter a valid amount');
+      fail('Enter a valid amount');
       return;
     }
     const amountPaise = Math.round(amount * 100);
@@ -265,38 +309,36 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     if (kind === 'received') {
       if (notFromList) {
         if (!accountId) {
-          alert('Pick the bank account this amount went to');
+          fail('Pick the bank account this amount went to');
           return;
         }
         rememberKind();
         prepareEdit();
-        applySmsEntry(entry.id, { creditAccountId: accountId, amountPaise }, user?.id);
-        onClose();
+        applied(applySmsEntry(entry.id, { creditAccountId: accountId, amountPaise }, user?.id));
         return;
       }
       if (!personName) {
-        alert('Pick the person this amount came from');
+        fail('Pick the person this amount came from');
         return;
       }
       rememberKind();
       prepareEdit();
       // Settle the person, not one entry: oldest due first, excess kept as
       // advance credit.
-      applySmsEntry(entry.id, { settlePerson: personName, amountPaise }, user?.id);
-      onClose();
+      applied(applySmsEntry(entry.id, { settlePerson: personName, amountPaise }, user?.id));
       return;
     }
 
     if (kind === 'balance' && !accountId && !walletId) {
-      alert('Pick the bank account or wallet this balance belongs to');
+      fail('Pick the bank account or wallet this balance belongs to');
       return;
     }
     if ((kind === 'spend' || kind === 'payment') && !cardId && !accountId && !walletId) {
-      alert('Pick the card, bank account or wallet this was paid from');
+      fail('Pick the card, bank account or wallet this was paid from');
       return;
     }
     if (kind === 'spend' && forSomeone && !friendName) {
-      alert('Pick the person this was for');
+      fail('Pick the person this was for');
       return;
     }
     rememberKind();
@@ -316,7 +358,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
       // Learn the manual mapping: the next alert from this bank preselects it.
       rememberSmsCard(entry.parsed.bankKey ?? entry.parsed.issuer ?? entry.parsed.sender, cardId);
     }
-    applySmsEntry(entry.id, {
+    const result = applySmsEntry(entry.id, {
       kind,
       amountPaise,
       merchant: merchantInput.trim() || null,
@@ -328,12 +370,16 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
       // card. A spend is either on the card or from the account, never both.
       payFromAccountId: kind === 'payment' && cardId ? accountId : undefined,
     }, user?.id);
+    if (!result.ok) {
+      fail(result.reason ?? 'Could not save this message.');
+      return;
+    }
     // The card spend is real (the card was charged); the friend's share is
     // settled on the attribution screen (existing or new entry, transaction
     // name, due date, cashback %) instead of silently creating a lent entry.
     if (kind === 'spend' && forSomeone && friendName) {
-      const applied = useFinanceStore.getState().smsInbox.find((e) => e.id === entry.id);
-      const transactionId = applied?.applied?.transactionId;
+      const appliedEntry = useFinanceStore.getState().smsInbox.find((e) => e.id === entry.id);
+      const transactionId = appliedEntry?.applied?.transactionId;
       if (transactionId) {
         navigation.navigate('TransactionAttribution', {
           transactionId,
@@ -361,6 +407,102 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     });
     onClose();
   };
+
+  // One source decision (card / bank / wallet) instead of three chip clouds.
+  const sourceModes: Array<'card' | 'bank' | 'wallet'> = [];
+  if (cards.length) sourceModes.push('card');
+  if (accounts.length) sourceModes.push('bank');
+  if (wallets.length) sourceModes.push('wallet');
+  const activeSource = sourceModes.includes(sourceMode) ? sourceMode : sourceModes[0];
+
+  /** Switching the source list clears the selections it hides. */
+  const pickSourceMode = (mode: 'card' | 'bank' | 'wallet') => {
+    setSourceMode(mode);
+    if (mode !== 'card') setCardId(undefined);
+    if (mode !== 'bank') setAccountId(undefined);
+    if (mode !== 'wallet') setWalletId(undefined);
+  };
+
+  const cardChips = cards.length === 0 ? (
+    <Text style={styles.sheetHint}>No cards yet. Add one under Finance → Credit cards.</Text>
+  ) : (
+    <View style={styles.cardChips}>
+      {cards.map((c) => (
+        <PressScale
+          key={c.id}
+          onPress={() => {
+            setCardId(c.id);
+            setWalletId(undefined);
+            if (kind !== 'payment') setAccountId(undefined);
+          }}
+          style={[styles.cardChip, cardId === c.id && styles.cardChipActive]}
+          accessibilityLabel={`Card ${c.name} ending ${c.endingWith}`}
+        >
+          <Text
+            style={[styles.cardChipText, cardId === c.id && styles.cardChipTextActive]}
+            numberOfLines={1}
+          >
+            {c.name} •••• {c.endingWith}
+          </Text>
+        </PressScale>
+      ))}
+    </View>
+  );
+
+  const accountChips = accounts.length === 0 ? (
+    <Text style={styles.sheetHint}>No bank accounts yet. Add one under Finance → Bank accounts.</Text>
+  ) : (
+    <View style={styles.cardChips}>
+      {accounts.map((a) => {
+        const active = accountId === a.id && !cardId;
+        return (
+          <PressScale
+            key={a.id}
+            onPress={() => {
+              const next = accountId === a.id && !cardId ? undefined : a.id;
+              setAccountId(next);
+              if (next) {
+                setCardId(undefined);
+                setWalletId(undefined);
+              }
+            }}
+            style={[styles.cardChip, active && styles.cardChipActive]}
+            accessibilityLabel={`Bank account ${a.title}`}
+          >
+            <Text style={[styles.cardChipText, active && styles.cardChipTextActive]} numberOfLines={1}>
+              {a.title}
+            </Text>
+          </PressScale>
+        );
+      })}
+    </View>
+  );
+
+  const walletChips = wallets.length === 0 ? (
+    <Text style={styles.sheetHint}>No wallets yet.</Text>
+  ) : (
+    <View style={styles.cardChips}>
+      {wallets.map((w) => (
+        <PressScale
+          key={w.id}
+          onPress={() => {
+            const next = walletId === w.id ? undefined : w.id;
+            setWalletId(next);
+            if (next) {
+              setCardId(undefined);
+              setAccountId(undefined);
+            }
+          }}
+          style={[styles.cardChip, walletId === w.id && styles.cardChipActive]}
+          accessibilityLabel={`Wallet ${w.name}`}
+        >
+          <Text style={[styles.cardChipText, walletId === w.id && styles.cardChipTextActive]} numberOfLines={1}>
+            {w.name}
+          </Text>
+        </PressScale>
+      ))}
+    </View>
+  );
 
   return (
     <Modal
@@ -392,8 +534,13 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            {/* The full message, unclipped and readable */}
-            <View style={styles.messageCard}>
+            {/* The message, collapsed to a few lines until the user wants it */}
+            <PressScale
+              onPress={() => setMessageOpen((v) => !v)}
+              scale={0.99}
+              style={styles.messageCard}
+              accessibilityLabel={messageOpen ? 'Show less of the message' : 'Show the full message'}
+            >
               <View style={styles.messageMeta}>
                 <Ionicons
                   name={entry ? kindIcon(entry) : 'mail-outline'}
@@ -407,10 +554,18 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                   {entry ? formatWhen(entry.parsed.receivedAt) : ''}
                 </Text>
               </View>
-              <Text style={styles.messageText} selectable>
+              <Text style={styles.messageText} numberOfLines={messageOpen ? undefined : 3} selectable>
                 {entry?.parsed.redactedBody}
               </Text>
-            </View>
+              <View style={local.messageMore}>
+                <Text style={local.messageMoreText}>{messageOpen ? 'Less' : 'More'}</Text>
+                <Ionicons
+                  name={messageOpen ? 'chevron-up' : 'chevron-down'}
+                  size={12}
+                  color={mc.textDim}
+                />
+              </View>
+            </PressScale>
 
             <PressScale
               onPress={() => setFlagged((v) => !v)}
@@ -431,48 +586,58 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
             </PressScale>
 
             <Text style={styles.sheetLabel}>Type</Text>
-            <View style={styles.kindRow}>
-              {kindOptions.map((k) => (
-                <PressScale
-                  key={k}
-                  onPress={() => {
-                    setKind(k);
-                    // A balance alert's amount is the reported balance, and a
-                    // wallet message targets that wallet.
-                    if (k === 'balance' && entry?.parsed.availableBalancePaise != null) {
-                      setAmountInput(String(entry.parsed.availableBalancePaise / 100));
-                      if (!walletId && !accountId) {
-                        const body = entry.parsed.redactedBody;
-                        const hp = /HP\s*PAY|HPCL/i.test(body)
-                          ? wallets.find((w) => w.id === 'hp_pay' || /HP\s*Pay/i.test(w.name))
-                          : /Amazon\s*Pay/i.test(body)
-                            ? wallets.find((w) => w.id === 'amazon_pay' || /Amazon\s*Pay/i.test(w.name))
-                            : undefined;
-                        if (hp) setWalletId(hp.id);
+            <View style={local.segment}>
+              {kindOptions.map((k) => {
+                const active = kind === k;
+                return (
+                  <PressScale
+                    key={k}
+                    onPress={() => {
+                      setKind(k);
+                      // A balance alert targets an account or wallet only.
+                      if (k === 'balance') setCardId(undefined);
+                      // A balance alert's amount is the reported balance, and a
+                      // wallet message targets that wallet.
+                      if (k === 'balance' && entry?.parsed.availableBalancePaise != null) {
+                        setAmountInput(String(entry.parsed.availableBalancePaise / 100));
+                        if (!walletId && !accountId) {
+                          const body = entry.parsed.redactedBody;
+                          const hp = /HP\s*PAY|HPCL/i.test(body)
+                            ? wallets.find((w) => w.id === 'hp_pay' || /HP\s*Pay/i.test(w.name))
+                            : /Amazon\s*Pay/i.test(body)
+                              ? wallets.find((w) => w.id === 'amazon_pay' || /Amazon\s*Pay/i.test(w.name))
+                              : undefined;
+                          if (hp) {
+                            setWalletId(hp.id);
+                            setSourceMode('wallet');
+                          }
+                        }
                       }
-                    }
-                  }}
-                  style={[styles.kindBtn, kind === k && styles.kindBtnActive]}
-                  accessibilityRole="radio"
-                >
-                  <Ionicons
-                    name={
-                      k === 'balance'
-                        ? 'wallet-outline'
-                        : k === 'received'
-                          ? 'cash-outline'
-                          : k === 'spend'
-                            ? 'card-outline'
-                            : 'arrow-down-circle-outline'
-                    }
-                    size={15}
-                    color={kind === k ? mc.text : mc.textDim}
-                  />
-                  <Text style={[styles.kindText, kind === k && styles.kindTextActive]}>
-                    {sheetKindLabel(k)}
-                  </Text>
-                </PressScale>
-              ))}
+                    }}
+                    scale={0.97}
+                    style={[local.segmentItem, active && local.segmentItemActive]}
+                    accessibilityRole="radio"
+                    accessibilityLabel={sheetKindLabel(k)}
+                  >
+                    <Ionicons
+                      name={
+                        k === 'balance'
+                          ? 'wallet-outline'
+                          : k === 'received'
+                            ? 'cash-outline'
+                            : k === 'spend'
+                              ? 'card-outline'
+                              : 'arrow-down-circle-outline'
+                      }
+                      size={14}
+                      color={active ? mc.redSoft : mc.textDim}
+                    />
+                    <Text style={[local.segmentText, active && local.segmentTextActive]}>
+                      {sheetKindLabel(k)}
+                    </Text>
+                  </PressScale>
+                );
+              })}
             </View>
 
             <Text style={styles.sheetLabel}>
@@ -482,15 +647,19 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                   ? 'Amount received (₹)'
                   : 'Amount (₹)'}
             </Text>
-            <TextInput
-              style={styles.sheetInput}
-              value={amountInput}
-              onChangeText={(t) => setAmountInput(sanitizeMoneyInput(t))}
-              keyboardType="decimal-pad"
-              placeholder="0.00"
-              placeholderTextColor={mc.textGhost}
-              maxLength={12}
-            />
+            <View style={local.amountBlock}>
+              <Text style={local.rupee}>₹</Text>
+              <TextInput
+                style={local.amountInput}
+                value={amountInput}
+                onChangeText={(t) => setAmountInput(sanitizeMoneyInput(t))}
+                keyboardType="decimal-pad"
+                placeholder="0.00"
+                placeholderTextColor={mc.textGhost}
+                maxLength={12}
+                accessibilityLabel="Amount"
+              />
+            </View>
 
             {kind === 'received' ? (
               <>
@@ -570,53 +739,11 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
             ) : kind === 'balance' ? (
               <>
                 <Text style={styles.sheetLabel}>Bank account</Text>
-                {accounts.length === 0 ? (
-                  <Text style={styles.sheetHint}>
-                    No bank accounts yet. Add one under Finance → Bank accounts.
-                  </Text>
-                ) : (
-                  <View style={styles.cardChips}>
-                    {accounts.map((a) => (
-                      <PressScale
-                        key={a.id}
-                        onPress={() => {
-                          setAccountId(a.id);
-                          setWalletId(undefined);
-                        }}
-                        style={[styles.cardChip, accountId === a.id && styles.cardChipActive]}
-                      >
-                        <Text
-                          style={[styles.cardChipText, accountId === a.id && styles.cardChipTextActive]}
-                          numberOfLines={1}
-                        >
-                          {a.title}
-                        </Text>
-                      </PressScale>
-                    ))}
-                  </View>
-                )}
+                {accountChips}
                 {wallets.length > 0 ? (
                   <>
                     <Text style={styles.sheetLabel}>Wallet</Text>
-                    <View style={styles.cardChips}>
-                      {wallets.map((w) => (
-                        <PressScale
-                          key={w.id}
-                          onPress={() => {
-                            setWalletId(walletId === w.id ? undefined : w.id);
-                            setAccountId(undefined);
-                          }}
-                          style={[styles.cardChip, walletId === w.id && styles.cardChipActive]}
-                        >
-                          <Text
-                            style={[styles.cardChipText, walletId === w.id && styles.cardChipTextActive]}
-                            numberOfLines={1}
-                          >
-                            {w.name}
-                          </Text>
-                        </PressScale>
-                      ))}
-                    </View>
+                    {walletChips}
                   </>
                 ) : null}
               </>
@@ -635,133 +762,83 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                   placeholderTextColor={mc.textGhost}
                 />
 
-                {merchantInput.trim() ? (
-                  <>
-                    <Text style={styles.sheetLabel}>{detectedCategory ? 'Category' : 'Tag category?'}</Text>
-                    <View style={styles.cardChips}>
-                      {categoryOptions.map((name) => {
-                        const active = name === category;
-                        return (
-                          <PressScale
-                            key={name}
-                            onPress={() => setCategoryPicked(name)}
-                            style={[styles.cardChip, active && styles.cardChipActive]}
-                          >
-                            <Text
-                              style={[styles.cardChipText, active && styles.cardChipTextActive]}
-                              numberOfLines={1}
-                            >
-                              {name}
-                            </Text>
-                          </PressScale>
-                        );
-                      })}
-                    </View>
-                  </>
-                ) : null}
+                <Text style={styles.sheetLabel}>
+                  {detectedCategory && detectedCategory !== 'Others'
+                    ? `Category · ${detectedCategory}`
+                    : 'Category'}
+                </Text>
+                <View style={styles.cardChips}>
+                  {categoryOptions.map((name) => {
+                    const active = name === category;
+                    const color = getCategoryColor(name, false);
+                    return (
+                      <PressScale
+                        key={name}
+                        onPress={() => setCategoryPicked(name)}
+                        scale={0.95}
+                        style={[
+                          styles.cardChip,
+                          local.chipRow,
+                          local.chipOutlined,
+                          active && {
+                            backgroundColor: alpha(color, 0.14),
+                            borderColor: alpha(color, 0.5),
+                          },
+                        ]}
+                        accessibilityLabel={`Category ${name}`}
+                      >
+                        <CategoryIcon category={name} size={13} color={active ? color : mc.textDim} />
+                        <Text
+                          style={[styles.cardChipText, active && { color, fontWeight: '600' }]}
+                          numberOfLines={1}
+                        >
+                          {name}
+                        </Text>
+                      </PressScale>
+                    );
+                  })}
+                </View>
 
-                {hpFuel ? null : (
+                {hpFuel ? null : kind === 'payment' ? (
                   <>
-                    <Text style={styles.sheetLabel}>Card</Text>
-                    {!cardId && entry?.parsed.issuer ? (
-                      <Text style={styles.sheetHint}>
-                        No saved card matched {entry.parsed.issuer}. Pick one below or add it in Finance.
-                      </Text>
-                    ) : null}
-                    {cards.length === 0 ? (
-                      <Text style={styles.sheetHint}>No cards yet. Add one under Finance → Credit cards.</Text>
-                    ) : (
-                      <View style={styles.cardChips}>
-                        {cards.map((c) => (
-                          <PressScale
-                            key={c.id}
-                            onPress={() => {
-                              setCardId(c.id);
-                              setWalletId(undefined);
-                              if (kind !== 'payment') setAccountId(undefined);
-                            }}
-                            style={[styles.cardChip, cardId === c.id && styles.cardChipActive]}
-                          >
-                            <Text
-                              style={[styles.cardChipText, cardId === c.id && styles.cardChipTextActive]}
-                              numberOfLines={1}
+                    <Text style={styles.sheetLabel}>Card charged</Text>
+                    {cardChips}
+                  </>
+                ) : (
+                  <>
+                    <Text style={styles.sheetLabel}>Paid with</Text>
+                    {sourceModes.length > 1 ? (
+                      <View style={local.segment}>
+                        {sourceModes.map((m) => {
+                          const active = activeSource === m;
+                          return (
+                            <PressScale
+                              key={m}
+                              onPress={() => pickSourceMode(m)}
+                              scale={0.97}
+                              style={[local.segmentItem, active && local.segmentItemActive]}
+                              accessibilityRole="radio"
+                              accessibilityLabel={m === 'card' ? 'Pay with card' : m === 'bank' ? 'Pay with bank account' : 'Pay with wallet'}
                             >
-                              {c.name} •••• {c.endingWith}
-                            </Text>
-                          </PressScale>
-                        ))}
+                              <Ionicons
+                                name={m === 'card' ? 'card-outline' : m === 'bank' ? 'business-outline' : 'wallet-outline'}
+                                size={14}
+                                color={active ? mc.redSoft : mc.textDim}
+                              />
+                              <Text style={[local.segmentText, active && local.segmentTextActive]}>
+                                {m === 'card' ? 'Card' : m === 'bank' ? 'Bank' : 'Wallet'}
+                              </Text>
+                            </PressScale>
+                          );
+                        })}
                       </View>
-                    )}
+                    ) : null}
+                    {activeSource === 'card' ? cardChips : activeSource === 'bank' ? accountChips : walletChips}
+                    {activeSource === 'card' && !cardId && entry?.parsed.issuer ? (
+                      <Text style={styles.sheetHint}>No saved card matched {entry.parsed.issuer}.</Text>
+                    ) : null}
                   </>
                 )}
-
-                {kind === 'spend' && !hpFuel ? (
-                  <>
-                    <Text style={styles.sheetLabel}>Or bank account</Text>
-                    {accounts.length === 0 ? (
-                      <Text style={styles.sheetHint}>No bank accounts yet.</Text>
-                    ) : (
-                      <View style={styles.cardChips}>
-                        {accounts.map((a) => (
-                          <PressScale
-                            key={a.id}
-                            onPress={() => {
-                              const next = accountId === a.id && !cardId ? undefined : a.id;
-                              setAccountId(next);
-                              if (next) {
-                                setCardId(undefined);
-                                setWalletId(undefined);
-                              }
-                            }}
-                            style={[
-                              styles.cardChip,
-                              accountId === a.id && !cardId && styles.cardChipActive,
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.cardChipText,
-                                accountId === a.id && !cardId && styles.cardChipTextActive,
-                              ]}
-                              numberOfLines={1}
-                            >
-                              {a.title}
-                            </Text>
-                          </PressScale>
-                        ))}
-                      </View>
-                    )}
-                  </>
-                ) : null}
-
-                {kind === 'spend' && !hpFuel && wallets.length > 0 ? (
-                  <>
-                    <Text style={styles.sheetLabel}>Or wallet</Text>
-                    <View style={styles.cardChips}>
-                      {wallets.map((w) => (
-                        <PressScale
-                          key={w.id}
-                          onPress={() => {
-                            const next = walletId === w.id ? undefined : w.id;
-                            setWalletId(next);
-                            if (next) {
-                              setCardId(undefined);
-                              setAccountId(undefined);
-                            }
-                          }}
-                          style={[styles.cardChip, walletId === w.id && styles.cardChipActive]}
-                        >
-                          <Text
-                            style={[styles.cardChipText, walletId === w.id && styles.cardChipTextActive]}
-                            numberOfLines={1}
-                          >
-                            {w.name}
-                          </Text>
-                        </PressScale>
-                      ))}
-                    </View>
-                  </>
-                ) : null}
 
                 {kind === 'payment' && !hpFuel ? (
                   <>
@@ -803,23 +880,33 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                       />
                     </View>
                     {forSomeone ? (
-                      <View style={styles.cardChips}>
-                        {friendNames.map((name) => (
-                          <PressScale
-                            key={name}
-                            onPress={() => setFriendName(name)}
-                            style={[styles.cardChip, friendName === name && styles.cardChipActive]}
-                          >
-                            <Text
-                              style={[styles.cardChipText, friendName === name && styles.cardChipTextActive]}
-                              numberOfLines={1}
+                      <View style={styles.peopleList}>
+                        {friendNames.map((name) => {
+                          const active = friendName === name;
+                          return (
+                            <PressScale
+                              key={name}
+                              onPress={() => setFriendName(name)}
+                              style={[styles.personRow, active && styles.personRowActive]}
+                              accessibilityLabel={`Pick ${name}`}
                             >
-                              {name}
-                            </Text>
-                          </PressScale>
-                        ))}
-                        <PressScale onPress={openNewPerson} style={styles.cardChip}>
-                          <Text style={styles.cardChipText}>+ New person</Text>
+                              <View style={[styles.personAvatar, active && styles.personAvatarActive]}>
+                                <Text style={[styles.personInitial, active && styles.personInitialActive]}>
+                                  {name.trim().charAt(0).toUpperCase()}
+                                </Text>
+                              </View>
+                              <Text style={styles.personName} numberOfLines={1}>{name}</Text>
+                              {active ? (
+                                <Ionicons name="checkmark" size={16} color={mc.redSoft} />
+                              ) : null}
+                            </PressScale>
+                          );
+                        })}
+                        <PressScale onPress={openNewPerson} style={styles.personRow}>
+                          <View style={styles.personAvatar}>
+                            <Ionicons name="add" size={16} color={mc.textDim} />
+                          </View>
+                          <Text style={styles.personName}>New person</Text>
                         </PressScale>
                       </View>
                     ) : null}
@@ -832,6 +919,12 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                 ending up unreachable on some Android window layouts, and
                 a confirm you cannot see is worse than one you scroll to. */}
             <View style={styles.sheetActions}>
+              {visibleError ? (
+                <View style={local.errorRow} accessibilityRole="alert">
+                  <Ionicons name="alert-circle-outline" size={14} color={mc.amber} />
+                  <Text style={local.errorText}>{visibleError}</Text>
+                </View>
+              ) : null}
               <PressScale style={styles.sheetBtnPrimary} onPress={hpFuel ? openFuelFill : saveSheet}>
                 <Text style={styles.sheetBtnPrimaryText}>
                   {hpFuel ? 'Log fuel fill' : kind === 'received' ? 'Settle' : 'Save'}
@@ -861,3 +954,65 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     </Modal>
   );
 }
+
+const local = StyleSheet.create({
+  // Type / source segmented control (same shape as Add transaction's).
+  segment: {
+    flexDirection: 'row',
+    backgroundColor: mc.raised,
+    borderRadius: 14,
+    padding: 3,
+    gap: 3,
+    marginTop: 8,
+  },
+  segmentItem: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 11,
+  },
+  segmentItemActive: { backgroundColor: mc.redDim },
+  segmentText: { fontSize: 12.5, fontWeight: '600', color: mc.textDim },
+  segmentTextActive: { color: mc.redSoft },
+  // The big amount, like the Add transaction block.
+  amountBlock: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 8,
+    paddingHorizontal: 16,
+    borderRadius: 18,
+    backgroundColor: mc.raised,
+  },
+  rupee: { fontSize: 26, fontWeight: '500', color: mc.textDim },
+  amountInput: {
+    flex: 1,
+    height: 58,
+    fontSize: 30,
+    fontWeight: '600',
+    color: mc.text,
+    letterSpacing: -0.5,
+  },
+  chipRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  // Transparent border keeps the chip from jumping when it becomes active.
+  chipOutlined: { borderWidth: 1, borderColor: 'transparent' },
+  messageMore: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    alignSelf: 'center',
+    marginTop: 6,
+  },
+  messageMoreText: { fontSize: 11, fontWeight: '600', color: mc.textDim },
+  errorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 4,
+    paddingBottom: 4,
+  },
+  errorText: { flex: 1, fontSize: 12, color: mc.amber },
+});

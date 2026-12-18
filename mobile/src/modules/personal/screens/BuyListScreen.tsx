@@ -58,6 +58,8 @@ export default function BuyListScreen() {
   const [link, setLink] = useState('');
   const [notes, setNotes] = useState('');
   const [calendarVisible, setCalendarVisible] = useState(false);
+  /** Link + notes stay folded away until wanted. */
+  const [more, setMore] = useState(false);
   const [showCompleted, setShowCompleted] = useState(true);
   const [showAllPending, setShowAllPending] = useState(false);
   const [showAllDone, setShowAllDone] = useState(false);
@@ -119,6 +121,7 @@ export default function BuyListScreen() {
     setItemDate(null);
     setLink('');
     setNotes('');
+    setMore(false);
   };
 
   const openEdit = (item: BuyListItem) => {
@@ -128,6 +131,7 @@ export default function BuyListScreen() {
     setItemDate(item.itemDate);
     setLink(item.link || '');
     setNotes(item.notes || '');
+    setMore(Boolean(item.link || item.notes));
     setModalVisible(true);
   };
 
@@ -163,7 +167,7 @@ export default function BuyListScreen() {
   };
 
   const renderItem = (item: BuyListItem) => (
-    <Card key={item.id} style={[styles.itemCard, item.completed && styles.itemCardDone]}>
+    <Card key={item.id} style={styles.itemCard}>
       <TouchableOpacity
         style={styles.tickBtn}
         onPress={() => toggleBuyItem(item.id, user?.id)}
@@ -183,15 +187,17 @@ export default function BuyListScreen() {
         }}
         accessibilityLabel={`Edit ${item.name}`}
       >
-        <Text style={[styles.itemName, item.completed && styles.itemNameDone]} numberOfLines={2}>
-          {item.name}
-        </Text>
-
-        {item.price > 0 ? (
-          <Text style={[styles.itemPrice, item.completed && styles.itemPriceDone]}>
-            ₹{(item.price / 100).toLocaleString('en-IN')}
+        <View style={styles.itemTop}>
+          <Text style={[styles.itemName, item.completed && styles.itemNameDone]} numberOfLines={2}>
+            {item.name}
           </Text>
-        ) : null}
+
+          {item.price > 0 ? (
+            <Text style={[styles.itemPrice, item.completed && styles.itemPriceDone]}>
+              ₹{(item.price / 100).toLocaleString('en-IN')}
+            </Text>
+          ) : null}
+        </View>
 
         {(item.itemDate || item.link) ? (
           <View style={styles.metaRow}>
@@ -349,78 +355,110 @@ export default function BuyListScreen() {
         <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <View style={styles.sheetOverlay}>
           <View style={styles.sheet}>
-            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <Text style={styles.sheetTitle}>{editingId ? 'Edit item' : 'Add to buy list'}</Text>
-
-            <View style={styles.inputGroup}>
-              <Label small style={styles.inputLabel}>NAME</Label>
-              <TextInput
-                style={styles.textInput}
-                placeholder="e.g. Running shoes"
-                placeholderTextColor={mc.textGhost}
-                value={name}
-                onChangeText={setName}
-                autoFocus
-              />
+            <View style={styles.sheetGrabber} />
+            <View style={styles.sheetHead}>
+              <Text style={styles.sheetTitle}>{editingId ? 'Edit item' : 'Add to buy list'}</Text>
+              <PressScale
+                onPress={() => setModalVisible(false)}
+                scale={0.9}
+                style={styles.sheetClose}
+                accessibilityLabel="Close"
+              >
+                <Ionicons name="close" size={18} color={mc.textDim} />
+              </PressScale>
             </View>
 
-            <View style={styles.row}>
-              <View style={[styles.inputGroup, { flex: 1 }]}>
-                <Label small style={styles.inputLabel}>PRICE (OPTIONAL)</Label>
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              style={styles.sheetScroll}
+              contentContainerStyle={styles.sheetScrollBody}
+            >
+              <View style={styles.inputGroup}>
+                <Label small style={styles.inputLabel}>NAME</Label>
                 <TextInput
                   style={styles.textInput}
-                  placeholder="e.g. 2499"
+                  placeholder="e.g. Running shoes"
                   placeholderTextColor={mc.textGhost}
-                  value={price}
-                  onChangeText={setPrice}
-                  keyboardType="decimal-pad"
+                  value={name}
+                  onChangeText={setName}
+                  autoFocus
                 />
               </View>
-              <View style={[styles.inputGroup, { flex: 1 }]}>
-                <Label small style={styles.inputLabel}>DATE (OPTIONAL)</Label>
-                <TouchableOpacity style={styles.dateTrigger} onPress={() => setCalendarVisible(true)} activeOpacity={0.8}>
-                  <Ionicons name="calendar-outline" size={14} color={mc.redSoft} />
-                  <Text style={styles.dateTriggerText} numberOfLines={1}>
-                    {itemDate
-                      ? new Date(itemDate + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' })
-                      : 'Remind me'}
-                  </Text>
-                </TouchableOpacity>
+
+              <View style={styles.row}>
+                <View style={[styles.inputGroup, { flex: 1 }]}>
+                  <Label small style={styles.inputLabel}>PRICE (OPTIONAL)</Label>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="e.g. 2499"
+                    placeholderTextColor={mc.textGhost}
+                    value={price}
+                    onChangeText={setPrice}
+                    keyboardType="decimal-pad"
+                  />
+                </View>
+                <View style={[styles.inputGroup, { flex: 1 }]}>
+                  <Label small style={styles.inputLabel}>DATE (OPTIONAL)</Label>
+                  <TouchableOpacity style={styles.dateTrigger} onPress={() => setCalendarVisible(true)} activeOpacity={0.8}>
+                    <Ionicons name="calendar-outline" size={14} color={mc.redSoft} />
+                    <Text style={styles.dateTriggerText} numberOfLines={1}>
+                      {itemDate
+                        ? new Date(itemDate + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' })
+                        : 'Remind me'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-            </View>
 
-            {itemDate && (
-              <TouchableOpacity style={styles.clearDate} onPress={() => setItemDate(null)}>
-                <Ionicons name="close-circle" size={15} color={mc.redSoft} />
-                <Text style={styles.clearDateText}>Clear reminder date</Text>
+              {itemDate ? (
+                <TouchableOpacity style={styles.clearDate} onPress={() => setItemDate(null)}>
+                  <Ionicons name="close-circle" size={15} color={mc.redSoft} />
+                  <Text style={styles.clearDateText}>Clear reminder date</Text>
+                </TouchableOpacity>
+              ) : null}
+
+              <TouchableOpacity
+                style={styles.moreToggle}
+                onPress={() => setMore((v) => !v)}
+                activeOpacity={0.7}
+                accessibilityLabel={more ? 'Hide link and notes' : 'Add a link or notes'}
+              >
+                <Ionicons name={more ? 'chevron-up' : 'chevron-down'} size={14} color={mc.textDim} />
+                <Text style={styles.moreToggleText}>Link or notes</Text>
+                {!more && (link.trim() || notes.trim()) ? <View style={styles.moreDot} /> : null}
               </TouchableOpacity>
-            )}
 
-            <View style={styles.inputGroup}>
-              <Label small style={styles.inputLabel}>LINK (OPTIONAL)</Label>
-              <TextInput
-                style={styles.textInput}
-                placeholder="e.g. https://amazon.in/..."
-                placeholderTextColor={mc.textGhost}
-                value={link}
-                onChangeText={setLink}
-                autoCapitalize="none"
-                keyboardType="url"
-              />
-            </View>
+              {more ? (
+                <>
+                  <View style={styles.inputGroup}>
+                    <Label small style={styles.inputLabel}>LINK (OPTIONAL)</Label>
+                    <TextInput
+                      style={styles.textInput}
+                      placeholder="e.g. https://amazon.in/..."
+                      placeholderTextColor={mc.textGhost}
+                      value={link}
+                      onChangeText={setLink}
+                      autoCapitalize="none"
+                      keyboardType="url"
+                    />
+                  </View>
 
-            <View style={styles.inputGroup}>
-              <Label small style={styles.inputLabel}>NOTES (OPTIONAL)</Label>
-              <TextInput
-                style={[styles.textInput, styles.notesInput]}
-                placeholder="Size, colour, why you want it..."
-                placeholderTextColor={mc.textGhost}
-                value={notes}
-                onChangeText={setNotes}
-                multiline
-                textAlignVertical="top"
-              />
-            </View>
+                  <View style={styles.inputGroup}>
+                    <Label small style={styles.inputLabel}>NOTES (OPTIONAL)</Label>
+                    <TextInput
+                      style={[styles.textInput, styles.notesInput]}
+                      placeholder="Size, colour, why you want it..."
+                      placeholderTextColor={mc.textGhost}
+                      value={notes}
+                      onChangeText={setNotes}
+                      multiline
+                      textAlignVertical="top"
+                    />
+                  </View>
+                </>
+              ) : null}
+            </ScrollView>
 
             <View style={styles.sheetButtons}>
               <TouchableOpacity style={[styles.sheetBtn, styles.sheetBtnCancel]} onPress={() => setModalVisible(false)}>
@@ -430,7 +468,6 @@ export default function BuyListScreen() {
                 <Text style={styles.sheetBtnSaveText}>{editingId ? 'Save changes' : 'Add item'}</Text>
               </TouchableOpacity>
             </View>
-            </ScrollView>
           </View>
         </View>
         </KeyboardAvoidingView>
@@ -536,19 +573,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 12,
-    padding: 12,
-  },
-  itemCardDone: {
-    opacity: 0.55,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
   },
   tickBtn: {
-    paddingTop: 2,
+    paddingTop: 1,
   },
   checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 2,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
     borderColor: mc.checkbox,
     alignItems: 'center',
     justifyContent: 'center',
@@ -562,8 +597,15 @@ const styles = StyleSheet.create({
     minWidth: 0,
     gap: 3,
   },
+  itemTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
   itemName: {
+    flex: 1,
     fontSize: 15,
+    lineHeight: 20,
     color: mc.text,
   },
   itemNameDone: {
@@ -571,12 +613,12 @@ const styles = StyleSheet.create({
     color: mc.textDim,
   },
   itemPrice: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '500',
-    color: mc.mint,
+    color: mc.textDim,
+    fontVariant: ['tabular-nums'],
   },
   itemPriceDone: {
-    color: mc.textDim,
     fontWeight: '400',
   },
   metaRow: {
@@ -702,11 +744,42 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 30,
     borderTopRightRadius: 30,
     paddingHorizontal: 16,
-    paddingTop: 14,
+    paddingTop: 10,
     paddingBottom: 18,
     gap: 12,
     elevation: 24,
   },
+  sheetGrabber: {
+    alignSelf: 'center',
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: mc.line,
+    marginBottom: 2,
+  },
+  sheetHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sheetClose: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: mc.raised,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetScroll: { flexGrow: 0 },
+  sheetScrollBody: { gap: 14, paddingBottom: 6 },
+  moreToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 4,
+  },
+  moreToggleText: { fontSize: 13, fontWeight: '500', color: mc.textDim },
+  moreDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: mc.redSoft },
   sheetTitle: {
     fontSize: 20,
     fontWeight: '500',
@@ -760,7 +833,7 @@ const styles = StyleSheet.create({
   sheetButtons: {
     flexDirection: 'row',
     gap: 10,
-    marginTop: 2,
+    marginTop: 10,
   },
   sheetBtn: {
     paddingVertical: 13,

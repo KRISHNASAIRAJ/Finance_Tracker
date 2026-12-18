@@ -112,6 +112,8 @@ describe('categoryLearning', () => {
     expect(detectCategoryFor('MISO', 'fermi@ybl', vpaHistory)).toBe('Shopping');
     // No history: the keyword detector decides, never the card name.
     expect(detectCategoryFor('SWIGGY', null, [])).toBe('Food & Dining');
+    expect(detectCategoryFor('Icecream', null, [])).toBe('Food & Dining');
+    expect(detectCategoryFor('Snackbite', null, [])).toBe('Food & Dining');
     expect(detectCategoryFor('Miso', null, [])).toBe('Others');
     expect(detectCategoryFor('Slice', null, [])).toBe('Others');
   });
