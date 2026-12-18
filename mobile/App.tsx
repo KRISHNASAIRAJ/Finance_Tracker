@@ -370,8 +370,13 @@ export default function App() {
       tryNavigate();
     });
 
+    // The same URL can arrive twice (the `url` event and the activity intent)
+    // and the intent stays set while the app lives: route each link once.
+    const lastDeepLink = { current: null as string | null };
     const handleDeepLink = (url: string | null) => {
       if (!url) return;
+      if (lastDeepLink.current === url) return;
+      lastDeepLink.current = url;
 
       const tryRoute = (attempt = 0) => {
         if (!navigationRef.isReady()) {
@@ -498,6 +503,11 @@ export default function App() {
       const resuming = appState.current.match(/inactive|background/) && nextState === 'active';
       try {
         if (resuming) {
+          // A notification tap while the app was alive only updates the
+          // activity intent (MainActivity.onNewIntent). If the URL event was
+          // emitted before JS could listen, re-read the intent on resume:
+          // handleDeepLink routes each link once, so this is never a repeat.
+          Linking.getInitialURL().then(handleDeepLink).catch(() => {});
           processSyncQueue()
             .then(() => pushStatsWidget())
             .catch((e) => console.warn('[App] foreground sync failed:', e));

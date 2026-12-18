@@ -72,6 +72,10 @@ const MONTHS: Record<string, number> = {
 /** DLT sender ids (AX-SBICRD-S, JM-HSBCIN-S…) → issuer. Longest keys first. */
 const ISSUER_SENDERS: Array<{ re: RegExp; issuer: string; bankKey: string }> = [
   { re: /SBICRD|SBICARD|SBI\s*CARD/i, issuer: 'SBI Card', bankKey: 'sbi_card' },
+  // SBI's BANK senders (SBIBK / SBIBNK / SBIN) are not the card: without
+  // this, a plain "Available balance in your SBI Bank A/c" alert had no
+  // bank key and could never find its account.
+  { re: /SBIBK|SBIBNK|SBIN\b|STATE\s*BANK/i, issuer: 'State Bank of India', bankKey: 'sbi' },
   { re: /HDFCBK|HDFC/i, issuer: 'HDFC Bank', bankKey: 'hdfc' },
   { re: /HSBCIN|HSBC/i, issuer: 'HSBC', bankKey: 'hsbc' },
   { re: /ICICIB|ICICI/i, issuer: 'ICICI Bank', bankKey: 'icici' },
@@ -95,6 +99,7 @@ const ISSUER_SENDERS: Array<{ re: RegExp; issuer: string; bankKey: string }> = [
 /** Body fallback when the sender is a plain number or a short code. */
 const ISSUER_BODIES: Array<{ re: RegExp; issuer: string; bankKey: string }> = [
   { re: /SBI\s*Card/i, issuer: 'SBI Card', bankKey: 'sbi_card' },
+  { re: /\bSBI\s*Bank\b|State\s*Bank\s*of\s*India/i, issuer: 'State Bank of India', bankKey: 'sbi' },
   { re: /HDFC\s*Bank/i, issuer: 'HDFC Bank', bankKey: 'hdfc' },
   { re: /HSBC/i, issuer: 'HSBC', bankKey: 'hsbc' },
   { re: /ICICI\s*Bank/i, issuer: 'ICICI Bank', bankKey: 'icici' },

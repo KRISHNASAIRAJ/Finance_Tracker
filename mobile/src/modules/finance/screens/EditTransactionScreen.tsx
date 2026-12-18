@@ -27,6 +27,7 @@ import { useAuth } from '../../../services/AuthProvider';
 import { FinanceStackParamList } from '../../../navigation/RootNavigator';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, rankCategoriesByUsage } from '../../../shared/categoryMap';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
+import TimePicker from '../../../shared/components/TimePicker';
 import CategoryIcon from '../../../shared/CategoryIcon';
 import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 import { sanitizeMoneyInput } from '../../../shared/moneyInput';
@@ -38,7 +39,7 @@ export default function EditTransactionScreen() {
   const route = useRoute<EditTransactionRouteProp>();
   const { transactionId } = route.params ?? {};
 
-  const { transactions, editTransaction, deleteTransaction, accounts, cards } = useFinanceStore();
+  const { transactions, editTransaction, deleteTransaction, accounts, cards, wallets } = useFinanceStore();
   const { user } = useAuth();
   const tx = transactions.find((t) => t.id === transactionId);
 
@@ -53,6 +54,7 @@ export default function EditTransactionScreen() {
   const [selectedCategory, setSelectedCategory] = useState(tx?.category ?? EXPENSE_CATEGORIES[0].name);
   const [txDate, setTxDate] = useState(tx ? new Date(tx.date) : new Date());
   const [calendarVisible, setCalendarVisible] = useState(false);
+  const [timeVisible, setTimeVisible] = useState(false);
   const { scrollRef: kbScrollRef, onScroll: kbOnScroll, onFocus: kbOnFocus } = useKeyboardScrollIntoView();
 
   // Ranked by the user's own usage, same as the Add screen.
@@ -65,12 +67,16 @@ export default function EditTransactionScreen() {
   const parsePaymentMode = () => {
     const pm = tx?.paymentMode || 'bank';
     if (pm === 'cash') return { mode: 'cash' as const, account: '' };
-    if (pm.startsWith('upi:')) return { mode: 'upi' as const, account: pm.replace('upi:', '') };
+    // UPI is a bank debit: it maps onto Bank (UPI and Bank were the same
+    // thing listed twice). Wallet is its own balance.
+    if (pm.startsWith('upi:')) return { mode: 'bank' as const, account: pm.replace('upi:', '') };
+    if (pm.startsWith('wallet:')) return { mode: 'wallet' as const, account: pm.replace('wallet:', '') };
     if (pm.startsWith('card:')) return { mode: 'card' as const, account: pm.replace('card:', '') };
+    if (pm.startsWith('bank:')) return { mode: 'bank' as const, account: pm.replace('bank:', '') };
     return { mode: 'bank' as const, account: '' };
   };
   const initialPayment = parsePaymentMode();
-  const [paymentMode, setPaymentMode] = useState<'upi' | 'card' | 'cash' | 'bank'>(initialPayment.mode);
+  const [paymentMode, setPaymentMode] = useState<'wallet' | 'card' | 'cash' | 'bank'>(initialPayment.mode);
   const [selectedPaymentAccount, setSelectedPaymentAccount] = useState(initialPayment.account);
   const [showPaymentDropdown, setShowPaymentDropdown] = useState(false);
 
@@ -107,9 +113,13 @@ export default function EditTransactionScreen() {
     if (isNaN(rawVal) || rawVal <= 0) { alert('Please enter a valid amount'); return; }
     if (!description.trim()) { alert('Please enter a description'); return; }
 
-    const accountName = paymentMode === 'upi' ? (accounts.find(a => a.id === selectedPaymentAccount)?.title || 'UPI') :
+    const accountName = paymentMode === 'bank' ? (accounts.find(a => a.id === selectedPaymentAccount)?.title || 'Bank') :
+      paymentMode === 'wallet' ? (wallets.find(w => w.id === selectedPaymentAccount)?.name || 'Wallet') :
       paymentMode === 'card' ? (cards.find(c => c.id === selectedPaymentAccount)?.name || 'Card') : '';
-    const pmValue = paymentMode === 'cash' ? 'cash' : paymentMode === 'bank' ? 'bank' : `${paymentMode}:${accountName}`;
+    const pmValue = paymentMode === 'cash' ? 'cash'
+      : paymentMode === 'bank' || paymentMode === 'wallet' || paymentMode === 'card'
+        ? (accountName ? `${paymentMode}:${accountName}` : paymentMode)
+        : paymentMode;
 
     editTransaction(tx.id, {
       type: transactionType,
@@ -190,10 +200,10 @@ export default function EditTransactionScreen() {
               <Text style={styles.inputLabel}>PAYMENT MODE</Text>
               <View style={styles.toggleRow}>
                 <TouchableOpacity
-                  style={[styles.toggleButton, paymentMode === 'upi' && styles.toggleActiveExpense]}
-                  onPress={() => { setPaymentMode('upi'); setSelectedPaymentAccount(''); setShowPaymentDropdown(false); }}
+                  style={[styles.toggleButton, paymentMode === 'wallet' && styles.toggleActiveExpense]}
+                  onPress={() => { setPaymentMode('wallet'); setSelectedPaymentAccount(''); setShowPaymentDropdown(false); }}
                 >
-                  <Text style={[styles.toggleText, paymentMode === 'upi' && styles.toggleTextActive]}>UPI</Text>
+                  <Text style={[styles.toggleText, paymentMode === 'wallet' && styles.toggleTextActive]}>Wallet</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.toggleButton, paymentMode === 'card' && styles.toggleActiveExpense]}
@@ -215,11 +225,21 @@ export default function EditTransactionScreen() {
                 </TouchableOpacity>
               </View>
 
-              {paymentMode === 'upi' && (
+              {paymentMode === 'bank' && (
+                <TouchableOpacity style={styles.dateTrigger} onPress={() => setShowPaymentDropdown(!showPaymentDropdown)} activeOpacity={0.8}>
+                  <Ionicons name="business-outline" size={18} color={colors.primary} />
+                  <Text style={styles.dateText}>
+                    {selectedPaymentAccount ? (accounts.find(a => a.id === selectedPaymentAccount)?.title || 'Select Account') : 'Select Account'}
+                  </Text>
+                  <Ionicons name={showPaymentDropdown ? 'chevron-up' : 'chevron-down'} size={16} color={colors.onSurfaceVariant} />
+                </TouchableOpacity>
+              )}
+
+              {paymentMode === 'wallet' && (
                 <TouchableOpacity style={styles.dateTrigger} onPress={() => setShowPaymentDropdown(!showPaymentDropdown)} activeOpacity={0.8}>
                   <Ionicons name="wallet-outline" size={18} color={colors.primary} />
                   <Text style={styles.dateText}>
-                    {selectedPaymentAccount ? (accounts.find(a => a.id === selectedPaymentAccount)?.title || 'Select Account') : 'Select Account'}
+                    {selectedPaymentAccount ? (wallets.find(w => w.id === selectedPaymentAccount)?.name || 'Select Wallet') : 'Select Wallet'}
                   </Text>
                   <Ionicons name={showPaymentDropdown ? 'chevron-up' : 'chevron-down'} size={16} color={colors.onSurfaceVariant} />
                 </TouchableOpacity>
@@ -235,7 +255,7 @@ export default function EditTransactionScreen() {
                 </TouchableOpacity>
               )}
 
-              {showPaymentDropdown && paymentMode === 'upi' && (
+              {showPaymentDropdown && paymentMode === 'bank' && (
                 <View style={styles.dropdownList}>
                   {accounts.map((acc) => (
                     <TouchableOpacity
@@ -245,6 +265,22 @@ export default function EditTransactionScreen() {
                     >
                       <Text style={[styles.dropdownItemText, selectedPaymentAccount === acc.id && styles.dropdownItemTextActive]}>
                         {acc.title}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+
+              {showPaymentDropdown && paymentMode === 'wallet' && (
+                <View style={styles.dropdownList}>
+                  {wallets.map((w) => (
+                    <TouchableOpacity
+                      key={w.id}
+                      style={[styles.dropdownItem, selectedPaymentAccount === w.id && styles.dropdownItemActive]}
+                      onPress={() => { setSelectedPaymentAccount(w.id); setShowPaymentDropdown(false); }}
+                    >
+                      <Text style={[styles.dropdownItemText, selectedPaymentAccount === w.id && styles.dropdownItemTextActive]}>
+                        {w.name}
                       </Text>
                     </TouchableOpacity>
                   ))}
@@ -269,9 +305,9 @@ export default function EditTransactionScreen() {
             </View>
           )}
 
-          {/* Date Picker */}
+          {/* Date & Time Picker */}
           <View style={styles.formSection}>
-            <Text style={styles.inputLabel}>DATE</Text>
+            <Text style={styles.inputLabel}>DATE & TIME</Text>
             <TouchableOpacity
               style={styles.dateTrigger}
               onPress={() => setCalendarVisible(true)}
@@ -280,6 +316,17 @@ export default function EditTransactionScreen() {
               <Ionicons name="calendar-outline" size={18} color={colors.primary} />
               <Text style={styles.dateText}>
                 {txDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'short' })}
+              </Text>
+              <Ionicons name="chevron-down" size={16} color={colors.onSurfaceVariant} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.dateTrigger}
+              onPress={() => setTimeVisible(true)}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="time-outline" size={18} color={colors.primary} />
+              <Text style={styles.dateText}>
+                {txDate.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })}
               </Text>
               <Ionicons name="chevron-down" size={16} color={colors.onSurfaceVariant} />
             </TouchableOpacity>
@@ -328,6 +375,17 @@ export default function EditTransactionScreen() {
         selected={txDate}
         onSelect={setTxDate}
         onClose={() => setCalendarVisible(false)}
+      />
+      <TimePicker
+        visible={timeVisible}
+        selected={txDate}
+        onSelect={(d) => {
+          const next = new Date(txDate);
+          next.setHours(d.getHours(), d.getMinutes(), 0, 0);
+          setTxDate(next);
+          setTimeVisible(false);
+        }}
+        onClose={() => setTimeVisible(false)}
       />
     </SafeAreaView>
   );

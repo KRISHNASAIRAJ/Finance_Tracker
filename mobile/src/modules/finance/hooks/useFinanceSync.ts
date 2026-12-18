@@ -3,6 +3,7 @@
  * sync queue and seeds demo data when the store is empty.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 import { supabase } from "../../../services/supabaseClient";
 import { hasPendingForEntity } from "../../../services/pendingRegistry";
 import { reconcileById, waitForHydration } from "../../../services/reconcileList";
@@ -76,6 +77,22 @@ export function useFinanceSync() {
     await doPull(user.id);
     setState({ loading: false, error: null, lastSyncAt: new Date() });
   }, [user]);
+
+  // Fresh data whenever the app comes back: a socket that dropped while the
+  // app was in the background used to leave the finance screen stale until
+  // the user tapped sync (several times). Throttled so tab switches don't
+  // hammer the network.
+  const lastAutoPull = useRef(0);
+  useEffect(() => {
+    if (!user) return undefined;
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s !== 'active') return;
+      if (Date.now() - lastAutoPull.current < 120_000) return;
+      lastAutoPull.current = Date.now();
+      doPull(user.id).catch(() => {});
+    });
+    return () => sub.remove();
+  }, [user?.id]);
 
   return { ...state, pullFromCloud };
 }
@@ -162,8 +179,21 @@ async function doFullSync(userId: string) {
   } catch (_e) { /* seed is guarded by its own flag */  __DEV__ && console.warn('[useFinanceSync] suppressed error', _e); }
 }
 
-async function doPull(userId: string) {
-  // Flush local changes to the cloud FIRST, then pull. Without this the pull
+/**
+ * One table fetch with two retries: a flaky network used to leave the whole
+ * pull half-empty (some tables errored and were skipped) until the user
+ * tapped sync again.
+ */
+async function fetchTableRows(supabaseTable: string, userId: string) {
+  let last: { data: unknown[] | null; error: { message: string } | null } = { data: null, error: null };
+  for (let attempt = 0; attempt < 3; attempt++) {
+    last = await supabase.from(supabaseTable).select("*").eq("user_id", userId);
+    if (!last.error) return last;
+    await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
+  }
+  return last;
+}
+async function doPull(userId: string) {  // Flush local changes to the cloud FIRST, then pull. Without this the pull
   // reads stale cloud data and resurrects rows the user deleted/edited locally.
   await flushQueueForce();
 
@@ -187,9 +217,7 @@ async function doPull(userId: string) {
   // synchronous pass. The old sequential awaits repainted the UI table by
   // table (visible flicker on open) and summed every round-trip's latency.
   const results = await Promise.all(
-    TABLE_MAP.map((table) =>
-      supabase.from(table.supabaseTable).select("*").eq("user_id", userId),
-    ),
+    TABLE_MAP.map((table) => fetchTableRows(table.supabaseTable, userId)),
   );
   for (let i = 0; i < TABLE_MAP.length; i++) {
     const table = TABLE_MAP[i];

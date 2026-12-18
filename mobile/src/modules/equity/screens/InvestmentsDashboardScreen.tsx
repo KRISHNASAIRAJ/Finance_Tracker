@@ -37,7 +37,6 @@ import {
   type ShareSegment,
 } from '../../../shared/components/meridian';
 import DrawerTrigger from '../../../shared/components/DrawerTrigger';
-import DraggableFab from '../../../shared/components/DraggableFab';
 import {
   useInvestmentsStore,
   allocationBuckets,
@@ -335,17 +334,6 @@ export default function InvestmentsDashboardScreen() {
   return (
     <Screen
       bottomInset={120}
-      // Floating layer (not scroll content): inside the ScrollView this
-      // button scrolled with the page and rode across the charts.
-      floating={
-        <DraggableFab
-          icon="sparkles"
-          color={mc.white}
-          storageKey="meridian-fab-wealth"
-          onPress={() => navigation.navigate('AIRecommendations')}
-          accessibilityLabel="Ask AI for portfolio recommendations"
-        />
-      }
     >
 
       {/* Header */}

@@ -29,6 +29,50 @@ carries a short `(later: …)` note.
 
 # Batch log (newest first)
 
+### Batch 43 — notification deep link, duplicate voices, latest balance, wallets, edit sheet, fund charts (2026-12-18)
+
+> User: the capture notification still opens nothing; SMS + email copies still
+> show as duplicates; the morning balance message doesn't update the account;
+> wallets are zero; the edit sheet offers UPI and Bank (the same thing) but no
+> Wallet and no time; the Delete panel is still visible under every task; the
+> fund detail chart is flat; the wealth screen has a floating mic.
+
+- [x] **Notification tap.** `MainActivity.onNewIntent` keeps the activity
+      intent current and the app re-reads the link on resume (the `url` event
+      can fire before JS listens). The capture notification now carries an
+      explicit `ACTION_VIEW` intent, and each link is routed once.
+- [x] **One notification per payment.** The slot keys on the amount + a
+      30-minute bucket: the platform/bank/card voices quote different refs, so
+      the ref-keyed slot still stacked three notifications.
+- [x] **Duplicates.** SMS + email copies merge even when only one names the
+      card. Duplicate review rows persisted before these rules are collapsed on
+      the next ingest (same ref, or cross-channel with the same amount, day,
+      kind and payee).
+- [x] **Latest balance wins.** An applied newer balance alert stops an older
+      message from moving the account again (its transaction is still logged),
+      and an older balance alert is superseded instead of rolled back.
+- [x] **Bank spends apply.** An early return parked every bank spend as
+      "needs details" before the bank path could run; SBI bank senders
+      (SBIBK/SBIN) now resolve a bank key too.
+- [x] **Wallets.** Custom wallets can be added (Bank accounts); Wallet is a
+      payment mode in Edit transaction (UPI removed — it is a bank debit), and
+      editing or deleting a wallet-paid expense moves the wallet with it.
+- [x] **Edit transaction.** A time picker next to the date; the payment mode
+      row asks for the account / wallet / card.
+- [x] **Task rows.** The swipe action layer is not painted unless the row is
+      open or being dragged, so the red Delete panel can never show under it.
+- [x] **Fund detail.** Monthly invested is a cumulative line chart over every
+      month (extended to the current month for SIPs); P&L since entry is
+      charted under Performance with the entry as a dashed zero line.
+- [x] **Wealth.** The floating sparkles button is removed (Finance keeps its
+      float).
+- [x] **Sync.** Table fetches retry twice, and the finance pull runs again on
+      foreground (throttled) — a dropped socket no longer needs five taps.
+- [x] Tests: SMS + email is one row, persisted duplicates collapse, the newest
+      balance wins over a later-confirmed older spend.
+- [x] Verification: mobile tsc ✓ · ESLint 0 errors ✓ · 943 tests / 111 suites ✓ ·
+      release APK builds ✓.
+
 ### Batch 40 — capture reliability, task list cleanup, voice crash (2026-12-17)
 
 - [x] **Gmail capture without a filter.** `gmail-sync` now searches the inbox for

@@ -291,8 +291,8 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
       alert('Pick the bank account or wallet this balance belongs to');
       return;
     }
-    if ((kind === 'spend' || kind === 'payment') && !cardId && !accountId) {
-      alert('Pick the card or bank account this was paid from');
+    if ((kind === 'spend' || kind === 'payment') && !cardId && !accountId && !walletId) {
+      alert('Pick the card, bank account or wallet this was paid from');
       return;
     }
     if (kind === 'spend' && forSomeone && !friendName) {
@@ -323,7 +323,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
       category: category || undefined,
       cardId: kind === 'balance' ? undefined : cardId,
       accountId: kind === 'balance' || !cardId ? accountId : undefined,
-      walletId: kind === 'balance' ? walletId : undefined,
+      walletId: walletId || undefined,
       // Only a CARD BILL PAYMENT can leave a bank account while charging the
       // card. A spend is either on the card or from the account, never both.
       payFromAccountId: kind === 'payment' && cardId ? accountId : undefined,
@@ -637,7 +637,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
 
                 {merchantInput.trim() ? (
                   <>
-                    <Text style={styles.sheetLabel}>Category</Text>
+                    <Text style={styles.sheetLabel}>{detectedCategory ? 'Category' : 'Tag category?'}</Text>
                     <View style={styles.cardChips}>
                       {categoryOptions.map((name) => {
                         const active = name === category;
@@ -677,6 +677,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                             key={c.id}
                             onPress={() => {
                               setCardId(c.id);
+                              setWalletId(undefined);
                               if (kind !== 'payment') setAccountId(undefined);
                             }}
                             style={[styles.cardChip, cardId === c.id && styles.cardChipActive]}
@@ -707,7 +708,10 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                             onPress={() => {
                               const next = accountId === a.id && !cardId ? undefined : a.id;
                               setAccountId(next);
-                              if (next) setCardId(undefined);
+                              if (next) {
+                                setCardId(undefined);
+                                setWalletId(undefined);
+                              }
                             }}
                             style={[
                               styles.cardChip,
@@ -727,6 +731,35 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                         ))}
                       </View>
                     )}
+                  </>
+                ) : null}
+
+                {kind === 'spend' && !hpFuel && wallets.length > 0 ? (
+                  <>
+                    <Text style={styles.sheetLabel}>Or wallet</Text>
+                    <View style={styles.cardChips}>
+                      {wallets.map((w) => (
+                        <PressScale
+                          key={w.id}
+                          onPress={() => {
+                            const next = walletId === w.id ? undefined : w.id;
+                            setWalletId(next);
+                            if (next) {
+                              setCardId(undefined);
+                              setAccountId(undefined);
+                            }
+                          }}
+                          style={[styles.cardChip, walletId === w.id && styles.cardChipActive]}
+                        >
+                          <Text
+                            style={[styles.cardChipText, walletId === w.id && styles.cardChipTextActive]}
+                            numberOfLines={1}
+                          >
+                            {w.name}
+                          </Text>
+                        </PressScale>
+                      ))}
+                    </View>
                   </>
                 ) : null}
 

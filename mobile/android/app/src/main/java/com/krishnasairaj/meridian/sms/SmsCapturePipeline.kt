@@ -10,6 +10,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 
+import com.krishnasairaj.meridian.MainActivity
+
 /**
  * Privacy scrubbing and routing shared by the SMS receiver and the
  * notification listener.
@@ -153,7 +155,7 @@ object SmsCapturePipeline {
         ) ?: return
         // Tell the user something was captured; tapping opens that exact
         // review entry. OTPs stay quiet (the bank's own OTP alert covers them).
-        if (!otp) notifyCaptured(context, id, redacted, milk)
+        if (!otp) notifyCaptured(context, id, redacted, milk, receivedAt)
         if (otp) {
             if (isTransactionOtp(body)) {
                 SmsCaptureSpool.addPendingOtp(context, id, sender, last4, receivedAt)
@@ -172,7 +174,7 @@ object SmsCapturePipeline {
      * (`meridian://sms-inbox?entry=<id>`). The body is the already-redacted
      * text, kept private on the lock screen.
      */
-    private fun notifyCaptured(context: Context, id: String, text: String, milk: Boolean) {
+    private fun notifyCaptured(context: Context, id: String, text: String, milk: Boolean, receivedAt: Long) {
         try {
             val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
@@ -182,11 +184,24 @@ object SmsCapturePipeline {
                     NotificationChannel(CHANNEL_ID, "Captured messages", NotificationManager.IMPORTANCE_DEFAULT),
                 )
             }
-            val open = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
-            open.data = Uri.parse("meridian://sms-inbox?entry=$id")
-            open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            // An explicit ACTION_VIEW intent: the data URI is guaranteed to be
+            // on the intent the activity receives (onCreate or onNewIntent).
+            val open = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("meridian://sms-inbox?entry=$id"),
+                context,
+                MainActivity::class.java,
+            )
+            open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             // Same payment → same notification slot (updated, never stacked).
-            val slot = (paymentSignature(text) ?: "entry:$id").hashCode() and 0x7fffffff
+            // The three voices of one payment quote DIFFERENT refs, so keying
+            // on the ref still stacked three notifications: the slot is the
+            // amount plus a half-hour bucket, which all voices of one payment
+            // share. Two different payments of the same amount in that window
+            // collapse into one notification; the inbox still lists both.
+            val amount = paymentSignature(text)?.substringBefore('|') ?: "entry:$id"
+            val bucket = receivedAt / (30 * 60 * 1000L)
+            val slot = "$amount|b:$bucket".hashCode() and 0x7fffffff
             val content = PendingIntent.getActivity(
                 context, slot, open,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,

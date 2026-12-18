@@ -204,4 +204,108 @@ describe('SMS ingestion', () => {
       expect(flat).not.toContain(secret);
     }
   });
+
+  it('the SMS and the email copy of one payment are one row', () => {
+    // Reported: "I got a message and I got mail" -> two rows. The email can
+    // name no card number and arrive hours later; the amount, payee and day
+    // still agree.
+    useFinanceStore.getState().ingestCapturedSms(
+      [
+        {
+          id: 'sms-1',
+          sender: 'AX-SBICRD-S',
+          body: 'Rs.500.00 spent on SBI Credit Card ending 4432 at Miso on 15/12/26. RRN 333333333333.',
+          receivedAt: AT,
+          source: 'sms' as const,
+        },
+        {
+          id: 'mail-1',
+          sender: 'SBI Card <alerts@sbicard.com>',
+          body: 'Rs.500.00 spent on your SBI Credit Card at Miso on 15/12/26.',
+          receivedAt: AT + 2 * 60 * 60_000,
+          source: 'email' as const,
+        },
+      ],
+      [],
+      'u1',
+    );
+    const inbox = useFinanceStore.getState().smsInbox;
+    expect(inbox).toHaveLength(1);
+    // The kept row keeps the card the SMS knew.
+    expect(inbox[0].parsed.cardLast4).toBe('4432');
+  });
+
+  it('collapses duplicate review rows persisted before the merge rules', () => {
+    const dup = (id: string, at: number) => ({
+      id,
+      fingerprint: id,
+      status: 'pending' as const,
+      createdAt: '2026-12-01T00:00:00.000Z',
+      parsed: {
+        ...resolved(id).parsed,
+        id,
+        receivedAt: at,
+        refId: 'Q2491',
+        amountPaise: 50000,
+        merchant: 'MISO',
+        sender: 'AX-SBICRD-S',
+        kind: 'spend' as const,
+      },
+    });
+    useFinanceStore.setState({ smsInbox: [dup('old-1', AT), dup('old-2', AT + 60_000)] });
+    useFinanceStore.getState().ingestCapturedSms([raw('fresh', SPEND, AT + 120_000, 'AX-SBICRD-S')], [], 'u1');
+    const inbox = useFinanceStore.getState().smsInbox;
+    expect(inbox.filter((e) => e.id.startsWith('old'))).toHaveLength(1);
+  });
+
+  it('a spend paid from a wallet moves the wallet and logs the transaction', () => {
+    useFinanceStore.setState({
+      wallets: [{ id: 'phonepe', name: 'PhonePe', amount: 100000 }],
+      accounts: [],
+      cards: [],
+    });
+    useFinanceStore.getState().ingestCapturedSms(
+      [raw('w-1', 'Rs.200.00 paid to Miso via PhonePe. UPI ref 111111111111.', AT, 'PHONEPE')],
+      [],
+      'u1',
+    );
+    useFinanceStore.getState().applySmsEntry('w-1', { walletId: 'phonepe' }, 'u1');
+    const state = useFinanceStore.getState();
+    expect(state.wallets.find((w) => w.id === 'phonepe')!.amount).toBe(80000);
+    expect(
+      state.transactions.some((t) => t.paymentMode === 'wallet:PhonePe' && t.amount === 20000),
+    ).toBe(true);
+  });
+
+  it('the newest balance alert wins over an older spend confirmed later', () => {
+    // Reported: the morning balance message did not update the account, and
+    // confirming older messages kept moving the balance.
+    useFinanceStore.setState({
+      accounts: [{ id: 'acc1', title: 'SBI Savings', amount: 5_000_00 }],
+      cards: [],
+    });
+    const spendAt = AT;
+    const balanceAt = AT + 60_000;
+    useFinanceStore.getState().ingestCapturedSms(
+      [
+        raw('sp-1', 'Rs.500.00 debited from A/c XX0955. Ref no 222222222222.', spendAt, 'AX-SBIBK-S'),
+        raw('bal-1', 'Available balance in your SBI Bank A/c XX0955 is INR 10,000.00.', balanceAt, 'AX-SBIBK-S'),
+      ],
+      [],
+      'u1',
+    );
+    const inbox = useFinanceStore.getState().smsInbox;
+    const balanceEntry = inbox.find((e) => e.parsed.id === 'bal-1')!;
+    const spendEntry = inbox.find((e) => e.parsed.id === 'sp-1')!;
+    expect(balanceEntry).toBeDefined();
+    expect(spendEntry).toBeDefined();
+    // Apply the LATEST message first...
+    useFinanceStore.getState().applySmsEntry('bal-1', undefined, 'u1');
+    expect(useFinanceStore.getState().accounts[0].amount).toBe(10_000_00);
+    // ...then confirm the older spend: the balance already includes it, so
+    // the account must NOT be reduced again (the transaction is still logged).
+    useFinanceStore.getState().applySmsEntry('sp-1', { accountId: 'acc1' }, 'u1');
+    expect(useFinanceStore.getState().accounts[0].amount).toBe(10_000_00);
+    expect(useFinanceStore.getState().transactions).toHaveLength(1);
+  });
 });

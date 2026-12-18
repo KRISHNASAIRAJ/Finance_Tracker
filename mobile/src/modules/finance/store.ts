@@ -687,6 +687,12 @@ export function findCardForSms(cards: CreditCard[], parsed: ParsedCardSms): Cred
  * (no number), so the bank name in the title is the match.
  */
 export function findAccountForSms(accounts: BankAccount[], parsed: ParsedCardSms): BankAccount | null {
+  // A title that carries the account's own last four is the exact match.
+  const last4 = (parsed.accountLast4 ?? '').replace(/\D/g, '').slice(-4);
+  if (last4.length === 4) {
+    const byNumber = accounts.filter((a) => a.title.includes(last4));
+    if (byNumber.length === 1) return byNumber[0];
+  }
   if (!parsed.bankKey) return null;
   const word = parsed.bankKey.split('_')[0];
   const sameBank = accounts.filter((a) => a.title.toLowerCase().includes(word));
@@ -879,6 +885,8 @@ interface FinanceState {
   learnSmsMerchant: (hintKey: string, name: string) => void;
   /** Create any missing standard wallet rows (idempotent). */
   seedWallets: (userId?: string) => void;
+  /** Add a custom wallet (id derived from its name). */
+  addWallet: (name: string, userId?: string) => void;
   setWalletAmount: (id: string, amount: number, userId?: string) => void;
   deleteWallet: (id: string, userId?: string) => void;
   fixedExpenses: FixedExpense[];
@@ -1469,6 +1477,25 @@ export const useFinanceStore = create<FinanceState>()(
         if (merged) {
           enqFlush("transactions", "update", { ...merged, user_id: userId || null });
         }
+        // A wallet-paid expense already reduced its wallet: an edit moves the
+        // wallet by the difference (or restores the old one and charges the
+        // new one), so the wallet never drifts from its transactions.
+        if (prev && merged && prev.type === 'expense') {
+          const walletOf = (pm?: string) =>
+            pm?.startsWith('wallet:')
+              ? get().wallets.find((w) => w.name === pm.slice('wallet:'.length))
+              : undefined;
+          const oldWallet = walletOf(prev.paymentMode);
+          const newWallet = walletOf(merged.paymentMode);
+          if (oldWallet && newWallet && oldWallet.id === newWallet.id) {
+            if (prev.amount !== merged.amount) {
+              get().setWalletAmount(oldWallet.id, oldWallet.amount + prev.amount - merged.amount, userId);
+            }
+          } else {
+            if (oldWallet) get().setWalletAmount(oldWallet.id, oldWallet.amount + prev.amount, userId);
+            if (newWallet) get().setWalletAmount(newWallet.id, newWallet.amount - merged.amount, userId);
+          }
+        }
         // A fuel transaction and its fuel fill are two views of the same
         // purchase — editing one has to move the other, otherwise the
         // mileage and the spend no longer agree.
@@ -1480,6 +1507,11 @@ export const useFinanceStore = create<FinanceState>()(
           transactions: state.transactions.filter((tx) => tx.id !== id),
         }));
         enqFlush("transactions", "delete", { id, user_id: userId || null });
+        // Deleting a wallet-paid expense gives its money back to the wallet.
+        if (prev && prev.type === 'expense' && prev.paymentMode?.startsWith('wallet:')) {
+          const wallet = get().wallets.find((w) => w.name === prev.paymentMode!.slice('wallet:'.length));
+          if (wallet) get().setWalletAmount(wallet.id, wallet.amount + prev.amount, userId);
+        }
         // The fuel fill goes with its transaction.
         if (prev) syncFuelFillFromTransaction(prev, null, userId);
       },
@@ -1517,6 +1549,15 @@ export const useFinanceStore = create<FinanceState>()(
             id: w.id, name: w.name, amount: w.amount, user_id: userId || null,
           });
         }
+      },
+      addWallet: (name, userId) => {
+        const trimmed = (name || '').trim();
+        if (!trimmed) return;
+        const id = trimmed.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || `wallet_${Date.now()}`;
+        if (get().wallets.some((w) => w.id === id)) return;
+        const wallet: Wallet = { id, name: trimmed, amount: 0 };
+        set((s) => ({ wallets: [...s.wallets, wallet] }));
+        enqFlush("wallets", "create", { ...wallet, user_id: userId || null });
       },
       setWalletAmount: (id, amount, userId) => {
         const safe = Number.isFinite(amount) ? Math.max(0, Math.round(amount)) : 0;
@@ -2272,9 +2313,13 @@ export const useFinanceStore = create<FinanceState>()(
           if (a.accountLast4 && b.accountLast4 && a.accountLast4 !== b.accountLast4) return false;
           const na = a.cardLast4 ?? a.accountLast4 ?? null;
           const nb = b.cardLast4 ?? b.accountLast4 ?? null;
-          // One copy names an instrument, the other names none: only an echo
-          // voice can be the same payment (a bank copy and an issuer copy).
-          if ((na === null) !== (nb === null) && !echo) return false;
+          // One copy names an instrument, the other names none: an echo voice
+          // or an SMS + email pair can still be the same payment. A milk
+          // delivery is never absorbed by the payment that bought it.
+          const milkCopy =
+            isSidsFarmDelivery(a.sender, a.redactedBody) ||
+            isSidsFarmDelivery(b.sender, b.redactedBody);
+          if ((na === null) !== (nb === null) && !echo && !(crossChannel && !milkCopy)) return false;
           const delta = Math.abs(a.receivedAt - b.receivedAt);
           if (Boolean(a.refId) !== Boolean(b.refId)) {
             // A ref-bearing alert and its companion copy (BBPS credit, issuer
@@ -2302,15 +2347,10 @@ export const useFinanceStore = create<FinanceState>()(
           a.dueDate === b.dueDate &&
           a.billAmountPaise != null &&
           a.billAmountPaise === b.billAmountPaise;
-        const known = state.smsInbox.map((e) => e.parsed);
-        const fresh: ParsedCardSms[] = [];
-        const freshEntries: SmsInboxEntry[] = [];
-        const appliedLedger = new Set(get().smsAppliedLedger);
         // One payment, several voices (platform + bank + card): the kept row
         // is enriched with the identifiers the later copies carry (the card
         // number, the payee) instead of only dropping them.
         const enrich = new Map<string, ParsedCardSms>();
-        const knownIds: Array<string | null> = state.smsInbox.map((e) => e.id);
         const mergeCopy = (a: ParsedCardSms, b: ParsedCardSms): ParsedCardSms => {
           const merged: ParsedCardSms = {
             ...a,
@@ -2324,6 +2364,49 @@ export const useFinanceStore = create<FinanceState>()(
           };
           return JSON.stringify(merged) === JSON.stringify(a) ? a : merged;
         };
+        // Rows persisted BEFORE these rules existed can already be duplicated
+        // (the same ref twice, or an SMS + email pair). Collapse them on the
+        // next ingest so the review list cleans itself up. Only unresolved
+        // rows move, and only when they are provably one event: the same
+        // reference, or a cross-channel copy with the same amount, day, kind
+        // and payee.
+        const isUnresolved = (e: SmsInboxEntry) =>
+          e.status === 'pending' || e.status === 'needs_review';
+        const isSameEvent = (a: ParsedCardSms, b: ParsedCardSms) => {
+          if (sameRef(a, b)) return true;
+          if (a.source === b.source) return false;
+          const ma = normMerchant(a.merchant);
+          const mb = normMerchant(b.merchant);
+          return (
+            a.kind === b.kind &&
+            a.amountPaise != null &&
+            a.amountPaise === b.amountPaise &&
+            a.eventDate === b.eventDate &&
+            (!ma || !mb || ma === mb || ma.includes(mb) || mb.includes(ma))
+          );
+        };
+        const baseInbox: SmsInboxEntry[] = [];
+        for (const e of state.smsInbox) {
+          if (!isUnresolved(e)) {
+            baseInbox.push(e);
+            continue;
+          }
+          const idx = baseInbox.findIndex(
+            (k) => isUnresolved(k) && isSameEvent(k.parsed, e.parsed),
+          );
+          if (idx < 0) {
+            baseInbox.push(e);
+            continue;
+          }
+          const kept = baseInbox[idx];
+          const mergedParsed = mergeCopy(kept.parsed, e.parsed);
+          baseInbox[idx] = mergedParsed === kept.parsed ? kept : { ...kept, parsed: mergedParsed };
+        }
+        const known = baseInbox.map((e) => e.parsed);
+        const fresh: ParsedCardSms[] = [];
+        const freshEntries: SmsInboxEntry[] = [];
+        const appliedLedger = new Set(get().smsAppliedLedger);
+        const knownIds: Array<string | null> = baseInbox.map((e) => e.id);
         for (const p of parsed) {
           // Already applied or ignored once (possibly before an APK update or
           // a reinstall): a recovered copy must never be deducted again.
@@ -2373,9 +2456,12 @@ export const useFinanceStore = create<FinanceState>()(
             createdAt: new Date().toISOString(),
           });
         }
-        if (freshEntries.length === 0 && otpAnswers.length === 0 && enrich.size === 0) return 0;
+        const inboxCleaned =
+          baseInbox.length !== state.smsInbox.length ||
+          baseInbox.some((e, i) => e !== state.smsInbox[i]);
+        if (freshEntries.length === 0 && otpAnswers.length === 0 && enrich.size === 0 && !inboxCleaned) return 0;
 
-        const allParsed = [...state.smsInbox.map((e) => e.parsed), ...fresh];
+        const allParsed = [...baseInbox.map((e) => e.parsed), ...fresh];
         let questions = [...state.otpQuestions];
 
         // A new transaction OTP with no captured transaction becomes a question.
@@ -2428,11 +2514,11 @@ export const useFinanceStore = create<FinanceState>()(
         // than a longer queue.
         // The kept copy picks up what the later voices knew (the card number).
         const inboxBase = enrich.size
-          ? state.smsInbox.map((e) => {
+          ? baseInbox.map((e) => {
               const parsedCopy = enrich.get(e.id);
               return parsedCopy ? { ...e, parsed: parsedCopy } : e;
             })
-          : state.smsInbox;
+          : baseInbox;
         const freshFinal = enrich.size
           ? freshEntries.map((e) => {
               const parsedCopy = enrich.get(e.id);
@@ -2503,15 +2589,46 @@ export const useFinanceStore = create<FinanceState>()(
           return;
         }
 
-        // A wallet balance alert (HP Pay recharge): the wallet row carries the
-        // reported balance; the previous one is kept for an exact undo.
+        // A wallet target: a balance alert sets the reported balance, a spend
+        // or credit moves the wallet and logs the transaction.
         if (patch?.walletId) {
           const wallet = get().wallets.find((w) => w.id === patch.walletId);
-          const balancePaise =
-            patch.amountPaise ?? entry.parsed.availableBalancePaise ?? entry.parsed.amountPaise ?? 0;
-          if (!wallet || balancePaise < 0) return;
+          if (!wallet) return;
+          const kindNow = patch.kind ?? entry.parsed.kind;
           const previousWalletAmount = wallet.amount;
-          get().setWalletAmount(wallet.id, balancePaise, userId);
+          let transactionId: string | undefined;
+          if (kindNow === 'balance') {
+            const balancePaise =
+              patch.amountPaise ?? entry.parsed.availableBalancePaise ?? entry.parsed.amountPaise ?? 0;
+            if (balancePaise < 0) return;
+            get().setWalletAmount(wallet.id, balancePaise, userId);
+          } else {
+            const amountPaise = patch.amountPaise ?? entry.parsed.amountPaise ?? 0;
+            if (amountPaise <= 0) return;
+            const isCredit = kindNow === 'credit' || kindNow === 'refund';
+            get().setWalletAmount(
+              wallet.id,
+              isCredit ? wallet.amount + amountPaise : Math.max(0, wallet.amount - amountPaise),
+              userId,
+            );
+            const merchant = patch?.merchant !== undefined ? patch.merchant : entry.parsed.merchant;
+            transactionId = get().addTransaction(
+              {
+                type: isCredit ? 'income' : 'expense',
+                amount: amountPaise,
+                currency: 'INR',
+                date: new Date(entry.parsed.receivedAt).toISOString(),
+                category:
+                  patch?.category?.trim() ||
+                  (learnedCategory(merchant ?? '', get().transactions, isCredit ? 'income' : 'expense') ??
+                    autoDetectCategory(merchant ?? entry.parsed.redactedBody, isCredit ? 'income' : 'expense')),
+                notes: `${merchant ?? 'Wallet transaction'}${entry.parsed.refId ? ` — Ref ${entry.parsed.refId}` : ' — SMS'}`,
+                source: 'manual',
+                paymentMode: `wallet:${wallet.name}`,
+              },
+              userId,
+            );
+          }
           set((s) => ({
             smsInbox: s.smsInbox.map((e) =>
               e.id === id
@@ -2519,7 +2636,7 @@ export const useFinanceStore = create<FinanceState>()(
                     ...e,
                     status: 'applied',
                     note: `Wallet · ${wallet.name}`,
-                    applied: { walletId: wallet.id, previousWalletAmount },
+                    applied: { walletId: wallet.id, previousWalletAmount, transactionId },
                   }
                 : e),
           }));
@@ -2610,6 +2727,19 @@ export const useFinanceStore = create<FinanceState>()(
           eventDate: patch?.eventDate ?? entry.parsed.eventDate,
         };
 
+        // The newest balance alert is the account's truth. An older message
+        // confirmed later must not move the balance again (the balance alert
+        // already includes its spend), and an older balance alert must not
+        // overwrite a newer one.
+        const newerBalanceFor = (accountId: string, at: number) =>
+          get().smsInbox.some(
+            (e) =>
+              e.status === 'applied' &&
+              e.parsed.kind === 'balance' &&
+              e.applied?.accountId === accountId &&
+              e.parsed.receivedAt > at,
+          );
+
         // Balance alerts update a bank account; everything else a card.
         // A bank A/c message can never fall through to a credit card.
         const accountPlan = planAccountSmsApplication(
@@ -2623,15 +2753,37 @@ export const useFinanceStore = create<FinanceState>()(
           : planSmsApplication(merged, get().cards, get().transactions, patch?.cardId);
 
         if (!plan && !accountPlan) {
-          set((s) => ({
-            smsInbox: s.smsInbox.map((e) =>
-              e.id === id ? { ...e, status: 'needs_review' } : e),
-          }));
-          enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
-          return;
+          // A spend/credit with an explicitly chosen bank account is applied
+          // below by moving that account - it must not be parked as
+          // "needs details" first (that early return made the bank path
+          // unreachable: a UPI debit from a bank could never be applied).
+          const canBankSpend = Boolean(
+            patch?.accountId &&
+            merged.amountPaise != null &&
+            (merged.kind === 'spend' || merged.kind === 'payment' ||
+              merged.kind === 'credit' || merged.kind === 'refund'),
+          );
+          if (!canBankSpend) {
+            set((s) => ({
+              smsInbox: s.smsInbox.map((e) =>
+                e.id === id ? { ...e, status: 'needs_review' } : e),
+            }));
+            enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
+            return;
+          }
         }
 
         if (accountPlan) {
+          // A newer balance alert was already applied: this older one would
+          // roll the account back in time.
+          if (newerBalanceFor(accountPlan.account.id, entry.parsed.receivedAt)) {
+            set((s) => ({
+              smsInbox: s.smsInbox.map((e) =>
+                e.id === id ? { ...e, status: 'ignored', note: 'Newer balance applied' } : e),
+            }));
+            enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
+            return;
+          }
           const previousAccountAmount = accountPlan.account.amount;
           get().editAccountBalance(accountPlan.account.id, accountPlan.balancePaise, userId);
           set((s) => ({
@@ -2664,11 +2816,15 @@ export const useFinanceStore = create<FinanceState>()(
           const isCredit = merged.kind === 'credit' || merged.kind === 'refund';
           const amount = merged.amountPaise;
           const previousAccountAmount = acc.amount;
-          get().editAccountBalance(
-            acc.id,
-            isCredit ? acc.amount + amount : Math.max(0, acc.amount - amount),
-            userId,
-          );
+          // A newer balance alert already includes this movement: keep the
+          // transaction, but do not move the account balance again.
+          if (!newerBalanceFor(acc.id, entry.parsed.receivedAt)) {
+            get().editAccountBalance(
+              acc.id,
+              isCredit ? acc.amount + amount : Math.max(0, acc.amount - amount),
+              userId,
+            );
+          }
           const transactionId = get().addTransaction(
             {
               type: isCredit ? 'income' : 'expense',
@@ -2720,7 +2876,9 @@ export const useFinanceStore = create<FinanceState>()(
           const acc = get().accounts.find((a) => a.id === patch.payFromAccountId);
           if (acc) {
             paidFrom = { accountId: acc.id, previousAccountAmount: acc.amount };
-            get().editAccountBalance(acc.id, Math.max(0, acc.amount - plan.amountPaise), userId);
+            if (!newerBalanceFor(acc.id, entry.parsed.receivedAt)) {
+              get().editAccountBalance(acc.id, Math.max(0, acc.amount - plan.amountPaise), userId);
+            }
           }
         }
         set((s) => ({

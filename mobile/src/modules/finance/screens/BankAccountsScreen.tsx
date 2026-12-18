@@ -50,6 +50,7 @@ export default function BankAccountsScreen() {
     getWalletTotal,
     editAccountBalance,
     seedWallets,
+    addWallet,
     setWalletAmount,
   } = useFinanceStore();
 
@@ -58,6 +59,8 @@ export default function BankAccountsScreen() {
   const [editValue, setEditValue] = React.useState('');
   const [quickValue, setQuickValue] = React.useState('');
   const [editingWallet, setEditingWallet] = React.useState<any>(null);
+  const [addWalletVisible, setAddWalletVisible] = React.useState(false);
+  const [newWalletName, setNewWalletName] = React.useState('');
 
   React.useEffect(() => {
     seedWallets(user?.id);
@@ -281,6 +284,18 @@ export default function BankAccountsScreen() {
               </PressScale>
             ))
           )}
+          <PressScale
+            onPress={() => {
+              setNewWalletName('');
+              setAddWalletVisible(true);
+            }}
+            scale={0.99}
+            style={[styles.accountRow, (wallets || []).length > 0 && styles.accountDivider]}
+            accessibilityLabel="Add wallet"
+          >
+            <Ionicons name="add-circle-outline" size={24} color={mc.mint} />
+            <Text style={[styles.accountTitle, { flex: 1, marginLeft: 12 }]}>Add wallet</Text>
+          </PressScale>
         </Card>
       </Rise>
 
@@ -359,6 +374,45 @@ export default function BankAccountsScreen() {
               </PressScale>
               <PressScale onPress={handleSave} scale={0.96}>
                 <Text style={styles.modalBtnTextSave}>Save</Text>
+              </PressScale>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Add wallet modal */}
+      <Modal
+        visible={addWalletVisible}
+        transparent
+        animationType="none"
+        onRequestClose={() => setAddWalletVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Add wallet</Text>
+            <View style={styles.inputWrapper}>
+              <TextInput
+                style={styles.textInput}
+                value={newWalletName}
+                onChangeText={setNewWalletName}
+                placeholder="Wallet name"
+                placeholderTextColor={mc.textFaint}
+                autoFocus
+                maxLength={30}
+              />
+            </View>
+            <View style={styles.modalButtons}>
+              <PressScale onPress={() => setAddWalletVisible(false)} scale={0.96}>
+                <Text style={styles.modalBtnTextCancel}>Cancel</Text>
+              </PressScale>
+              <PressScale
+                onPress={() => {
+                  if (newWalletName.trim()) addWallet(newWalletName, user?.id);
+                  setAddWalletVisible(false);
+                }}
+                scale={0.96}
+              >
+                <Text style={styles.modalBtnTextSave}>Add</Text>
               </PressScale>
             </View>
           </View>

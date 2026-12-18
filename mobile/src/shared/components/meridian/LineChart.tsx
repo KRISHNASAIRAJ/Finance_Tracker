@@ -105,8 +105,11 @@ export default function LineChart({
     }).start();
   }, [anim, duration, delay, reduced, path]);
 
-  const min = data.length ? Math.min(...data) : 0;
-  const max = data.length ? Math.max(...data) : 0;
+  // The reference line must always be inside the plotted range, or a target
+  // above (or an entry line below) every value would be drawn off-canvas.
+  const scaleValues = reference !== undefined ? [...data, reference] : data;
+  const min = scaleValues.length ? Math.min(...scaleValues) : 0;
+  const max = scaleValues.length ? Math.max(...scaleValues) : 0;
   const innerH = Math.max(1, height - paddingTop - paddingBottom);
   const refY =
     reference !== undefined

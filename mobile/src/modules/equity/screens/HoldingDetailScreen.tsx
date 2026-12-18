@@ -23,7 +23,8 @@ import {
 } from '../../../shared/components/meridian';
 import { holdingDisplayName, MF_SIP_DAY, useInvestmentsStore } from '../store';
 import { fetchHoldingHistory, type HistoryPoint } from '../marketHistory';
-import { monthlyInvestedFor } from '../monthlyInvested';
+import { monthlyInvestedFor, type MonthlyInvested } from '../monthlyInvested';
+import { useFinanceStore } from '../../finance/store';
 import { InvestmentsStackParamList } from '../../../navigation/RootNavigator';
 
 type NavigationProp = NativeStackNavigationProp<InvestmentsStackParamList, 'HoldingDetail'>;
@@ -81,24 +82,86 @@ export default function HoldingDetailScreen() {
 
   // Real purchase lots for this instrument, month by month (empty when no
   // confident match exists — never someone else's purchases).
-  const monthly = useMemo(
-    () => (holding ? monthlyInvestedFor(holding) : []),
+  const monthly = useMemo<MonthlyInvested[]>(() => {
+    if (!holding) return [];
+    const real = monthlyInvestedFor(holding);
+    const sip = holding.sipAmount ?? 0;
+    // A SIP keeps adding every month: extend the matched lots to this month
+    // so the staircase never freezes at the last exported month.
+    if (sip > 0 && real.length > 0) {
+      const [ly, lm] = real[real.length - 1].month.split('-').map(Number);
+      let d = new Date(ly, (lm || 1) - 1, 1);
+      const now = new Date();
+      const out = [...real];
+      while (true) {
+        d = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+        if (d > now) break;
+        out.push({
+          month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
+          amount: sip,
+        });
+      }
+      return out;
+    }
+    // A SIP fund with no (or a single month of) lot history would draw a flat
+    // chart. Every month since the first SIP added the same amount, so the
+    // staircase is rebuilt from the SIP and the total invested.
+    if (real.length >= 2) return real;
+    if (sip <= 0) return real;
+    const total = holding.quantity * holding.avgPrice;
+    const months = Math.max(1, Math.round(total / sip));
+    const now = new Date();
+    const out: MonthlyInvested[] = [];
+    for (let i = months - 1; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      out.push({
+        month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
+        amount: sip,
+      });
+    }
+    return out;
     // Identity of the holding, not the object reference.
-    [holding?.name, holding?.symbol]
-  );
-  const lastMonths = useMemo(() => monthly.slice(-12), [monthly]);
+  }, [holding?.name, holding?.symbol, holding?.sipAmount, holding?.quantity, holding?.avgPrice]);
   // The invested value only grows: chart the running total, so a constant SIP
-  // draws a rising staircase instead of twelve equal flat bars.
+  // draws a rising staircase instead of twelve equal flat bars. The running
+  // total is computed over EVERY month first — slicing to 12 and then summing
+  // restarted the total at zero, which flattened the graph.
   const cumulativeMonths = useMemo(() => {
     let run = 0;
-    return lastMonths.map((m) => {
+    return monthly.map((m) => {
       run += m.amount;
       return { month: m.month, amount: run };
     });
-  }, [lastMonths]);
-  const monthlyMax = useMemo(
-    () => Math.max(1, ...cumulativeMonths.map((m) => m.amount)),
-    [cumulativeMonths],
+  }, [monthly]);
+  const lastMonths = useMemo(() => cumulativeMonths.slice(-12), [cumulativeMonths]);
+  const monthlySeries = useMemo(() => lastMonths.map((m) => m.amount), [lastMonths]);
+
+  // Entry date: the earliest transaction linked to this holding, so the P&L
+  // chart starts where the position actually started.
+  const entryAt = useMemo(() => {
+    if (!holding) return null;
+    const linked = useFinanceStore
+      .getState()
+      .transactions.filter((t) => (t as { linkedHoldingId?: string }).linkedHoldingId === holding.id)
+      .map((t) => new Date(t.date).getTime())
+      .filter((t) => Number.isFinite(t));
+    return linked.length ? Math.min(...linked) : null;
+  }, [holding?.id]);
+
+  // P&L since entry: (NAV/price − avg cost) × units, with the entry (zero)
+  // as a dashed line. A closed position disappears here and lives in the
+  // realized P&L instead.
+  const pnlSinceEntry = useMemo(() => {
+    if (!holding) return [] as HistoryPoint[];
+    return visiblePoints.filter(
+      (p) => entryAt === null || new Date(p.date).getTime() >= entryAt,
+    );
+  }, [visiblePoints, entryAt, holding?.id]);
+  const pnlSeries = useMemo(
+    () => (holding
+      ? pnlSinceEntry.map((p) => (p.value - holding.avgPrice) * holding.quantity)
+      : []),
+    [pnlSinceEntry, holding?.avgPrice, holding?.quantity],
   );
 
   if (!holding) {
@@ -127,6 +190,13 @@ export default function HoldingDetailScreen() {
       year: 'numeric',
     });
   };
+
+  const formatStamp = (ms: number) =>
+    new Date(ms).toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
 
   const canEdit = holding.source !== 'kite_sync';
 
@@ -192,6 +262,34 @@ export default function HoldingDetailScreen() {
                 setSelected(null);
               }}
             />
+
+            {/* P&L since the position started, entry as the dashed zero line */}
+            <View style={styles.pnlHead}>
+              <Label>P&L</Label>
+              <Text style={styles.sourceText}>
+                {entryAt !== null ? `since ${formatStamp(entryAt)}` : 'all time'}
+              </Text>
+            </View>
+            {pnlSeries.length > 1 ? (
+              <>
+                <LineChart
+                  data={pnlSeries}
+                  width={280}
+                  height={90}
+                  color={pnlSeries[pnlSeries.length - 1] >= 0 ? mc.mint : mc.redSoft}
+                  reference={0}
+                  referenceColor={mc.textFaint}
+                  endDot
+                  style={styles.chart}
+                />
+                <Text style={styles.scrubLabel}>
+                  {pnlSeries[pnlSeries.length - 1] >= 0 ? '+' : '−'}
+                  {formatCurrency(Math.abs(pnlSeries[pnlSeries.length - 1]))} now
+                </Text>
+              </>
+            ) : (
+              <Text style={styles.empty}>Not enough history since entry yet.</Text>
+            )}
           </>
         ) : (
           <Text style={styles.empty}>
@@ -202,35 +300,33 @@ export default function HoldingDetailScreen() {
         )}
       </Card>
 
-      {/* Monthly invested — real purchase lots, last 12 months */}
+      {/* Monthly invested — real purchase lots, last 12 months, cumulative */}
       {lastMonths.length > 0 ? (
         <Card>
           <View style={styles.rowBetween}>
             <Label>MONTHLY INVESTED</Label>
             <Text style={styles.sourceText}>last 12 months</Text>
           </View>
-          <View style={styles.barsRow}>
-            {cumulativeMonths.map((m) => (
-              <View key={m.month} style={styles.barCol}>
-                <View
-                  style={[
-                    styles.bar,
-                    {
-                      height: Math.max(3, Math.round((m.amount / monthlyMax) * 64)),
-                      backgroundColor:
-                        m === cumulativeMonths[cumulativeMonths.length - 1] ? mc.red : mc.textFaint,
-                    },
-                  ]}
-                />
+          {lastMonths.length > 1 ? (
+            <>
+              <LineChart
+                data={monthlySeries}
+                width={280}
+                height={90}
+                color={mc.mint}
+                area
+                endDot
+                style={styles.chart}
+              />
+              <View style={styles.barsLabels}>
+                <Text style={styles.barsLabel}>{lastMonths[0].month}</Text>
+                <Text style={styles.barsLabel}>{formatCurrency(monthlySeries[monthlySeries.length - 1])}</Text>
+                <Text style={styles.barsLabel}>{lastMonths[lastMonths.length - 1].month}</Text>
               </View>
-            ))}
-          </View>
-          <View style={styles.barsLabels}>
-            <Text style={styles.barsLabel}>{cumulativeMonths[0].month}</Text>
-            <Text style={styles.barsLabel}>
-              {cumulativeMonths[cumulativeMonths.length - 1].month}
-            </Text>
-          </View>
+            </>
+          ) : (
+            <Text style={styles.empty}>Only one month of purchases so far.</Text>
+          )}
         </Card>
       ) : null}
 
@@ -344,6 +440,12 @@ const styles = StyleSheet.create({
     gap: 4,
     height: 64,
     marginTop: 14,
+  },
+  pnlHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 18,
   },
   barCol: {
     flex: 1,

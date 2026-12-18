@@ -47,6 +47,8 @@ export default function SwipeActions({
   const tx = useRef(new Animated.Value(0)).current;
   const startRef = useRef(0);
   const [open, setOpen] = useState(false);
+  /** A drag in progress: the action layer must be visible while swiping. */
+  const [dragging, setDragging] = useState(false);
   const openRef = useRef(false);
 
   const settle = (next: boolean) => {
@@ -66,6 +68,7 @@ export default function SwipeActions({
         onMoveShouldSetPanResponder: (_e, g) =>
           Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.4,
         onPanResponderGrant: () => {
+          setDragging(true);
           startRef.current = openRef.current ? -max : 0;
           tx.stopAnimation();
         },
@@ -74,9 +77,13 @@ export default function SwipeActions({
         },
         onPanResponderRelease: (_e, g) => {
           const position = startRef.current + g.dx;
+          setDragging(false);
           settle(position < -max / 2 || g.vx < -0.4);
         },
-        onPanResponderTerminate: () => settle(openRef.current),
+        onPanResponderTerminate: () => {
+          setDragging(false);
+          settle(openRef.current);
+        },
       }),
     // settle only reads refs/state setters; max is the real dependency.
     [max],
@@ -84,7 +91,7 @@ export default function SwipeActions({
 
   return (
     <View style={[styles.wrap, style]}>
-      <View style={[styles.actions, { width: max }]}>
+      <View style={[styles.actions, { width: max }, !open && !dragging && styles.actionsHidden]}>
         {actions.map((a) => (
           <Pressable
             key={a.key}
@@ -126,6 +133,11 @@ const styles = StyleSheet.create({
     bottom: 0,
     right: 0,
     flexDirection: 'row',
+  },
+  // Closed and not being dragged: the delete panel is not painted at all, so
+  // it can never show through or peek out under a row.
+  actionsHidden: {
+    opacity: 0,
   },
   action: {
     alignItems: 'center',
