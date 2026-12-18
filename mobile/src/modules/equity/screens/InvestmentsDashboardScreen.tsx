@@ -149,7 +149,6 @@ export default function InvestmentsDashboardScreen() {
       alive = false;
     };
     // previewKey is the stable identity of the three rows.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [previewKey]);
 
   const formatCurrency = (paise: number) => {

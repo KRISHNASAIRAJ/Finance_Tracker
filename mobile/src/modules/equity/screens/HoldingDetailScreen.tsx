@@ -90,16 +90,16 @@ export default function HoldingDetailScreen() {
     // so the staircase never freezes at the last exported month.
     if (sip > 0 && real.length > 0) {
       const [ly, lm] = real[real.length - 1].month.split('-').map(Number);
-      let d = new Date(ly, (lm || 1) - 1, 1);
+      const d = new Date(ly, (lm || 1) - 1, 1);
       const now = new Date();
       const out = [...real];
-      while (true) {
-        d = new Date(d.getFullYear(), d.getMonth() + 1, 1);
-        if (d > now) break;
+      let next = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+      while (next <= now) {
         out.push({
-          month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
+          month: `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`,
           amount: sip,
         });
+        next = new Date(next.getFullYear(), next.getMonth() + 1, 1);
       }
       return out;
     }
