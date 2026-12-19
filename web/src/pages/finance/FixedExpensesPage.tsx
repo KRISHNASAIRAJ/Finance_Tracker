@@ -120,7 +120,9 @@ export function FixedExpensesPage() {
   }
 
   const currentMonth = istMonthKey()
-  const monthlyTotal = (items ?? []).reduce((s, e) => s + e.amount, 0)
+  const isUpcoming = (e: { starts_on?: string | null }) =>
+    !!e.starts_on && e.starts_on.slice(0, 7) > currentMonth
+  const monthlyTotal = (items ?? []).filter((e) => !isUpcoming(e)).reduce((s, e) => s + e.amount, 0)
 
   return (
     <div className="fade-up space-y-5">
@@ -145,7 +147,8 @@ export function FixedExpensesPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {(items ?? []).map((e) => {
             const Icon = getCategoryIcon(e.category)
-            const paid = e.last_paid_month === currentMonth
+            const upcoming = isUpcoming(e)
+            const paid = !upcoming && e.last_paid_month === currentMonth
             return (
               <Card key={e.id} className="p-5 group">
                 <div className="flex items-start justify-between">
@@ -158,16 +161,16 @@ export function FixedExpensesPage() {
                       </p>
                     </div>
                   </div>
-                  <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                    {!paid && (
-                      <button onClick={() => handleMarkPaid(e.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-[#59D6C7]" title="Mark paid">
+                  <div className="flex gap-1 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                    {!paid && !upcoming && (
+                      <button onClick={() => handleMarkPaid(e.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-mint" title="Mark paid">
                         <CheckCircle2 className="h-3.5 w-3.5" />
                       </button>
                     )}
                     <button onClick={() => openEdit(e.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-white">
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
-                    <button onClick={() => setDeleting(e.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-[#FF887D]">
+                    <button onClick={() => setDeleting(e.id)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-red-soft">
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
@@ -175,8 +178,12 @@ export function FixedExpensesPage() {
                 <div className="mt-3 flex items-end justify-between">
                   <p className="text-xl font-bold text-white tnum">{paiseToRupees(e.amount)}</p>
                   <p className="text-[11px] text-white/40">
-                    {paid ? (
-                      <span className="flex items-center gap-1 text-[#59D6C7]">
+                    {upcoming ? (
+                      <span className="flex items-center gap-1 text-amber">
+                        Starts {new Date(e.starts_on as string).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      </span>
+                    ) : paid ? (
+                      <span className="flex items-center gap-1 text-mint">
                         <CheckCircle2 className="h-3 w-3" /> Paid this month
                       </span>
                     ) : (

@@ -1,7 +1,8 @@
-﻿/**
+/**
  * CombinedReportScreen — Cross-module report of net worth, allocation, and spend summaries.
  */
 
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React from 'react';
 import {
   StyleSheet,
@@ -10,8 +11,6 @@ import {
   SafeAreaView,
   ScrollView,
   TouchableOpacity,
-  Platform,
-  StatusBar,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,6 +20,7 @@ import { spacing, rounded } from '../../../shared/theme/spacing';
 import { useFinanceStore, getMinBalanceForAccount } from '../../finance/store';
 import { useGarageStore } from '../../garage/store';
 import { useInvestmentsStore } from '../../equity/store';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 export default function CombinedReportScreen() {
   const navigation = useNavigation();
@@ -52,7 +52,11 @@ export default function CombinedReportScreen() {
   const position =
     totalLent + totalExpectedIncome - totalBorrowed - cardOutstanding - unpaidFixed + effectiveBalance;
 
-  const netWorth = position + portfolioValue;
+  // Net worth = liquid position + investments + FDs − active loans
+  const equityStore = useInvestmentsStore.getState();
+  const equityLoans = equityStore.loans.reduce((sum, l) => sum + (l.amount || 0), 0);
+  const totalFDs = equityStore.fds.reduce((sum, f) => sum + (f.amount || 0), 0);
+  const netWorth = position + portfolioValue + totalFDs - equityLoans;
 
   // ---- Monthly spend ----
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -91,13 +95,11 @@ export default function CombinedReportScreen() {
     .slice(0, 5);
 
   // ---- Asset allocation ----
-  const bankPct = totalBankBalance > 0 && netWorth > 0 ? (totalBankBalance / (totalBankBalance + portfolioValue)) * 100 : 0;
-  const equityPct = portfolioValue > 0 && netWorth > 0 ? (portfolioValue / (totalBankBalance + portfolioValue)) * 100 : 0;
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.backBtn} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
         <Text style={styles.appBarTitle}>Combined Report</Text>
@@ -216,7 +218,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   appBar: {
     flexDirection: 'row',
@@ -254,21 +256,21 @@ const styles = StyleSheet.create({
   },
   sectionTitle: { fontSize: 11, fontWeight: '600', color: colors.onSurfaceVariant, letterSpacing: 0.8 },
   allocationRow: { gap: 8 },
-  allocBar: { flexDirection: 'row', height: 12, borderRadius: 6, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.08)' },
+  allocBar: { flexDirection: 'row', height: 12, borderRadius: 6, overflow: 'hidden', backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.08)' : 'rgba(255,255,255,0.08)') },
   allocFill: { height: '100%' },
   allocLegends: { flexDirection: 'row', gap: 16 },
   allocLegend: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   allocDot: { width: 8, height: 8, borderRadius: 4 },
   allocText: { fontSize: 12, fontWeight: '500', color: colors.onSurfaceVariant },
   monthRow: { flexDirection: 'row', gap: 16 },
-  monthStat: { flex: 1, backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: rounded.DEFAULT, padding: 12, gap: 4 },
+  monthStat: { flex: 1, backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.03)' : 'rgba(255,255,255,0.03)'), borderRadius: rounded.DEFAULT, padding: 12, gap: 4 },
   monthStatLabel: { fontSize: 11, color: colors.onSurfaceVariant, fontWeight: '500' },
   monthStatValue: { fontSize: 18, fontWeight: '700', color: colors.onSurface, marginTop: 2 },
   subLabel: { fontSize: 10, fontWeight: '600', color: colors.onSurfaceVariant, letterSpacing: 0.6, marginTop: 4 },
   catSection: { gap: 8 },
   catRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   catName: { fontSize: 12, fontWeight: '500', color: colors.onSurfaceVariant, width: 100 },
-  catBarTrack: { flex: 1, height: 6, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 3, overflow: 'hidden' },
+  catBarTrack: { flex: 1, height: 6, backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.08)' : 'rgba(255,255,255,0.08)'), borderRadius: 3, overflow: 'hidden' },
   catBarFill: { height: '100%', borderRadius: 3 },
   catAmt: { fontSize: 12, fontWeight: '600', color: colors.onSurface, width: 80, textAlign: 'right' },
   posRow: {
@@ -279,5 +281,5 @@ const styles = StyleSheet.create({
   },
   posLabel: { fontSize: 13, fontWeight: '500', color: colors.onSurfaceVariant },
   posValue: { fontSize: 14, fontWeight: '600' },
-  divider: { height: 1, backgroundColor: 'rgba(255,255,255,0.08)', marginVertical: 4 },
+  divider: { height: 1, backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.08)' : 'rgba(255,255,255,0.08)'), marginVertical: 4 },
 });

@@ -1,6 +1,6 @@
 # Meridian — Personal Life Tracker
 
-Meridian is a personal-use mobile app (Android-first) that unifies daily life tracking across seven modules. Built with React Native (Expo) and Supabase, featuring offline-first sync, AI-powered insights, and Android home screen widgets.
+Meridian is a personal-use app (Android-first mobile + web mirror) that unifies daily life tracking across eight modules. Built with React Native (Expo) and Supabase, featuring offline-first sync, AI-powered insights, and Android home screen widgets.
 
 ## Modules
 
@@ -10,7 +10,7 @@ Meridian is a personal-use mobile app (Android-first) that unifies daily life tr
 | **Garage** | Fuel fills, mileage tracking, service/maintenance spend, multi-vehicle support |
 | **Tasks** | Tasks with subtasks, recurrence, auto-create from recurrence, local notifications |
 | **Wealth (Equity/MF)** | Holdings, Kite Connect sync, segmented allocation donut, AI portfolio recommendations, daily 8:30 PM IST portfolio snapshots via pg_cron, live price refresh (Yahoo Finance + AMFI) with today's P&L |
-| **Personal** | Goals, notes, recipes, diet plans with onboarding flow, diet notifications |
+| **Personal** | Goals, notes, recipes, diet plans, diet notifications |
 | **Career** | Career ups & downs with area chart visualization, event timeline |
 | **Meals** | Daily meal logging with macro progress bars, Groq AI meal suggestions via chat |
 
@@ -49,13 +49,16 @@ Four 2×2 home screen widgets for one-tap access:
 ```
 meridian/
 ├── AGENTS.md              ← AI agent governance (read first)
-├── PRD.md                 ← Product requirements
-├── ARCHITECTURE.md        ← System design & data models
-├── DESIGN.md              ← UI design system & screen specs
-├── SAFETY.md              ← AI safety & data privacy
-├── BOUNDARIES.md          ← Hard constraints
+├── CLAUDE.md              ← Claude Code session instructions
+├── COMMIT_RULES.md        ← Commit/branch conventions
 ├── ADR/                   ← Architecture Decision Records
-├── docs/                  ← API contracts, DB schema, notification flows
+├── docs/                  ← Product & architecture reference docs
+│   ├── PRD.md             ← Product requirements
+│   ├── ARCHITECTURE.md    ← System design & data models
+│   ├── DESIGN.md          ← UI design system & screen specs
+│   ├── SAFETY.md          ← AI safety & data privacy
+│   ├── BOUNDARIES.md      ← Hard constraints
+│   └── PLAN.md            ← Feature implementation plan (v4 log)
 ├── mobile/                ← React Native app
 │   ├── src/
 │   │   ├── modules/       ← Feature modules (finance, garage, equity, tasks, personal, career, meals, diary)
@@ -66,7 +69,7 @@ meridian/
 ├── web/                   ← Web app (Vite + React + TS + Tailwind + TanStack Query + Recharts)
 └── supabase/
     ├── config.toml         ← Supabase project config
-    ├── migrations/        ← SQL migration files (29 migrations)
+    ├── migrations/        ← SQL migration files (36 migrations)
     └── functions/         ← Deno Edge Functions
 ```
 
@@ -75,7 +78,7 @@ meridian/
 ### Prerequisites
 
 - Node.js 18+
-- Expo CLI (`npm install -g expo-cli`)
+- Expo CLI (`npx expo` — no global install needed)
 - Supabase CLI (optional, for edge function development)
 
 ### Install & Run
@@ -125,7 +128,7 @@ Copy `.env.example` to `mobile/.env` and configure:
 |---|---|
 | `EXPO_PUBLIC_SUPABASE_URL` | Supabase project URL |
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | Supabase anonymous (publishable) key |
-| `EXPO_PUBLIC_KITE_API_KEY` | Kite Connect API key (for equity sync) |
+| `EXPO_PUBLIC_KITE_CLIENT_ID` | Kite Connect API key (for equity sync) |
 
 ## Data Sync Architecture
 
@@ -161,13 +164,13 @@ Wealth holdings get live prices automatically:
 
 | Area | Document |
 |---|---|
-| Full product spec | `PRD.md` |
-| System design | `ARCHITECTURE.md` |
+| Full product spec | `docs/PRD.md` |
+| System design | `docs/ARCHITECTURE.md` |
 | DB schema | `docs/db-schema.md` |
-| UI design system | `DESIGN.md` |
+| UI design system | `docs/DESIGN.md` |
 | API contracts | `docs/api-contracts.md` |
 | Notification flows | `docs/notification-flows.md` |
-| AI safety rules | `SAFETY.md` |
+| AI safety rules | `docs/SAFETY.md` |
 
 ## Roadmap
 

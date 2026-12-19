@@ -2,7 +2,7 @@
  * MonthPickerModal — modal list picker for selecting a month (used by reports).
  */
 import React from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, Modal, FlatList } from 'react-native';
+import { StyleSheet, Text,  TouchableOpacity, Modal, FlatList } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../../shared/theme/colors';
 import { spacing, rounded } from '../../../shared/theme/spacing';
@@ -32,7 +32,7 @@ export default function MonthPickerModal({ visible, selected, maxMonth, onSelect
     d.getFullYear() === selected.getFullYear() && d.getMonth() === selected.getMonth();
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
       <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={onClose}>
         <TouchableOpacity style={styles.card} activeOpacity={1} onPress={() => {}}>
           <Text style={styles.title}>Select Month</Text>

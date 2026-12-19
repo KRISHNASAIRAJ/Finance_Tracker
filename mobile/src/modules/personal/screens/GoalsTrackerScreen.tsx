@@ -2,6 +2,7 @@
  * GoalsTrackerScreen — 2026 personal goals list with add, toggle, and delete.
  */
 
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useState } from 'react';
 import {
   StyleSheet,
@@ -12,7 +13,6 @@ import {
   TextInput,
   TouchableOpacity,
   Platform,
-  StatusBar,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -22,11 +22,14 @@ import { spacing, rounded } from '../../../shared/theme/spacing';
 import { usePersonalStore } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { queueGoalSync } from '../hooks/usePersonalSync';
+import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 export default function GoalsTrackerScreen() {
   const navigation = useNavigation();
   const { goals, toggleGoal, addGoal, deleteGoal } = usePersonalStore();
   const { user } = useAuth();
+  const { scrollRef, onScroll, scrollEventThrottle } = useKeyboardScrollIntoView();
   const [goalInput, setGoalInput] = useState('');
 
   const handleAddGoal = () => {
@@ -42,14 +45,21 @@ export default function GoalsTrackerScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
         <Text style={styles.logoText}>2026 Goals</Text>
         <View style={{ width: 40 }} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        ref={scrollRef}
+        onScroll={onScroll}
+        scrollEventThrottle={scrollEventThrottle}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
         {/* Progress Card */}
         <View style={styles.progressCard}>
           <View style={styles.rowBetween}>
@@ -74,7 +84,7 @@ export default function GoalsTrackerScreen() {
             onChangeText={setGoalInput}
             onSubmitEditing={handleAddGoal}
           />
-          <TouchableOpacity style={styles.addButton} onPress={handleAddGoal}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Add goal" style={styles.addButton} onPress={handleAddGoal}>
               <Ionicons name="add" size={24} color={colors.onSurface} />
           </TouchableOpacity>
         </View>
@@ -99,7 +109,7 @@ export default function GoalsTrackerScreen() {
                   {g.name}
                 </Text>
               </TouchableOpacity>
-              <TouchableOpacity
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Delete goal"
                 style={styles.deleteButton}
                 onPress={() => {
                   const doDelete = () => { deleteGoal(g.id); if (user) queueGoalSync(user.id, 'delete', g); };
@@ -129,7 +139,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   appBar: {
     flexDirection: 'row',
@@ -174,7 +184,7 @@ const styles = StyleSheet.create({
   },
   progressBarBg: {
     height: 8,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.05)' : 'rgba(255,255,255,0.05)'),
     borderRadius: rounded.full,
     overflow: 'hidden',
   },

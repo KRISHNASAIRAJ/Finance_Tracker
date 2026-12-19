@@ -2,6 +2,7 @@
  * PortfolioHistoryScreen — daily portfolio snapshot timeline with line chart
  * and delete-snapshot capability.
  */
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useState } from 'react';
 import {
   StyleSheet,
@@ -10,11 +11,10 @@ import {
   SafeAreaView,
   ScrollView,
   TouchableOpacity,
-  Platform,
-  StatusBar,
   Alert,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Path, Defs, LinearGradient, Stop, Line, Circle } from 'react-native-svg';
 
@@ -23,15 +23,17 @@ import { spacing, rounded } from '../../../shared/theme/spacing';
 import { useInvestmentsStore } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import { deleteCloudSnapshot } from '../hooks/useEquitySync';
+import { BACKFILL_DAILY } from '../data/portfolioHistoryBackfill';
+import { InvestmentsStackParamList } from '../../../navigation/RootNavigator';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 const formatCurrency = (paise: number) =>
   `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 
 export default function PortfolioHistoryScreen() {
-  const navigation = useNavigation();
+  const navigation = useNavigation<NativeStackNavigationProp<InvestmentsStackParamList, 'PortfolioHistory'>>();
   const { snapshots, deleteSnapshot } = useInvestmentsStore();
   const { user } = useAuth();
-  const [showAllDates, setShowAllDates] = useState(false);
 
   const handleDeleteSnapshot = (date: string) => {
     Alert.alert(
@@ -59,7 +61,7 @@ export default function PortfolioHistoryScreen() {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.appBar}>
-          <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconButton} onPress={() => navigation.goBack()}>
             <Ionicons name="arrow-back" size={24} color={colors.primary} />
           </TouchableOpacity>
           <Text style={styles.logoText}>Portfolio History</Text>
@@ -101,6 +103,15 @@ export default function PortfolioHistoryScreen() {
     return { x, y, label: s.date };
   });
 
+  // The chart runs chronologically (oldest → newest), but the date list
+  // shows the newest first — same order as the "View All" (SnapshotDates)
+  // screen. `index` keeps the chart-point index so tapping a row still
+  // highlights the right point on the chart.
+  const dateRows = points
+    .map((point, index) => ({ point, index }))
+    .reverse()
+    .slice(0, 5);
+
   let pathD = '';
   let fillD = '';
   if (points.length > 1) {
@@ -115,19 +126,64 @@ export default function PortfolioHistoryScreen() {
 
   const [selectedIndex, setSelectedIndex] = useState(points.length - 1);
 
+  // ---- Daily P&L from the first trade to today ----
+  // The merged history (backfill + live snapshots) makes the day-over-day
+  // change real for the whole span, not just since the snapshot cron started.
+  const mergedDays = React.useMemo(() => {
+    const live = snapshots.map((s) => ({ date: String(s.date).slice(0, 10), value: s.totalValue }));
+    const firstLive = live.reduce((min, s) => (s.date < min ? s.date : min), '9999-12-31');
+    const backfill = BACKFILL_DAILY.filter(([d]) => d < firstLive).map(([d, v]) => ({ date: d, value: v }));
+    return [...backfill, ...live].sort((a, b) => a.date.localeCompare(b.date));
+  }, [snapshots]);
+
+  const pnlSeries = React.useMemo(
+    () =>
+      mergedDays.slice(1).map((d, i) => ({
+        date: d.date,
+        value: d.value - mergedDays[i].value,
+      })),
+    [mergedDays],
+  );
+
+  const pnlChart = React.useMemo(() => {
+    if (pnlSeries.length < 2) return null;
+    // ~240 sampled points keep the SVG light on a 1,000+ day series.
+    const stride = Math.max(1, Math.ceil(pnlSeries.length / 240));
+    const sample = pnlSeries.filter((_, i) => i % stride === 0 || i === pnlSeries.length - 1);
+    const padX = 16;
+    const padY = 18;
+    const vals = sample.map((p) => p.value);
+    const maxV = Math.max(...vals, 1);
+    const minV = Math.min(...vals, -1);
+    const range = maxV - minV || 1;
+    const x = (i: number) => padX + (i / (sample.length - 1)) * (CHART_W - 2 * padX);
+    const y = (v: number) => padY + (CHART_H - 2 * padY) * (1 - (v - minV) / range);
+    const path = vals.map((v, i) => `${i === 0 ? 'M' : 'L'} ${x(i)} ${y(v)}`).join(' ');
+    return { path, zeroY: y(0), maxV, minV };
+  }, [pnlSeries]);
+
+  const bestDay = pnlSeries.reduce(
+    (best, p) => (p.value > best.value ? p : best),
+    pnlSeries[0] ?? { date: '', value: 0 },
+  );
+  const worstDay = pnlSeries.reduce(
+    (worst, p) => (p.value < worst.value ? p : worst),
+    pnlSeries[0] ?? { date: '', value: 0 },
+  );
+
   const ALLOC_COLORS: Record<string, string> = {
-    Equity: '#9BA5FF',
-    'Mutual Funds': 'rgba(255,255,255,0.7)',
-    Gold: '#E2A45C',
-    Realty: '#59D6C7',
-    ETF: '#FF887D',
-    Other: 'rgba(255,255,255,0.7)',
+    Equity: (IS_LIGHT ? '#FF4B1F' : '#9BA5FF'),
+    'Mutual Funds': (IS_LIGHT ? 'rgba(20,19,16,0.7)' : 'rgba(255,255,255,0.7)'),
+    Gold: (IS_LIGHT ? '#B97A26' : '#E2A45C'),
+    Realty: (IS_LIGHT ? '#0E9384' : '#59D6C7'),
+    ETF: (IS_LIGHT ? '#D63A4E' : '#FF887D'),
+    Other: (IS_LIGHT ? 'rgba(20,19,16,0.7)' : 'rgba(255,255,255,0.7)'),
   };
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
         <Text style={styles.logoText}>Portfolio History</Text>
@@ -173,32 +229,55 @@ export default function PortfolioHistoryScreen() {
           </View>
         )}
 
-        {/* Date Points */}
+        {/* Daily P&L since the first trade */}
+        {pnlChart && pnlSeries.length > 1 ? (
+          <View style={styles.chartCard}>
+            <Text style={styles.chartTitle}>DAILY P&L · SINCE FIRST TRADE</Text>
+            <Svg width="100%" height={CHART_H} viewBox={`0 0 ${CHART_W} ${CHART_H}`}>
+              <Line
+                x1="0"
+                y1={pnlChart.zeroY}
+                x2={CHART_W}
+                y2={pnlChart.zeroY}
+                stroke={colors.border}
+                strokeWidth="1"
+              />
+              <Path d={pnlChart.path} stroke={colors.stable} strokeWidth="1.6" fill="none" />
+            </Svg>
+            <View style={styles.pnlLegend}>
+              <Text style={[styles.pnlLegendText, { color: colors.success }]}>
+                Best +{formatCurrency(bestDay.value)} · {bestDay.date}
+              </Text>
+              <Text style={[styles.pnlLegendText, { color: colors.error }]}>
+                Worst −{formatCurrency(Math.abs(worstDay.value))} · {worstDay.date}
+              </Text>
+            </View>
+          </View>
+        ) : null}
+
+        {/* Date Points — newest first, same order as the "View All" screen */}
         <View style={styles.chartCard}>
           <Text style={styles.chartTitle}>SNAPSHOT DATES</Text>
-          {points.slice(0, showAllDates ? points.length : Math.min(5, points.length)).map((p, idx) => (
+          {dateRows.map(({ point, index }) => (
             <TouchableOpacity
-              key={p.label}
-              style={[styles.pointRow, selectedIndex === idx && styles.pointRowActive]}
-              onPress={() => setSelectedIndex(idx)}
-              onLongPress={() => handleDeleteSnapshot(p.label)}
+              key={point.label}
+              style={[styles.pointRow, selectedIndex === index && styles.pointRowActive]}
+              onPress={() => setSelectedIndex(index)}
+              onLongPress={() => handleDeleteSnapshot(point.label)}
             >
               <Text style={styles.pointDate}>
-                {new Date(p.label).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                {new Date(point.label).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
               </Text>
-              <Text style={styles.pointValue}>{formatCurrency(chartData[idx].totalValue)}</Text>
+              <Text style={styles.pointValue}>{formatCurrency(chartData[index].totalValue)}</Text>
             </TouchableOpacity>
           ))}
-          {points.length > 5 && !showAllDates && (
-            <TouchableOpacity style={styles.viewMoreBtn} onPress={() => setShowAllDates(true)}>
+          {points.length > 5 && (
+            <TouchableOpacity
+              style={styles.viewMoreBtn}
+              onPress={() => navigation.navigate('SnapshotDates')}
+            >
               <Text style={styles.viewMoreText}>View All ({points.length} dates)</Text>
-              <Ionicons name="chevron-down" size={14} color={colors.primary} />
-            </TouchableOpacity>
-          )}
-          {showAllDates && points.length > 5 && (
-            <TouchableOpacity style={styles.viewMoreBtn} onPress={() => setShowAllDates(false)}>
-              <Text style={styles.viewMoreText}>Show Less</Text>
-              <Ionicons name="chevron-up" size={14} color={colors.primary} />
+              <Ionicons name="chevron-forward" size={14} color={colors.primary} />
             </TouchableOpacity>
           )}
         </View>
@@ -233,7 +312,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   appBar: {
     flexDirection: 'row',
@@ -242,7 +321,7 @@ const styles = StyleSheet.create({
     height: 64,
     paddingHorizontal: spacing.containerPadding,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.04)',
+    borderBottomColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(255,255,255,0.04)'),
   },
   logoText: {
     fontSize: 18,
@@ -277,7 +356,7 @@ const styles = StyleSheet.create({
   },
   heroCard: {
     backgroundColor: colors.surface,
-    borderColor: 'rgba(155,165,255,0.08)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.09)' : 'rgba(155,165,255,0.08)'),
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: rounded.xl,
     padding: spacing.cardPadding,
@@ -310,7 +389,7 @@ const styles = StyleSheet.create({
   },
   chartCard: {
     backgroundColor: colors.surface,
-    borderColor: 'rgba(155,165,255,0.08)',
+    borderColor: (IS_LIGHT ? 'rgba(20,19,16,0.09)' : 'rgba(155,165,255,0.08)'),
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: rounded.xl,
     padding: spacing.cardPadding,
@@ -329,10 +408,10 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 4,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.04)',
+    borderBottomColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(255,255,255,0.04)'),
   },
   pointRowActive: {
-    backgroundColor: 'rgba(155,165,255,0.08)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.09)' : 'rgba(155,165,255,0.08)'),
     borderRadius: rounded.DEFAULT,
   },
   pointDate: {
@@ -358,7 +437,7 @@ const styles = StyleSheet.create({
   allocBarTrack: {
     flex: 1,
     height: 6,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: (IS_LIGHT ? 'rgba(20,19,16,0.04)' : 'rgba(255,255,255,0.04)'),
     borderRadius: 3,
     overflow: 'hidden',
   },
@@ -386,5 +465,15 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: colors.primary,
+  },
+  pnlLegend: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginTop: 8,
+  },
+  pnlLegendText: {
+    fontSize: 11,
+    color: colors.onSurfaceVariant,
   },
 });

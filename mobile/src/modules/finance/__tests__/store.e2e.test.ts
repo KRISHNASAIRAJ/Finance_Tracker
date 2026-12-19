@@ -39,6 +39,8 @@ jest.mock('../../../services/syncQueue', () => ({
 
 import { useFinanceStore, seedCardAmcFixes } from '../store';
 
+const firstCardId = () => useFinanceStore.getState().cards[0].id;
+
 const resetState = () => {
   useFinanceStore.setState({
     cards: [],
@@ -88,7 +90,7 @@ describe('Finance E2E — card lifecycle', () => {
       paidAmount: 0,
     });
 
-    const id = useFinanceStore.getState().cards[0].id;
+    const id = firstCardId();
     markCardBillPaid(id, 120000);
 
     const card = useFinanceStore.getState().cards[0];
@@ -115,7 +117,7 @@ describe('Finance E2E — card lifecycle', () => {
       paidAmount: 0,
     });
 
-    const id = useFinanceStore.getState().cards[0].id;
+    const id = firstCardId();
     markCardBillPaid(id, 80000);
 
     const card = useFinanceStore.getState().cards[0];
@@ -212,7 +214,7 @@ describe('Finance E2E — AMC seeding', () => {
     });
     await seedCardAmcFixes();
 
-    const id = useFinanceStore.getState().cards[0].id;
+    const id = firstCardId();
     // User later enters an annual charge of ₹500 → not LTF
     useFinanceStore.getState().editCard(id, { annualCharge: 50000, isLtf: false });
     expect(useFinanceStore.getState().cards[0].annualCharge).toBe(50000);

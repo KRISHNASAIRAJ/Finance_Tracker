@@ -1,0 +1,299 @@
+/**
+ * MealPlannerScreen — plan what to cook for upcoming days (or log what was
+ * cooked). One card per day, four slots (breakfast/lunch/snack/dinner).
+ * Pick from your recipe library or type a custom meal. Long-press a slot to
+ * clear it. "Ask AI" plans tomorrow from your diet profile via ai-meal-suggest.
+ */
+import React, { useMemo, useState } from 'react';
+import {
+  StyleSheet,
+  Text,
+  View,
+  SafeAreaView,
+  ScrollView,
+  TouchableOpacity,
+  Platform,
+  StatusBar,
+  TextInput,
+  ActivityIndicator,
+} from 'react-native';
+import { Modal } from '../../../shared/components/KeyboardModal';
+import { useNavigation } from '@react-navigation/native';
+import { Ionicons } from '@expo/vector-icons';
+
+import { tc } from '../../../shared/theme/tracend';
+import { MealHeader } from '../components/MealUI';
+import Entrance from '../../../shared/components/Entrance';
+import { istDayKey } from '../../habits/habits';
+import {
+  useMealPlannerStore,
+  MealPlanItem,
+  MealSlot,
+  MEAL_SLOTS,
+  plansForDate,
+} from '../plannerStore';
+import { usePersonalStore, Recipe } from '../../personal/store';
+import { useMealStore } from '../store';
+import { useAuth } from '../../../services/AuthProvider';
+import { supabase } from '../../../services/supabaseClient';
+import { MoreStackParamList } from '../../../navigation/RootNavigator';
+import { styles } from './MealPlannerScreen.styles';
+
+type Nav = { navigate: (screen: keyof MoreStackParamList) => void };
+
+function dayKeyOffset(offsetDays: number): string {
+  const d = new Date(Date.now() + offsetDays * 86400000);
+  return istDayKey(d);
+}
+
+function dayLabel(dayKey: string): string {
+  const d = new Date(`${dayKey}T12:00:00Z`);
+  const label = d.toLocaleDateString('en-IN', { weekday: 'long', timeZone: 'UTC' });
+  return label;
+}
+
+function prettyDate(dayKey: string): string {
+  const d = new Date(`${dayKey}T12:00:00Z`);
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
+
+export default function MealPlannerScreen() {
+  const navigation = useNavigation<Nav>();
+  const plans = useMealPlannerStore((s) => s.plans);
+  const setPlan = useMealPlannerStore((s) => s.setPlan);
+  const clearPlan = useMealPlannerStore((s) => s.clearPlan);
+  const toggleDone = useMealPlannerStore((s) => s.toggleDone);
+  const recipes = usePersonalStore((s) => s.recipes);
+  const mealEntries = useMealStore((s) => s.entries);
+  const addEntry = useMealStore((s) => s.addEntry);
+  const { user } = useAuth();
+
+  const todayK = dayKeyOffset(0);
+  // 7 days: yesterday → +5 (plan ahead "for tomorrow")
+  const dayKeys = useMemo(
+    () => Array.from({ length: 7 }, (_, i) => dayKeyOffset(i - 1)),
+    []
+  );
+
+  const [pickerFor, setPickerFor] = useState<{ date: string; slot: MealSlot } | null>(null);
+  const [pickerQuery, setPickerQuery] = useState('');
+  const [customTitle, setCustomTitle] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+
+  const filteredRecipes = useMemo(() => {
+    const q = pickerQuery.trim().toLowerCase();
+    if (!q) return recipes;
+    return recipes.filter((r) => r.title.toLowerCase().includes(q));
+  }, [recipes, pickerQuery]);
+
+  const pickRecipe = (r: Recipe) => {
+    if (!pickerFor) return;
+    setPlan(pickerFor.date, pickerFor.slot, { title: r.title, recipeId: r.id }, user?.id);
+    setPickerFor(null);
+    setPickerQuery('');
+    setCustomTitle('');
+  };
+
+  const pickCustom = () => {
+    if (!pickerFor) return;
+    const title = customTitle.trim();
+    if (!title) return;
+    setPlan(pickerFor.date, pickerFor.slot, { title }, user?.id);
+    setPickerFor(null);
+    setPickerQuery('');
+    setCustomTitle('');
+  };
+
+  /** Log a planned meal as eaten (into the meal logger). */
+  const logEaten = (item: MealPlanItem) => {
+    addEntry(
+      {
+        date: new Date().toISOString(),
+        mealType: item.slot,
+        items: [],
+        notes: `Planned meal: ${item.title}${item.notes ? ` — ${item.notes}` : ''}`,
+      },
+      user?.id
+    );
+    if (!item.done) toggleDone(item.date, item.slot, user?.id);
+  };
+
+  /** Ask the meal AI to plan tomorrow's cooking. */
+  const askAiTomorrow = async () => {
+    if (aiLoading) return;
+    setAiLoading(true);
+    try {
+      const tomorrow = dayKeyOffset(1);
+      const todayContext = mealEntries
+        .filter((e) => e.date.slice(0, 10) === todayK)
+        .map((e) => `${e.mealType}: ${e.items.map((i) => i.name).join(', ') || e.notes}`)
+        .join('\n') || 'nothing logged yet today';
+      const { data, error } = await supabase.functions.invoke('ai-meal-suggest', {
+        body: {
+          query: `Plan tomorrow's cooking (${prettyDate(tomorrow)}). Give me exactly 4 lines, one per slot, in this format:\nBREAKFAST: <meal with kcal/protein>\nLUNCH: <meal with kcal/protein>\nSNACK: <meal with kcal/protein>\nDINNER: <meal with kcal/protein>\nAll home-cookable in my morning 5:30-7:45 AM cooking window.`,
+          todayContext,
+        },
+      });
+      if (error) throw error;
+      const suggestion = (data?.suggestion as string) || '';
+      const lines = suggestion.split('\n').filter((l) => l.trim());
+      for (const line of lines) {
+        const m = line.match(/^\s*(BREAKFAST|LUNCH|SNACK|DINNER)\s*[:-]\s*(.+)$/i);
+        if (!m) continue;
+        const slot = m[1].toUpperCase().toLowerCase() as MealSlot;
+        const title = m[2].replace(/\*\*/g, '').trim();
+        if (MEAL_SLOTS.some((s) => s.key === slot)) {
+          setPlan(tomorrow, slot, { title }, user?.id);
+        }
+      }
+    } catch (e) {
+      /* best-effort — user can still plan manually */
+      __DEV__ && console.warn('[MealPlannerScreen] suppressed error', e);
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <MealHeader title="Meal planner" subtitle="Plan what to cook this week" />
+
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <Entrance index={0}>
+          <TouchableOpacity style={styles.aiCard} onPress={askAiTomorrow} disabled={aiLoading} activeOpacity={0.8}>
+            {aiLoading ? (
+              <ActivityIndicator color={tc.protein} size="small" />
+            ) : (
+              <Ionicons name="sparkles" size={18} color={tc.protein} />
+            )}
+            <View style={{ flex: 1 }}>
+              <Text style={styles.aiTitle}>Plan tomorrow with AI</Text>
+              <Text style={styles.aiSub}>
+                4 meals matched to your diet profile + today's log
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={tc.textMuted} />
+          </TouchableOpacity>
+        </Entrance>
+
+        {dayKeys.map((dk, di) => {
+          const bySlot = plansForDate(plans, dk);
+          const isToday = dk === todayK;
+          const isTomorrow = dk === dayKeyOffset(1);
+          const plannedCount = MEAL_SLOTS.filter((s) => bySlot[s.key]).length;
+          return (
+            <Entrance key={dk} index={di + 1}>
+              <View style={[styles.dayCard, isToday && styles.dayCardToday]}>
+                <View style={styles.dayHeadRow}>
+                  <View>
+                    <Text style={[styles.dayTitle, isToday && styles.dayTitleToday]}>
+                      {dayLabel(dk)}
+                      {isToday && ' · TODAY'}
+                      {isTomorrow && ' · TOMORROW'}
+                    </Text>
+                    <Text style={styles.daySub}>
+                      {prettyDate(dk)} · {plannedCount}/4 planned
+                    </Text>
+                  </View>
+                </View>
+                <View style={styles.slotList}>
+                  {MEAL_SLOTS.map((s) => {
+                    const item = bySlot[s.key];
+                    return (
+                      <TouchableOpacity
+                        key={s.key}
+                        style={styles.slotRow}
+                        onPress={() => setPickerFor({ date: dk, slot: s.key })}
+                        onLongPress={() => item && clearPlan(dk, s.key, user?.id)}
+                        delayLongPress={400}
+                        activeOpacity={0.75}
+                      >
+                        <Text style={styles.slotEmoji}>{s.emoji}</Text>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.slotLabel}>{s.label.toUpperCase()}</Text>
+                          {item ? (
+                            <Text style={[styles.slotValue, item.done && styles.slotValueDone]} numberOfLines={2}>
+                              {item.title}
+                            </Text>
+                          ) : (
+                            <Text style={styles.slotEmpty}>+ tap to plan</Text>
+                          )}
+                        </View>
+                        {item && (
+                          <TouchableOpacity accessibilityRole="button" accessibilityLabel={item.done ? 'Mark not eaten' : 'Mark eaten'}
+                            style={[styles.eatBtn, item.done && styles.eatBtnDone]}
+                            onPress={() => logEaten(item)}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          >
+                            <Ionicons
+                              name={item.done ? 'checkmark' : 'restaurant-outline'}
+                              size={13}
+                              color={item.done ? tc.onAction : tc.protein}
+                            />
+                          </TouchableOpacity>
+                        )}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            </Entrance>
+          );
+        })}
+      </ScrollView>
+
+      {/* Slot picker */}
+      <Modal visible={!!pickerFor} transparent animationType="none" onRequestClose={() => setPickerFor(null)}>
+        <TouchableOpacity style={styles.modalOverlay} onPress={() => setPickerFor(null)} activeOpacity={1}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>
+              {pickerFor ? `${MEAL_SLOTS.find((s) => s.key === pickerFor.slot)?.label} · ${prettyDate(pickerFor.date)}` : ''}
+            </Text>
+
+            <TextInput
+              style={styles.modalSearch}
+              value={pickerQuery}
+              onChangeText={setPickerQuery}
+              placeholder="Search your recipes…"
+              placeholderTextColor={tc.textMuted}
+            />
+            <ScrollView style={styles.recipeList} showsVerticalScrollIndicator={false} nestedScrollEnabled>
+              {filteredRecipes.map((r) => (
+                <TouchableOpacity key={r.id} style={styles.recipeRow} onPress={() => pickRecipe(r)} activeOpacity={0.75}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.recipeTitle} numberOfLines={1}>{r.title}</Text>
+                    <Text style={styles.recipeMeta}>
+                      {r.prepTime} · {r.calories}
+                    </Text>
+                  </View>
+                  <Ionicons name="add-circle-outline" size={18} color={tc.protein} />
+                </TouchableOpacity>
+              ))}
+              {filteredRecipes.length === 0 && (
+                <Text style={styles.recipeEmpty}>No recipes match — type a custom meal below</Text>
+              )}
+            </ScrollView>
+
+            <View style={styles.customRow}>
+              <TextInput
+                style={styles.customInput}
+                value={customTitle}
+                onChangeText={setCustomTitle}
+                placeholder="…or type a custom meal"
+                placeholderTextColor={tc.textMuted}
+                onSubmitEditing={pickCustom}
+              />
+              <TouchableOpacity
+                style={[styles.customBtn, !customTitle.trim() && { opacity: 0.4 }]}
+                onPress={pickCustom}
+                disabled={!customTitle.trim()}
+              >
+                <Text style={styles.customBtnText}>Set</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+    </SafeAreaView>
+  );
+}

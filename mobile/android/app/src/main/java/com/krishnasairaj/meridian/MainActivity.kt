@@ -1,5 +1,6 @@
 package com.krishnasairaj.meridian
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 
@@ -17,6 +18,17 @@ class MainActivity : ReactActivity() {
     // This is required for expo-splash-screen.
     setTheme(R.style.AppTheme);
     super.onCreate(null)
+  }
+
+  /**
+   * A notification tap on a running app delivers the deep link here, not in
+   * onCreate. Keeping the activity's intent current is what lets the JS
+   * `getInitialURL()` re-check on resume find the link even when the `url`
+   * event was emitted before JS was ready to listen.
+   */
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
   }
 
   /**

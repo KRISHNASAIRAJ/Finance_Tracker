@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Trash2, ChevronLeft, ChevronRight, Sparkles, BarChart3, UtensilsCrossed } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { Plus, Trash2, ChevronLeft, ChevronRight, Sparkles, BarChart3, UtensilsCrossed, CalendarDays, MessagesSquare } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { useMealLogs, useUpsertMealLog, useDeleteMealLog } from '../../hooks/data/usePersonal'
 import { useAnalyzeMealText, useDailyReport } from '../../hooks/useAI'
@@ -49,6 +50,7 @@ const EMPTY_ITEM = { name: '', quantity: '', calories: '', protein: '', carbs: '
 
 export function MealLoggerPage() {
   const { user } = useAuth()
+  const navigate = useNavigate()
   const userId = user?.id ?? ''
   const { data: logs, isLoading } = useMealLogs(userId)
   const upsert = useUpsertMealLog(userId)
@@ -205,6 +207,15 @@ export function MealLoggerPage() {
             <Button size="sm" variant="secondary" className="gap-1.5" onClick={runReport}>
               <BarChart3 className="h-4 w-4" /> Daily report
             </Button>
+            <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => navigate('/meals/planner')}>
+              <CalendarDays className="h-4 w-4" /> Planner
+            </Button>
+            <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => navigate('/meals/chat')}>
+              <MessagesSquare className="h-4 w-4" /> Meal chat
+            </Button>
+            <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => navigate('/meals/ai')}>
+              <Sparkles className="h-4 w-4" /> AI suggestions
+            </Button>
             <Button size="sm" className="gap-1.5" onClick={() => { setAddOpen(true); setItems([]); setAddNotes('') }}>
               <Plus className="h-4 w-4" /> Add meal
             </Button>
@@ -212,7 +223,7 @@ export function MealLoggerPage() {
         }
       />
 
-      <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-[#101010] p-3">
+      <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-card p-3">
         <button onClick={() => shiftDate(-1)} className="rounded-lg p-2 text-white/50 hover:bg-white/10 hover:text-white">
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -236,7 +247,7 @@ export function MealLoggerPage() {
                 <div key={key}>
                   <div className="flex items-baseline justify-between">
                     <span className="text-xs text-white/50">{label}</span>
-                    <span className={`text-sm font-bold tnum ${over ? 'text-[#FF887D]' : 'text-[#59D6C7]'}`}>{Math.round(done)}</span>
+                    <span className={`text-sm font-bold tnum ${over ? 'text-red-soft' : 'text-mint'}`}>{Math.round(done)}</span>
                   </div>
                   <input
                     type="number"
@@ -247,7 +258,7 @@ export function MealLoggerPage() {
                   />
                   <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10">
                     <div
-                      className={`h-full rounded-full ${over ? 'bg-[#FF887D]' : 'bg-[#59D6C7]'}`}
+                      className={`h-full rounded-full ${over ? 'bg-red-soft' : 'bg-mint'}`}
                       style={{ width: `${Math.min(100, (done / (target || 1)) * 100)}%` }}
                     />
                   </div>
@@ -259,13 +270,13 @@ export function MealLoggerPage() {
       </Card>
 
       {isLoading ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
           {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-40 w-full" />)}
         </div>
       ) : dayLogs.length === 0 ? (
         <EmptyState icon={UtensilsCrossed} title="No meals logged" subtitle={`Nothing logged for ${selectedDate}`} action={<Button variant="secondary" size="sm" onClick={() => setAddOpen(true)}>Add meal</Button>} />
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
           {SLOTS.map(({ key, label }) => {
             const entries = dayLogs.filter((l) => l.meal_type === key)
             const slotTotal = sumMacros(entries.flatMap((l) => parseItems(l.items)))
@@ -289,7 +300,7 @@ export function MealLoggerPage() {
                               <p className="text-xs font-medium text-white/85">{parsed.map((i) => i.name).join(', ')}</p>
                               {l.notes && <p className="mt-0.5 text-[11px] text-white/40">{l.notes}</p>}
                             </div>
-                            <button onClick={() => doDelete(l.id)} className="shrink-0 rounded-lg p-1.5 text-white/30 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-white/10 hover:text-[#FF887D]">
+                            <button onClick={() => doDelete(l.id)} className="shrink-0 rounded-lg p-1.5 text-white/30 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition-opacity hover:bg-white/10 hover:text-red-soft">
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
                           </div>
@@ -343,7 +354,7 @@ export function MealLoggerPage() {
                   <div key={i} className="flex items-center gap-2 rounded-lg bg-white/5 px-3 py-2 text-xs">
                     <span className="flex-1 text-white/80">{it.name}{it.quantity ? ` (${it.quantity})` : ''}</span>
                     <span className="text-white/40 tnum">{it.calories} kcal</span>
-                    <button onClick={() => setItems((prev) => prev.filter((_, j) => j !== i))} className="rounded p-1 text-white/30 hover:text-[#FF887D]">
+                    <button onClick={() => setItems((prev) => prev.filter((_, j) => j !== i))} className="rounded p-1 text-white/30 hover:text-red-soft">
                       <Trash2 className="h-3 w-3" />
                     </button>
                   </div>

@@ -1,22 +1,81 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
   <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+  <!-- The sleep tracker starts itself when the night window opens. On
+       Android 13+ SCHEDULE_EXACT_ALARM is not granted by default (the user
+       has to enable "Alarms & reminders" by hand), so USE_EXACT_ALARM is
+       declared as well — it is granted automatically and the alarm then
+       really fires at 21:30. -->
+  <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
   <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
   <uses-permission android:name="android.permission.VIBRATE"/>
   <uses-permission android:name="android.permission.WAKE_LOCK"/>
   <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
+  <!-- The weather (the temperature in the widget) — the GPS + Open-Meteo.
+       These have to be in the committed manifest: the CI builds it as it is
+       (it does not run expo prebuild), so the permission in app.json alone
+       would never make it into the APK. The rationale string lives here for
+       the same reason (app.json plugins are ignored in this committed
+       android/ project — adding them fails expo-doctor's
+       AppConfigFieldsNotSynced check): "Meridian uses your location only to
+       show the local weather temperature." -->
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+  <!-- Android 13+ notifications (merged in from expo-notifications as well) -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+  <!-- Bank SMS auto-capture (personal sideloaded app; parsed on-device and
+       OTP/CVV/PIN/full card numbers are dropped before storage) -->
+  <uses-permission android:name="android.permission.RECEIVE_SMS"/>
+  <uses-permission android:name="android.permission.READ_SMS"/>
+  <!-- Automatic sleep tracking: foreground service that samples the accelerometer -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" tools:targetApi="34"/>
+  <!-- The sleep card creates the alarms in the phone's own Clock app
+       (normal permission, granted at install - no prompt) -->
+  <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
   <queries>
+    <!-- The device's own clock app — the Clock & Sleep widget opens it. The
+         launcher activities have to be visible for the lookup to work
+         (Android 11+ package visibility). -->
+    <intent>
+      <action android:name="android.intent.action.MAIN"/>
+      <category android:name="android.intent.category.LAUNCHER"/>
+    </intent>
+    <package android:name="com.android.deskclock"/>
+    <package android:name="com.oneplus.deskclock"/>
+    <package android:name="com.google.android.deskclock"/>
+    <package android:name="com.sec.android.app.clock"/>
+    <package android:name="com.miui.clock"/>
+    <!-- The sleep card sets alarms in that Clock app -->
+    <intent>
+      <action android:name="android.intent.action.SET_ALARM"/>
+    </intent>
+    <intent>
+      <action android:name="android.intent.action.SHOW_ALARMS"/>
+    </intent>
+    <intent>
+      <action android:name="android.intent.action.VIEW"/>
+      <category android:name="android.intent.category.DEFAULT"/>
+      <data android:scheme="clock"/>
+    </intent>
     <intent>
       <action android:name="android.intent.action.VIEW"/>
       <category android:name="android.intent.category.BROWSABLE"/>
       <data android:scheme="https"/>
     </intent>
+    <package android:name="com.google.android.googlequicksearchbox"/>
+    <intent>
+      <action android:name="android.speech.RecognitionService"/>
+    </intent>
   </queries>
   <application android:name=".MainApplication" android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:allowBackup="true" android:theme="@style/AppTheme" android:supportsRtl="true" android:enableOnBackInvokedCallback="false">
-    <meta-data android:name="expo.modules.updates.ENABLED" android:value="true"/>
-    <meta-data android:name="expo.modules.updates.EXPO_UPDATES_CHECK_ON_LAUNCH" android:value="ALWAYS"/>
+    <!-- Run the JS bundle embedded in THIS APK. With updates enabled, a stale
+         EAS update cached on the device can win at launch and hide new code. -->
+    <meta-data android:name="expo.modules.updates.ENABLED" android:value="false"/>
+    <meta-data android:name="expo.modules.updates.EXPO_UPDATES_CHECK_ON_LAUNCH" android:value="NEVER"/>
     <meta-data android:name="expo.modules.updates.EXPO_UPDATES_LAUNCH_WAIT_MS" android:value="0"/>
     <meta-data android:name="expo.modules.updates.EXPO_UPDATE_URL" android:value="https://u.expo.dev/cf70f456-c860-412c-8692-d26ee19926c3"/>
     <meta-data android:name="expo.modules.updates.EXPO_RUNTIME_VERSION" android:value="@string/expo_runtime_version"/>
@@ -32,29 +91,62 @@
         <data android:scheme="meridian"/>
       </intent-filter>
     </activity>
-    <receiver android:name=".widgets.AddExpenseWidget" android:label="Add Expense" android:exported="true">
+    <receiver android:name=".widgets.StatsWidget" android:label="Stats" android:exported="true">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
       </intent-filter>
-      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_add_expense"/>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_stats"/>
     </receiver>
-    <receiver android:name=".widgets.AddFuelWidget" android:label="Add Fuel" android:exported="true">
+    <receiver android:name=".widgets.ClockSleepWidget" android:label="Clock &amp; Sleep" android:exported="true">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
       </intent-filter>
-      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_add_fuel"/>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_clock_sleep"/>
     </receiver>
-    <receiver android:name=".widgets.AddTaskWidget" android:label="Add Task" android:exported="true">
+    <!-- Sleep-only 2x2 widget (last night) -->
+    <receiver android:name=".widgets.SleepStatsWidget" android:label="Sleep" android:exported="true">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
       </intent-filter>
-      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_add_task"/>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_sleep_stats"/>
     </receiver>
-    <receiver android:name=".widgets.CombinedReportWidget" android:label="Report" android:exported="true">
+    <!-- Daily 9:00 AM refresh of the sleep widgets -->
+    <receiver android:name=".widgets.SleepWidgetAlarmReceiver" android:exported="false">
       <intent-filter>
-        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+        <action android:name="com.krishnasairaj.meridian.widgets.ACTION_SLEEP_WIDGET_REFRESH"/>
+        <action android:name="android.intent.action.BOOT_COMPLETED"/>
       </intent-filter>
-      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_combined_report"/>
     </receiver>
+    <!-- Automatic sleep tracker (accelerometer) + smart alarm -->
+    <service
+      android:name=".sleep.SleepMotionService"
+      android:exported="false"
+      android:foregroundServiceType="specialUse"
+      tools:targetApi="34">
+      <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="automatic_sleep_tracking"/>
+    </service>
+    <receiver android:name=".sleep.SleepMotionAlarmReceiver" android:exported="false"/>
+    <receiver android:name=".sleep.SleepMotionBootReceiver" android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED"/>
+        <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
+      </intent-filter>
+    </receiver>
+    <!-- Bank SMS capture: scrubs OTP/CVV/PIN/card numbers before spooling -->
+    <receiver android:name=".sms.SmsReceiver" android:exported="true" android:permission="android.permission.BROADCAST_SMS">
+      <intent-filter android:priority="999">
+        <action android:name="android.provider.Telephony.SMS_RECEIVED"/>
+      </intent-filter>
+    </receiver>
+    <service
+      android:name=".sms.BankNotificationListener"
+      android:exported="false"
+      android:label="Meridian bank alerts"
+      android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+      <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService"/>
+      </intent-filter>
+    </service>
+    <receiver android:name=".sms.OtpCheckReceiver" android:exported="false"/>
   </application>
 </manifest>

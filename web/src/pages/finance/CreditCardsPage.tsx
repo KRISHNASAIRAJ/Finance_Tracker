@@ -7,12 +7,14 @@ import { Plus, MessageCircle, ArrowRight, Pencil } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { useCreditCards, useCreateCard, useUpdateCard, useDeleteCard } from '../../hooks/data/useCreditCards'
 import { usePayCardBill, useTransactions } from '../../hooks/data/useTransactions'
-import { PageHeader, EmptyState, Skeleton, Badge } from '../../components/ui/Shared'
+import { PageHeader, EmptyState, Skeleton } from '../../components/ui/Shared'
+import { BrandMark } from '../../components/ui/BrandMark'
 import { Button } from '../../components/ui/Button'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
 import { ConfirmDialog, Modal } from '../../components/ui/Modal'
 import { Field } from '../../components/ui/Field'
 import { formatDate, paiseToRupees, parseRupees, rupeesToPaise } from '../../lib/format'
+import { cardRewardValue } from '../../lib/cardRewards'
 import { toast } from '../../components/ui/Toast'
 import type { CreditCard } from '../../types'
 
@@ -39,9 +41,29 @@ export function CreditCardsPage() {
   }
 
   const save = async () => {
-    if (!form.name || !form.network || !form.ending_with) {
+    if (!form.name?.trim() || !form.network || !form.ending_with) {
       toast.error('Name, network, and last 4 digits required')
       return
+    }
+    if (!/^\d{4}$/.test(form.ending_with.trim())) {
+      toast.error('Last 4 digits must be exactly 4 numbers')
+      return
+    }
+    const billingDay = form.billing_day ?? 1
+    if (!Number.isInteger(billingDay) || billingDay < 1 || billingDay > 31) {
+      toast.error('Billing day must be between 1 and 31')
+      return
+    }
+    const moneyFields: Array<[string, unknown]> = [
+      ['Balance', form.balance],
+      ['Card limit', form.card_limit],
+      ['Annual charge', form.annual_charge],
+    ]
+    for (const [label, v] of moneyFields) {
+      if (v !== undefined && v !== null && (!Number.isFinite(Number(v)) || Number(v) < 0)) {
+        toast.error(`${label} cannot be negative`)
+        return
+      }
     }
     setSaving(true)
     try {
@@ -56,6 +78,7 @@ export function CreditCardsPage() {
         card_limit: form.card_limit || null,
         annual_charge: form.annual_charge || 0,
         is_ltf: form.is_ltf || false,
+        points: form.points ?? 0,
       }
       if (editing) {
         await updateCard.mutateAsync({ id: editing, row })
@@ -113,25 +136,34 @@ export function CreditCardsPage() {
             const outstanding = c.balance ?? c.current_outstanding ?? 0
             const limit = c.card_limit
             const usagePct = limit && limit > 0 ? Math.round((outstanding / limit) * 100) : 0
+            const reward = cardRewardValue(c, c.points)
             return (
               <Link key={c.id} to={`/finance/cards/${c.id}`}>
                 <Card className="p-5 group hover:border-white/25 transition-colors">
                   <div className="flex items-start justify-between">
-                    <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                      <BrandMark kind="card" network={c.network} bank={c.bank} name={c.name} size="lg" />
+                      <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <p className="text-sm font-semibold text-white">{c.name}</p>
-                        <Badge className="text-[10px]">{c.network}</Badge>
+                        <p className="truncate text-sm font-semibold text-white" title={c.name}>{c.name}</p>
                       </div>
                       <p className="mt-0.5 text-xs text-white/40">•••• {c.ending_with}{c.bank ? ` · ${c.bank}` : ''}</p>
                       <p className="mt-3 text-2xl font-bold text-white tnum">{paiseToRupees(outstanding)}</p>
                       {limit && limit > 0 && (
                         <div className="mt-2 flex items-center gap-2">
                           <div className="h-1.5 flex-1 rounded-full bg-white/10">
-                            <div className="h-1.5 rounded-full" style={{ width: `${usagePct}%`, backgroundColor: usagePct > 80 ? '#FF887D' : '#9BA5FF' }} />
+                            <div className="h-1.5 rounded-full" style={{ width: `${usagePct}%`, backgroundColor: usagePct > 80 ? '#FF4D66' : '#9B8CFF' }} />
                           </div>
                           <span className="text-[11px] text-white/40">{usagePct}% used</span>
                         </div>
                       )}
+                      {reward.points > 0 && (
+                        <p className="mt-2 text-[11px] font-medium text-amber">
+                          {reward.points.toLocaleString('en-IN')} pts · {paiseToRupees(reward.rewardPaise)}{' '}
+                          {reward.rule.directCashback ? 'cashback' : 'rewards'} ({reward.rule.label})
+                        </p>
+                      )}
+                      </div>
                     </div>
                     <ArrowRight className="mt-1 h-4 w-4 text-white/20 group-hover:text-white/50 transition-colors" />
                   </div>
@@ -154,7 +186,7 @@ export function CreditCardsPage() {
         }
         wide
       >
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field.Input label="Card name" value={form.name ?? ''} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. HDFC Millennia" />
           <Field.Select label="Network" value={form.network} onChange={(e) => setForm({ ...form, network: e.target.value as CreditCard['network'] })} options={NETWORKS.map((n) => ({ value: n, label: n }))} />
           <Field.Input label="Last 4 digits" value={form.ending_with ?? ''} onChange={(e) => setForm({ ...form, ending_with: e.target.value })} placeholder="1234" maxLength={4} />
@@ -164,6 +196,19 @@ export function CreditCardsPage() {
           <Field.Input label="Balance (₹)" type="number" step="0.01" value={form.balance ? String(form.balance / 100) : '0'} onChange={(e) => setForm({ ...form, balance: rupeesToPaise(parseRupees(e.target.value)) })} />
           <Field.Input label="Card limit (₹)" type="number" step="0.01" value={form.card_limit ? String(form.card_limit / 100) : ''} onChange={(e) => setForm({ ...form, card_limit: rupeesToPaise(parseRupees(e.target.value)) })} />
           <Field.Input label="Annual charge (₹)" type="number" step="0.01" value={form.annual_charge ? String(form.annual_charge / 100) : '0'} onChange={(e) => setForm({ ...form, annual_charge: rupeesToPaise(parseRupees(e.target.value)) })} />
+          <Field.Input
+            label="Reward points"
+            type="number"
+            min={0}
+            value={form.points ?? 0}
+            onChange={(e) => setForm({ ...form, points: Math.max(0, Math.round(Number(e.target.value) || 0)) })}
+          />
+          <p className="col-span-2 -mt-2 text-[11px] text-white/35">
+            {cardRewardValue({ name: form.name, bank: form.bank }, form.points).rule.label} —{' '}
+            {cardRewardValue({ name: form.name, bank: form.bank }, form.points).rule.directCashback
+              ? 'points redeem directly as cashback.'
+              : 'reward value = points ÷ 4 for IDFC cards, points ÷ 1 otherwise.'}
+          </p>
           <label className="flex items-center gap-2 text-sm text-white/70">
             <input type="checkbox" checked={form.is_ltf ?? false} onChange={(e) => setForm({ ...form, is_ltf: e.target.checked })} className="rounded border-white/20 bg-white/5" />
             Lifetime free
@@ -184,7 +229,7 @@ export function CreditCardDetailPage() {
 }
 
 function CreditCardDetailInner({ cardId, userId }: { cardId?: string; userId: string }) {
-  const { data: cards } = useCreditCards(userId)
+  const { data: cards, isLoading } = useCreditCards(userId)
   const { data: txns } = useTransactions(userId)
   const payBill = usePayCardBill(userId)
   const updateCard = useUpdateCard(userId)
@@ -194,12 +239,27 @@ function CreditCardDetailInner({ cardId, userId }: { cardId?: string; userId: st
   const [form, setForm] = useState<Partial<CreditCard>>({})
   const [saving, setSaving] = useState(false)
 
-  if (!card) return <Skeleton className="h-64 w-full" />
+  if (!card) {
+    if (isLoading) return <Skeleton className="h-64 w-full" />
+    return (
+      <EmptyState
+        icon={Pencil}
+        title="Card not found"
+        subtitle="It may have been deleted, or the sync has not caught up yet."
+        action={
+          <Link to="/finance/cards">
+            <Button size="sm">View cards</Button>
+          </Link>
+        }
+      />
+    )
+  }
 
   const cardTxns = (txns ?? []).filter((t) => t.linked_card_id === cardId || t.notes?.includes(card.name)).slice(0, 20)
   const outstanding = card.balance ?? card.current_outstanding ?? 0
   const billAmount = card.bill_amount ?? card.balance ?? 0
   const paidAmount = card.paid_amount ?? 0
+  const reward = cardRewardValue(card, card.points)
   const dueSoon = card.due_date && new Date(card.due_date).getTime() < Date.now() + 7 * 86400000
 
   const openEdit = () => {
@@ -225,6 +285,25 @@ function CreditCardDetailInner({ cardId, userId }: { cardId?: string; userId: st
         annual_charge: form.annual_charge ?? card.annual_charge ?? 0,
         annual_charge_date: form.annual_charge_date ?? card.annual_charge_date ?? null,
         is_ltf: form.is_ltf ?? card.is_ltf ?? false,
+        points: form.points ?? card.points ?? 0,
+      }
+      // Validate the merged row: clearing a field in the edit form must
+      // not persist '' / 0 billing day / negative amounts.
+      if (!row.name?.trim()) { toast.error('Card name required'); return }
+      if (!/^\d{4}$/.test(String(row.ending_with ?? '').trim())) { toast.error('Last 4 digits must be exactly 4 numbers'); return }
+      if (!Number.isInteger(row.billing_day) || (row.billing_day as number) < 1 || (row.billing_day as number) > 31) {
+        toast.error('Billing day must be between 1 and 31'); return
+      }
+      const moneyFields: Array<[string, unknown]> = [
+        ['Balance', row.balance], ['Card limit', row.card_limit], ['Bill amount', row.bill_amount],
+        ['Paid amount', row.paid_amount], ['Outstanding', row.current_outstanding],
+        ['Annual charge', row.annual_charge], ['Points', row.points],
+      ]
+      for (const [label, v] of moneyFields) {
+        if (v !== undefined && v !== null && (!Number.isFinite(Number(v)) || Number(v) < 0)) {
+          toast.error(`${label} cannot be negative`)
+          return
+        }
       }
       await updateCard.mutateAsync({ id: card.id, row })
       toast.success('Card updated')
@@ -238,7 +317,12 @@ function CreditCardDetailInner({ cardId, userId }: { cardId?: string; userId: st
 
   const handlePayBill = async () => {
     try {
-      await payBill.mutateAsync({ cardId: card.id, cardName: card.name, billAmount, paidAmount: billAmount })
+      await payBill.mutateAsync({
+        cardId: card.id,
+        cardName: card.name,
+        billAmount,
+        billingDay: card.billing_day ?? 1,
+      })
       toast.success('Bill marked as paid')
     } catch {
       toast.error('Failed to mark bill paid')
@@ -248,9 +332,12 @@ function CreditCardDetailInner({ cardId, userId }: { cardId?: string; userId: st
   return (
     <div className="fade-up space-y-5">
       <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-white">{card.name}</h1>
-          <p className="text-sm text-white/40">{card.network} · •••• {card.ending_with}{card.bank ? ` · ${card.bank}` : ''}</p>
+        <div className="flex items-center gap-3">
+          <BrandMark kind="card" network={card.network} bank={card.bank} name={card.name} size="lg" />
+          <div>
+            <h1 className="text-2xl font-bold text-white">{card.name}</h1>
+            <p className="text-sm text-white/40">{card.network} · •••• {card.ending_with}{card.bank ? ` · ${card.bank}` : ''}</p>
+          </div>
         </div>
         <div className="flex gap-2">
           <Link to={`/finance/cards/${card.id}/chat`}>
@@ -276,11 +363,20 @@ function CreditCardDetailInner({ cardId, userId }: { cardId?: string; userId: st
         </Card>
         <Card className="p-5">
           <p className="text-xs font-medium text-white/50">Paid</p>
-          <p className="mt-1 text-2xl font-bold text-[#59D6C7]">{paiseToRupees(paidAmount)}</p>
+          <p className="mt-1 text-2xl font-bold text-mint">{paiseToRupees(paidAmount)}</p>
+        </Card>
+        <Card className="p-5">
+          <p className="text-xs font-medium text-white/50">Reward points</p>
+          <p className="mt-1 text-2xl font-bold text-amber">{reward.points.toLocaleString('en-IN')}</p>
+          <p className="mt-0.5 text-[11px] text-white/40">
+            {reward.rewardPaise > 0
+              ? `${paiseToRupees(reward.rewardPaise)} ${reward.rule.directCashback ? 'cashback' : 'rewards'} · ${reward.rule.label}`
+              : reward.rule.label}
+          </p>
         </Card>
         <Card className="p-5">
           <p className="text-xs font-medium text-white/50">Due date</p>
-          <p className={`mt-1 text-lg font-bold ${dueSoon ? 'text-[#FF887D]' : 'text-white'}`}>{card.due_date ? formatDate(card.due_date) : '—'}</p>
+          <p className={`mt-1 text-lg font-bold ${dueSoon ? 'text-red-soft' : 'text-white'}`}>{card.due_date ? formatDate(card.due_date) : '—'}</p>
         </Card>
       </div>
 
@@ -288,7 +384,7 @@ function CreditCardDetailInner({ cardId, userId }: { cardId?: string; userId: st
         <Card className="p-5">
           <p className="text-xs font-medium text-white/50 mb-2">Credit utilization</p>
           <div className="h-2 rounded-full bg-white/10">
-            <div className="h-2 rounded-full" style={{ width: `${Math.min(100, (outstanding / card.card_limit) * 100)}%`, backgroundColor: outstanding > card.card_limit * 0.8 ? '#FF887D' : '#9BA5FF' }} />
+            <div className="h-2 rounded-full" style={{ width: `${Math.min(100, (outstanding / card.card_limit) * 100)}%`, backgroundColor: outstanding > card.card_limit * 0.8 ? '#FF4D66' : '#9B8CFF' }} />
           </div>
           <p className="mt-1 text-xs text-white/40">{paiseToRupees(outstanding)} of {paiseToRupees(card.card_limit)}</p>
         </Card>
@@ -330,7 +426,7 @@ function CreditCardDetailInner({ cardId, userId }: { cardId?: string; userId: st
         }
         wide
       >
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field.Input label="Card name" value={form.name ?? ''} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <Field.Select
             label="Network"
@@ -340,6 +436,13 @@ function CreditCardDetailInner({ cardId, userId }: { cardId?: string; userId: st
           />
           <Field.Input label="Last 4 digits" value={form.ending_with ?? ''} onChange={(e) => setForm({ ...form, ending_with: e.target.value })} maxLength={4} />
           <Field.Input label="Bank" value={form.bank ?? ''} onChange={(e) => setForm({ ...form, bank: e.target.value })} />
+          <Field.Input
+            label="Reward points"
+            type="number"
+            min={0}
+            value={form.points ?? card.points ?? 0}
+            onChange={(e) => setForm({ ...form, points: Math.max(0, Math.round(Number(e.target.value) || 0)) })}
+          />
           <Field.Input label="Billing day" type="number" min={1} max={31} value={form.billing_day ?? 1} onChange={(e) => setForm({ ...form, billing_day: Number(e.target.value) })} />
           <Field.Input label="Due date" type="date" value={form.due_date?.slice(0, 10) ?? ''} onChange={(e) => setForm({ ...form, due_date: e.target.value })} />
           <Field.Input label="Balance / outstanding (₹)" type="number" step="0.01" value={form.balance != null ? String(form.balance / 100) : ''} onChange={(e) => setForm({ ...form, balance: rupeesToPaise(parseRupees(e.target.value)) })} />

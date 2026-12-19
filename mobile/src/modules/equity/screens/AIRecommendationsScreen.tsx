@@ -2,6 +2,7 @@
  * AIRecommendationsScreen — chat interface for goal-aware portfolio recommendations
  * powered by Groq Llama. Saves conversation history.
  */
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useState, useRef } from 'react';
 import {
   StyleSheet,
@@ -11,9 +12,6 @@ import {
   ScrollView,
   TextInput,
   TouchableOpacity,
-  KeyboardAvoidingView,
-  Platform,
-  StatusBar,
   ActivityIndicator,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
@@ -23,6 +21,7 @@ import { colors } from '../../../shared/theme/colors';
 import { spacing, rounded } from '../../../shared/theme/spacing';
 import { useInvestmentsStore } from '../store';
 import { askPortfolioRecommend } from '../../../services/aiServices';
+import { KeyboardRisingComposer } from '../../../shared/components/KeyboardRisingComposer';
 
 export default function AIRecommendationsScreen() {
   const navigation = useNavigation();
@@ -148,7 +147,7 @@ export default function AIRecommendationsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
         <View>
@@ -156,11 +155,7 @@ export default function AIRecommendationsScreen() {
         </View>
       </View>
 
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
-      >
+      <View style={styles.flex}>
       <ScrollView
         ref={scrollRef}
         style={styles.chatScroll}
@@ -242,7 +237,7 @@ export default function AIRecommendationsScreen() {
         )}
       </ScrollView>
 
-        <View style={styles.inputContainer}>
+        <KeyboardRisingComposer style={styles.inputContainer}>
           <TextInput
             style={styles.inputField}
             placeholder="Ask about rebalancing your portfolio..."
@@ -251,7 +246,7 @@ export default function AIRecommendationsScreen() {
             onChangeText={setInputText}
             multiline
           />
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Send"
             style={[styles.sendButton, loading && styles.sendDisabled]}
             onPress={handleSend}
             disabled={loading}
@@ -262,8 +257,8 @@ export default function AIRecommendationsScreen() {
               <Ionicons name="send" size={18} color={colors.onPrimaryContainer} />
             )}
           </TouchableOpacity>
-        </View>
-      </KeyboardAvoidingView>
+        </KeyboardRisingComposer>
+      </View>
     </SafeAreaView>
   );
 }
@@ -272,7 +267,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   appBar: {
     flexDirection: 'row',

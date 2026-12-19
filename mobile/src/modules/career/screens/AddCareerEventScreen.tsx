@@ -2,6 +2,7 @@
  * AddCareerEventScreen — Add/edit career events with type (up/down/flat) and date picker.
  */
 
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useState } from 'react';
 import {
   StyleSheet,
@@ -11,8 +12,6 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  Platform,
-  StatusBar,
 } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,6 +20,7 @@ import { spacing, rounded } from '../../../shared/theme/spacing';
 import { useCareerStore } from '../store';
 import { useAuth } from '../../../services/AuthProvider';
 import DateTimePicker from '../../../shared/components/DateTimePicker';
+import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 
 type RouteParams = {
   AddCareerEvent: { eventId?: string };
@@ -38,6 +38,7 @@ export default function AddCareerEventScreen() {
   const eventId = route.params?.eventId;
   const { events, addEvent, editEvent } = useCareerStore();
   const { user } = useAuth();
+  const { scrollRef, onScroll, scrollEventThrottle } = useKeyboardScrollIntoView();
 
   const existing = eventId ? events.find((e) => e.id === eventId) : null;
 
@@ -71,14 +72,20 @@ export default function AddCareerEventScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconBtn} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
         <Text style={styles.title}>{existing ? 'Edit Event' : 'Add Event'}</Text>
         <View style={{ width: 40 }} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView
+        ref={scrollRef}
+        onScroll={onScroll}
+        scrollEventThrottle={scrollEventThrottle}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scroll}
+      >
         <View style={styles.field}>
           <Text style={styles.label}>EVENT NAME</Text>
           <TextInput
@@ -160,7 +167,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   appBar: {
     flexDirection: 'row',
@@ -187,7 +194,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '500',
   },
-  notesInput: { height: 80, paddingTop: 12 },
+  notesInput: { minHeight: 80, paddingTop: 12 },
   typeRow: { flexDirection: 'row', gap: 10 },
   typeChip: {
     flex: 1,

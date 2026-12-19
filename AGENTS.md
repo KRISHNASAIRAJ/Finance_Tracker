@@ -11,16 +11,16 @@
 | Field | Value |
 |---|---|
 | **App Name** | Meridian |
-| **Type** | Personal-use mobile app (Android-first) |
-| **Platform** | React Native (Android → iOS later) |
+| **Type** | Personal-use app (Android-first mobile + web mirror) |
+| **Platform** | React Native (Android → iOS later) + Vite/React web |
 | **Backend** | Supabase Edge Functions (Deno/TypeScript) — no FastAPI (see ADR-008) |
-| **Database** | PostgreSQL (Supabase-hosted) + SQLite local cache |
-| **Auth** | Supabase Auth / JWT |
-| **AI Layer** | Groq API (Llama 3.3 70B + Llama 3.1 8B) — free-tier friendly |
-| **Notifications** | Expo Push Notifications + local AlarmManager/WorkManager |
-| **Design** | Dark mode first — all screens implemented in dark. See `DESIGN.md` |
+| **Database** | PostgreSQL (Supabase-hosted), RLS on all tables |
+| **Auth** | Supabase Auth / JWT (shared mobile + web) |
+| **AI Layer** | Groq API — `openai/gpt-oss-120b` + `openai/gpt-oss-20b` (text), `qwen/qwen3.8-27b` (vision; Groq retires models quarterly — check deprecations if vision 404s) — free-tier friendly |
+| **Notifications** | Expo Push Notifications + expo-notifications local scheduling |
+| **Design** | Dark mode first — all screens implemented in dark. See `docs/DESIGN.md` |
 | **Stitch Project** | https://stitch.withgoogle.com/projects/4997376971246377666 |
-| **PRD Reference** | `PRD.md` — read it before implementing any feature |
+| **PRD Reference** | `docs/PRD.md` — read it before implementing any feature |
 
 ---
 
@@ -29,61 +29,89 @@
 ```
 krishnas-tracker/
 ├── AGENTS.md                  ← This file (read first)
-├── PRD.md                     ← Product Requirements Document
-├── ARCHITECTURE.md            ← System design & data models
-├── BOUNDARIES.md              ← Hard constraints & off-limits rules
-├── SAFETY.md                  ← AI safety & data privacy guardrails
-├── DESIGN.md                  ← UI design system, component specs, screen breakdown (Stitch-sourced)
+├── CLAUDE.md                  ← Claude Code session instructions
+├── COMMIT_RULES.md            ← Commit/branch conventions (incl. [AI] prefix rule)
+├── README.md                  ← Repo overview + setup
 ├── ADR/                       ← Architecture Decision Records
 │   ├── ADR-001-tech-stack.md
 │   ├── ADR-002-unified-transactions.md
-│   └── ...
-├── docs/
-│   ├── api-contracts.md       ← API endpoint specs
+│   └── ... (ADR-008 = current BaaS-first architecture)
+├── docs/                      ← All product/architecture reference docs
+│   ├── PLAN.md                ← Feature implementation plan (v4 feature log)
+│   ├── PRD.md                 ← Product Requirements Document
+│   ├── ARCHITECTURE.md        ← System design & data models
+│   ├── BOUNDARIES.md          ← Hard constraints & off-limits rules
+│   ├── SAFETY.md              ← AI safety & data privacy guardrails
+│   ├── DESIGN.md              ← UI design system, component specs, screen breakdown (Stitch-sourced)
+│   ├── api-contracts.md       ← Edge function contracts
 │   ├── db-schema.md           ← Full DB schema reference
-│   └── notification-flows.md  ← Notification trigger maps
+│   ├── notification-flows.md  ← Notification trigger maps
+│   ├── screens.md             ← Stitch screen index
+│   └── Fundamental_Analysis.md
 ├── mobile/                    ← React Native app
+│   ├── assets/                ← App icons, splash (canonical copies — no dupes at repo root)
 │   ├── src/
-│   │   ├── modules/           ← Feature modules (finance, garage, tasks, equity, personal)
+│   │   ├── modules/           ← Feature modules (finance, garage, tasks, equity, meals, personal, career, diary)
 │   │   ├── shared/            ← Shared components, hooks, utils
 │   │   ├── navigation/        ← React Navigation setup
 │   │   ├── store/             ← Zustand global state
-│   │   └── services/          ← API clients, local DB, notifications
-│   └── android/               ← Android native layer
+│   │   └── services/          ← API clients, sync queue, notifications, backups
+│   └── android/               ← Android native layer (widgets)
+├── web/                        ← Web app (Vite + React + TS + Tailwind + TanStack Query + Recharts)
 ├── supabase/                  ← Supabase project
 │   ├── config.toml             ← Supabase project config
-│   ├── migrations/            ← SQL migration files (replaces Alembic)
-│   │   ├── 0001_init.sql      ← All 14 tables
+│   ├── migrations/            ← SQL migration files (36 as of 2026-09)
+│   │   ├── 0001_init.sql      ← Initial tables
 │   │   ├── 0002_rls.sql       ← Row-Level Security policies
-│   │   └── ...                ← Per-phase add/drop migrations
+│   │   └── ...                ← Per-feature add/drop migrations (up to 0036_fixed_deposits.sql)
 │   └── functions/             ← Deno Edge Functions (hold secrets)
 │       ├── _shared/groq.ts     ← Shared Groq API client
-│       ├── ai-tnc-query/       ← Card T&C chat (Phase 6 — deployed, uses Groq)
-│       ├── ai-portfolio-recommend/  ← Portfolio recs (Phase 6 — deployed, uses Groq)
-│       ├── kite-holdings-sync/ ← Kite Connect sync (Phase 4 — deployed)
-│       ├── kite-callback/      ← Kite OAuth callback (Phase 4 — deployed)
-│       └── portfolio-snapshot/ ← 8:30 PM IST cron (Phase 4 — deployed)
+│       ├── ai-tnc-query/       ← Card T&C chat (RAG)
+│       ├── ai-portfolio-recommend/  ← Portfolio recs (goal-aware)
+│       ├── ai-meal-log/       ← Meal photo analysis + chat manage mode
+│       ├── ai-meal-suggest/   ← Meal suggestions
+│       ├── ai-daily-report/   ← Evening/morning Groq reports + push
+│       ├── kite-holdings-sync/ ← Kite Connect sync
+│       ├── kite-callback/      ← Kite OAuth callback
+│       ├── portfolio-snapshot/ ← 8:30 PM IST cron
+│       └── refresh-portfolio-prices/ ← Yahoo/AMFI live quotes
+├── scripts/
+│   └── install-dev.ps1        ← Windows dev install script
 └── .env.example               ← Required environment variables
 ```
+
+### 2.1 Folder hygiene (repo stays app-only)
+
+This repository contains **only** the Meridian app (`mobile/`, `web/`, `supabase/`, `docs/`, `ADR/`, `scripts/`, `.github/`) plus the root governance files above. Unrelated material NEVER lives here:
+
+| Material | Goes to |
+|---|---|
+| Research / reference HTML & notes | `D:\Krishna-Research-Stash\research\` |
+| Screenshots & loose images | `D:\Krishna-Research-Stash\screenshots\` |
+| Scratch / side projects (e.g. job-agent, tools, widgets) | `D:\Krishna-Research-Stash\projects\` |
+| Debug APKs & shared builds | `D:\Krishna-Research-Stash\builds\` |
+
+No loose `.png` / `.html` / `.apk` / temp files at the repo root or in `mobile/` root. If a research file is generated during a session, save it straight into the stash folder (or move it there the same day). Release APKs are built under `mobile/android/app/build/outputs/apk/release/` (git-ignored); copy one into `builds/` only when sharing it outside git.
 
 ---
 
 ## 3. Phased Build Roadmap
 
-Always work within the current phase. Do NOT skip ahead.
+All planned phases are complete. Work is now maintenance / incremental features on the `v4` branch.
 
 | Phase | Scope | Status |
 |---|---|---|
-| **Phase 0** | Foundation — BaaS-first: Supabase schema + RLS + sync queue + edge function scaffolds | 🟢 100% — 17 migrations (17 tables + RLS), config.toml polished, all services done |
-| **Phase 1** | Finance Tracker: CRUD + dashboard + basic charts | 🟢 100% — 15 screens, add-card/delete-card, bank/limit fields, typed store, dynamic donut, bidirectional sync |
-| **Phase 2** | Vehicle Garage: fuel fills, service logs, mileage calc | 🟢 100% — 7 screens, vehicles table + sync, multi-vehicle UI (add/edit/delete), FAB menu, maintenance screen, sync queue |
-| **Phase 3** | Task Manager: CRUD, subtasks, recurrence, local notifications | 🟢 100% — 3 screens, sync hook, edit mode, recurrence auto-create, notification scheduling on all CRUD |
-| **Phase 4** | Equity/MF Tracker: holdings, Kite integration, goals, 8:30 PM pg_cron | 🟢 100% — 6 screens, Kite OAuth + equity+MF sync, allocation donut (Gold/Realty/Equity/MF), pg_cron portfolio snapshots, Expo push notifications, goal auto-progress |
+| **Phase 0** | Foundation — BaaS-first: Supabase schema + RLS + sync queue + edge function scaffolds | 🟢 100% |
+| **Phase 1** | Finance Tracker: CRUD + dashboard + basic charts | 🟢 100% — 15+ screens, budgets, expected income, PayZapp |
+| **Phase 2** | Vehicle Garage: fuel fills, service logs, mileage calc | 🟢 100% — multi-vehicle, 8 service types, service reminders |
+| **Phase 3** | Task Manager: CRUD, subtasks, recurrence, local notifications | 🟢 100% — incl. buy/grocery lists with date reminders |
+| **Phase 4** | Equity/MF Tracker: holdings, Kite integration, goals, 8:30 PM pg_cron | 🟢 100% — live prices (Yahoo+AMFI), net worth + loans + FDs |
 | **Phase 5** | SMS Auto-capture — REMOVED from project | 🔴 Removed |
-| **Phase 6** | AI Assistants: Card T&C chat, portfolio recommendation (goal-aware) | 🟢 100% — shared Groq client, both edge functions fully implemented (T&C Q&A + portfolio recs), CardChat + AIRecommendations screens, document upload + RAG via text retrieval, rate-limited Groq calls |
-| **Phase 7** | Personal Notes & Goals: 2026 goals, notes, recipes, diet plan | 🟢 100% — 10 screens, store, Supabase sync on all 4 modules (goals/notes/recipes/diet), offline queue, diet notifications, onboarding flow |
-| **Phase 9** | Polish: cross-module reports, offline hardening, notification reliability | 🟢 100% — CombinedReport screen (net worth + allocation + spend), lint/typecheck/jest configs, ESLint, battery optimization prompt, 4 notification channels, sync queue with retry+backoff, sync queue crash-safety (no-dataloss), fixed expense idempotency guard, balance summary min-bal exclusion, task notification catch-up for near-term tasks, Kite OAuth state-param + redirect URI + verify_jwt fix, Android 13 POST_NOTIFICATIONS permission |
-| **Phase 10** | Web App: full-featured website mirroring the mobile app | 🟢 100% — `web/` (Vite + React + TS + Tailwind + TanStack Query + Recharts), all modules (Finance, Garage, Tasks, Wealth, Personal, Meals, Career, Diary), AI features, fold.money-inspired dark dashboard, Supabase Realtime sync, email+password auth, Netlify deploy |
+| **Phase 6** | AI Assistants: Card T&C chat, portfolio recommendation, meal AI, daily reports (all Groq via edge functions) | 🟢 100% |
+| **Phase 7** | Personal Notes & Goals: 2026 goals, notes, recipes, diet plan | 🟢 100% |
+| **Phase 8** | Meals / Career / Diary modules | 🟢 100% — meal logger + nutrition trends, quick meals, meal chat, career events, weekly diary |
+| **Phase 9** | Polish: cross-module reports, offline hardening, notification reliability | 🟢 100% — CombinedReport, CI (build-apk.yml), sync queue retry+backoff+crash-safety, 4 notification channels, Android 13 POST_NOTIFICATIONS |
+| **Phase 10** | Web App: full-featured website mirroring the mobile app | 🟢 100% |
 
 ---
 
@@ -136,10 +164,18 @@ Modules **share** only:
 - Notification service
 
 ### 4.4 The Unified Transactions Spine
-**CRITICAL**: Every financial event (expense, fuel fill, vehicle service, portfolio buy/sell, lending) MUST write to the `transactions` table. Do not create isolated spend tables that bypass this spine. See `ARCHITECTURE.md` for the full schema.
+**CRITICAL**: Every financial event (expense, fuel fill, vehicle service, portfolio buy/sell, lending) MUST write to the `transactions` table. Do not create isolated spend tables that bypass this spine. See `docs/ARCHITECTURE.md` for the full schema.
 
-### 4.5 Offline-First Rule
-Manual data entry (expenses, fuel fills, tasks) must work with no internet. Use SQLite + queue pattern; sync when connectivity returns. Do not block the UI on network calls for CRUD operations.
+### 4.5 UI copy — no explanations
+
+UI text is a short label, nothing more. Never add explanatory sentences,
+subtitles or "how it works" paragraphs under a field, toggle, section or
+button (e.g. no "Subtracts this amount from the selected balance" under a
+toggle). If a control needs explaining, the design is wrong: simplify it,
+use an icon or make the state obvious instead. Applies to mobile and web.
+
+### 4.6 Offline-First Rule
+Manual data entry (expenses, fuel fills, tasks) must work with no internet. Use the local Zustand store (AsyncStorage-persisted) + central sync queue pattern; sync when connectivity returns. Do not block the UI on network calls for CRUD operations.
 
 ---
 
@@ -150,9 +186,15 @@ Manual data entry (expenses, fuel fills, tasks) must work with no internet. Use 
 cd mobile
 npm install            # Install dependencies
 npm run android        # Run on Android device/emulator
-npm run test           # Run Jest tests
+npm test               # Run Jest tests
 npm run lint           # ESLint check
 npm run typecheck      # TypeScript check
+
+# --- WEB ---
+cd web
+npm install
+npm run dev            # Local dev server
+npm run typecheck && npm run lint && npm run build   # Verify
 
 # --- SUPABASE ---
 supabase login         # Authenticate CLI (once)
@@ -170,9 +212,16 @@ supabase secrets set KEY=VALUE    # Set Edge Function secrets
 2. **Schema before screens**: Always define/migrate DB schema before building UI
 3. **Write RLS policy before using table**: Every table read/written from mobile must have a RLS policy
 4. **Test the happy path**: Write at minimum one integration test per new feature
-5. **Do not modify `transactions` table structure** without updating `ARCHITECTURE.md` and creating a Supabase migration
-6. **All AI calls** must follow the rules in `SAFETY.md` — read it before touching `supabase/functions/`
-7. **Notification scheduling** must use `WorkManager`/`AlarmManager` (not JS timers) — see `docs/notification-flows.md`
+5. **Do not modify `transactions` table structure** without updating `docs/ARCHITECTURE.md` and creating a Supabase migration
+6. **All AI calls** must follow the rules in `docs/SAFETY.md` — read it before touching `supabase/functions/`
+7. **Notification scheduling** must survive app kill (expo-notifications local scheduling — never JS timers) — see `docs/notification-flows.md`
+8. **AppDoctor gate before shipping**: run the [AppDoctor](https://appdoctor.pages.dev/) checks over both `web/` and `mobile/` and fix every finding except the two accepted heuristics in §6.1
+
+### 6.1 AppDoctor quality gate (appdoctor.pages.dev)
+
+Before any commit that ships, scan `web/` and `mobile/` with the AppDoctor rules (all six categories: Security, Code quality, Dependencies, Testing, Deployment, Frontend) and re-scan after fixes until clean. The scanner runs locally in the browser — project source never leaves the device. Must-pass rules include: no private keys or hardcoded credentials (public-prefixed env vars must never carry `SECRET`/`PASSWORD`/`TOKEN`/`API_KEY` names — use e.g. `CLIENT_ID`), no `eval`/`Function`, no `dangerouslySetInnerHTML`/`innerHTML` sinks, no dynamic SQL, no wildcard CORS, no `jwt.decode`, no sensitive values in logs, no `console.log`/`console.debug` (use `console.warn` sparingly / `console.info` in edge functions), no empty `catch` blocks (log dev-only via `__DEV__` / `import.meta.env.DEV`), no TODO/FIXME, no standalone unhandled `fetch`, no repeated statements (factor into helpers), committed lockfile with exact-pinned dependency versions, real test files + test script + CI test command, build script present, `.env.example` documented, and frontend basics (title, viewport, meta description, favicon, image alt text, HTTPS links).
+
+Accepted heuristics (low severity, −3 score points each by design): **QUAL-005** files over 500 lines and **QUAL-007** files with over 20 branches. Prefer cohesive splits (extract StyleSheets, subcomponents, domain modules, per-component chart files) over fragmentation purely to satisfy the counters. Current status (2026-12-07): web 94, mobile 94 — remaining findings are only these two rules. Never commit `.env` files; token-looking values belong in Supabase secrets / GitHub secrets only.
 
 ---
 
@@ -180,9 +229,9 @@ supabase secrets set KEY=VALUE    # Set Edge Function secrets
 
 | Risk | Mitigation |
 |---|---|
-| Kite Connect API pricing | Confirm free-tier access before Phase 4. Implement manual entry as full fallback |
-| Android OEM battery optimization | Prompt user to whitelist app; use `WorkManager` with `KEEP` policy |
-| Groq API costs | Gate AI calls behind usage caps; cache responses where appropriate |
+| Kite Connect API pricing | Manual holdings entry is the full fallback — already implemented |
+| Android OEM battery optimization | Prompt user to whitelist app; background sync via Expo BackgroundFetch |
+| Groq API costs | Gate AI calls behind usage caps; cache responses where appropriate (free tier currently covers all use cases) |
 
 ---
 
@@ -190,11 +239,11 @@ supabase secrets set KEY=VALUE    # Set Edge Function secrets
 
 | Area | File |
 |---|---|
-| Full product spec | `PRD.md` |
-| System design | `ARCHITECTURE.md` |
-| Hard constraints | `BOUNDARIES.md` |
-| AI safety rules | `SAFETY.md` |
-| UI design system + screens | `DESIGN.md` ← **dark mode first; 16 canonical dark screens + 30 light legacy** |
+| Full product spec | `docs/PRD.md` |
+| System design | `docs/ARCHITECTURE.md` |
+| Hard constraints | `docs/BOUNDARIES.md` |
+| AI safety rules | `docs/SAFETY.md` |
+| UI design system + screens | `docs/DESIGN.md` ← **dark mode first; 16 canonical dark screens + 30 light legacy** |
 | DB schema | `docs/db-schema.md` |
 | Notification flows | `docs/notification-flows.md` |
 | Screen screenshots index | `docs/screens.md` |
