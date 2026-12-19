@@ -35,6 +35,7 @@ interface SmsCaptureNativeModule {
   getStatus(): Promise<SmsCaptureStatus>;
   openNotificationAccessSettings(): Promise<boolean>;
   scanInbox(): Promise<number>;
+  clearNotifications(): Promise<boolean>;
 }
 
 const EMPTY_STATUS: SmsCaptureStatus = {
@@ -52,6 +53,18 @@ function nativeModule(): SmsCaptureNativeModule | null {
 /** Android-only; the screen hides itself elsewhere. */
 export function isSmsCaptureSupported(): boolean {
   return nativeModule() != null;
+}
+
+/**
+ * Cancel the capture notifications once the messages were reviewed: a
+ * confirmed message must not keep nagging or stack another notice.
+ */
+export async function clearSmsCaptureNotifications(): Promise<void> {
+  try {
+    await nativeModule()?.clearNotifications();
+  } catch {
+    // Best effort: the inbox is the source of truth.
+  }
 }
 
 export async function getSmsCaptureStatus(): Promise<SmsCaptureStatus> {

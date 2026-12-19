@@ -40,6 +40,7 @@ import { startMotionTracking } from './src/modules/sleep/sleepMotion';
 import { autoSaveLastNight } from './src/modules/sleep/autoSave';
 import { useSleepStore } from './src/modules/sleep/store';
 import { pushSleepWidget } from './src/services/sleepWidget';
+import { clearSmsCaptureNotifications } from './src/services/smsCapture';
 import { navigationRef } from './src/navigation/navigationRef';
 import {
   moreStackNavigationState,
@@ -435,7 +436,9 @@ export default function App() {
             { name: 'FinanceHome' }, { name: 'BankAccounts' },
           ]) as any));
         } else if (url.includes('sms-inbox')) {
-          // A captured-message notification: open that exact review row.
+          // A captured-message notification: open that exact review row, and
+          // the notice has done its job whether or not the row still exists.
+          clearSmsCaptureNotifications();
           const entryId = url.split('entry=')[1]?.split('&')[0]?.trim();
           nav.dispatch(CommonActions.reset(tabStackNavigationState('FinanceTab', [
             { name: 'FinanceHome' },

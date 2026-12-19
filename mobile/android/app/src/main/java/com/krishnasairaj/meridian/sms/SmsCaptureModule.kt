@@ -43,6 +43,20 @@ class SmsCaptureModule(private val reactContext: ReactApplicationContext) :
     }
 
     /**
+     * Cancel the capture notifications once the messages were reviewed in
+     * the app (the inbox is the source of truth, the notice is only a nudge).
+     */
+    @ReactMethod
+    fun clearNotifications(promise: Promise) {
+        try {
+            SmsCapturePipeline.clearCapturedNotifications(reactContext)
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("E_CLEAR_NOTIFICATIONS", e.message, e)
+        }
+    }
+
+    /**
      * Safety net for messages missed while the process was stopped: read the
      * SMS inbox and run each one through the same pipeline.
      *

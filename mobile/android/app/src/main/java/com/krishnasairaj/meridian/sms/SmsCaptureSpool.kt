@@ -21,6 +21,7 @@ object SmsCaptureSpool {
     private const val KEY_ANSWERS = "otp_answers"
     /** Last handled message identities: dedupes across drains and rescans. */
     private const val KEY_SEEN = "seen_events"
+    private const val KEY_POSTED = "posted_notifications"
     private const val MAX_SEEN = 800
     private const val MAX_EVENTS = 300
     private const val MAX_OTP_AGE_MS = 24 * 60 * 60 * 1000L
@@ -210,5 +211,28 @@ object SmsCaptureSpool {
         val answers = readArray(p, KEY_ANSWERS)
         p.edit().putString(KEY_ANSWERS, "[]").apply()
         return answers.toString()
+    }
+
+    // ── Posted capture notifications: ids so they can be cancelled ──
+
+    @Synchronized
+    fun rememberPosted(context: Context, id: String) {
+        val p = prefs(context)
+        val posted = readArray(p, KEY_POSTED)
+        for (i in 0 until posted.length()) if (posted.optString(i) == id) return
+        posted.put(id)
+        while (posted.length() > 50) posted.remove(0)
+        p.edit().putString(KEY_POSTED, posted.toString()).apply()
+    }
+
+    /** Every posted id, cleared from the ledger (so nothing is cancelled twice). */
+    @Synchronized
+    fun takePosted(context: Context): List<String> {
+        val p = prefs(context)
+        val posted = readArray(p, KEY_POSTED)
+        val out = ArrayList<String>()
+        for (i in 0 until posted.length()) out.add(posted.optString(i))
+        p.edit().putString(KEY_POSTED, "[]").apply()
+        return out
     }
 }

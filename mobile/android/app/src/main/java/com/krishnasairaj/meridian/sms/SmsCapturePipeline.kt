@@ -226,8 +226,25 @@ object SmsCapturePipeline {
                 .setAutoCancel(true)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
             mgr.notify(slot, builder.build())
+            SmsCaptureSpool.rememberPosted(context, slot.toString())
         } catch (_: Exception) {
             // Notifications are best-effort; capture never depends on them.
+        }
+    }
+
+    /**
+     * Cancel the capture notifications once the messages were reviewed in
+     * the app: a confirmed message must not keep nagging (or reappear as a
+     * second notice when another voice of the same payment arrives).
+     */
+    fun clearCapturedNotifications(context: Context) {
+        try {
+            val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            for (id in SmsCaptureSpool.takePosted(context)) {
+                mgr.cancel(id.toIntOrNull() ?: continue)
+            }
+        } catch (_: Exception) {
+            // Best effort.
         }
     }
 

@@ -358,3 +358,33 @@ describe('SMS review save', () => {
     ).toBe('ignored');
   });
 });
+
+describe('OTP merged into its payment', () => {
+  const OTP =
+    '123456 is your OTP for HDFC Bank Credit Card ending 1060 for a transaction of Rs.500. Valid for 10 mins.';
+  const PAYMENT =
+    'Rs.500.00 spent on your HDFC Bank Credit Card ending 1060 at SWIGGY on 19/12/26.';
+
+  it('resolves the OTP question when the payment alert lands', () => {
+    useFinanceStore.getState().ingestCapturedSms([raw('otp-1', OTP, AT, 'HDFCBK')], [], 'u1');
+    expect(
+      useFinanceStore.getState().otpQuestions.find((q) => q.id === 'otp-1')?.status,
+    ).toBe('open');
+    useFinanceStore.getState().ingestCapturedSms([raw('pay-1', PAYMENT, AT + 60_000, 'HDFCBK')], [], 'u1');
+    const q = useFinanceStore.getState().otpQuestions.find((x) => x.id === 'otp-1');
+    expect(q?.status).toBe('resolved');
+    expect(q?.resolvedBy).toBe('pay-1');
+  });
+
+  it('drops the OTP review draft once the payment row exists', () => {
+    useFinanceStore.getState().ingestCapturedSms(
+      [raw('otp-2', OTP, AT, 'HDFCBK')],
+      [{ id: 'otp-2', answer: 'yes' }],
+      'u1',
+    );
+    expect(useFinanceStore.getState().smsInbox.some((e) => e.id === 'otp_otp-2')).toBe(true);
+    useFinanceStore.getState().ingestCapturedSms([raw('pay-2', PAYMENT, AT + 60_000, 'HDFCBK')], [], 'u1');
+    expect(useFinanceStore.getState().smsInbox.some((e) => e.id === 'otp_otp-2')).toBe(false);
+    expect(useFinanceStore.getState().smsInbox.some((e) => e.id === 'pay-2')).toBe(true);
+  });
+});

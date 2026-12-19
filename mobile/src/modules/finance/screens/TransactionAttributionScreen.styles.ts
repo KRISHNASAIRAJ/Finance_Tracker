@@ -7,7 +7,7 @@ import { mc, mr } from '../../../shared/theme/meridian';
 
 export const styles = StyleSheet.create({
   summaryCard: { gap: 6 },
-  summaryName: { fontSize: 15, fontWeight: '500', color: mc.text },
+  summaryName: { fontSize: 15, fontWeight: '500', color: mc.text, padding: 0 },
   summaryAmount: { fontSize: 26, fontWeight: '600', color: mc.text },
 
   toggleRow: {

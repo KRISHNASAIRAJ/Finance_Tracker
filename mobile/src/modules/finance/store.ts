@@ -572,6 +572,8 @@ export interface SmsInboxEntry {
   parsed: ParsedCardSms;
   status: 'pending' | 'applied' | 'ignored' | 'needs_review';
   createdAt: string;
+  /** Ids of copies merged into this row (a notification may carry one). */
+  mergedIds?: string[];
   applied?: {
     cardId?: string;
     /** Bank account the message updated (balance alerts). */
@@ -2422,11 +2424,18 @@ export const useFinanceStore = create<FinanceState>()(
           }
           const kept = baseInbox[idx];
           const mergedParsed = mergeCopy(kept.parsed, e.parsed);
-          baseInbox[idx] = mergedParsed === kept.parsed ? kept : { ...kept, parsed: mergedParsed };
+          baseInbox[idx] = {
+            ...kept,
+            ...(mergedParsed === kept.parsed ? {} : { parsed: mergedParsed }),
+            // The merged row's id may be the one a notification points at.
+            mergedIds: Array.from(new Set([...(kept.mergedIds ?? []), ...(e.mergedIds ?? []), e.id])),
+          };
         }
         const known = baseInbox.map((e) => e.parsed);
         const fresh: ParsedCardSms[] = [];
         const freshEntries: SmsInboxEntry[] = [];
+        /** Copies absorbed into a kept row: their ids stay searchable. */
+        const absorbedIds = new Map<string, string[]>();
         const appliedLedger = new Set(get().smsAppliedLedger);
         const knownIds: Array<string | null> = baseInbox.map((e) => e.id);
         for (const p of parsed) {
@@ -2454,6 +2463,11 @@ export const useFinanceStore = create<FinanceState>()(
             const keptId = knownIds[match];
             const kept = known[match];
             if (keptId && kept) {
+              // A notification may point at the absorbed copy's id.
+              absorbedIds.set(
+                keptId,
+                Array.from(new Set([...(absorbedIds.get(keptId) ?? []), p.id])),
+              );
               const mergedCopy = mergeCopy(kept, p);
               if (mergedCopy !== kept) {
                 // The copy learned something (the card number): keep it in
@@ -2494,9 +2508,11 @@ export const useFinanceStore = create<FinanceState>()(
           questions.push(makeOtpQuestion(p));
         }
 
-        // A later transaction alert resolves an open question.
+        // A later transaction alert resolves an open question - and one
+        // already answered "yes" from the reminder: the payment message is
+        // the real row, the OTP was only a stand-in.
         questions = questions.map((q) => {
-          if (q.status !== 'open') return q;
+          if (q.status !== 'open' && q.status !== 'answered') return q;
           const otp = allParsed.find((p) => p.id === q.id);
           const match = otp ? allParsed.find((e) => otpMatchesEvent(otp, e)) : undefined;
           return match ? { ...q, status: 'resolved', resolvedBy: match.id } : q;
@@ -2534,13 +2550,20 @@ export const useFinanceStore = create<FinanceState>()(
         // Pending entries are never dropped by the cap below: the inbox is a
         // review log, and silently losing an un-reviewed message is worse
         // than a longer queue.
-        // The kept copy picks up what the later voices knew (the card number).
-        const inboxBase = enrich.size
-          ? baseInbox.map((e) => {
-              const parsedCopy = enrich.get(e.id);
-              return parsedCopy ? { ...e, parsed: parsedCopy } : e;
-            })
-          : baseInbox;
+        // The kept copy picks up what the later voices knew (the card number)
+        // and the ids they arrived under (a notification may carry one).
+        const inboxBase = baseInbox.map((e) => {
+          const parsedCopy = enrich.get(e.id);
+          const absorbed = absorbedIds.get(e.id);
+          if (!parsedCopy && !absorbed) return e;
+          return {
+            ...e,
+            ...(parsedCopy ? { parsed: parsedCopy } : {}),
+            ...(absorbed
+              ? { mergedIds: Array.from(new Set([...(e.mergedIds ?? []), ...absorbed])) }
+              : {}),
+          };
+        });
         const freshFinal = enrich.size
           ? freshEntries.map((e) => {
               const parsedCopy = enrich.get(e.id);
@@ -2558,6 +2581,20 @@ export const useFinanceStore = create<FinanceState>()(
             return false;
           });
         }
+        // An OTP draft row ("did the payment go through?") is a stand-in: once
+        // the real payment alert resolves its question, only the payment row
+        // stays - the OTP is merged into it, never reviewed twice.
+        const resolvedQuestionIds = new Set(
+          questions.filter((q) => q.status === 'resolved').map((q) => q.id),
+        );
+        inbox = inbox.filter(
+          (e) =>
+            !(
+              e.id.startsWith('otp_') &&
+              resolvedQuestionIds.has(e.id.slice(4)) &&
+              (e.status === 'pending' || e.status === 'needs_review')
+            ),
+        );
         set({
           smsInbox: inbox,
           otpQuestions: questions,

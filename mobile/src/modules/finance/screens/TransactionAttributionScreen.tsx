@@ -18,6 +18,7 @@ import CalendarPicker from '../../../shared/components/CalendarPicker';
 import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 import { useAuth } from '../../../services/AuthProvider';
 import { applyPercentDiscountPaise, useFinanceStore } from '../store';
+import { transactionName, transactionNote } from '../categoryLearning';
 import type { FinanceStackParamList } from '../../../navigation/RootNavigator';
 import { styles } from './TransactionAttributionScreen.styles';
 
@@ -37,10 +38,13 @@ export default function TransactionAttributionScreen() {
   const receivables = useFinanceStore((s) => s.receivables);
   const addReceivable = useFinanceStore((s) => s.addReceivable);
   const editReceivable = useFinanceStore((s) => s.editReceivable);
+  const editTransaction = useFinanceStore((s) => s.editTransaction);
 
   const [forFriend, setForFriend] = useState(!!prefillPerson);
   const [person, setPerson] = useState(prefillPerson ?? '');
   const [newPerson, setNewPerson] = useState('');
+  /** The expense name, editable here (it is the payee shown everywhere). */
+  const [expenseName, setExpenseName] = useState('');
   const [targetId, setTargetId] = useState<string | null>(null);
   const [amountInput, setAmountInput] = useState('');
   const [quickAmount, setQuickAmount] = useState('');
@@ -50,12 +54,13 @@ export default function TransactionAttributionScreen() {
   const [dueDate, setDueDate] = useState(() => new Date(Date.now() + 30 * 24 * 60 * 60 * 1000));
   const [calendarVisible, setCalendarVisible] = useState(false);
 
-  // The transaction may hydrate after mount; seed the editable amount once.
+  // The transaction may hydrate after mount; seed the editable fields once.
   const seededRef = useRef(false);
   useEffect(() => {
     if (transaction && !seededRef.current) {
       seededRef.current = true;
       setAmountInput(String(transaction.amount / 100));
+      setExpenseName(transactionName(transaction));
     }
   }, [transaction]);
 
@@ -131,8 +136,18 @@ export default function TransactionAttributionScreen() {
     setCustomPercentVisible(false);
   };
 
+  /** Write the edited name back into the transaction's notes ("name — note"). */
+  const persistName = () => {
+    if (!transaction) return;
+    const name = expenseName.trim();
+    if (!name || name === transactionName(transaction)) return;
+    const note = transactionNote(transaction);
+    editTransaction(transaction.id, { notes: note ? `${name} — ${note}` : name }, user?.id);
+  };
+
   const save = () => {
     if (!forFriend) {
+      persistName();
       navigation.goBack();
       return;
     }
@@ -166,7 +181,7 @@ export default function TransactionAttributionScreen() {
           amount: amountPaise,
           paidAmount: 0,
           dueDate: dueDate.toISOString(),
-          note: transaction?.notes ?? 'Friend expense',
+          note: expenseName.trim() || transaction?.notes || 'Friend expense',
           type: 'lent',
           status: 'pending',
           cashback: cashbackPaise,
@@ -174,6 +189,7 @@ export default function TransactionAttributionScreen() {
         user?.id,
       );
     }
+    persistName();
     navigation.goBack();
   };
 
@@ -182,9 +198,14 @@ export default function TransactionAttributionScreen() {
       <TopBar title="Who was this for?" onBack={() => navigation.goBack()} variant="center" />
 
       <Card style={styles.summaryCard}>
-        <Text style={styles.summaryName} numberOfLines={1}>
-          {transaction?.notes ?? 'Transaction'}
-        </Text>
+        <TextInput
+          style={styles.summaryName}
+          value={expenseName}
+          onChangeText={setExpenseName}
+          placeholder="Expense name"
+          placeholderTextColor={mc.textGhost}
+          accessibilityLabel="Expense name"
+        />
         <Text style={styles.summaryAmount}>{formatRupees(amountPaise)}</Text>
       </Card>
 

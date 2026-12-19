@@ -17,6 +17,7 @@ import { mc } from '../../../shared/theme/meridian';
 import { Card, PressScale, Rise, Screen } from '../../../shared/components/meridian';
 import { useAuth } from '../../../services/AuthProvider';
 import {
+  clearSmsCaptureNotifications,
   drainSmsCapture,
   getSmsCaptureStatus,
   isSmsCaptureSupported,
@@ -68,7 +69,9 @@ export default function CardSmsInboxScreen() {
   const [drained, setDrained] = useState(false);
   useEffect(() => {
     if (!entryId || openedEntry.current === entryId) return;
-    const entry = smsInbox.find((e) => e.id === entryId || e.parsed.id === entryId);
+    const entry = smsInbox.find(
+      (e) => e.id === entryId || e.parsed.id === entryId || e.mergedIds?.includes(entryId),
+    );
     // Only undecided captures open; an already applied/ignored row must not
     // come back as "to review" after a remount keeps the deep-link param.
     if (entry && (entry.status === 'pending' || entry.status === 'needs_review')) {
@@ -104,6 +107,12 @@ export default function CardSmsInboxScreen() {
         const next = await getSmsCaptureStatus();
         if (alive) setStatus(next);
         if (alive) setDrained(true);
+        // Nothing left waiting → the capture notices have nothing to say
+        // (reviewed in the app, with or without tapping them).
+        const waiting = useFinanceStore
+          .getState()
+          .smsInbox.some((e) => e.status === 'pending' || e.status === 'needs_review');
+        if (!waiting) clearSmsCaptureNotifications();
       })().catch(() => {});
       const tick = setInterval(() => setNow(Date.now()), 30_000);
       return () => { alive = false; clearInterval(tick); };

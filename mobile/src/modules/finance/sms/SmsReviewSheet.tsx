@@ -23,7 +23,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 
-import { mc, alpha } from '../../../shared/theme/meridian';
+import { mc } from '../../../shared/theme/meridian';
 import { PressScale, Toggle } from '../../../shared/components/meridian';
 import { useAuth } from '../../../services/AuthProvider';
 import { formatPaise, formatWhen, kindIcon } from './smsPresentation';
@@ -39,7 +39,7 @@ import {
   type SheetKind,
 } from './smsLearning';
 import { extractVpa } from './cardSms';
-import { EXPENSE_CATEGORIES, getCategoryColor, rankCategoriesByUsage } from '../../../shared/categoryMap';
+import { EXPENSE_CATEGORIES, rankCategoriesByUsage } from '../../../shared/categoryMap';
 import CategoryIcon from '../../../shared/CategoryIcon';
 import { detectCategoryFor } from '../categoryLearning';
 import {
@@ -49,6 +49,7 @@ import {
   type SmsInboxEntry,
 } from '../store';
 import { usePeopleStore } from '../../people/store';
+import { clearSmsCaptureNotifications } from '../../../services/smsCapture';
 import { isHpPayFuelPayment } from './hpFuel';
 import { navigateToTabScreen } from '../../../navigation/deepNavigate';
 import type { FinanceStackParamList } from '../../../navigation/RootNavigator';
@@ -59,6 +60,16 @@ import { styles } from '../screens/CardSmsInboxScreen.styles';
 interface Props {
   entry: SmsInboxEntry | null;
   onClose: () => void;
+}
+
+/** The category chip label: the grid is narrow, the saved name is not shortened. */
+function shortCategory(name: string): string {
+  return name
+    .replace(' & Dining', '')
+    .replace(' & Recharge', '')
+    .replace(' & Wellness', '')
+    .replace(' Investment', '')
+    .replace('Professional Service', 'Services');
 }
 
 export default function SmsReviewSheet({ entry, onClose }: Props) {
@@ -287,6 +298,8 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
       fail(result.reason ?? 'Could not save this message.');
       return;
     }
+    // The message is decided: its capture notice has nothing left to say.
+    clearSmsCaptureNotifications();
     onClose();
   };
 
@@ -374,6 +387,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
       fail(result.reason ?? 'Could not save this message.');
       return;
     }
+    clearSmsCaptureNotifications();
     // The card spend is real (the card was charged); the friend's share is
     // settled on the attribution screen (existing or new entry, transaction
     // name, due date, cashback %) instead of silently creating a lent entry.
@@ -423,84 +437,95 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     if (mode !== 'wallet') setWalletId(undefined);
   };
 
+  /** One selectable payment source (the design's card with a red dot). */
+  const payCard = (
+    key: string,
+    title: string,
+    sub: string,
+    active: boolean,
+    onPress: () => void,
+    suggested = false,
+  ) => (
+    <PressScale
+      key={key}
+      onPress={onPress}
+      scale={0.98}
+      style={[local.pay, active && local.payActive]}
+      accessibilityLabel={`${title} ${sub}`}
+    >
+      <Text style={local.payTitle} numberOfLines={1}>{title}</Text>
+      <Text style={local.paySub} numberOfLines={1}>{sub}</Text>
+      {suggested && !active ? <Text style={local.payHint}>Matches message</Text> : null}
+    </PressScale>
+  );
+
+  /** The card the message itself names (only a hint, never applied alone). */
+  const suggestedCardId = entry ? findCardForSms(cards, entry.parsed)?.id : undefined;
+
   const cardChips = cards.length === 0 ? (
     <Text style={styles.sheetHint}>No cards yet. Add one under Finance → Credit cards.</Text>
   ) : (
-    <View style={styles.cardChips}>
-      {cards.map((c) => (
-        <PressScale
-          key={c.id}
-          onPress={() => {
+    <View style={local.payGrid}>
+      {cards.map((c) =>
+        payCard(
+          c.id,
+          c.name,
+          `•••• ${c.endingWith}`,
+          cardId === c.id,
+          () => {
             setCardId(c.id);
             setWalletId(undefined);
             if (kind !== 'payment') setAccountId(undefined);
-          }}
-          style={[styles.cardChip, cardId === c.id && styles.cardChipActive]}
-          accessibilityLabel={`Card ${c.name} ending ${c.endingWith}`}
-        >
-          <Text
-            style={[styles.cardChipText, cardId === c.id && styles.cardChipTextActive]}
-            numberOfLines={1}
-          >
-            {c.name} •••• {c.endingWith}
-          </Text>
-        </PressScale>
-      ))}
+          },
+          suggestedCardId === c.id,
+        ),
+      )}
     </View>
   );
 
   const accountChips = accounts.length === 0 ? (
     <Text style={styles.sheetHint}>No bank accounts yet. Add one under Finance → Bank accounts.</Text>
   ) : (
-    <View style={styles.cardChips}>
-      {accounts.map((a) => {
-        const active = accountId === a.id && !cardId;
-        return (
-          <PressScale
-            key={a.id}
-            onPress={() => {
-              const next = accountId === a.id && !cardId ? undefined : a.id;
-              setAccountId(next);
-              if (next) {
-                setCardId(undefined);
-                setWalletId(undefined);
-              }
-            }}
-            style={[styles.cardChip, active && styles.cardChipActive]}
-            accessibilityLabel={`Bank account ${a.title}`}
-          >
-            <Text style={[styles.cardChipText, active && styles.cardChipTextActive]} numberOfLines={1}>
-              {a.title}
-            </Text>
-          </PressScale>
-        );
-      })}
+    <View style={local.payGrid}>
+      {accounts.map((a) =>
+        payCard(
+          a.id,
+          a.title,
+          `₹${(a.amount / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })} balance`,
+          accountId === a.id && !cardId,
+          () => {
+            const next = accountId === a.id && !cardId ? undefined : a.id;
+            setAccountId(next);
+            if (next) {
+              setCardId(undefined);
+              setWalletId(undefined);
+            }
+          },
+        ),
+      )}
     </View>
   );
 
   const walletChips = wallets.length === 0 ? (
     <Text style={styles.sheetHint}>No wallets yet.</Text>
   ) : (
-    <View style={styles.cardChips}>
-      {wallets.map((w) => (
-        <PressScale
-          key={w.id}
-          onPress={() => {
+    <View style={local.payGrid}>
+      {wallets.map((w) =>
+        payCard(
+          w.id,
+          w.name,
+          `₹${(w.amount / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`,
+          walletId === w.id,
+          () => {
             const next = walletId === w.id ? undefined : w.id;
             setWalletId(next);
             if (next) {
               setCardId(undefined);
               setAccountId(undefined);
             }
-          }}
-          style={[styles.cardChip, walletId === w.id && styles.cardChipActive]}
-          accessibilityLabel={`Wallet ${w.name}`}
-        >
-          <Text style={[styles.cardChipText, walletId === w.id && styles.cardChipTextActive]} numberOfLines={1}>
-            {w.name}
-          </Text>
-        </PressScale>
-      ))}
+          },
+        ),
+      )}
     </View>
   );
 
@@ -534,37 +559,35 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
-            {/* The message, collapsed to a few lines until the user wants it */}
+            {/* The message: a compact source card, two lines until expanded */}
             <PressScale
               onPress={() => setMessageOpen((v) => !v)}
               scale={0.99}
-              style={styles.messageCard}
+              style={local.srcCard}
               accessibilityLabel={messageOpen ? 'Show less of the message' : 'Show the full message'}
             >
-              <View style={styles.messageMeta}>
-                <Ionicons
-                  name={entry ? kindIcon(entry) : 'mail-outline'}
-                  size={14}
-                  color={mc.textDim}
-                />
-                <Text style={styles.messageMetaText} numberOfLines={1}>
-                  {[entry?.parsed.issuer, entry?.parsed.sender].filter(Boolean).join(' · ')}
+              <View style={local.srcIcon}>
+                <Ionicons name={entry ? kindIcon(entry) : 'mail-outline'} size={18} color={mc.redSoft} />
+              </View>
+              <View style={local.srcBody}>
+                <Text style={local.srcMeta} numberOfLines={1}>
+                  {[
+                    entry?.parsed.issuer ?? entry?.parsed.sender,
+                    entry ? formatWhen(entry.parsed.receivedAt) : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </Text>
-                <Text style={styles.messageMetaText}>
-                  {entry ? formatWhen(entry.parsed.receivedAt) : ''}
+                <Text style={local.srcText} numberOfLines={messageOpen ? undefined : 2} selectable>
+                  {entry?.parsed.redactedBody}
                 </Text>
               </View>
-              <Text style={styles.messageText} numberOfLines={messageOpen ? undefined : 3} selectable>
-                {entry?.parsed.redactedBody}
-              </Text>
-              <View style={local.messageMore}>
-                <Text style={local.messageMoreText}>{messageOpen ? 'Less' : 'More'}</Text>
-                <Ionicons
-                  name={messageOpen ? 'chevron-up' : 'chevron-down'}
-                  size={12}
-                  color={mc.textDim}
-                />
-              </View>
+              <Ionicons
+                name={messageOpen ? 'chevron-up' : 'chevron-down'}
+                size={18}
+                color={mc.textDim}
+                style={local.srcChev}
+              />
             </PressScale>
 
             <PressScale
@@ -630,7 +653,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                               : 'arrow-down-circle-outline'
                       }
                       size={14}
-                      color={active ? mc.redSoft : mc.textDim}
+                      color={active ? '#FFFFFF' : mc.textDim}
                     />
                     <Text style={[local.segmentText, active && local.segmentTextActive]}>
                       {sheetKindLabel(k)}
@@ -640,25 +663,29 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
               })}
             </View>
 
-            <Text style={styles.sheetLabel}>
-              {kind === 'balance'
-                ? 'Account balance (₹)'
-                : kind === 'received'
-                  ? 'Amount received (₹)'
-                  : 'Amount (₹)'}
-            </Text>
-            <View style={local.amountBlock}>
-              <Text style={local.rupee}>₹</Text>
-              <TextInput
-                style={local.amountInput}
-                value={amountInput}
-                onChangeText={(t) => setAmountInput(sanitizeMoneyInput(t))}
-                keyboardType="decimal-pad"
-                placeholder="0.00"
-                placeholderTextColor={mc.textGhost}
-                maxLength={12}
-                accessibilityLabel="Amount"
-              />
+            <View style={local.amountHero}>
+              <Text style={local.amountLabel}>
+                {kind === 'balance' ? 'Account balance' : kind === 'received' ? 'Amount received' : 'Amount'}
+              </Text>
+              <View style={local.amountRow}>
+                <Text style={local.amountRupee}>₹</Text>
+                <TextInput
+                  style={local.amountInput}
+                  value={amountInput}
+                  onChangeText={(t) => setAmountInput(sanitizeMoneyInput(t))}
+                  keyboardType="decimal-pad"
+                  placeholder="0"
+                  placeholderTextColor={mc.textGhost}
+                  maxLength={12}
+                  accessibilityLabel="Amount in rupees"
+                />
+              </View>
+              {entry?.parsed.amountPaise != null || entry?.parsed.availableBalancePaise != null ? (
+                <View style={local.amountHint}>
+                  <View style={local.amountHintDot} />
+                  <Text style={local.amountHintText}>Read from message</Text>
+                </View>
+              ) : null}
             </View>
 
             {kind === 'received' ? (
@@ -762,37 +789,24 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                   placeholderTextColor={mc.textGhost}
                 />
 
-                <Text style={styles.sheetLabel}>
-                  {detectedCategory && detectedCategory !== 'Others'
-                    ? `Category · ${detectedCategory}`
-                    : 'Category'}
-                </Text>
-                <View style={styles.cardChips}>
+                <Text style={styles.sheetLabel}>Category</Text>
+                <View style={local.chipGrid}>
                   {categoryOptions.map((name) => {
                     const active = name === category;
-                    const color = getCategoryColor(name, false);
                     return (
                       <PressScale
                         key={name}
                         onPress={() => setCategoryPicked(name)}
                         scale={0.95}
-                        style={[
-                          styles.cardChip,
-                          local.chipRow,
-                          local.chipOutlined,
-                          active && {
-                            backgroundColor: alpha(color, 0.14),
-                            borderColor: alpha(color, 0.5),
-                          },
-                        ]}
+                        style={[local.gridChip, active && local.gridChipActive]}
                         accessibilityLabel={`Category ${name}`}
                       >
-                        <CategoryIcon category={name} size={13} color={active ? color : mc.textDim} />
+                        <CategoryIcon category={name} size={20} color={active ? mc.redSoft : mc.textDim} />
                         <Text
-                          style={[styles.cardChipText, active && { color, fontWeight: '600' }]}
+                          style={[local.gridChipText, active && local.gridChipTextActive]}
                           numberOfLines={1}
                         >
-                          {name}
+                          {shortCategory(name)}
                         </Text>
                       </PressScale>
                     );
@@ -823,7 +837,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                               <Ionicons
                                 name={m === 'card' ? 'card-outline' : m === 'bank' ? 'business-outline' : 'wallet-outline'}
                                 size={14}
-                                color={active ? mc.redSoft : mc.textDim}
+                                color={active ? '#FFFFFF' : mc.textDim}
                               />
                               <Text style={[local.segmentText, active && local.segmentTextActive]}>
                                 {m === 'card' ? 'Card' : m === 'bank' ? 'Bank' : 'Wallet'}
@@ -914,41 +928,39 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                 ) : null}
               </>
             )}
-
-            {/* Actions live in the scroll content: a pinned footer was
-                ending up unreachable on some Android window layouts, and
-                a confirm you cannot see is worse than one you scroll to. */}
-            <View style={styles.sheetActions}>
-              {visibleError ? (
-                <View style={local.errorRow} accessibilityRole="alert">
-                  <Ionicons name="alert-circle-outline" size={14} color={mc.amber} />
-                  <Text style={local.errorText}>{visibleError}</Text>
-                </View>
-              ) : null}
-              <PressScale style={styles.sheetBtnPrimary} onPress={hpFuel ? openFuelFill : saveSheet}>
-                <Text style={styles.sheetBtnPrimaryText}>
-                  {hpFuel ? 'Log fuel fill' : kind === 'received' ? 'Settle' : 'Save'}
-                </Text>
-              </PressScale>
-              <View style={styles.sheetSecondaryRow}>
-                <PressScale
-                  style={styles.sheetCancelLink}
-                  onPress={() => {
-                    // Ignoring a capture that was already applied must undo
-                    // the ledger writes first; an ignored one stays ignored.
-                    if (entry?.status === 'applied') undoSmsEntry(entry.id, user?.id);
-                    else if (entry && entry.status !== 'ignored') ignoreSmsEntry(entry.id);
-                    onClose();
-                  }}
-                >
-                  <Text style={styles.sheetCancelLinkText}>Ignore</Text>
-                </PressScale>
-                <PressScale style={styles.sheetCancelLink} onPress={onClose}>
-                  <Text style={styles.sheetCancelLinkText}>Cancel</Text>
-                </PressScale>
-              </View>
-            </View>
           </ScrollView>
+
+          <View style={local.footer}>
+            {visibleError ? (
+              <View style={local.errorRow} accessibilityRole="alert">
+                <Ionicons name="alert-circle-outline" size={14} color={mc.amber} />
+                <Text style={local.errorText}>{visibleError}</Text>
+              </View>
+            ) : null}
+            <PressScale style={local.saveBtn} onPress={hpFuel ? openFuelFill : saveSheet}>
+              <Text style={local.saveText}>
+                {hpFuel ? 'Log fuel fill' : kind === 'received' ? 'Settle' : 'Save'}
+              </Text>
+            </PressScale>
+            <View style={local.secondaryRow}>
+              <PressScale
+                style={local.secBtn}
+                onPress={() => {
+                  // Ignoring a capture that was already applied must undo
+                  // the ledger writes first; an ignored one stays ignored.
+                  if (entry?.status === 'applied') undoSmsEntry(entry.id, user?.id);
+                  else if (entry && entry.status !== 'ignored') ignoreSmsEntry(entry.id);
+                  clearSmsCaptureNotifications();
+                  onClose();
+                }}
+              >
+                <Text style={local.secGhostText}>Ignore</Text>
+              </PressScale>
+              <PressScale style={local.secBtn} onPress={onClose}>
+                <Text style={local.secText}>Cancel</Text>
+              </PressScale>
+            </View>
+          </View>
         </KeyboardAvoidingView>
       </View>
     </Modal>
@@ -956,12 +968,38 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
 }
 
 const local = StyleSheet.create({
-  // Type / source segmented control (same shape as Add transaction's).
+  // The message card: a compact source row, two lines until expanded.
+  srcCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    backgroundColor: mc.card,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: mc.line,
+    padding: 14,
+    marginTop: 4,
+  },
+  srcIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: mc.redDim,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  srcBody: { flex: 1, minWidth: 0, gap: 4 },
+  srcMeta: { fontSize: 12, color: mc.textDim },
+  srcText: { fontSize: 14, lineHeight: 20, color: mc.text },
+  srcChev: { marginTop: 8 },
+
+  // Type / source segmented control (solid red pill when active).
   segment: {
     flexDirection: 'row',
     backgroundColor: mc.raised,
-    borderRadius: 14,
-    padding: 3,
+    borderRadius: 999,
+    padding: 4,
     gap: 3,
     marginTop: 8,
   },
@@ -971,48 +1009,117 @@ const local = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 9,
-    borderRadius: 11,
+    paddingVertical: 10,
+    borderRadius: 999,
   },
-  segmentItemActive: { backgroundColor: mc.redDim },
-  segmentText: { fontSize: 12.5, fontWeight: '600', color: mc.textDim },
-  segmentTextActive: { color: mc.redSoft },
-  // The big amount, like the Add transaction block.
-  amountBlock: {
+  segmentItemActive: { backgroundColor: mc.red },
+  segmentText: { fontSize: 13.5, fontWeight: '500', color: mc.textDim },
+  segmentTextActive: { color: '#FFFFFF', fontWeight: '600' },
+
+  // Amount hero: centered, oversized.
+  amountHero: { alignItems: 'center', marginTop: 18, marginBottom: 4 },
+  amountLabel: { fontSize: 13, color: mc.textDim },
+  amountRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 2,
+  },
+  amountRupee: { fontSize: 32, fontWeight: '300', color: mc.textDim },
+  amountInput: {
+    minWidth: 90,
+    maxWidth: 240,
+    fontSize: 56,
+    fontWeight: '600',
+    letterSpacing: -2,
+    color: mc.text,
+    textAlign: 'center',
+    padding: 0,
+  },
+  amountHint: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     marginTop: 8,
-    paddingHorizontal: 16,
-    borderRadius: 18,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
     backgroundColor: mc.raised,
   },
-  rupee: { fontSize: 26, fontWeight: '500', color: mc.textDim },
-  amountInput: {
-    flex: 1,
-    height: 58,
-    fontSize: 30,
-    fontWeight: '600',
-    color: mc.text,
-    letterSpacing: -0.5,
-  },
-  chipRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  // Transparent border keeps the chip from jumping when it becomes active.
-  chipOutlined: { borderWidth: 1, borderColor: 'transparent' },
-  messageMore: {
-    flexDirection: 'row',
+  amountHintDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: mc.red },
+  amountHintText: { fontSize: 12.5, color: mc.textDim },
+
+  // Category grid: icon over a short label, four per row.
+  chipGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginTop: 8 },
+  gridChip: {
+    width: '23.4%',
     alignItems: 'center',
-    gap: 4,
-    alignSelf: 'center',
-    marginTop: 6,
+    gap: 6,
+    paddingVertical: 12,
+    paddingHorizontal: 4,
+    marginBottom: 8,
+    borderRadius: 20,
+    backgroundColor: mc.raised,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
   },
-  messageMoreText: { fontSize: 11, fontWeight: '600', color: mc.textDim },
+  gridChipActive: { backgroundColor: mc.redDim, borderColor: mc.red },
+  gridChipText: { fontSize: 11, color: mc.textDim },
+  gridChipTextActive: { color: mc.redSoft, fontWeight: '600' },
+
+  // Payment source cards: two per row.
+  payGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  pay: {
+    width: '48.6%',
+    gap: 2,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    backgroundColor: mc.raised,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+  },
+  payActive: { backgroundColor: mc.redDim, borderColor: mc.red },
+  payTitle: { fontSize: 14, fontWeight: '500', color: mc.text },
+  paySub: { fontSize: 12.5, color: mc.textDim, letterSpacing: 0.5 },
+  payHint: { fontSize: 11, color: mc.redSoft, marginTop: 4 },
+
+  // Bottom bar: Save, then Ignore / Cancel.
+  footer: {
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    paddingBottom: 14,
+    gap: 8,
+    backgroundColor: mc.canvas,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: mc.line,
+  },
+  saveBtn: {
+    height: 54,
+    borderRadius: 999,
+    backgroundColor: mc.red,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  saveText: { fontSize: 16, fontWeight: '600', color: '#FFFFFF' },
+  secondaryRow: { flexDirection: 'row', gap: 8 },
+  secBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 999,
+    backgroundColor: mc.raised,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secText: { fontSize: 14.5, fontWeight: '500', color: mc.text },
+  secGhostText: { fontSize: 14.5, fontWeight: '500', color: mc.textDim },
+
   errorRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 4,
-    paddingBottom: 4,
   },
   errorText: { flex: 1, fontSize: 12, color: mc.amber },
 });

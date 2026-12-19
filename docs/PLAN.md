@@ -29,6 +29,39 @@ carries a short `(later: …)` note.
 
 # Batch log (newest first)
 
+### Batch 47 — confirm-message redesign, OTP merge, notification clearing, editable expense name (2026-12-19)
+
+> User: update the screens to the attached redesign; a confirmed message's
+> notification keeps coming back; the expense tagged to someone has no
+> editable name; an OTP and its payment show as two messages.
+
+- [x] **Confirm message redesigned** to the attached reference
+      (`confirm-message-redesign.html`): compact source card with a red icon
+      well and a two-line preview that expands, solid-red segmented type and
+      source controls, a centered oversized ₹ amount with a "Read from
+      message" hint, category chips as a four-column icon grid, payment
+      sources as two-column cards ("Matches message" on the card the SMS
+      names), and a pinned bottom bar (Save + Ignore / Cancel) that always
+      shows why a save did not happen.
+- [x] **OTP merged into its payment.** An OTP question answered "yes" (its
+      stand-in draft row) is resolved when the matching payment alert lands,
+      and the draft row is dropped: only the payment stays. Questions now
+      resolve from `answered` too, not just `open`.
+- [x] **Merged copies keep their ids.** A captured copy absorbed into a
+      sibling row is remembered in `mergedIds`, so a notification's entry id
+      still opens that row (it used to vanish after a merge).
+- [x] **Capture notifications clear.** A native `clearNotifications` bridge
+      cancels every posted capture notice; it runs when the sms-inbox deep
+      link is handled, after a message is applied or ignored, and when the
+      inbox has nothing left to review.
+- [x] **Editable expense name.** The attribution screen's summary name is an
+      input now; saving writes it back to the transaction's notes
+      ("name — note") and uses it for the new lent entry.
+- [x] Tests: OTP question resolves when the payment lands, the OTP draft row
+      disappears, plus the existing finance suites.
+- [x] Verification: mobile tsc ✓ · ESLint 0 errors ✓ · full jest suite ✓ ·
+      release APK built locally.
+
 ### Batch 46 — meals by weight from labels and photos, saved foods (2026-12-18)
 
 > User: I'll send nutrient information (mostly images) or save it in the app;
