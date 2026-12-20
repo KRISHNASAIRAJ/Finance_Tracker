@@ -117,6 +117,15 @@ describe('cardSms — payee extraction', () => {
     expect(p.merchant).not.toMatch(/slice/i);
   });
 
+  it('stops the payee at prose, not at the end of the message', () => {
+    // Reported: the merchant read "ZEPTO WAS SUCCESSFUL HI KRISHNASAIRAJ".
+    const p = parseCardSms(
+      raw('Your payment of ₹304.0 to Zepto was successful Hi Krishnasairaj', 'AMAZONPAY'),
+      NOW,
+    );
+    expect(p.merchant).toBe('ZEPTO');
+  });
+
   it('ignores support mailboxes when looking for a UPI id', () => {
     expect(extractVpa('For help, email to help@slice.bank.in')).toBeNull();
     expect(extractVpa('Amount paid to abc@ybl. Help: care@slice.bank.in')).toBe('abc@ybl');

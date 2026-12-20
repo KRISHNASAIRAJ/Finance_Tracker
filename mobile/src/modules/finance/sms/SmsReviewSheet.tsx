@@ -450,6 +450,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
       key={key}
       onPress={onPress}
       scale={0.98}
+      wrapStyle={local.payWrap}
       style={[local.pay, active && local.payActive]}
       accessibilityLabel={`${title} ${sub}`}
     >
@@ -638,6 +639,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                       }
                     }}
                     scale={0.97}
+                    wrapStyle={local.segmentItemWrap}
                     style={[local.segmentItem, active && local.segmentItemActive]}
                     accessibilityRole="radio"
                     accessibilityLabel={sheetKindLabel(k)}
@@ -798,6 +800,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                         key={name}
                         onPress={() => setCategoryPicked(name)}
                         scale={0.95}
+                        wrapStyle={local.gridChipWrap}
                         style={[local.gridChip, active && local.gridChipActive]}
                         accessibilityLabel={`Category ${name}`}
                       >
@@ -830,6 +833,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                               key={m}
                               onPress={() => pickSourceMode(m)}
                               scale={0.97}
+                              wrapStyle={local.segmentItemWrap}
                               style={[local.segmentItem, active && local.segmentItemActive]}
                               accessibilityRole="radio"
                               accessibilityLabel={m === 'card' ? 'Pay with card' : m === 'bank' ? 'Pay with bank account' : 'Pay with wallet'}
@@ -1003,8 +1007,8 @@ const local = StyleSheet.create({
     gap: 3,
     marginTop: 8,
   },
+  segmentItemWrap: { flex: 1 },
   segmentItem: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1052,13 +1056,12 @@ const local = StyleSheet.create({
 
   // Category grid: icon over a short label, four per row.
   chipGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginTop: 8 },
+  gridChipWrap: { width: '23.4%', marginBottom: 8 },
   gridChip: {
-    width: '23.4%',
     alignItems: 'center',
     gap: 6,
     paddingVertical: 12,
     paddingHorizontal: 4,
-    marginBottom: 8,
     borderRadius: 20,
     backgroundColor: mc.raised,
     borderWidth: 1.5,
@@ -1070,8 +1073,8 @@ const local = StyleSheet.create({
 
   // Payment source cards: two per row.
   payGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  payWrap: { width: '48.6%' },
   pay: {
-    width: '48.6%',
     gap: 2,
     paddingVertical: 12,
     paddingHorizontal: 14,

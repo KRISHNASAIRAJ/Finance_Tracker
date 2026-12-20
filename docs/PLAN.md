@@ -29,6 +29,24 @@ carries a short `(later: …)` note.
 
 # Batch log (newest first)
 
+### Batch 49 — confirm-sheet layout fix + payee prose (2026-12-20)
+
+> User: "See how badly u designed" - the confirm sheet's segmented pills,
+> category chips and payment cards collapsed to slivers; the merchant read
+> "AS SUCCESSFUL HI KRISHNASAIRAJ".
+
+- [x] **Layout on the right node.** `PressScale` takes layout (width, flex,
+      margin) on `wrapStyle` (the outer Pressable) and visuals on `style`
+      (the inner view). The width/flex I put on the inner view collapsed every
+      chip to its content: type and source segments, category grid and
+      payment cards now pass their layout through `wrapStyle`.
+- [x] **Payee stops at prose**: "to Zepto was successful Hi Krishnasairaj" is
+      ZEPTO, not the whole sentence.
+- [x] Tests: the reported Zepto message; the existing Slice / support-mailbox
+      cases stay green (34 in the cardSms suite).
+- [x] Verification: tsc ✓ · ESLint 0 errors ✓ · cardSms suite ✓ · release APK
+      built locally.
+
 ### Batch 48 — HP Pay petrol messages are captured (2026-12-20)
 
 > User: "Transaction of Rs.290.20 for purchase of Petrol is successful.

@@ -446,6 +446,8 @@ export function extractMerchant(text: string): string | null {
       .replace(/\s+(via|using|for|inr|rs\.?|₹).*$/i, '')
       // A reference tail is not part of the payee: "Miso RRN 123456789012".
       .replace(/\s+\b(?:rrn|ref(?:erence)?|utr|arn|txn|trxn)\b[\s:.#-]*.*$/i, '')
+      // Prose after the payee: "to Zepto was successful Hi Krishnasairaj".
+      .replace(/\s+\b(?:was|were|is|has|have|successful|success|completed|done|thank(?:s|\s+you)?|regards)\b.*$/i, '')
       .replace(/[.,;:-]+$/, '')
       .trim();
     // The card issuer is not the payee either: "Slice Miso" / "Miso SBI Card"
