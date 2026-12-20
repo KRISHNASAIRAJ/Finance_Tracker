@@ -15,7 +15,6 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
@@ -76,7 +75,6 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
   const navigation = useNavigation<NativeStackNavigationProp<FinanceStackParamList>>();
   const { user } = useAuth();
   const insets = useContext(SafeAreaInsetsContext);
-  const { height: windowHeight } = useWindowDimensions();
 
   const cards = useFinanceStore((s) => s.cards);
   const accounts = useFinanceStore((s) => s.accounts);
@@ -117,7 +115,6 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
 
   // Hard cap for the scrolling part of the sheet: the Save button can never
   // be pushed off the bottom.
-  const sheetListMax = Math.max(240, windowHeight - STATUS_BAR_TOP_INSET - 190);
 
   // The category: re-detected from the merchant on every edit, unless the user
   // tapped one by hand.
@@ -555,7 +552,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
           </View>
 
           <ScrollView
-            style={[styles.sheetScroll, { maxHeight: sheetListMax }]}
+            style={styles.sheetScroll}
             contentContainerStyle={[styles.sheetBody, { paddingBottom: 28 + (insets?.bottom ?? 0) }]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}

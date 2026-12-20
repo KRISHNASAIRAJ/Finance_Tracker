@@ -29,6 +29,18 @@ carries a short `(later: …)` note.
 
 # Batch log (newest first)
 
+### Batch 50 — Ignore is always reachable in the confirm sheet (2026-12-20)
+
+> User: no option to ignore a transaction in SMS capturing.
+
+- [x] **Why it was missing:** after the redesign the actions moved to a pinned
+      footer, but the message list kept its old fixed `maxHeight` (computed
+      when the actions lived inside the scroll). Header + capped list +
+      footer overflowed the window, so Ignore / Cancel were clipped below the
+      Save button. The list now just flexes into the space left by the
+      header and the footer.
+- [x] Verification: tsc ✓ · ESLint 0 errors ✓ · release APK built locally.
+
 ### Batch 49 — confirm-sheet layout fix + payee prose (2026-12-20)
 
 > User: "See how badly u designed" - the confirm sheet's segmented pills,
