@@ -169,7 +169,9 @@ export default function SleepHistoryScreen() {
                   </View>
                   <View style={styles.entryInfo}>
                     <Text style={styles.entryDate}>
-                      {new Date(e.startTime).toLocaleDateString('en-IN', {
+                      {/* The wake-up day names the night: a session starting
+                          after midnight belongs to the previous night. */}
+                      {new Date(e.endTime).toLocaleDateString('en-IN', {
                         weekday: 'short',
                         day: 'numeric',
                         month: 'short',

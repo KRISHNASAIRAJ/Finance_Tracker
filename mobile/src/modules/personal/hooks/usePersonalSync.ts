@@ -212,8 +212,19 @@ export async function forcePullPersonal(userId: string): Promise<void> {
       }
       const cloudIds = new Set(cloudEntries.map((e: any) => e.id));
       const locals = (useSleepStore.getState().entries as any[]).filter((e: any) => !cloudIds.has(e.id));
-      const merged = [...locals, ...cloudEntries]
+      const all = [...locals, ...cloudEntries]
         .sort((a: any, b: any) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
+      // One night = one record: the tracker, a manual log and the cloud copy
+      // can all describe the same night, and a plain concat showed them twice
+      // until the next app start. Carry the device-local lane segments onto
+      // the record the dedupe keeps before dropping the extras.
+      const { dedupeEntries, isSameNight } = require("../../sleep/sleepNights");
+      const carried = all.map((e: any) => {
+        if (e.stageSegments) return e;
+        const donor = all.find((o: any) => o !== e && o.stageSegments && isSameNight(o, e));
+        return donor ? { ...e, stageSegments: donor.stageSegments } : e;
+      });
+      const merged = dedupeEntries(carried);
       if (!listsEqual(merged, useSleepStore.getState().entries)) {
         useSleepStore.setState({ entries: merged });
       }

@@ -29,6 +29,26 @@ carries a short `(later: …)` note.
 
 # Batch log (newest first)
 
+### Batch 52 — consistent sleep dates, due dates while tagging (2026-12-20)
+
+> User: dates are inconsistent in All Sleep Logs; tagging an SMS expense to a
+> person shows the amount but not the due date.
+
+- [x] **Sleep duplicates.** The cloud sync merge concatenated local and cloud
+      rows without de-duping, so the same night (tracker + live + cloud copy)
+      listed twice until the next app start, and the summary counted them.
+      The merge now runs the same `dedupeEntries` as hydration, carrying the
+      device-local lane segments onto the kept record first.
+- [x] **Sleep date labels.** The list labels a night by its wake-up day now
+      (`endTime`), not its start: a session starting after midnight belonged
+      to the previous night but was shown under the new day, so two different
+      nights shared a date.
+- [x] **Due date while tagging.** The "New entry" row shows the due date it
+      will save, and each existing lent entry shows its due date next to the
+      outstanding amount.
+- [x] Verification: tsc ✓ · ESLint 0 errors ✓ · sleep suites (16 / 156) ✓ ·
+      release APK built locally.
+
 ### Batch 51 — payment type asks no category, lent-only people, merchant fallbacks (2026-12-20)
 
 > User: card-counted transactions don't count as expenses and shouldn't ask

@@ -276,7 +276,10 @@ export default function TransactionAttributionScreen() {
               >
                 <View style={styles.entryMain}>
                   <Text style={styles.entryTitle}>New entry</Text>
-                  <Text style={styles.entrySub}>{formatRupees(amountPaise)} owed by {person}</Text>
+                  <Text style={styles.entrySub}>
+                    {formatRupees(amountPaise)} owed by {person} · due{' '}
+                    {dueDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                  </Text>
                 </View>
                 {targetId === null ? <Text style={styles.entryCheck}>✓</Text> : null}
               </PressScale>
@@ -293,7 +296,11 @@ export default function TransactionAttributionScreen() {
                         {r.note || 'Lent entry'}
                       </Text>
                       <Text style={styles.entrySub}>
-                        {formatRupees(r.outstanding)} outstanding · adds {formatRupees(amountPaise)}
+                        {formatRupees(r.outstanding)} outstanding
+                        {r.dueDate
+                          ? ` · due ${new Date(r.dueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`
+                          : ''}
+                        {' · '}adds {formatRupees(amountPaise)}
                       </Text>
                     </View>
                     {active ? <Text style={styles.entryCheck}>✓</Text> : null}
