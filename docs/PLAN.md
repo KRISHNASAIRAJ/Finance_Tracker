@@ -29,6 +29,22 @@ carries a short `(later: …)` note.
 
 # Batch log (newest first)
 
+### Batch 48 — HP Pay petrol messages are captured (2026-12-20)
+
+> User: "Transaction of Rs.290.20 for purchase of Petrol is successful.
+> Regards, HP PAY Team" is not detected for fuel purchase.
+
+- [x] **HP Pay is a payment app, not a bank sender id.** The native bank
+      filter only accepted known bank senders/names, so HP Pay messages were
+      dropped before parsing. `HP PAY` / `HPCL` / `Hindustan Petroleum` now
+      count, with a guard that only a message naming the fuel (petrol,
+      diesel, fuel, petroleum, HPCL) passes - HP's cashback notices also
+      carry an amount and "credited" and are not purchases.
+- [x] Test: the reported message parses as a spend of ₹290.20 and is
+      recognised as an HP fuel payment.
+- [x] Verification: hpFuel suite ✓ · ESLint 0 errors ✓ · release APK built
+      locally.
+
 ### Batch 47 — confirm-message redesign, OTP merge, notification clearing, editable expense name (2026-12-19)
 
 > User: update the screens to the attached redesign; a confirmed message's

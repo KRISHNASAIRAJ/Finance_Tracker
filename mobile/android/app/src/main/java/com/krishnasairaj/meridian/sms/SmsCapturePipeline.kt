@@ -61,6 +61,13 @@ object SmsCapturePipeline {
         RegexOption.IGNORE_CASE,
     )
     private val MILK_FARM = Regex("""\bsid'?s\s*farm\b""", RegexOption.IGNORE_CASE)
+    /** HP Pay / HPCL: a payment app, not a bank sender id. */
+    private val HP_FUEL_APP = Regex(
+        """HP[\s-]*PAY|HPCL|Hindustan\s*Petroleum""",
+        RegexOption.IGNORE_CASE,
+    )
+    /** The product words that make an HP message a fuel purchase. */
+    private val FUEL_WORD = Regex("""\b(petrol|diesel|fuel|petroleum|hpcl)\b""", RegexOption.IGNORE_CASE)
     private val SIG_AMOUNT = Regex("""(?:Rs\.?|INR|₹)\s*([\d,]+(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
     private val SIG_REF = Regex(
         """\b(?:ref(?:erence)?(?:\s*(?:no|number|id))?|txn(?:\s*id)?|rrn|utr)\b[^A-Za-z0-9]{0,4}([A-Z0-9][A-Z0-9.•*xX-]{2,}[A-Z0-9])""",
@@ -95,10 +102,15 @@ object SmsCapturePipeline {
         // The DLT sender id (AX-SBICRD-S) is the strongest signal; for app
         // notifications the bank name in the text is the fallback. A friend's
         // "I paid by card" SMS therefore never reaches the spool.
-        if (!BANK_SENDER.containsMatchIn(sender) && !BANK_NAME.containsMatchIn(body)) return false
+        val hpFuelApp = HP_FUEL_APP.containsMatchIn("$sender $body")
+        if (!hpFuelApp && !BANK_SENDER.containsMatchIn(sender) && !BANK_NAME.containsMatchIn(body)) return false
         if (isOtp(body)) return true
         if (!AMOUNT.containsMatchIn(body)) return false
-        return TXN_VERB.containsMatchIn(body)
+        if (!TXN_VERB.containsMatchIn(body)) return false
+        // HP Pay also sends cashback notices (an amount and "credited"):
+        // only a message naming the fuel is a purchase to review.
+        if (hpFuelApp && !FUEL_WORD.containsMatchIn(body)) return false
+        return true
     }
 
     /** Mask every security detail. The only card digits kept are the last four. */

@@ -1,5 +1,5 @@
 import { isHpPayFuelPayment, litresForAmount } from '../sms/hpFuel';
-import type { ParsedCardSms } from '../sms/cardSms';
+import { parseCardSms, type ParsedCardSms } from '../sms/cardSms';
 
 function parsed(overrides: Partial<ParsedCardSms> = {}): ParsedCardSms {
   return {
@@ -33,6 +33,21 @@ describe('HP Pay fuel detection', () => {
     expect(isHpPayFuelPayment(parsed())).toBe(true);
     expect(isHpPayFuelPayment(parsed({ merchant: 'HP Pay', redactedBody: 'paid to HP Pay' }))).toBe(true);
     expect(isHpPayFuelPayment(parsed({ merchant: 'HPCL MOINABAD', redactedBody: 'HPCL MOINABAD' }))).toBe(true);
+  });
+
+  it('recognises the HP Pay petrol purchase message', () => {
+    // Reported: never detected as a fuel purchase (the native bank filter
+    // dropped it before parsing). The parse side must treat it as one.
+    const p = parseCardSms({
+      id: 'hp-1',
+      sender: 'HP-PAY',
+      body: 'Transaction of Rs.290.20 for purchase of Petrol is successful . Regards, HP PAY Team',
+      receivedAt: Date.parse('2026-12-20T09:00:00+05:30'),
+      source: 'sms',
+    });
+    expect(p.kind).toBe('spend');
+    expect(p.amountPaise).toBe(29020);
+    expect(isHpPayFuelPayment(p)).toBe(true);
   });
 
   it('ignores other spends, credits and OTPs', () => {
