@@ -126,6 +126,19 @@ describe('cardSms — payee extraction', () => {
     expect(p.merchant).toBe('ZEPTO');
   });
 
+  it('reads an explicit merchant field', () => {
+    const p = parseCardSms(raw('Rs.500.00 spent on your card. Merchant: Swiggy', 'AX-SBICRD-S'), NOW);
+    expect(p.merchant).toBe('SWIGGY');
+  });
+
+  it('falls back to a VPA named anywhere in the message', () => {
+    const p = parseCardSms(raw('Rs.100.00 debited. UPI: abc@ybl', 'AX-SBIBK-S'), NOW);
+    expect(p.merchant).toBe('ABC@YBL');
+    // The bank's own mailbox is never the payee.
+    const q = parseCardSms(raw('Rs.100.00 debited. Queries: help@slice.bank.in', 'SLICE'), NOW);
+    expect(q.merchant).toBeNull();
+  });
+
   it('ignores support mailboxes when looking for a UPI id', () => {
     expect(extractVpa('For help, email to help@slice.bank.in')).toBeNull();
     expect(extractVpa('Amount paid to abc@ybl. Help: care@slice.bank.in')).toBe('abc@ybl');

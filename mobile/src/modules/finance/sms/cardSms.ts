@@ -435,6 +435,8 @@ export function extractMerchant(text: string): string | null {
   if (vpa) return vpa.toUpperCase();
 
   const patterns: RegExp[] = [
+    // An explicit field is the merchant, whatever prose surrounds it.
+    /\b(?:merchant|payee|beneficiary)\s*(?:name)?\s*[:-]?\s+([A-Za-z0-9][A-Za-z0-9&*.'_\- ]{1,80}?)(?:\s+on\s|\s*,|\s*\.|$)/i,
     /\bat\s+([A-Za-z0-9][A-Za-z0-9&*.'_\- ]{1,80}?)(?:\s+on\s|\s*,|\s*\.|$)/i,
     /\btowards\s+([A-Za-z0-9][A-Za-z0-9&*.'_\- ]{1,80}?)(?:\s+on\s|\s*,|\s*\.|$)/i,
     /\bto\s+([A-Za-z0-9][A-Za-z0-9&*.'_\- ]{1,80}?)(?:\s+on\s|\s*,|\s*\.|$)/i,
@@ -470,6 +472,13 @@ export function extractMerchant(text: string): string | null {
     const personal = /\b(your|my)\b/i.test(name);
     if (institution && (personal || name.split(/\s+/).length <= 3)) continue;
     return name.toUpperCase();
+  }
+
+  // No payee phrase, but the message still names a VPA somewhere
+  // ("UPI:abc@ybl", "VPA abc@ybl"): that is the payee.
+  const anyVpa = /\b([a-z0-9][a-z0-9._-]*@[a-z]{2,})\b/gi;
+  for (let m = anyVpa.exec(cleaned); m; m = anyVpa.exec(cleaned)) {
+    if (!SUPPORT_MAILBOX.test(m[1].split('@')[0])) return m[1].toUpperCase();
   }
   return null;
 }

@@ -243,10 +243,13 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     return [...totals.entries()].map(([name, remaining]) => ({ name, remaining }));
   }, [receivables]);
 
-  // Everyone you could have paid for: People plus existing lent entries.
+  // Everyone you could have paid for: lent entries only (a borrowed entry is
+  // the other direction), plus the People list.
   const friendNames = useMemo(() => {
     const names = new Set<string>();
-    for (const r of receivables) if (r.personName.trim()) names.add(r.personName.trim());
+    for (const r of receivables) {
+      if (r.type === 'lent' && r.personName.trim()) names.add(r.personName.trim());
+    }
     for (const p of people) if (p.name.trim()) names.add(p.name.trim());
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [receivables, people]);
@@ -775,43 +778,49 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
               </>
             ) : (
               <>
-                <Text style={styles.sheetLabel}>Merchant</Text>
-                <TextInput
-                  style={styles.sheetInput}
-                  value={merchantInput}
-                  onChangeText={(t) => {
-                    setMerchantInput(t);
-                    // The merchant changed: the detection follows it again.
-                    setCategoryPicked(null);
-                  }}
-                  placeholder="Merchant"
-                  placeholderTextColor={mc.textGhost}
-                />
+                {/* A card bill payment moves the card, it is not a new
+                    expense: no merchant and no category to ask for. */}
+                {kind === 'spend' ? (
+                  <>
+                    <Text style={styles.sheetLabel}>Merchant</Text>
+                    <TextInput
+                      style={styles.sheetInput}
+                      value={merchantInput}
+                      onChangeText={(t) => {
+                        setMerchantInput(t);
+                        // The merchant changed: the detection follows it again.
+                        setCategoryPicked(null);
+                      }}
+                      placeholder="Merchant"
+                      placeholderTextColor={mc.textGhost}
+                    />
 
-                <Text style={styles.sheetLabel}>Category</Text>
-                <View style={local.chipGrid}>
-                  {categoryOptions.map((name) => {
-                    const active = name === category;
-                    return (
-                      <PressScale
-                        key={name}
-                        onPress={() => setCategoryPicked(name)}
-                        scale={0.95}
-                        wrapStyle={local.gridChipWrap}
-                        style={[local.gridChip, active && local.gridChipActive]}
-                        accessibilityLabel={`Category ${name}`}
-                      >
-                        <CategoryIcon category={name} size={20} color={active ? mc.redSoft : mc.textDim} />
-                        <Text
-                          style={[local.gridChipText, active && local.gridChipTextActive]}
-                          numberOfLines={1}
-                        >
-                          {shortCategory(name)}
-                        </Text>
-                      </PressScale>
-                    );
-                  })}
-                </View>
+                    <Text style={styles.sheetLabel}>Category</Text>
+                    <View style={local.chipGrid}>
+                      {categoryOptions.map((name) => {
+                        const active = name === category;
+                        return (
+                          <PressScale
+                            key={name}
+                            onPress={() => setCategoryPicked(name)}
+                            scale={0.95}
+                            wrapStyle={local.gridChipWrap}
+                            style={[local.gridChip, active && local.gridChipActive]}
+                            accessibilityLabel={`Category ${name}`}
+                          >
+                            <CategoryIcon category={name} size={20} color={active ? mc.redSoft : mc.textDim} />
+                            <Text
+                              style={[local.gridChipText, active && local.gridChipTextActive]}
+                              numberOfLines={1}
+                            >
+                              {shortCategory(name)}
+                            </Text>
+                          </PressScale>
+                        );
+                      })}
+                    </View>
+                  </>
+                ) : null}
 
                 {hpFuel ? null : kind === 'payment' ? (
                   <>

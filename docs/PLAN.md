@@ -29,6 +29,28 @@ carries a short `(later: …)` note.
 
 # Batch log (newest first)
 
+### Batch 51 — payment type asks no category, lent-only people, merchant fallbacks (2026-12-20)
+
+> User: card-counted transactions don't count as expenses and shouldn't ask
+> a category; people tagging should be lent-only with a way to add a person;
+> the merchant still isn't tagged for a few transactions.
+
+- [x] **No merchant / category on a card bill payment.** A payment moves the
+      card's outstanding, it is not a new expense - the confirm sheet now
+      asks them only for spends.
+- [x] **People tagging is lent-only.** Both the "for someone else" list in
+      the confirm sheet and the attribution screen take people from `lent`
+      entries (a borrowed entry is the other direction), and the
+      attribution screen has a "New person" chip that focuses the free-text
+      field.
+- [x] **Merchant fallbacks.** An explicit `Merchant:` / `Payee:` /
+      `Beneficiary:` field is read first, and when no payee phrase exists a
+      VPA named anywhere ("UPI: abc@ybl") is used - still skipping the bank's
+      own support mailbox.
+- [x] Tests: explicit merchant field, VPA fallback, support mailbox rejected
+      (cardSms suite 36 passing).
+- [x] Verification: tsc ✓ · ESLint 0 errors ✓ · release APK built locally.
+
 ### Batch 50 — Ignore is always reachable in the confirm sheet (2026-12-20)
 
 > User: no option to ignore a transaction in SMS capturing.

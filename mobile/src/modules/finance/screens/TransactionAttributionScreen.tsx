@@ -53,6 +53,8 @@ export default function TransactionAttributionScreen() {
   const [customPercentVisible, setCustomPercentVisible] = useState(false);
   const [dueDate, setDueDate] = useState(() => new Date(Date.now() + 30 * 24 * 60 * 60 * 1000));
   const [calendarVisible, setCalendarVisible] = useState(false);
+  /** Focuses the free-text person field from the "New person" chip. */
+  const newPersonRef = useRef<TextInput>(null);
 
   // The transaction may hydrate after mount; seed the editable fields once.
   const seededRef = useRef(false);
@@ -73,8 +75,17 @@ export default function TransactionAttributionScreen() {
     return Number.isFinite(v) && v > 0 ? Math.round(v * 100) : 0;
   }, [quickAmount]);
 
+  // Only people with a lent entry: a borrowed entry is the other direction.
   const people = useMemo(
-    () => [...new Set(receivables.map((r) => r.personName).filter(Boolean))],
+    () =>
+      [
+        ...new Set(
+          receivables
+            .filter((r) => r.type === 'lent')
+            .map((r) => r.personName)
+            .filter(Boolean),
+        ),
+      ],
     [receivables],
   );
   const entries = useMemo(
@@ -232,8 +243,20 @@ export default function TransactionAttributionScreen() {
                 </PressScale>
               );
             })}
+            <PressScale
+              onPress={() => {
+                setPerson('');
+                newPersonRef.current?.focus();
+              }}
+              style={styles.chip}
+              accessibilityLabel="Add a new person"
+            >
+              <Ionicons name="add" size={14} color={mc.textDim} />
+              <Text style={styles.chipText}>New person</Text>
+            </PressScale>
           </View>
           <TextInput
+            ref={newPersonRef}
             style={styles.input}
             value={newPerson}
             onChangeText={(t) => {
