@@ -29,6 +29,27 @@ carries a short `(later: …)` note.
 
 # Batch log (newest first)
 
+### Batch 55 — saved foods seeded, bookmark feedback, per-100 labels (2026-12-21)
+
+> User: the bookmark does nothing; save my daily foods (Bagrry's muesli,
+> Sid's Farm buffalo milk) so I add them without typing and calculating.
+
+- [x] **Bookmark feedback**: the icon is filled (mint) when the item's name is
+      already in saved foods and outlined otherwise, so a tap visibly does
+      something; the saved list below the items updates in place.
+- [x] **Starter foods** in the saved library, seeded once (a deleted one
+      stays deleted): Bagrry's Muesli 380 kcal / 10 P / 56 C / 12 F per 100 g,
+      Sid's Farm Buffalo Milk 89.3 kcal / 3.7 P / 5.1 C / 6 F per 100 ml.
+      50 g of the muesli is 190 kcal and 250 ml of the milk 223 kcal.
+- [x] **Per-100 field labels shortened** (Cal/100, P/100, C/100, F/100): the
+      long ones wrapped and pushed the row out of alignment.
+- [x] Changing the weight already re-scales exactly; the sparkles button
+      re-estimates with AI at the current weight when the food itself changes.
+- [x] Tests: starter foods present, save-by-name replaces instead of
+      duplicating, remove, and the 50 g / 250 ml portion maths.
+- [x] Verification: tsc ✓ · ESLint 0 errors ✓ · meal suites ✓ · release APK
+      built locally.
+
 ### Batch 54 — all categories, card-only toggle, week planning, HP Pay defaults, IPO lookup (2026-12-21)
 
 > User: all categories aren't visible in the SMS tagging sheet; some payments

@@ -28,6 +28,27 @@ export interface SavedFood {
   savedAt: string;
 }
 
+/**
+ * Foods eaten daily, pre-loaded so they are added by weight instead of being
+ * re-typed and re-estimated every day. Values are per 100 g/ml and editable.
+ *  - Bagrry's muesli: 380 kcal · 10 P · 56 C · 12 F per 100 g
+ *  - Sid's Farm buffalo milk: 89.3 kcal · 3.7 P · 5.1 C · 6 F per 100 ml
+ */
+export const STARTER_FOODS: SavedFood[] = [
+  {
+    id: 'food_muesli_bagrry',
+    name: "Bagrry's Muesli (Fruits, Nuts & Seeds)",
+    per100g: { calories: 380, protein: 10, carbs: 56, fat: 12 },
+    savedAt: '2026-12-21T00:00:00.000Z',
+  },
+  {
+    id: 'food_buffalo_milk_sids',
+    name: "Sid's Farm Buffalo Milk",
+    per100g: { calories: 89.3, protein: 3.7, carbs: 5.1, fat: 6 },
+    savedAt: '2026-12-21T00:00:00.000Z',
+  },
+];
+
 export interface MealLogEntry {
   id: string;
   date: string;
@@ -48,6 +69,8 @@ interface MealState {
   aiMessages: MealAIMessage[];
   /** Per-100g facts saved from labels or from a meal, reusable by weight. */
   savedFoods: SavedFood[];
+  /** The daily foods were seeded once (deleting them keeps them deleted). */
+  starterFoodsSeeded: boolean;
   dailyCalorieTarget: number;
   dailyProteinTarget: number;
   dailyCarbsTarget: number;
@@ -90,7 +113,8 @@ export const useMealStore = create<MealState>()(
     (set, get) => ({
       entries: [],
       aiMessages: [],
-      savedFoods: [],
+      savedFoods: STARTER_FOODS,
+      starterFoodsSeeded: true,
       dailyCalorieTarget: 2650,
       dailyProteinTarget: 130,
       dailyCarbsTarget: 340,
@@ -174,9 +198,23 @@ export const useMealStore = create<MealState>()(
     {
       name: 'meridian-meal-storage',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 1,
-      // v1 adds the saved-foods library; older installs have no such key.
-      migrate: (persisted: any) => ({ savedFoods: [], ...(persisted ?? {}) }),
+      version: 2,
+      // v1 adds the saved-foods library; v2 seeds the daily foods once (the
+      // flag keeps a deleted starter food deleted).
+      migrate: (persisted: any) => {
+        const next: any = { savedFoods: [], ...(persisted ?? {}) };
+        if (!next.starterFoodsSeeded) {
+          next.starterFoodsSeeded = true;
+          const known = new Set(
+            (next.savedFoods ?? []).map((f: SavedFood) => f.name.toLowerCase()),
+          );
+          next.savedFoods = [
+            ...STARTER_FOODS.filter((f) => !known.has(f.name.toLowerCase())),
+            ...(next.savedFoods ?? []),
+          ];
+        }
+        return next;
+      },
     }
   )
 );

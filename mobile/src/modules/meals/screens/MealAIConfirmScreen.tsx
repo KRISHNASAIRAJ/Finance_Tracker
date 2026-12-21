@@ -33,7 +33,7 @@ import {
 } from '../../../services/aiServices';
 import { gramsFromQuantity, per100gFrom, scaleMacros, type MacroSet } from '../nutrition';
 import { tc, ts, tr, card } from '../../../shared/theme/tracend';
-import { ox } from '../../../shared/theme/meridian';
+import { mc, ox } from '../../../shared/theme/meridian';
 import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
 import { KeyboardRisingComposer } from '../../../shared/components/KeyboardRisingComposer';
 import VoiceMicButton from '../../../shared/components/VoiceMicButton';
@@ -85,6 +85,14 @@ function withLabelBasis(items: MealFoodItem[]): MealFoodItem[] {
     return { ...it, per100g, grams };
   });
 }
+
+/** Short per-100g field labels: the four fields must stay on one line. */
+const PER_100_SHORT: Record<'calories' | 'protein' | 'carbs' | 'fat', string> = {
+  calories: 'Cal',
+  protein: 'P',
+  carbs: 'C',
+  fat: 'F',
+};
 
 export default function MealAIConfirmScreen() {
   const navigation = useNavigation();
@@ -346,6 +354,10 @@ Estimate realistic nutrition values for this specific item.`;
     const per100g = it.per100g ?? per100gFrom(it, gramsFromQuantity(it.quantity) ?? 100);
     saveFood(it.name, per100g);
   };
+
+  /** Is this name already in the saved foods (case-insensitive)? */
+  const isFoodSaved = (name: string) =>
+    savedFoods.some((f) => f.name.trim().toLowerCase() === name.trim().toLowerCase());
 
   /** Re-use a saved food at 100 g; the weight is editable right away. */
   const addSavedFood = (food: SavedFood) => {
@@ -633,7 +645,7 @@ Estimate realistic nutrition values for this specific item.`;
                           {NUTRI_FIELDS.map((f) => (
                             <NutrientField
                               key={f.key}
-                              label={`${f.label}/100`}
+                              label={`${PER_100_SHORT[f.key]}/100`}
                               color={f.color}
                               value={
                                 item.per100g && item.per100g[f.key] ? String(item.per100g[f.key]) : ''
@@ -653,9 +665,15 @@ Estimate realistic nutrition values for this specific item.`;
                           style={styles.labelAction}
                           onPress={() => saveItemFood(i)}
                           hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                          accessibilityLabel="Save this food for later"
+                          accessibilityLabel={
+                            isFoodSaved(item.name) ? 'Saved - tap to update' : 'Save this food for later'
+                          }
                         >
-                          <Ionicons name="bookmark-outline" size={14} color={tc.protein} />
+                          <Ionicons
+                            name={isFoodSaved(item.name) ? 'bookmark' : 'bookmark-outline'}
+                            size={14}
+                            color={isFoodSaved(item.name) ? mc.mint : tc.protein}
+                          />
                         </TouchableOpacity>
                         <TouchableOpacity
                           style={styles.labelAction}
