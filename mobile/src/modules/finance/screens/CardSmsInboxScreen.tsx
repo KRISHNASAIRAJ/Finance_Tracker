@@ -43,6 +43,18 @@ const EMPTY_STATUS: SmsCaptureStatus = {
   pendingOtps: 0,
 };
 
+/**
+ * A confirmed message must not keep nagging: whenever nothing is left waiting
+ * for review, every capture notice is cancelled - including one posted by a
+ * duplicate voice of a payment that was already reviewed.
+ */
+function clearCaptureNoticesIfResolved(): void {
+  const waiting = useFinanceStore
+    .getState()
+    .smsInbox.some((e) => e.status === 'pending' || e.status === 'needs_review');
+  if (!waiting) clearSmsCaptureNotifications();
+}
+
 export default function CardSmsInboxScreen() {
   const navigation = useNavigation<Nav>();
   const route = useRoute<RouteProp<FinanceStackParamList, 'CardSmsInbox'>>();
@@ -109,10 +121,7 @@ export default function CardSmsInboxScreen() {
         if (alive) setDrained(true);
         // Nothing left waiting → the capture notices have nothing to say
         // (reviewed in the app, with or without tapping them).
-        const waiting = useFinanceStore
-          .getState()
-          .smsInbox.some((e) => e.status === 'pending' || e.status === 'needs_review');
-        if (!waiting) clearSmsCaptureNotifications();
+        clearCaptureNoticesIfResolved();
       })().catch(() => {});
       const tick = setInterval(() => setNow(Date.now()), 30_000);
       return () => { alive = false; clearInterval(tick); };
@@ -131,6 +140,7 @@ export default function CardSmsInboxScreen() {
             useFinanceStore.getState().ingestCapturedSms(events, otpAnswers, user?.id);
           }
           setDrained(true);
+          clearCaptureNoticesIfResolved();
         })
         .catch(() => {});
     });
@@ -178,6 +188,7 @@ export default function CardSmsInboxScreen() {
       if (events.length > 0 || otpAnswers.length > 0) {
         useFinanceStore.getState().ingestCapturedSms(events, otpAnswers, user?.id);
       }
+      clearCaptureNoticesIfResolved();
       setStatus(await getSmsCaptureStatus());
       setSmsSyncedAt(Date.now());
     } catch {

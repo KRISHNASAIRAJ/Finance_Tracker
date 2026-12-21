@@ -28,7 +28,6 @@ class SleepWidgetAlarmReceiver : BroadcastReceiver() {
             try {
                 // Realtime weather — throttled to one fetch per 20 minutes.
                 ClockSleepWidget.refreshWeatherBlocking(context)
-                SleepStatsWidget.pushUpdate(context)
                 ClockSleepWidget.pushUpdate(context)
                 // Re-arm the alarm (a reboot clears it).
                 SleepWidgetScheduler.schedule(context)

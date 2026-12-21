@@ -43,22 +43,41 @@ export function findPreviousMealSuggestion(
   entryDateStr: string,
   mealType: string
 ): PreviousMealSuggestion | null {
-  if (!Array.isArray(entries) || !entryDateStr || !mealType) return null;
-  for (let offset = 1; offset <= LOOKBACK_DAYS; offset++) {
+  return findPreviousMealSuggestions(entries, entryDateStr, mealType, 1)[0] ?? null;
+}
+
+/**
+ * Up to `limit` distinct previous meals of the same type, newest first - the
+ * quick-fill chips while describing a meal. Identical descriptions collapse.
+ */
+export function findPreviousMealSuggestions(
+  entries: MealLogEntry[],
+  entryDateStr: string,
+  mealType: string,
+  limit = 4
+): PreviousMealSuggestion[] {
+  if (!Array.isArray(entries) || !entryDateStr || !mealType || limit <= 0) return [];
+  const out: PreviousMealSuggestion[] = [];
+  const seen = new Set<string>();
+  for (let offset = 1; offset <= LOOKBACK_DAYS && out.length < limit; offset++) {
     const dateStr = addDays(entryDateStr, -offset);
     const dayEntries = entries.filter(
       (e) => e.date?.slice(0, 10) === dateStr && e.mealType === mealType
     );
     const items = dayEntries.flatMap((e) => e.items || []).filter((i) => i.name?.trim());
     if (items.length === 0) continue;
-    return {
+    const description = buildMealDescription(items);
+    const key = description.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
       dateStr,
       label: offset === 1 ? 'Yesterday' : formatDate(dateStr),
-      description: buildMealDescription(items),
+      description,
       calories: Math.round(items.reduce((s, i) => s + (i.calories || 0), 0)),
       protein: Math.round(items.reduce((s, i) => s + (i.protein || 0), 0)),
       itemCount: items.length,
-    };
+    });
   }
-  return null;
+  return out;
 }

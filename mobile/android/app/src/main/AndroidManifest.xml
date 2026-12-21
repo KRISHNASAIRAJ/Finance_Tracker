@@ -91,26 +91,13 @@
         <data android:scheme="meridian"/>
       </intent-filter>
     </activity>
-    <receiver android:name=".widgets.StatsWidget" android:label="Stats" android:exported="true">
-      <intent-filter>
-        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
-      </intent-filter>
-      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_stats"/>
-    </receiver>
     <receiver android:name=".widgets.ClockSleepWidget" android:label="Clock &amp; Sleep" android:exported="true">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_clock_sleep"/>
     </receiver>
-    <!-- Sleep-only 2x2 widget (last night) -->
-    <receiver android:name=".widgets.SleepStatsWidget" android:label="Sleep" android:exported="true">
-      <intent-filter>
-        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
-      </intent-filter>
-      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_sleep_stats"/>
-    </receiver>
-    <!-- Daily 9:00 AM refresh of the sleep widgets -->
+    <!-- Daily 9:00 AM refresh of the sleep widget -->
     <receiver android:name=".widgets.SleepWidgetAlarmReceiver" android:exported="false">
       <intent-filter>
         <action android:name="com.krishnasairaj.meridian.widgets.ACTION_SLEEP_WIDGET_REFRESH"/>

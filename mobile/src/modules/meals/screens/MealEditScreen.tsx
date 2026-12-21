@@ -50,7 +50,6 @@ export default function MealEditScreen() {
   const entries = useMealStore((s) => s.entries);
   const addEntry = useMealStore((s) => s.addEntry);
   const editEntry = useMealStore((s) => s.editEntry);
-  const deleteEntry = useMealStore((s) => s.deleteEntry);
   const savedFoods = useMealStore((s) => s.savedFoods) || [];
   const { user } = useAuth();
   const { scrollRef: kbScrollRef, onScroll: kbOnScroll, onFocus: kbOnFocus } = useKeyboardScrollIntoView();
@@ -143,21 +142,6 @@ export default function MealEditScreen() {
     navigation.goBack();
   };
 
-  const handleDelete = () => {
-    if (!existing) return;
-    Alert.alert('Delete meal', 'This logged meal will be removed.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          deleteEntry(existing.id, user?.id);
-          navigation.goBack();
-        },
-      },
-    ]);
-  };
-
   return (
     <SafeAreaView style={mealChromeStyles.container}>
       <MealHeader
@@ -184,16 +168,16 @@ export default function MealEditScreen() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          <Text style={labelMuted}>Meal Type</Text>
+          <Text style={styles.sec}>Meal type</Text>
           <MealTypeSelector value={mealType} onChange={setMealType} />
 
-          <Text style={labelMuted}>Date</Text>
+          <Text style={styles.sec}>Date</Text>
           <TouchableOpacity style={styles.dateInput} onPress={() => setShowDatePicker(true)} activeOpacity={0.7}>
             <Text style={styles.dateInputText}>{formatDateFull(mealDate)}</Text>
             <Ionicons name="calendar-outline" size={18} color={tc.textSecondary} />
           </TouchableOpacity>
 
-          <Text style={labelMuted}>Food Items</Text>
+          <Text style={styles.sec}>Food items</Text>
           {savedFoods.length > 0 ? (
             <View style={styles.savedRow}>
               {savedFoods.map((food) => (
@@ -249,10 +233,11 @@ export default function MealEditScreen() {
                 </View>
                 <TouchableOpacity
                   onPress={() => removeFoodRow(i)}
+                  style={styles.removeBtn}
                   hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                   accessibilityLabel="Remove item"
                 >
-                  <Ionicons name="close-circle" size={20} color={tc.attention} />
+                  <Ionicons name="close" size={14} color={tc.textSecondary} />
                 </TouchableOpacity>
               </View>
 
@@ -286,11 +271,11 @@ export default function MealEditScreen() {
           ))}
 
           <TouchableOpacity style={styles.addItemBtn} onPress={addFoodRow} activeOpacity={0.75}>
-            <Ionicons name="add" size={16} color={tc.protein} />
+            <Ionicons name="add" size={16} color={tc.attention} />
             <Text style={styles.addItemText}>Add another item</Text>
           </TouchableOpacity>
 
-          <Text style={labelMuted}>Notes</Text>
+          <Text style={styles.sec}>Notes</Text>
           <TextInput
             style={styles.notesInput}
             value={mealNotes}
@@ -304,10 +289,7 @@ export default function MealEditScreen() {
           />
 
           {isEdit ? (
-            <TouchableOpacity style={styles.deleteBtn} onPress={handleDelete} activeOpacity={0.7}>
-              <Ionicons name="trash-outline" size={16} color={tc.attention} />
-              <Text style={styles.deleteBtnText}>Delete meal</Text>
-            </TouchableOpacity>
+            <Text style={styles.swipeHint}>Swipe the meal in the list to edit or delete it.</Text>
           ) : null}
         </ScrollView>
 
@@ -348,6 +330,31 @@ const styles = StyleSheet.create({
     backgroundColor: tc.action,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+
+  // ── Sections ──
+  sec: {
+    fontSize: 12,
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    color: tc.textMuted,
+    marginTop: 22,
+    marginBottom: 8,
+    marginHorizontal: 6,
+  },
+  removeBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: wellBg(0.06),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swipeHint: {
+    fontSize: 12,
+    color: tc.textMuted,
+    textAlign: 'center',
+    marginTop: 18,
   },
 
   dateInput: {
@@ -468,12 +475,12 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: ts.gutter,
     paddingVertical: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: tc.border,
-    backgroundColor: tc.canvas,
+    backgroundColor: tc.surface,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
   },
   footerTotals: { flex: 1, gap: 1 },
-  footerKcal: { fontSize: 16, fontWeight: '800', color: tc.textPrimary },
+  footerKcal: { fontSize: 24, fontWeight: '600', letterSpacing: -0.5, color: tc.textPrimary },
   footerMacros: { fontSize: 11, color: tc.textMuted, fontWeight: '600' },
   saveBtn: {
     flexDirection: 'row',

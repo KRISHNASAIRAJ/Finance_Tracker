@@ -595,6 +595,8 @@ export interface SmsInboxEntry {
     createdReceivableId?: string;
     /** Every lent entry a multi-person split created (deleted on undo). */
     createdReceivableIds?: string[];
+    /** Existing entries a split added to, with their state before it. */
+    previousReceivables?: Array<{ id: string; amount: number; cashback?: number; paidAmount: number }>;
   };
   note?: string;
 }
@@ -662,6 +664,12 @@ export interface SmsSplitShare {
   person: string;
   /** What they owe me for this spend, in paise. */
   amountPaise: number;
+  /** Add to this existing entry instead of creating a new one. */
+  receivableId?: string;
+  /** The exact discount recorded on the entry (a −5% style adjustment). */
+  cashbackPaise?: number;
+  /** They owe me (lent, default) or I owe them (borrowed). */
+  type?: 'lent' | 'borrowed';
 }
 
 /** The person / share decisions of a "for someone else" save. */
@@ -3044,6 +3052,9 @@ export const useFinanceStore = create<FinanceState>()(
           .map((s) => ({
             person: s.person.trim(),
             amountPaise: Math.max(0, Math.round(s.amountPaise)),
+            receivableId: s.receivableId,
+            cashbackPaise: Math.max(0, Math.round(s.cashbackPaise ?? 0)),
+            type: s.type,
           }))
           .filter((s) => s.person && s.amountPaise > 0);
         if (shares.length === 0) return { ok: false, reason: 'Split it with at least one person.' };
@@ -3127,10 +3138,32 @@ export const useFinanceStore = create<FinanceState>()(
               )
             : undefined;
 
-        // The rest is money owed back to me: a lent entry per person, never
-        // an expense.
+        // The rest is money owed one way or the other: a lent / borrowed entry
+        // per person, never an expense. A share can top up an existing entry
+        // (with its cashback) instead of creating a row.
         const createdReceivableIds: string[] = [];
+        const previousReceivables: Array<{ id: string; amount: number; cashback?: number; paidAmount: number }> = [];
         for (const share of shares) {
+          const target = share.receivableId
+            ? get().receivables.find((r) => r.id === share.receivableId)
+            : undefined;
+          if (target) {
+            previousReceivables.push({
+              id: target.id,
+              amount: target.amount,
+              cashback: target.cashback,
+              paidAmount: target.paidAmount,
+            });
+            get().editReceivable(
+              target.id,
+              {
+                amount: target.amount + share.amountPaise,
+                cashback: (target.cashback || 0) + (share.cashbackPaise || 0),
+              },
+              userId,
+            );
+            continue;
+          }
           createdReceivableIds.push(
             get().addReceivable(
               {
@@ -3139,9 +3172,9 @@ export const useFinanceStore = create<FinanceState>()(
                 paidAmount: 0,
                 dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
                 note: title,
-                type: 'lent',
+                type: share.type ?? 'lent',
                 status: 'pending',
-                cashback: 0,
+                cashback: share.cashbackPaise ?? 0,
               },
               userId,
             ).id,
@@ -3165,6 +3198,7 @@ export const useFinanceStore = create<FinanceState>()(
                     previousAccountAmount,
                     previousWalletAmount,
                     createdReceivableIds,
+                    previousReceivables: previousReceivables.length ? previousReceivables : undefined,
                   },
                 }
               : e),
@@ -3222,8 +3256,8 @@ export const useFinanceStore = create<FinanceState>()(
         }
 
         // No payment alert arrived: log the milk expense and take it from the
-        // PhonePe balance (the usual source), keeping the old balance so the
-        // undo is exact.
+        // Sid's Farm wallet when the user keeps one, else the PhonePe balance
+        // (the usual source), keeping the old balance so the undo is exact.
         const category = learnedCategory('milk', get().transactions) ?? 'Grocery';
         // The delivery date in the message is the spend date; the receipt
         // time is only the fallback.
@@ -3243,8 +3277,10 @@ export const useFinanceStore = create<FinanceState>()(
           },
           userId,
         );
-        const wallet = get().wallets.find((w) => w.id === 'phonepe');
-        if (wallet) get().setWalletAmount('phonepe', wallet.amount - amount, userId);
+        const wallet =
+          get().wallets.find((w) => /sid'?s\s*farm/i.test(w.name)) ??
+          get().wallets.find((w) => w.id === 'phonepe');
+        if (wallet) get().setWalletAmount(wallet.id, wallet.amount - amount, userId);
         set((s) => ({
           smsInbox: s.smsInbox.map((e) =>
             e.id === id
@@ -3331,6 +3367,16 @@ export const useFinanceStore = create<FinanceState>()(
           // A multi-person split created one lent entry per person.
           for (const receivableId of entry.applied.createdReceivableIds) {
             get().deleteReceivable(receivableId, userId);
+          }
+        }
+        for (const prev of entry.applied.previousReceivables ?? []) {
+          // Only restore an entry that still exists.
+          if (get().receivables.some((r) => r.id === prev.id)) {
+            get().editReceivable(
+              prev.id,
+              { amount: prev.amount, cashback: prev.cashback, paidAmount: prev.paidAmount },
+              userId,
+            );
           }
         }
         if (entry.applied.walletId && entry.applied.previousWalletAmount != null) {

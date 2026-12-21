@@ -170,6 +170,41 @@ describe('applySmsSplit', () => {
     expect(useFinanceStore.getState().smsInbox.find((e) => e.id === 's5')?.status).not.toBe('applied');
   });
 
+  it('tops up an existing entry with a cashback, and undo restores it', () => {
+    useFinanceStore.setState({
+      receivables: [
+        {
+          id: 'r1',
+          personName: 'Apparao',
+          amount: 50000,
+          paidAmount: 0,
+          dueDate: '2027-01-20T00:00:00.000Z',
+          note: 'Old dinner',
+          type: 'lent',
+          status: 'pending',
+          cashback: 0,
+        } as any,
+      ],
+    });
+    useFinanceStore.getState().ingestCapturedSms([raw('s7', SPEND)], [], 'u1');
+    const result = useFinanceStore.getState().applySmsSplit(
+      's7',
+      {
+        title: 'Dinner',
+        amountPaise: 30400,
+        shares: [{ person: 'Apparao', amountPaise: 20000, receivableId: 'r1', cashbackPaise: 500 }],
+        cardId: 'c1',
+      },
+      'u1',
+    );
+    expect(result.ok).toBe(true);
+    expect(useFinanceStore.getState().receivables[0].amount).toBe(70000);
+    expect(useFinanceStore.getState().receivables[0].cashback).toBe(500);
+    useFinanceStore.getState().undoSmsEntry('s7', 'u1');
+    expect(useFinanceStore.getState().receivables[0].amount).toBe(50000);
+    expect(useFinanceStore.getState().receivables[0].cashback).toBe(0);
+  });
+
   it('undo reverses the card, the expense and every lent entry', () => {
     useFinanceStore.getState().ingestCapturedSms([raw('s6', SPEND)], [], 'u1');
     useFinanceStore.getState().applySmsSplit(

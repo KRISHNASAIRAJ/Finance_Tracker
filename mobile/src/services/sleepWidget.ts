@@ -1,6 +1,6 @@
 /**
- * sleepWidget — pushes the last night of sleep to the Android home-screen
- * widgets (native ClockSleepWidget 2x2 and SleepStatsWidget 2x2).
+ * sleepWidget - pushes the last night of sleep to the Android home-screen
+ * Clock & Sleep widget (native ClockSleepWidget 2x2).
  *
  * The clock part of the Clock & Sleep widget ticks on its own (TextClock keeps
  * itself up to date); the sleep part is data — the duration, the sleep score,
@@ -30,10 +30,6 @@ function warnSuppressed(e: unknown): void {
 }
 
 const SleepWidgetModule = NativeModules.ClockSleepWidgetBridge as
-  | { setSleep: (json: string) => Promise<void> }
-  | undefined;
-
-const SleepStatsWidgetModule = NativeModules.SleepStatsWidgetBridge as
   | { setSleep: (json: string) => Promise<void> }
   | undefined;
 
@@ -478,11 +474,6 @@ export function isSleepWidgetAvailable(): boolean {
   return Platform.OS === 'android' && !!SleepWidgetModule;
 }
 
-/** True when the sleep-only 2x2 widget is available. */
-export function isSleepStatsWidgetAvailable(): boolean {
-  return Platform.OS === 'android' && !!SleepStatsWidgetModule;
-}
-
 /** The cached reading (fresh from GPS on every app open / foreground). */
 async function cachedWeather(): Promise<{
   tempC: number;
@@ -595,14 +586,6 @@ export async function pushSleepWidget(payload?: SleepWidgetPayload): Promise<voi
   if (SleepWidgetModule) {
     try {
       await SleepWidgetModule.setSleep(json);
-    } catch (e) {
-      /* best-effort */
-      warnSuppressed(e);
-    }
-  }
-  if (SleepStatsWidgetModule) {
-    try {
-      await SleepStatsWidgetModule.setSleep(json);
     } catch (e) {
       /* best-effort */
       warnSuppressed(e);

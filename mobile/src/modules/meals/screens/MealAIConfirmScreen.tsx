@@ -39,7 +39,7 @@ import { KeyboardRisingComposer } from '../../../shared/components/KeyboardRisin
 import VoiceMicButton from '../../../shared/components/VoiceMicButton';
 import { getTodayDateString } from '../../../shared/istDate';
 import { MEAL_CONTEXTUAL_STRINGS } from '../voiceVocab';
-import { findPreviousMealSuggestion } from '../prevMealSuggestion';
+import { findPreviousMealSuggestions } from '../prevMealSuggestion';
 import {
   MealHeader,
   MealTypeSelector,
@@ -129,11 +129,11 @@ export default function MealAIConfirmScreen() {
 
   const hasAnalysis = conversation.length > 0 || items.length > 0;
 
-  // "From yesterday" suggestion while entering: the most recent previous
-  // day's same-meal items, ready to submit with one tap (still editable).
+  // Previous same-meal entries while entering: ready-to-submit descriptions
+  // from the last week, newest first (still editable after a tap).
   const entryDateStr = paramDate ? paramDate.slice(0, 10) : getTodayDateString();
-  const prevSuggestion = useMemo(
-    () => findPreviousMealSuggestion(entries ?? [], entryDateStr, mealType),
+  const prevSuggestions = useMemo(
+    () => findPreviousMealSuggestions(entries ?? [], entryDateStr, mealType),
     [entries, entryDateStr, mealType]
   );
   const isDescribeEmpty = !imageBase64 && !textDescription && !hasAnalysis;
@@ -510,29 +510,31 @@ Estimate realistic nutrition values for this specific item.`;
                 />
               </View>
               {voiceHint ? <Text style={styles.voiceHint}>{voiceHint}</Text> : null}
-              {prevSuggestion ? (
-                <TouchableOpacity
-                  style={styles.prevMealCard}
-                  onPress={() => setInputText(prevSuggestion.description)}
-                  activeOpacity={0.8}
-                  accessibilityLabel="Use previous day's meal suggestion"
-                >
-                  <View style={styles.prevMealHead}>
-                    <Ionicons name="time-outline" size={14} color={tc.amber} />
-                    <Text style={styles.prevMealLabel}>
-                      FROM {prevSuggestion.label.toUpperCase()} ·{' '}
-                      {MEAL_META[mealType].label.toUpperCase()}
-                    </Text>
-                  </View>
-                  <Text style={styles.prevMealText} numberOfLines={2}>
-                    {prevSuggestion.description}
-                  </Text>
-                  {prevSuggestion.calories > 0 || prevSuggestion.protein > 0 ? (
-                    <Text style={styles.prevMealMeta}>
-                      {prevSuggestion.calories} kcal · {prevSuggestion.protein}g protein
-                    </Text>
-                  ) : null}
-                </TouchableOpacity>
+              {prevSuggestions.length > 0 ? (
+                <View style={styles.prevMealList}>
+                  {prevSuggestions.map((s) => (
+                    <TouchableOpacity
+                      key={`${s.dateStr}:${s.description}`}
+                      style={styles.prevMealCard}
+                      onPress={() => setInputText(s.description)}
+                      activeOpacity={0.8}
+                      accessibilityLabel={`Use the meal from ${s.label}`}
+                    >
+                      <View style={styles.prevMealHead}>
+                        <Ionicons name="time-outline" size={14} color={tc.amber} />
+                        <Text style={styles.prevMealLabel}>
+                          {s.label.toUpperCase()} · {MEAL_META[mealType].label.toUpperCase()}
+                        </Text>
+                        {s.calories > 0 ? (
+                          <Text style={styles.prevMealMeta}>{s.calories} kcal</Text>
+                        ) : null}
+                      </View>
+                      <Text style={styles.prevMealText} numberOfLines={2}>
+                        {s.description}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
               ) : null}
               <View style={styles.exampleRow}>
                 {DESCRIBE_EXAMPLES.map((ex) => (
@@ -852,6 +854,7 @@ const styles = StyleSheet.create({
   describeInputPad: { paddingRight: 56 },
   describeMic: { position: 'absolute', right: 8, bottom: 8 },
   voiceHint: { fontSize: 12, color: tc.attention, lineHeight: 16 },
+  prevMealList: { gap: 8 },
   prevMealCard: {
     backgroundColor: tc.amberDim,
     borderRadius: 22,

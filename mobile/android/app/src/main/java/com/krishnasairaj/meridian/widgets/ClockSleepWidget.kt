@@ -87,7 +87,10 @@ class ClockSleepWidget : AppWidgetProvider() {
                     .remove(KEY_WEATHER_PAYLOAD_AT)
                     .apply()
             } else {
-                val edit = sp.edit().putString(KEY_JSON, json)
+                // A push without stage data (motion timeline expired, entry
+                // saved without segments) must never blank the DEEP / LIGHT /
+                // AWAKE lanes of the same night that already drew them.
+                val edit = sp.edit().putString(KEY_JSON, keepStagesForSameNight(sp.getString(KEY_JSON, null), json))
                 try {
                     val o = JSONObject(json)
                     // The GPS fix the in-app weather used (rounded ~1 km).
@@ -546,5 +549,37 @@ class ClockSleepWidget : AppWidgetProvider() {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+    }
+}
+
+/** No DEEP / LIGHT / AWAKE bar at all. */
+private fun laneEmpty(stages: JSONObject?): Boolean {
+    if (stages == null) return true
+    for (key in arrayOf("deep", "light", "awake")) {
+        val a = stages.optJSONArray(key)
+        if (a != null && a.length() > 0) return false
+    }
+    return true
+}
+
+/**
+ * The lanes belong to a night, not to a push: when the next payload
+ * describes the SAME night (same wake time) but carries no stage data,
+ * the previous stages are kept so the chart cannot vanish on a refresh.
+ */
+internal fun keepStagesForSameNight(previous: String?, next: String): String {
+    if (previous.isNullOrEmpty()) return next
+    return try {
+        val n = JSONObject(next)
+        val p = JSONObject(previous)
+        val wake = n.optLong("wakeTime", 0L)
+        if (wake <= 0L || wake != p.optLong("wakeTime", 0L)) return next
+        if (!laneEmpty(n.optJSONObject("stages")) || laneEmpty(p.optJSONObject("stages"))) {
+            return next
+        }
+        n.put("stages", p.optJSONObject("stages"))
+        n.toString()
+    } catch (_: Exception) {
+        next
     }
 }

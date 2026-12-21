@@ -20,8 +20,6 @@ import com.krishnasairaj.meridian.sleep.SleepMotionPackage
 import com.krishnasairaj.meridian.sms.SmsCapturePackage
 import com.krishnasairaj.meridian.widgets.ClockSleepWidgetPackage
 import com.krishnasairaj.meridian.widgets.KwgtBridgePackage
-import com.krishnasairaj.meridian.widgets.SleepStatsWidgetPackage
-import com.krishnasairaj.meridian.widgets.StatsWidgetPackage
 
 class MainApplication : Application(), ReactApplication {
 
@@ -36,8 +34,6 @@ class MainApplication : Application(), ReactApplication {
               add(ClockAlarmPackage())
               add(SmsCapturePackage())
               add(ClockSleepWidgetPackage())
-              add(SleepStatsWidgetPackage())
-              add(StatsWidgetPackage())
               add(KwgtBridgePackage())
             }
 

@@ -46,9 +46,10 @@ import {
   findAccountForSms,
   findCardForSms,
   useFinanceStore,
+  receivablePersonKey,
+  applyPercentDiscountPaise,
   type SmsInboxEntry,
 } from '../store';
-import { usePeopleStore } from '../../people/store';
 import { clearSmsCaptureNotifications } from '../../../services/smsCapture';
 import { isHpPayFuelPayment } from './hpFuel';
 import { navigateToTabScreen } from '../../../navigation/deepNavigate';
@@ -91,7 +92,6 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
   const ignoreSmsEntry = useFinanceStore((s) => s.ignoreSmsEntry);
   const reopenSmsEntry = useFinanceStore((s) => s.reopenSmsEntry);
   const undoSmsEntry = useFinanceStore((s) => s.undoSmsEntry);
-  const people = usePeopleStore((s) => s.people);
 
   const [kind, setKind] = useState<SheetKind>('spend');
   const [flagged, setFlagged] = useState(false);
@@ -108,7 +108,24 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
   /** The expense was paid for someone else: record a lent entry too. */
   const [forSomeone, setForSomeone] = useState(false);
   /** People sharing this spend, each with their part as ₹ text. */
-  const [splitPeople, setSplitPeople] = useState<Array<{ name: string; amountInput: string }>>([]);
+  const [splitPeople, setSplitPeople] = useState<
+    Array<{
+      name: string;
+      amountInput: string;
+      /** The "owes ₹" field is shown; otherwise the whole amount is theirs. */
+      hasShare?: boolean;
+      /** Top up this existing entry instead of creating one. */
+      receivableId?: string;
+      /** The exact discount applied to the share. */
+      cashbackPaise?: number;
+    }>
+  >([]);
+  /** The person card that is expanded (one at a time). */
+  const [splitOpen, setSplitOpen] = useState<string | null>(null);
+  /** The quick amount for the + / − buttons and the custom discount row. */
+  const [quickAmount, setQuickAmount] = useState('');
+  const [customPctVisible, setCustomPctVisible] = useState(false);
+  const [customPct, setCustomPct] = useState('');
   /** The long bank message is collapsed to its first lines by default. */
   const [messageOpen, setMessageOpen] = useState(false);
   /** Which source list is showing: card, bank account or wallet. */
@@ -265,16 +282,15 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     return [...totals.entries()].map(([name, remaining]) => ({ name, remaining }));
   }, [receivables]);
 
-  // Everyone you could have paid for: lent entries only (a borrowed entry is
-  // the other direction), plus the People list.
+  // Everyone you could have paid for: only people who already have lent or
+  // borrowed entries (the People list alone is not a debt).
   const friendNames = useMemo(() => {
     const names = new Set<string>();
     for (const r of receivables) {
-      if (r.type === 'lent' && r.personName.trim()) names.add(r.personName.trim());
+      if (r.personName.trim()) names.add(r.personName.trim());
     }
-    for (const p of people) if (p.name.trim()) names.add(p.name.trim());
     return [...names].sort((a, b) => a.localeCompare(b));
-  }, [receivables, people]);
+  }, [receivables]);
 
   // The category chips: the detected one first, then the ones used most.
   const categoryOptions = useMemo(() => {
@@ -308,6 +324,50 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
       smsEntryId: entry.id,
     });
     onClose();
+  };
+
+  /** Change one picked person's split row. */
+  const patchSplitRow = (
+    name: string,
+    patch: Partial<{
+      amountInput: string;
+      hasShare: boolean;
+      receivableId?: string;
+      cashbackPaise?: number;
+    }>,
+  ) =>
+    setSplitPeople((rows) => rows.map((r) => (r.name === name ? { ...r, ...patch } : r)));
+
+  /** + / − : apply the quick amount to the person's share. */
+  const nudgeShare = (name: string, sign: 1 | -1) => {
+    const quick = Math.round((parseFloat(quickAmount) || 0) * 100);
+    if (quick <= 0) return;
+    setSplitPeople((rows) =>
+      rows.map((r) => {
+        if (r.name !== name) return r;
+        const base = Math.round((parseFloat(r.amountInput) || 0) * 100);
+        const next = sign > 0 ? base + quick : Math.max(0, base - quick);
+        return { ...r, amountInput: (next / 100).toString() };
+      }),
+    );
+    setQuickAmount('');
+  };
+
+  /** −% : deduct a percentage and keep the exact deducted paise as cashback. */
+  const discountShare = (name: string, pct: number) => {
+    setSplitPeople((rows) =>
+      rows.map((r) => {
+        if (r.name !== name) return r;
+        const base = Math.round((parseFloat(r.amountInput) || 0) * 100);
+        if (base <= 0) return r;
+        const discounted = applyPercentDiscountPaise(base, pct);
+        return {
+          ...r,
+          amountInput: (discounted.amountPaise / 100).toString(),
+          cashbackPaise: (r.cashbackPaise || 0) + discounted.deductedPaise,
+        };
+      }),
+    );
   };
 
   /** Show a validation reason above the actions; the sheet stays open. */
@@ -399,7 +459,14 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
         {
           title: splitTitle.trim() || merchantInput.trim(),
           amountPaise: amountPaiseNow,
-          shares: split.shares,
+          shares: split.shares.map((s) => {
+            const row = splitPeople.find((r) => r.name === s.person);
+            return {
+              ...s,
+              receivableId: row?.receivableId,
+              cashbackPaise: row?.cashbackPaise,
+            };
+          }),
           category: mySharePaise > 0 ? category : undefined,
           cardId: activeSource === 'card' ? cardId : undefined,
           accountId: activeSource === 'bank' ? accountId : undefined,
@@ -594,7 +661,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
           behavior={Platform.OS === 'android' ? 'height' : 'padding'}
         >
           <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>Confirm message</Text>
+            <Text style={styles.sheetTitle}>Review</Text>
             <View style={local.headerActions}>
               <PressScale
                 onPress={ignoreAndClose}
@@ -842,7 +909,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                 {/* A card bill payment moves the card, it is not a new
                     expense: no merchant and no category to ask for. A spend
                     tagged to someone else only asks when I keep a share. */}
-                {kind === 'spend' && !cardOnly && (!forSomeone || mySharePaise > 0) ? (
+                {kind === 'spend' && !cardOnly && !forSomeone ? (
                   <>
                     <Text style={styles.sheetLabel}>Merchant</Text>
                     <TextInput
@@ -985,7 +1052,10 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                         value={forSomeone}
                         onChange={(v) => {
                           setForSomeone(v);
-                          if (!v) setSplitPeople([]);
+                          if (!v) {
+                            setSplitPeople([]);
+                            setSplitOpen(null);
+                          }
                         }}
                         accessibilityLabel="This expense was for someone else"
                       />
@@ -1038,27 +1108,186 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                           placeholderTextColor={mc.textGhost}
                         />
 
-                        {splitPeople.map((row) => (
-                          <View key={row.name}>
-                            <Text style={styles.sheetLabel}>{row.name} owes (₹)</Text>
-                            <TextInput
-                              style={styles.sheetInput}
-                              value={row.amountInput}
-                              onChangeText={(t) =>
-                                setSplitPeople((rows) =>
-                                  rows.map((r) =>
-                                    r.name === row.name
-                                      ? { ...r, amountInput: sanitizeMoneyInput(t) }
-                                      : r,
-                                  ),
-                                )
-                              }
-                              keyboardType="decimal-pad"
-                              placeholder="Their share"
-                              placeholderTextColor={mc.textGhost}
-                            />
-                          </View>
-                        ))}
+                        {splitPeople.map((row) => {
+                          const entries = receivables.filter(
+                            (r) =>
+                              receivablePersonKey(r.personName) === receivablePersonKey(row.name) &&
+                              r.amount - (r.paidAmount || 0) !== 0,
+                          );
+                          const target = row.receivableId
+                            ? receivables.find((r) => r.id === row.receivableId)
+                            : undefined;
+                          const open = splitOpen === row.name;
+                          const rowPaise = Math.round((parseFloat(row.amountInput) || 0) * 100);
+                          return (
+                            <View key={row.name} style={local.splitCard}>
+                              <PressScale
+                                onPress={() => setSplitOpen(open ? null : row.name)}
+                                style={local.splitHead}
+                                accessibilityLabel={`${row.name} split options`}
+                              >
+                                <View style={styles.personAvatar}>
+                                  <Text style={styles.personInitial}>
+                                    {row.name.trim().charAt(0).toUpperCase()}
+                                  </Text>
+                                </View>
+                                <View style={{ flex: 1, minWidth: 0 }}>
+                                  <Text style={styles.personName} numberOfLines={1}>{row.name}</Text>
+                                  <Text style={local.splitSub} numberOfLines={1}>
+                                    {target
+                                      ? `Adding to ${target.note || 'entry'} · ${formatPaise(Math.max(0, target.amount - (target.paidAmount || 0)))}`
+                                      : entries.length
+                                        ? `${entries.length} ${entries.length === 1 ? 'entry' : 'entries'} · new entry`
+                                        : 'New entry'}
+                                  </Text>
+                                </View>
+                                {rowPaise > 0 ? (
+                                  <Text style={local.splitAmount}>{formatPaise(rowPaise)}</Text>
+                                ) : null}
+                                <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={mc.textDim} />
+                              </PressScale>
+
+                              {open ? (
+                                <View style={local.splitBody}>
+                                  {entries.length ? (
+                                    <>
+                                      <Text style={local.splitCaption}>Their entries</Text>
+                                      {entries.map((r) => {
+                                        const active = row.receivableId === r.id;
+                                        return (
+                                          <PressScale
+                                            key={r.id}
+                                            onPress={() =>
+                                              patchSplitRow(row.name, {
+                                                receivableId: active ? undefined : r.id,
+                                              })
+                                            }
+                                            style={[local.entryRow, active && local.entryRowActive]}
+                                            accessibilityLabel={
+                                              active ? 'Stop adding to this entry' : 'Add to this entry'
+                                            }
+                                          >
+                                            <Text
+                                              style={[
+                                                local.entryType,
+                                                { color: r.type === 'lent' ? mc.mint : mc.amber },
+                                              ]}
+                                            >
+                                              {r.type === 'lent' ? 'LENT' : 'BORROWED'}
+                                            </Text>
+                                            <Text style={local.entryNote} numberOfLines={1}>
+                                              {r.note || 'Entry'}
+                                            </Text>
+                                            <Text style={local.entryAmt}>
+                                              {formatPaise(Math.max(0, r.amount - (r.paidAmount || 0)))}
+                                            </Text>
+                                            {active ? (
+                                              <Ionicons name="checkmark" size={14} color={mc.redSoft} />
+                                            ) : null}
+                                          </PressScale>
+                                        );
+                                      })}
+                                    </>
+                                  ) : (
+                                    <Text style={styles.sheetHint}>No entries yet - this creates one.</Text>
+                                  )}
+
+                                  <View style={styles.friendRow}>
+                                    <Text style={styles.friendLabel}>Has a share</Text>
+                                    <Toggle
+                                      value={!!row.hasShare}
+                                      onChange={(v) => patchSplitRow(row.name, { hasShare: v })}
+                                      accessibilityLabel={`${row.name} has a share of this amount`}
+                                    />
+                                  </View>
+
+                                  {row.hasShare ? (
+                                    <>
+                                      <TextInput
+                                        style={styles.sheetInput}
+                                        value={row.amountInput}
+                                        onChangeText={(t) =>
+                                          patchSplitRow(row.name, { amountInput: sanitizeMoneyInput(t) })
+                                        }
+                                        keyboardType="decimal-pad"
+                                        placeholder="Their share (₹)"
+                                        placeholderTextColor={mc.textGhost}
+                                      />
+                                      <View style={local.calcRow}>
+                                        <TextInput
+                                          style={[styles.sheetInput, local.calcQuick]}
+                                          value={quickAmount}
+                                          onChangeText={(t) => setQuickAmount(sanitizeMoneyInput(t))}
+                                          keyboardType="decimal-pad"
+                                          placeholder="Quick ₹"
+                                          placeholderTextColor={mc.textGhost}
+                                        />
+                                        <PressScale
+                                          onPress={() => nudgeShare(row.name, 1)}
+                                          style={local.calcBtn}
+                                          accessibilityLabel="Add the quick amount"
+                                        >
+                                          <Ionicons name="add" size={18} color={mc.mint} />
+                                        </PressScale>
+                                        <PressScale
+                                          onPress={() => nudgeShare(row.name, -1)}
+                                          style={local.calcBtn}
+                                          accessibilityLabel="Subtract the quick amount"
+                                        >
+                                          <Ionicons name="remove" size={18} color={mc.redSoft} />
+                                        </PressScale>
+                                        <PressScale
+                                          onPress={() => discountShare(row.name, 5)}
+                                          style={local.calcBtn}
+                                          accessibilityLabel="Deduct 5 percent as cashback"
+                                        >
+                                          <Text style={[local.calcBtnText, { color: mc.amber }]}>−5%</Text>
+                                        </PressScale>
+                                        <PressScale
+                                          onPress={() => setCustomPctVisible((v) => !v)}
+                                          style={[local.calcBtn, customPctVisible && local.calcBtnActive]}
+                                          accessibilityLabel="Custom percentage"
+                                        >
+                                          <Text style={[local.calcBtnText, { color: mc.amber }]}>%</Text>
+                                        </PressScale>
+                                      </View>
+                                      {customPctVisible ? (
+                                        <View style={local.calcRow}>
+                                          <TextInput
+                                            style={[styles.sheetInput, local.calcQuick]}
+                                            value={customPct}
+                                            onChangeText={(t) => setCustomPct(t.replace(/[^0-9.]/g, ''))}
+                                            keyboardType="decimal-pad"
+                                            placeholder="%"
+                                            placeholderTextColor={mc.textGhost}
+                                          />
+                                          <PressScale
+                                            onPress={() => {
+                                              const pct = parseFloat(customPct);
+                                              if (isNaN(pct) || pct <= 0 || pct > 100) return;
+                                              discountShare(row.name, pct);
+                                              setCustomPct('');
+                                              setCustomPctVisible(false);
+                                            }}
+                                            style={local.calcBtn}
+                                            accessibilityLabel="Apply the custom percentage"
+                                          >
+                                            <Ionicons name="checkmark" size={18} color={mc.mint} />
+                                          </PressScale>
+                                        </View>
+                                      ) : null}
+                                      {row.cashbackPaise ? (
+                                        <Text style={local.splitCashback}>
+                                          Cashback {formatPaise(row.cashbackPaise)}
+                                        </Text>
+                                      ) : null}
+                                    </>
+                                  ) : null}
+                                </View>
+                              ) : null}
+                            </View>
+                          );
+                        })}
                         <View style={local.splitRow}>
                           <Text style={local.splitMe}>Me · {formatPaise(mySharePaise)}</Text>
                           <Text style={local.splitThem}>
@@ -1274,4 +1503,48 @@ const local = StyleSheet.create({
   },
   splitMe: { fontSize: 11.5, color: mc.textDim, fontVariant: ['tabular-nums'] },
   splitThem: { fontSize: 11.5, fontWeight: '600', color: mc.redSoft, fontVariant: ['tabular-nums'] },
+  // One picked person: a card that opens into their entries + share controls.
+  splitCard: {
+    backgroundColor: mc.raised,
+    borderRadius: 18,
+    padding: 10,
+    gap: 8,
+  },
+  splitHead: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40 },
+  splitSub: { fontSize: 11, color: mc.textDim, marginTop: 1 },
+  splitAmount: { fontSize: 12.5, fontWeight: '700', color: mc.redSoft, fontVariant: ['tabular-nums'] },
+  splitBody: { gap: 8, paddingTop: 4 },
+  splitCaption: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    color: mc.textFaint,
+    textTransform: 'uppercase',
+  },
+  entryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    backgroundColor: mc.card,
+  },
+  entryRowActive: { borderWidth: 1, borderColor: mc.redSoft },
+  entryType: { fontSize: 9, fontWeight: '800', letterSpacing: 0.6, width: 62 },
+  entryNote: { flex: 1, fontSize: 12, color: mc.text },
+  entryAmt: { fontSize: 12, fontWeight: '600', color: mc.textDim, fontVariant: ['tabular-nums'] },
+  calcRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  calcQuick: { flex: 1 },
+  calcBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: mc.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  calcBtnActive: { borderWidth: 1, borderColor: mc.amber },
+  calcBtnText: { fontSize: 12, fontWeight: '700' },
+  splitCashback: { fontSize: 11, color: mc.amber, fontVariant: ['tabular-nums'] },
 });

@@ -34,12 +34,14 @@ import { ox } from '../../../shared/theme/meridian';
 import Entrance from '../../../shared/components/Entrance';
 import { IS_LIGHT } from '../../../shared/theme/themeMode';
 import { MEAL_META, MEAL_TYPES, MealHeader, MealTypeSelector, type MealType } from '../components/MealUI';
+import SwipeableMealRow from '../components/SwipeableMealRow';
 import { Ring } from '../../../shared/components/meridian';
 import { wellBg } from '../mealTheme';
 
 export default function MealLoggerScreen() {
   const navigation = useNavigation();
   const entries = useMealStore((s) => s.entries) || [];
+  const deleteEntry = useMealStore((s) => s.deleteEntry);
   const dailyCalorieTarget = useMealStore((s) => s.dailyCalorieTarget) || 0;
   const dailyProteinTarget = useMealStore((s) => s.dailyProteinTarget) || 0;
   const dailyCarbsTarget = useMealStore((s) => s.dailyCarbsTarget) || 0;
@@ -166,9 +168,9 @@ export default function MealLoggerScreen() {
     (navigation as any).navigate('QuickMeals', { date: selectedDate });
   };
 
-  const handleMealChat = () => {
+  const handleMealPlanner = () => {
     setShowLogOptions(false);
-    (navigation as any).navigate('MealChat', { date: selectedDate });
+    (navigation as any).navigate('MealPlanner');
   };
 
   const handleSavedFoods = () => {
@@ -633,6 +635,15 @@ export default function MealLoggerScreen() {
                       : meta.label;
                   return (
                     <Entrance key={entry.id} index={(gi % 4) + 1}>
+                      <SwipeableMealRow
+                        onEdit={() => openEdit(entry)}
+                        onDelete={() =>
+                          Alert.alert('Delete meal', 'This logged meal will be removed.', [
+                            { text: 'Cancel', style: 'cancel' },
+                            { text: 'Delete', style: 'destructive', onPress: () => deleteEntry(entry.id) },
+                          ])
+                        }
+                      >
                       <TouchableOpacity style={card} onPress={() => openEdit(entry)} activeOpacity={0.7}>
                         <View style={styles.mealRow}>
                           <View style={styles.mealLeft}>
@@ -661,6 +672,7 @@ export default function MealLoggerScreen() {
                           <Ionicons name="chevron-forward" size={16} color={tc.textMuted} />
                         </View>
                       </TouchableOpacity>
+                      </SwipeableMealRow>
                     </Entrance>
                   );
                 })}
@@ -794,12 +806,12 @@ export default function MealLoggerScreen() {
                 <Text style={styles.sheetTileSub}>Saved per 100 g</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity style={styles.sheetTile} onPress={handleMealChat} activeOpacity={0.7}>
-                <View style={[styles.sheetTileIcon, { backgroundColor: tc.actionDim }]}>
-                  <Ionicons name="chatbubble-ellipses-outline" size={22} color={tc.textPrimary} />
+              <TouchableOpacity style={styles.sheetTile} onPress={handleMealPlanner} activeOpacity={0.7}>
+                <View style={[styles.sheetTileIcon, { backgroundColor: tc.tertiaryContainer }]}>
+                  <Ionicons name="calendar-outline" size={22} color={tc.tertiary} />
                 </View>
-                <Text style={styles.sheetTileTitle}>Meal Chat</Text>
-                <Text style={styles.sheetTileSub}>AI edits your log</Text>
+                <Text style={styles.sheetTileTitle}>Week plan</Text>
+                <Text style={styles.sheetTileSub}>Plan the week's meals</Text>
               </TouchableOpacity>
             </View>
 
@@ -1498,47 +1510,48 @@ const styles = StyleSheet.create({
   sheetTile: {
     width: '48.5%',
     backgroundColor: tc.surface,
-    borderRadius: 24,
-    padding: 15,
-    gap: 7,
+    borderRadius: 26,
+    padding: 14,
+    gap: 12,
+    minHeight: 128,
   },
   sheetTileIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: tr.DEFAULT,
+    width: 42,
+    height: 42,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 2,
+    backgroundColor: tc.surfaceRaised,
   },
   sheetTileTitle: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 16,
+    fontWeight: '600',
     color: tc.textPrimary,
   },
   sheetTileSub: {
-    fontSize: 10,
+    fontSize: 12.5,
     color: tc.textSecondary,
-    lineHeight: 13,
+    lineHeight: 16,
   },
   sheetTileHero: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    backgroundColor: tc.action,
-    borderRadius: 24,
+    backgroundColor: ox.red,
+    borderRadius: 26,
     padding: 16,
     marginBottom: 8,
   },
   sheetTileHeroIcon: {
     width: 42,
     height: 42,
-    borderRadius: tr.DEFAULT,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: 'rgba(255,255,255,0.22)',
   },
   sheetTileHeroTitle: { fontSize: 16, fontWeight: '700', color: '#FFFFFF' },
-  sheetTileHeroSub: { fontSize: 11.5, color: 'rgba(255,255,255,0.8)', marginTop: 2 },
+  sheetTileHeroSub: { fontSize: 12.5, color: 'rgba(255,255,255,0.85)', marginTop: 2 },
   sheetCancel: {
     alignItems: 'center',
     paddingVertical: 12,

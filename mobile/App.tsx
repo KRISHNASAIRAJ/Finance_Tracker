@@ -32,7 +32,6 @@ import { registerSyncTask } from './src/services/syncScheduler';
 import { registerSleepLiveSync, triggerSleepLiveSync } from './src/services/sleepLiveSync';
 import { processSyncQueue } from './src/services/syncQueue';
 import { promptBatteryOptimization } from './src/services/batteryOptimization';
-import { pushStatsWidget } from './src/services/statsWidget';
 import { runMarketSyncWatchdog } from './src/services/marketSyncWatchdog';
 import { scheduleMedicationReminders, handleMedicationAction } from './src/services/medicationReminders';
 import { handleTaskNotificationAction } from './src/services/taskNotificationActions';
@@ -473,14 +472,12 @@ export default function App() {
     Linking.getInitialURL().then(handleDeepLink);
     const linkSub = Linking.addEventListener('url', ({ url }) => handleDeepLink(url));
 
-    // Compact home-screen stats widget — refresh on boot and after every
-    // foreground sync completes (best-effort; no-ops on iOS/Expo Go).
+    // The Clock & Sleep widget — refresh on boot and after every foreground
+    // sync completes (best-effort; no-ops on iOS/Expo Go).
     // Stores hydrate asynchronously from AsyncStorage, so push once now and
     // again shortly after the persisted state has been restored.
-    pushStatsWidget();
     pushSleepWidget();
     const statsRetry = setTimeout(() => {
-      pushStatsWidget();
       pushSleepWidget();
     }, 2500);
 
@@ -512,7 +509,7 @@ export default function App() {
           // handleDeepLink routes each link once, so this is never a repeat.
           Linking.getInitialURL().then(handleDeepLink).catch(() => {});
           processSyncQueue()
-            .then(() => pushStatsWidget())
+            .then(() => pushSleepWidget())
             .catch((e) => console.warn('[App] foreground sync failed:', e));
           runMarketSyncWatchdog().catch(() => {});
           // The weather is refreshed every time the app comes back.
@@ -525,7 +522,7 @@ export default function App() {
         }
         if (nextState === 'background') {
           processSyncQueue()
-            .then(() => pushStatsWidget())
+            .then(() => pushSleepWidget())
             .catch((e) => console.warn('[App] background sync failed:', e));
         }
       } catch (e) {
