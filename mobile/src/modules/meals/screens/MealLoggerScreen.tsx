@@ -315,7 +315,6 @@ export default function MealLoggerScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <MealHeader
-        large
         title="Nutrition"
         right={
           <TouchableOpacity

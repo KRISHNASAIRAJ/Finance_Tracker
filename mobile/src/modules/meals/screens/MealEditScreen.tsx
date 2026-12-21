@@ -17,7 +17,9 @@ import {
 } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { useMealStore, MealFoodItem, MealLogEntry } from '../store';
+import { useMealStore, MealFoodItem, MealLogEntry, SavedFood } from '../store';
+import { scaleMacros } from '../nutrition';
+import { rebalanceItem } from '../editItems';
 import { useAuth } from '../../../services/AuthProvider';
 import { getTodayDateString, formatDateFull } from '../../../shared/istDate';
 import { tc, ts, tr, card, labelMuted } from '../../../shared/theme/tracend';
@@ -49,6 +51,7 @@ export default function MealEditScreen() {
   const addEntry = useMealStore((s) => s.addEntry);
   const editEntry = useMealStore((s) => s.editEntry);
   const deleteEntry = useMealStore((s) => s.deleteEntry);
+  const savedFoods = useMealStore((s) => s.savedFoods) || [];
   const { user } = useAuth();
   const { scrollRef: kbScrollRef, onScroll: kbOnScroll, onFocus: kbOnFocus } = useKeyboardScrollIntoView();
 
@@ -64,18 +67,47 @@ export default function MealEditScreen() {
   const [mealNotes, setMealNotes] = useState(existing?.notes || '');
 
   const addFoodRow = () => setFoodItems((prev) => [...prev, { name: '', quantity: '', calories: 0, protein: 0, carbs: 0, fat: 0 }]);
-  const removeFoodRow = (i: number) => {
-    setFoodItems((prev) => (prev.length === 1 ? prev : prev.filter((_, idx) => idx !== i)));
-  };
+
+  /** Add a saved food at 100 g - the weight field rescales it from there. */
+  const addSavedFood = (food: SavedFood) =>
+    setFoodItems((prev) => {
+      const kept = prev.filter((f) => f.name.trim() || f.calories > 0 || f.quantity.trim());
+      return [
+        ...kept,
+        {
+          name: food.name,
+          quantity: '100g',
+          per100g: food.per100g,
+          ...scaleMacros(food.per100g, 100),
+        },
+      ];
+    });
+
+  const removeFoodRow = (i: number) =>
+    setFoodItems((prev) => {
+      const next = prev.filter((_, idx) => idx !== i);
+      return next.length ? next : [{ name: '', quantity: '', calories: 0, protein: 0, carbs: 0, fat: 0 }];
+    });
+
+  const moveFoodRow = (i: number, dir: -1 | 1) =>
+    setFoodItems((prev) => {
+      const target = i + dir;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      [next[i], next[target]] = [next[target], next[i]];
+      return next;
+    });
 
   const updateFoodItem = (i: number, field: keyof MealFoodItem, value: string) => {
     setFoodItems((prev) => {
+      if (!prev[i]) return prev;
       const updated = [...prev];
-      if (!updated[i]) return prev;
+      const item = updated[i];
       if (field === 'name' || field === 'quantity') {
-        (updated[i] as any)[field] = value;
+        // A known food and a weight ("150g", "1 cup"): the macros follow it.
+        updated[i] = rebalanceItem({ ...item, [field]: value }, savedFoods);
       } else {
-        (updated[i] as any)[field] = parseFloat(value) || 0;
+        updated[i] = { ...item, [field]: parseFloat(value) || 0 };
       }
       return updated;
     });
@@ -162,6 +194,22 @@ export default function MealEditScreen() {
           </TouchableOpacity>
 
           <Text style={labelMuted}>Food Items</Text>
+          {savedFoods.length > 0 ? (
+            <View style={styles.savedRow}>
+              {savedFoods.map((food) => (
+                <TouchableOpacity
+                  key={food.id}
+                  style={styles.savedChip}
+                  onPress={() => addSavedFood(food)}
+                  activeOpacity={0.75}
+                  accessibilityLabel={`Add ${food.name}`}
+                >
+                  <Ionicons name="bookmark-outline" size={11} color={tc.protein} />
+                  <Text style={styles.savedChipText} numberOfLines={1}>{food.name}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          ) : null}
           {foodItems.map((item, i) => (
             <View key={i} style={styles.foodCard}>
               <View style={styles.foodHeader}>
@@ -176,6 +224,29 @@ export default function MealEditScreen() {
                   placeholder="Food name"
                   placeholderTextColor={tc.textMuted}
                 />
+                <Text style={styles.foodKcal}>{Math.round(item.calories || 0)}</Text>
+                <View style={styles.foodReorder}>
+                  <TouchableOpacity
+                    onPress={() => moveFoodRow(i, -1)}
+                    disabled={i === 0}
+                    hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                    accessibilityLabel="Move item up"
+                  >
+                    <Ionicons name="chevron-up" size={16} color={i === 0 ? tc.textMuted : tc.textSecondary} />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => moveFoodRow(i, 1)}
+                    disabled={i === foodItems.length - 1}
+                    hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                    accessibilityLabel="Move item down"
+                  >
+                    <Ionicons
+                      name="chevron-down"
+                      size={16}
+                      color={i === foodItems.length - 1 ? tc.textMuted : tc.textSecondary}
+                    />
+                  </TouchableOpacity>
+                </View>
                 <TouchableOpacity
                   onPress={() => removeFoodRow(i)}
                   hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
@@ -303,6 +374,27 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   foodIndex: { fontSize: 12, fontWeight: '800', color: tc.protein },
+  foodKcal: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: tc.textSecondary,
+    fontVariant: ['tabular-nums'],
+    minWidth: 30,
+    textAlign: 'right',
+  },
+  foodReorder: { gap: 2 },
+  savedRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 2 },
+  savedChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: tr.DEFAULT,
+    backgroundColor: tc.proteinBg,
+    maxWidth: '100%',
+  },
+  savedChipText: { fontSize: 11, fontWeight: '600', color: tc.textPrimary, flexShrink: 1 },
   foodNameInput: {
     flex: 1,
     height: 42,

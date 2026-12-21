@@ -29,6 +29,52 @@ carries a short `(later: …)` note.
 
 # Batch log (newest first)
 
+### Batch 57 — editing a logged meal: rebalance, reorder, quick add (2026-12-18)
+
+> User: after logging meals, coming back to add items is all manual with no
+> real way to rebalance, restructure or delete items - improve that screen.
+
+- [x] **Saved-food chips** above the item list: one tap adds the food at
+      100 g with its per-100 macros (starter foods included).
+- [x] **Weight rebalance**: changing an item's quantity (or picking a known
+      name) rescales its calories and macros from the saved per-100 values -
+      50 g of muesli is 190 kcal, not a hand calculation. Pure helper
+      `meals/editItems.ts` (`savedFoodFor`, `rebalanceItem`).
+- [x] **Restructure**: up/down arrows reorder the items.
+- [x] **Delete any item**, including the last row (it resets to one blank row
+      instead of refusing).
+- [x] **Design**: the item header now shows the item's own kcal and the
+      reorder controls, with the weight and macro grid unchanged below.
+- [x] **Header**: the oversized "Nutrition" title is gone (compact header) -
+      it took half the screen.
+- [x] Tests: name matching, weight scaling, own per-100 fallback, untouched
+      items. Verification: tsc ✓ · ESLint 0 ✓ · 4 tests ✓.
+
+### Batch 56 — shared spends: multi-person split, name field, no phantom expense (2026-12-18)
+
+> User: why is a transaction for someone else in my expenses; let me split one
+> transaction between several people, ask the category only for my share, and
+> ask for the transaction name instead of saving the merchant name.
+
+- [x] **Multi-person split** in the SMS review sheet: pick any number of
+      people, each gets their own "owes ₹" field. While no amount is typed
+      the amount is split evenly between them - so one person picked with no
+      amount starts at ₹0 for me instead of the whole bill.
+- [x] **Only my share is an expense**: the full amount still leaves the
+      card / bank / wallet once, each person's part becomes a lent entry, and
+      the remainder (Me · ₹) is the only expense row - the category is asked
+      only when that remainder exists.
+- [x] **Name field** whenever it is for someone else: it titles both my
+      expense and each lent entry; the merchant is only the placeholder and
+      the fallback.
+- [x] **Bank and wallet sources** supported, not just cards; a newer balance
+      alert is respected so the account is never rolled back.
+- [x] **Undo** removes every lent entry the split created (legacy
+      single-entry rows too).
+- [x] Tests: even split, typed shares, over-shares, single and multi person,
+      wallet source, no-expense case, undo. Verification: tsc ✓ · 11 split
+      tests ✓ · full suite 998/998 ✓ · release APK builds ✓.
+
 ### Batch 55 — saved foods seeded, bookmark feedback, per-100 labels (2026-12-21)
 
 > User: the bookmark does nothing; save my daily foods (Bagrry's muesli,
