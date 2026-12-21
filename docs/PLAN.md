@@ -29,6 +29,44 @@ carries a short `(later: …)` note.
 
 # Batch log (newest first)
 
+### Batch 58 — SMS people panel, notice cleanup, one widget, meals design pass (2026-12-18)
+
+> User: don't add someone else's spend to my expenses; show their existing
+> entries when I tap a person; stop the repeated notifications; fix the sleep
+> lanes; remove the other widgets; the meals screens don't follow the mock.
+
+- [x] **For someone else** in the SMS review: only people who already have
+      lent / borrowed entries; the category grid is hidden entirely; the title
+      is just "Review".
+- [x] **Person card** (tap a picked person): their existing entries (lent /
+      borrowed, outstanding) - tap one to add the spend to it - plus a "Has a
+      share" toggle and the + / − / −5% / % calculator from the Lent /
+      Borrowed screen (quick amount, discount kept as cashback).
+- [x] **Store**: a share can target an existing entry (amount + cashback,
+      undone exactly), and the full charge can come from a card, bank account
+      or wallet.
+- [x] **Repeated capture notices**: whenever nothing is waiting for review,
+      the notices are cancelled (focus, foreground and manual sync) - a
+      duplicate voice of a confirmed payment no longer nags again.
+- [x] **One widget**: the Stats and Sleep-only widgets are removed (manifest,
+      packages, layouts, drawables, JS); the Clock & Sleep widget stays.
+- [x] **Sleep lanes**: a payload without stage data can no longer blank the
+      DEEP / LIGHT / AWAKE bars of the same night - the previous stages are
+      kept (`keepStagesForSameNight`).
+- [x] **Sid's Farm wallet**: a milk delivery deducts from the Sid's Farm
+      wallet when one exists (else PhonePe, as before).
+- [x] **Meals**: log-sheet tiles restyled to the mock (a readable red Take
+      Photo hero, title 16 / sub 12.5, 128dp tiles); Meal Chat replaced by
+      Week plan; the edit screen uses uppercase sections, the mock's item
+      card, dashed add button and footer; logged meals swipe to Edit / Delete;
+      Describe Meal offers up to four suggestions from the last week.
+- [ ] Pending: the Sid's Farm / Bagrry's logos (the image lives in the chat -
+      it has to be dropped into the repo as a file), and the nutrition-label
+      photo → AI → My Foods flow (needs the edge function deployed and a real
+      label photo to test).
+- [x] Verification: tsc clean on the touched files ✓ · ESLint 0 errors ✓ ·
+      981 tests / 116 suites ✓ · release APK builds ✓.
+
 ### Batch 57 — editing a logged meal: rebalance, reorder, quick add (2026-12-18)
 
 > User: after logging meals, coming back to add items is all manual with no
