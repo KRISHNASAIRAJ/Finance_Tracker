@@ -28,7 +28,6 @@ import { scheduleMealReminders, checkMealReminderNotifications, requestNotificat
 import { useFinanceStore } from '../../finance/store';
 import { tc, ts, tr, card, labelMuted, macroDot } from '../../../shared/theme/tracend';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
-import DraggableFab from '../../../shared/components/DraggableFab';
 import BellToggle from '../../../shared/components/meridian/BellToggle';
 import { ox } from '../../../shared/theme/meridian';
 import Entrance from '../../../shared/components/Entrance';
@@ -874,15 +873,6 @@ export default function MealLoggerScreen() {
           </View>
         </View>
       </Modal>
-
-      {/* Floating AI Button — draggable */}
-      <DraggableFab
-        icon="sparkles"
-        color={tc.canvas}
-        storageKey="meridian-fab-meals"
-        onPress={() => (navigation as any).navigate('MealAISuggestions')}
-        accessibilityLabel="Ask AI about meals"
-      />
     </SafeAreaView>
   );
 }
@@ -969,7 +959,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  headerWellRed: { backgroundColor: tc.action },
+  headerWellRed: { backgroundColor: ox.red },
 
   // ── Hero (energy intake) ──
   heroCard: {

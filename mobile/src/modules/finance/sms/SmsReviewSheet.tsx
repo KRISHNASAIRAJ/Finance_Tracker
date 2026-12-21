@@ -1069,13 +1069,17 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                             return (
                               <PressScale
                                 key={name}
-                                onPress={() =>
+                                onPress={() => {
                                   setSplitPeople((rows) =>
                                     picked
                                       ? rows.filter((r) => r.name !== name)
                                       : [...rows, { name, amountInput: '' }],
-                                  )
-                                }
+                                  );
+                                  // Picking a person opens their entries card
+                                  // (their existing lent/borrowed rows first).
+                                  if (!picked) setSplitOpen(name);
+                                  else if (splitOpen === name) setSplitOpen(null);
+                                }}
                                 style={[styles.personRow, picked && styles.personRowActive]}
                                 accessibilityLabel={picked ? `Remove ${name}` : `Split with ${name}`}
                               >
