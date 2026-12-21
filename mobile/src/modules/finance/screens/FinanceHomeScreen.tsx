@@ -1,42 +1,59 @@
-﻿/**
- * FinanceHomeScreen — finance home tab: net-worth hero, spend/card stats,
- * expense-distribution donut and recent transactions.
+/**
+ * FinanceHomeScreen — the Finance tab.
+ *
+ * Restyled to the Meridian v2 reference: a net-worth hero with a trend
+ * chart, a tile grid, a budget gauge, a credit-card bill panel, a weekly
+ * spend bar chart and the top categories. Every existing destination
+ * (balance summary, monthly spend, credit cards, bank accounts, lent and
+ * borrowed, fixed expenses, wallet loads, reports, all transactions) is
+ * still reachable.
  */
-import React, { useEffect, useCallback } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
+  Easing,
   StyleSheet,
   Text,
-  View,
-  SafeAreaView,
-  ScrollView,
   TouchableOpacity,
-  Platform,
-  StatusBar,
+  View,
 } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
-import Svg, { Circle, G as SvgG, Defs, LinearGradient, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 
-import { colors } from '../../../shared/theme/colors';
-import { useFinanceStore, getMinBalanceForAccount } from '../store';
-import { FinanceStackParamList } from '../../../navigation/RootNavigator';
-import { getCategoryColor } from '../../../shared/categoryMap';
+import { mc } from '../../../shared/theme/meridian';
+import {
+  BarChart,
+  Card,
+  CountUp,
+  Label,
+  LineChart,
+  PressScale,
+  ProgressBar,
+  RangeChips,
+  Rise,
+  Screen,
+  SemicircleGauge,
+  StatTile,
+} from '../../../shared/components/meridian';
+import useReducedMotion from '../../../shared/components/meridian/useReducedMotion';
+import DrawerTrigger from '../../../shared/components/DrawerTrigger';
 import CategoryIcon from '../../../shared/CategoryIcon';
-import { scheduleAllReminders } from '../../../services/notificationService';
+import { getCategoryColor } from '../../../shared/categoryMap';
+import { useFinanceStore, getMinBalanceForAccount } from '../store';
 import { useGarageStore } from '../../garage/store';
+import { useInvestmentsStore } from '../../equity/store';
 import { processSyncQueue } from '../../../services/syncQueue';
-import { useFinanceSync } from '../hooks/useFinanceSync';
-import DraggableFab from '../../../shared/components/DraggableFab';
+import { navigateToTabScreen } from '../../../navigation/deepNavigate';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
-type NavigationProp = NativeStackNavigationProp<FinanceStackParamList, 'FinanceHome'>;
+type Nav = NativeStackNavigationProp<any>;
+
+const CATEGORY_COLORS = [mc.red, mc.amber, mc.sky, mc.violet, mc.mint, mc.redSoft];
 
 export default function FinanceHomeScreen() {
-  const navigation = useNavigation<NavigationProp>();
-  const garageFills = useGarageStore((s) => s.fills);
-  // Mounts the finance sync hook — pulls cloud data into the store on mount
-  // (critical on fresh installs, where the local store is empty)
-  useFinanceSync();
+  const navigation = useNavigation<Nav>();
   const {
     transactions,
     cards,
@@ -44,53 +61,126 @@ export default function FinanceHomeScreen() {
     accounts,
     fixedExpenses,
     notifications,
+    monthlyBudget,
     getTotalBalance,
+    getWalletTotal,
     getMonthlyExpenses,
   } = useFinanceStore();
-
-  const unreadCount = notifications.filter((n) => !n.read).length;
+  const garageFills = useGarageStore((s) => s.fills);
+  const snapshots = useInvestmentsStore((s) => s.snapshots);
+  const todayPnL = useInvestmentsStore((s) => s.getTodayPnL());
 
   useFocusEffect(
-    useCallback(() => {
-      processSyncQueue().catch((e: Error) => console.warn('[FinanceHome] syncQueue flush failed:', e));
+    React.useCallback(() => {
+      processSyncQueue();
     }, [])
   );
 
-  useEffect(() => {
-    scheduleAllReminders();
-  }, []);
+  const unreadCount = notifications.filter((n: any) => !n.read).length;
 
+  // ---- Donut entrance (kept from the original screen) ----
+  const donutAnim = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
+  useEffect(() => {
+    if (reducedMotion) {
+      donutAnim.setValue(1);
+      return undefined;
+    }
+    Animated.timing(donutAnim, {
+      toValue: 1,
+      duration: 900,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+    return undefined;
+  }, [donutAnim, reducedMotion]);
+  // Rotation only — the donut used to fade 0→1 over 900ms on mount.
+  const donutRotate = donutAnim.interpolate({ inputRange: [0, 1], outputRange: ['-90deg', '0deg'] });
+
+  // ---- Money ----
   const totalBalance = getTotalBalance();
-  const totalMinBalance = accounts.reduce((sum: number, acc: any) => sum + getMinBalanceForAccount(acc.title), 0);
+  const totalMinBalance = accounts.reduce(
+    (sum: number, acc: any) => sum + getMinBalanceForAccount(acc.title),
+    0
+  );
   const effectiveBalance = totalBalance - totalMinBalance;
   const monthlyExpenses = getMonthlyExpenses();
+  const walletTotal = getWalletTotal();
+  const accountsTotal = totalBalance - walletTotal;
 
   const now = new Date();
   const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const chartMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-  // Dynamic calculations from user backup lists
-  const totalLent = receivables.filter((r: any) => r.type === 'lent').reduce((acc: number, r: any) => acc + (r.amount - (r.paidAmount || 0)), 0);
-  const totalBorrowed = receivables.filter((r: any) => r.type === 'borrowed').reduce((acc: number, r: any) => acc + (r.amount - (r.paidAmount || 0)), 0);
+  const totalLent = receivables
+    .filter((r: any) => r.type === 'lent')
+    .reduce((acc: number, r: any) => acc + (r.amount - (r.paidAmount || 0)), 0);
+  const totalBorrowed = receivables
+    .filter((r: any) => r.type === 'borrowed')
+    .reduce((acc: number, r: any) => acc + (r.amount - (r.paidAmount || 0)), 0);
   const cardOutstandingTotal = cards.reduce((acc: number, c: any) => acc + c.balance, 0);
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const unpaidFixedExpensesTotal = fixedExpenses
-    .filter((f: any) => f.lastPaidMonth !== currentMonthStr)
+    // Not-yet-started expenses (startsOn in the future) are not owed yet.
+    .filter((f: any) => f.lastPaidMonth !== currentMonthStr && !(f.startsOn && todayKey < String(f.startsOn).slice(0, 10)))
     .reduce((sum: number, f: any) => sum + f.amount, 0);
 
-  const payzappMonthlyLoad = transactions
-    .filter((tx: any) =>
-      tx.type === 'expense' &&
-      (tx.category?.toLowerCase() === 'wallet loads' || tx.category?.toLowerCase() === 'wallet load' ||
-       tx.notes?.toLowerCase().includes('payzapp wallet'))
-    )
-    .filter((tx: any) => new Date(tx.date) >= new Date(now.getFullYear(), now.getMonth(), 1))
-    .reduce((sum: number, tx: any) => sum + tx.amount, 0);
-  const PAYZAPP_MONTHLY_CAP = 40_000 * 100;
-
   // User Formula: bank balance - min. balances + lent - borrow - fixed expenses - credit card bills
-  const totalNetWorth = effectiveBalance + totalLent - totalBorrowed - unpaidFixedExpensesTotal - cardOutstandingTotal;
+  const totalNetWorth =
+    effectiveBalance + totalLent - totalBorrowed - unpaidFixedExpensesTotal - cardOutstandingTotal;
 
-  // Dynamic category calculations for Expense Distribution
+  // ---- Portfolio trend (real snapshots) ----
+  const [range, setRange] = useState('1M');
+  // Tapped day in the weekly spend chart (defaults to today).
+  const [selectedWeekIdx, setSelectedWeekIdx] = useState(6);
+  const trendSeries = useMemo(() => {
+    if (snapshots.length === 0) return [] as number[];
+    const sorted = [...snapshots].sort(
+      (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
+    );
+    const days = range === '1W' ? 7 : range === '1M' ? 30 : range === '3M' ? 90 : 365;
+    const cutoff = Date.now() - days * 86400000;
+    const filtered = sorted.filter((s) => new Date(s.date).getTime() >= cutoff);
+    const picked = filtered.length > 1 ? filtered : sorted.slice(-2);
+    return picked.map((s) => s.totalValue / 100);
+  }, [snapshots, range]);
+
+  // ---- Weekly spend (real transactions, wallet loads excluded) ----
+  const weekData = useMemo(() => {
+    const labels = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+    const excluded = new Set([
+      'rent',
+      'sip',
+      'investments',
+      'housing',
+      'wallet loads',
+      'wallet load',
+      ...fixedExpenses.map((f: any) => String(f.name).toLowerCase()),
+    ]);
+    const buckets = new Array(7).fill(0);
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).getTime();
+    for (const tx of transactions) {
+      if (tx.type !== 'expense' && tx.type !== 'vehicle_service') continue;
+      if (excluded.has((tx.category || '').toLowerCase())) continue;
+      const t = new Date(tx.date).getTime();
+      if (t < start) continue;
+      const dayIdx = Math.floor((t - start) / 86400000);
+      if (dayIdx < 0 || dayIdx > 6) continue;
+      buckets[dayIdx] += tx.amount / 100;
+    }
+    return buckets.map((value, i) => {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6 + i);
+      return {
+        label: labels[d.getDay()],
+        value,
+        isToday: i === 6,
+        fullLabel: d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }),
+      };
+    });
+  }, [transactions, now.getTime(), fixedExpenses]);
+  const weekTotal = weekData.reduce((s, d) => s + d.value, 0);
+
+  // ---- Dynamic category calculations for the expense distribution ----
   const EXCLUDED_CHART_CATEGORIES = [
     'Rent', 'SIP', 'Investments', 'Housing', 'Wallet Loads', 'Wallet Load',
     ...fixedExpenses.map((f: any) => f.name),
@@ -101,31 +191,50 @@ export default function FinanceHomeScreen() {
     (tx: any) =>
       (tx.type === 'expense' || tx.type === 'vehicle_service') &&
       tx.type !== 'fixed_expense' &&
-      !EXCLUDED_CHART_CATEGORIES.some(cat =>
-        cat.toLowerCase() === (tx.category || '').toLowerCase()
+      !EXCLUDED_CHART_CATEGORIES.some(
+        (cat) => cat.toLowerCase() === (tx.category || '').toLowerCase()
       ) &&
       new Date(tx.date) >= monthStart &&
       new Date(tx.date) < nextMonthStart
   );
   const fuelFillAmount = garageFills
-    .filter((f: any) => new Date(f.date) >= monthStart && new Date(f.date) < nextMonthStart)
+    .filter((f) => new Date(f.date) >= monthStart && new Date(f.date) < nextMonthStart)
     .reduce((sum: number, f: any) => sum + f.amount, 0);
-  const totalExpense = expenseTxs.reduce((sum: number, tx: any) => sum + tx.amount, 0) + fuelFillAmount;
+  const totalExpense =
+    expenseTxs.reduce((sum: number, tx: any) => sum + tx.amount, 0) + fuelFillAmount;
 
   const categoryTotals: { [key: string]: number } = {};
   expenseTxs.forEach((tx: any) => {
     categoryTotals[tx.category] = (categoryTotals[tx.category] || 0) + tx.amount;
   });
-
   if (fuelFillAmount > 0) {
     categoryTotals['Fuel'] = (categoryTotals['Fuel'] || 0) + fuelFillAmount;
   }
 
-  const categoriesSorted = Object.keys(categoryTotals).map((cat: string) => ({
-    name: cat,
-    amount: categoryTotals[cat],
-    percentage: totalExpense > 0 ? (categoryTotals[cat] / totalExpense) * 100 : 0,
-  })).sort((a: any, b: any) => b.amount - a.amount); 
+  const categoriesSorted = Object.keys(categoryTotals)
+    .map((cat: string) => ({
+      name: cat,
+      amount: categoryTotals[cat],
+      percentage: totalExpense > 0 ? (categoryTotals[cat] / totalExpense) * 100 : 0,
+    }))
+    .sort((a: any, b: any) => b.amount - a.amount);
+
+  // ---- Credit cards ----
+  const nextCard = cards
+    .filter((c: any) => c.dueDate)
+    .sort((a: any, b: any) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime())[0];
+  const totalLimit = cards.reduce((s: number, c: any) => s + (c.cardLimit ?? 0), 0);
+  const cardUtilPct = totalLimit > 0 ? Math.min(1, cardOutstandingTotal / totalLimit) : 0;
+  const cardDaysLeft = nextCard
+    ? Math.max(
+        0,
+        Math.ceil((new Date(nextCard.dueDate).getTime() - Date.now()) / 86400000)
+      )
+    : 0;
+
+  // ---- Budget ----
+  const budgetPaise = (monthlyBudget ?? 0) * 100;
+  const budgetPct = budgetPaise > 0 ? Math.min(1, monthlyExpenses / budgetPaise) : 0;
 
   const formatCurrency = (paise: number) => {
     const rupees = paise / 100;
@@ -151,533 +260,831 @@ export default function FinanceHomeScreen() {
     return `₹${Math.round(rupees).toLocaleString('en-IN')}`;
   };
 
-
+  const donutSegments = categoriesSorted.slice(0, 6);
 
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Top App Bar */}
+    <Screen
+      bottomInset={120}
+      floating={
+        /* Add expense — floating action button, pinned above the tab bar */
+        <PressScale
+          onPress={() => navigation.navigate('AddExpense')}
+          scale={0.95}
+          wrapStyle={styles.fabWrap}
+          style={styles.fab}
+          accessibilityLabel="Add expense"
+        >
+          <Ionicons name="add" size={26} color={mc.white} />
+        </PressScale>
+      }
+    >
+
+      {/* Top bar */}
+      <Rise index={0}>
         <View style={styles.appBar}>
-          <View style={styles.appBarSide} />
-          <Text style={styles.appBarTitle}>MERIDIAN</Text>
+          <View style={styles.appBarSide}>
+            <DrawerTrigger />
+          </View>
+          <Text style={styles.appBarTitle}>Finance</Text>
           <TouchableOpacity
             style={styles.appBarBtn}
-            onPress={() => (navigation as any).navigate('Notifications')}
+            onPress={() => navigation.navigate('Notifications')}
             activeOpacity={0.8}
+            accessibilityLabel="Notifications"
           >
-            <Ionicons name="notifications-outline" size={22} color={colors.onSurface} />
-            {unreadCount > 0 && <View style={styles.notifDot} />}
+            <Ionicons name="notifications-outline" size={20} color={mc.text} />
+            {unreadCount > 0 ? <View style={styles.notifDot} /> : null}
           </TouchableOpacity>
         </View>
+      </Rise>
 
-        {/* Hero Section: Total Net Worth */}
-        <TouchableOpacity
-          style={styles.heroPanel}
-          onPress={() => navigation.navigate('BalanceSummary')}
-          activeOpacity={0.9}
-        >
-          <Text style={styles.heroLabel}>TOTAL NET WORTH</Text>
-          <View style={styles.heroRow}>
-            <Text style={styles.heroValue}>{formatCurrency(totalNetWorth)}</Text>
-          </View>
-        </TouchableOpacity>
-
-        {/* Primary Cards Grid */}
-        <View style={styles.grid2}>
-          <TouchableOpacity
-            style={[styles.glassPanel, styles.statCard]}
-            onPress={() => navigation.navigate('MonthlySpend')}
-            activeOpacity={0.85}
-          >
-            <Ionicons name="pricetags-outline" size={26} color="#ffb2b9" />
-            <Text style={styles.statValue}>{formatCompact(monthlyExpenses)}</Text>
-            <Text style={styles.statLabel}>Monthly Spends</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.glassPanel, styles.statCard]}
-            onPress={() => navigation.navigate('CreditCards')}
-            activeOpacity={0.85}
-          >
-            <Ionicons name="receipt-outline" size={26} color="#5ee6ff" />
-            <Text style={styles.statValue}>{formatCompact(cardOutstandingTotal)}</Text>
-            <Text style={styles.statLabel}>CC Bills</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.glassPanel, styles.statCard]}
-            onPress={() => navigation.navigate('BankAccounts')}
-            activeOpacity={0.85}
-          >
-            <Ionicons name="business-outline" size={26} color="#ea6479" />
-            <Text style={styles.statValue}>{formatCompact(totalBalance)}</Text>
-            <Text style={styles.statLabel}>Bank Acc</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.glassPanel, styles.statCard]}
-            onPress={() => navigation.navigate('LentBorrowed')}
-            activeOpacity={0.85}
-          >
-            <Ionicons name="people-outline" size={26} color="#d0bcff" />
-            <Text style={styles.statValue}>{formatCompact(totalLent)}</Text>
-            <Text style={styles.statLabel}>Net Lent/Debit</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Fixed Exp + Wallets */}
-        <View style={styles.grid2}>
-          <TouchableOpacity
-            style={[styles.glassPanel, styles.statCard]}
-            onPress={() => navigation.navigate('FixedExpenses')}
-            activeOpacity={0.85}
-          >
-            <Ionicons name="lock-closed-outline" size={26} color="#ffdadc" />
-            <Text style={styles.statValue}>{formatCompact(unpaidFixedExpensesTotal)}</Text>
-            <Text style={styles.statLabel}>Fixed Exp</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.glassPanel, styles.statCard]}
-            onPress={() => navigation.navigate('PayzappWallet')}
-            activeOpacity={0.85}
-          >
-            <Ionicons name="wallet" size={26} color="#00cbe6" />
-            <Text style={styles.statValue}>{formatCompact(payzappMonthlyLoad)}</Text>
-            <Text style={styles.statLabel}>Wallets</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Expense Distribution */}
-        <TouchableOpacity
-          style={[styles.glassPanel, styles.distributionPanel]}
-          onPress={() => navigation.navigate('FinanceReports')}
-          activeOpacity={0.95}
-        >
-          <View style={styles.panelHeader}>
-            <Text style={styles.panelTitle}>Expense Distribution</Text>
-          </View>
-
-          <View style={styles.distributionContent}>
-            <View style={styles.donutSvgWrap}>
-              <Svg width={140} height={140} viewBox="0 0 100 100">
-                <Defs>
-                  <LinearGradient id="gradPink" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <Stop offset="0%" stopColor="#ffb2b9" />
-                    <Stop offset="100%" stopColor="#d0bcff" />
-                  </LinearGradient>
-                  <LinearGradient id="gradTeal" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <Stop offset="0%" stopColor="#5ee6ff" />
-                    <Stop offset="100%" stopColor="#00cbe6" />
-                  </LinearGradient>
-                  <LinearGradient id="gradOrange" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <Stop offset="0%" stopColor="#ea6479" />
-                    <Stop offset="100%" stopColor="#ffdadc" />
-                  </LinearGradient>
-                </Defs>
-
-                {/* Background track */}
-                <Circle
-                  cx={50}
-                  cy={50}
-                  r={40}
-                  stroke="rgba(255,255,255,0.05)"
-                  strokeWidth={8}
-                  fill="none"
+      {/* Total net worth */}
+      <Rise index={1}>
+        <PressScale onPress={() => navigation.navigate('BalanceSummary')} scale={0.99}>
+          <Card style={IS_LIGHT ? styles.heroCardBlack : undefined}>
+            <Label>TOTAL NET WORTH</Label>
+            <View style={styles.heroRow}>
+              <CountUp
+                value={totalNetWorth / 100}
+                format={(n) => `₹${Math.round(n).toLocaleString('en-IN')}`}
+                style={styles.heroValue}
+              />
+              <View style={styles.heroChip}>
+                <Ionicons
+                  name={todayPnL >= 0 ? 'arrow-up' : 'arrow-down'}
+                  size={11}
+                  color={todayPnL >= 0 ? mc.mint : mc.redSoft}
                 />
-
-                {categoriesSorted.length > 0 && (() => {
-                  const R = 40;
-                  const strokeW = 8;
-                  const cx = 50;
-                  const cy = 50;
-                  const circumference = 2 * Math.PI * R;
-                  const gap = 2.5;
-                  const gradients = ['url(#gradPink)', 'url(#gradTeal)', 'url(#gradOrange)'];
-                  let cumulativeDeg = 0;
-                  return categoriesSorted.map((cat, i) => {
-                    const pct = cat.percentage / 100;
-                    const segLen = Math.max(pct * circumference - gap, 0.8);
-                    const deg = cumulativeDeg;
-                    cumulativeDeg += pct * 360;
-                    return (
-                      <SvgG key={cat.name} rotation={deg} origin={`${cx}, ${cy}`}>
-                        <Circle
-                          cx={cx}
-                          cy={cy}
-                          r={R}
-                          stroke={gradients[i % gradients.length]}
-                          strokeWidth={strokeW}
-                          strokeDasharray={`${segLen} ${circumference - segLen}`}
-                          strokeDashoffset={circumference * 0.25}
-                          fill="none"
-                          strokeLinecap="round"
-                        />
-                      </SvgG>
-                    );
-                  });
-                })()}
-              </Svg>
-              {categoriesSorted.length > 0 ? (
-                <View style={styles.donutCenter}>
-                  <Text
-                    style={styles.donutVal}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.6}
-                  >
-                    {formatCurrency(totalExpense)}
-                  </Text>
-                  <Text style={styles.donutSub}>TOTAL</Text>
-                </View>
-              ) : (
-                <View style={styles.donutCenter}>
-                  <Text style={styles.donutSub}>NO DATA</Text>
-                </View>
-              )}
+                <Text style={[styles.heroChipText, { color: todayPnL >= 0 ? mc.mint : mc.redSoft }]}>
+                  {formatCompact(Math.abs(todayPnL))} today
+                </Text>
+              </View>
             </View>
+            {trendSeries.length > 1 ? (
+              <>
+                <LineChart
+                  data={trendSeries}
+                  width={280}
+                  height={80}
+                  color={IS_LIGHT ? mc.signal : mc.red}
+                  area
+                  style={styles.heroChart}
+                />
+                <RangeChips
+                  options={['1W', '1M', '3M', '1Y']}
+                  value={range}
+                  onChange={setRange}
+                />
+              </>
+            ) : null}
+          </Card>
+        </PressScale>
+      </Rise>
 
-            {categoriesSorted.length > 0 && (
-              <View style={styles.legendContainer}>
-                {categoriesSorted.slice(0, 3).map((cat, i) => {
-                  const gradientColors = ['#ffb2b9', '#5ee6ff', '#ea6479'];
-                  return (
-                    <View key={cat.name} style={styles.legendItem}>
-                      <View style={styles.legendLeft}>
-                        <View style={[styles.legendDot, { backgroundColor: gradientColors[i % gradientColors.length] }]} />
-                        <Text style={styles.legendName} numberOfLines={1}>{cat.name}</Text>
-                      </View>
-                      <Text style={styles.legendPct}>{cat.percentage.toFixed(0)}%</Text>
+      {/* Money tiles — one row: Bank, Lent, Fixed */}
+      <View style={styles.tileGrid}>
+        <Rise index={2} style={styles.tileCell}>
+          <StatTile
+            icon="business-outline"
+            color={mc.sky}
+            value={formatCompact(accountsTotal)}
+            label="BANK"
+            onPress={() => navigation.navigate('BankAccounts')}
+          />
+        </Rise>
+        <Rise index={3} style={styles.tileCell}>
+          <StatTile
+            icon="people-outline"
+            color={mc.amber}
+            value={formatCompact(totalLent)}
+            label="LENT"
+            onPress={() => navigation.navigate('LentBorrowed')}
+          />
+        </Rise>
+        <Rise index={4} style={styles.tileCell}>
+          <StatTile
+            icon="receipt-outline"
+            color={mc.mint}
+            value={formatCompact(unpaidFixedExpensesTotal)}
+            label="FIXED"
+            onPress={() => navigation.navigate('FixedExpenses')}
+          />
+        </Rise>
+      </View>
+
+      {/* Budget + credit card bills */}
+      <View style={styles.twoUp}>
+        <Rise index={5} style={styles.flexCell}>
+          <PressScale onPress={() => navigation.navigate('MonthlySpend')} scale={0.98}>
+            <Card style={styles.gaugeCard}>
+              <Label>BUDGET</Label>
+              <View style={styles.gaugeWrap}>
+                <SemicircleGauge
+                  progress={budgetPct}
+                  width={132}
+                  height={72}
+                  stroke={11}
+                  color={budgetPct >= 1 ? mc.red : mc.amber}
+                  trackColor={mc.track}
+                >
+                  <Text style={styles.gaugeValue}>{formatCompact(monthlyExpenses)}</Text>
+                </SemicircleGauge>
+              </View>
+              <Text style={styles.gaugeFoot}>
+                {budgetPaise > 0
+                  ? `of ${formatCompact(budgetPaise)} spent`
+                  : 'No budget set'}
+              </Text>
+            </Card>
+          </PressScale>
+        </Rise>
+
+        <Rise index={6} style={styles.flexCell}>
+          <PressScale onPress={() => navigation.navigate('CreditCards')} scale={0.98}>
+            <Card style={styles.gaugeCard}>
+              <Label>CC BILLS</Label>
+              <Text style={styles.billValue}>{formatCompact(cardOutstandingTotal)}</Text>
+              <Text style={styles.billFoot}>
+                {nextCard ? `Next due ${new Date(nextCard.dueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : 'No card due'}
+              </Text>
+              {totalLimit > 0 ? (
+                <>
+                  <ProgressBar
+                    value={cardUtilPct}
+                    color={cardUtilPct >= 0.9 ? mc.redSoft : cardUtilPct >= 0.7 ? mc.amber : mc.mint}
+                    height={8}
+                    style={styles.billBar}
+                  />
+                  <Text style={styles.billFootSmall}>
+                    {`${Math.round(cardUtilPct * 100)}% of limit · ${cardDaysLeft > 0 ? `${cardDaysLeft} days left` : 'due now'}`}
+                  </Text>
+                </>
+              ) : (
+                <Text style={styles.billFootSmall}>
+                  {cardDaysLeft > 0 ? `${cardDaysLeft} days left` : 'due now'}
+                </Text>
+              )}
+            </Card>
+          </PressScale>
+        </Rise>
+      </View>
+
+      {/* This week */}
+      <Rise index={7}>
+        <Card>
+          <View style={styles.rowBetween}>
+            <Label>THIS WEEK</Label>
+            <Text style={styles.rowValue}>{formatCurrency(Math.round(weekTotal * 100))}</Text>
+          </View>
+          <BarChart
+            data={weekData.map((d, i) => ({
+              label: d.label,
+              value: d.value,
+              color: i === selectedWeekIdx ? mc.mint : d.isToday ? mc.red : mc.barDim,
+            }))}
+            width={300}
+            height={96}
+            style={styles.weekChart}
+            onSelect={setSelectedWeekIdx}
+            selectedIndex={selectedWeekIdx}
+          />
+          {weekData[selectedWeekIdx] ? (
+            <Text style={styles.weekReadout}>
+              {weekData[selectedWeekIdx].fullLabel} ·{' '}
+              <Text style={styles.weekReadoutValue}>
+                {formatCurrency(Math.round(weekData[selectedWeekIdx].value * 100))}
+              </Text>
+            </Text>
+          ) : null}
+          <View style={styles.weekLabels}>
+            {weekData.map((d, i) => (
+              <TouchableOpacity
+                key={`${d.label}-${i}`}
+                onPress={() => setSelectedWeekIdx(i)}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                accessibilityLabel={`${d.fullLabel}: ${formatCurrency(Math.round(d.value * 100))}`}
+              >
+                <Text style={[styles.weekLabel, d.isToday && styles.weekLabelToday, i === selectedWeekIdx && styles.weekLabelSelected]}>
+                  {d.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </Card>
+      </Rise>
+
+      {/* Tools, then insights — order chosen by the user:
+          smart capturing → recurring → weekly review → cash flow */}
+      <View style={styles.twoUp}>
+        <Rise index={7} style={styles.flexCell}>
+          <PressScale onPress={() => navigation.navigate('CardAssistant')} scale={0.98}>
+            <Card style={styles.insightCard}>
+              <View style={styles.insightHead}>
+                <Ionicons name="sparkles-outline" size={17} color={mc.violet} />
+                <Label small>SMART CAPTURING</Label>
+              </View>
+              <Text style={styles.insightTitle}>Smart capturing</Text>
+              <Text style={styles.insightSub}>Bank messages &amp; card mapping</Text>
+            </Card>
+          </PressScale>
+        </Rise>
+        <Rise index={8} style={styles.flexCell}>
+          <PressScale onPress={() => navigation.navigate('RecurringExpenses')} scale={0.98}>
+            <Card style={styles.insightCard}>
+              <View style={styles.insightHead}>
+                <Ionicons name="repeat-outline" size={17} color={mc.sky} />
+                <Label small>RECURRING</Label>
+              </View>
+              <Text style={styles.insightTitle}>Recurring</Text>
+              <Text style={styles.insightSub}>Subscriptions &amp; auto-pay spends</Text>
+            </Card>
+          </PressScale>
+        </Rise>
+      </View>
+      <View style={styles.twoUp}>
+        <Rise index={9} style={styles.flexCell}>
+          <PressScale onPress={() => navigation.navigate('WeeklyReview')} scale={0.98}>
+            <Card style={styles.insightCard}>
+              <View style={styles.insightHead}>
+                <Ionicons name="calendar-outline" size={17} color={mc.mint} />
+                <Label small>WEEKLY REVIEW</Label>
+              </View>
+              <Text style={styles.insightTitle}>Weekly review</Text>
+              <Text style={styles.insightSub}>Score, wins &amp; next week&apos;s focus</Text>
+            </Card>
+          </PressScale>
+        </Rise>
+        <Rise index={10} style={styles.flexCell}>
+          <PressScale onPress={() => navigation.navigate('CashFlowForecast')} scale={0.98}>
+            <Card style={styles.insightCard}>
+              <View style={styles.insightHead}>
+                <Ionicons name="trending-up-outline" size={17} color={mc.red} />
+                <Label small>CASH FLOW</Label>
+              </View>
+              <Text style={styles.insightTitle}>Cash flow</Text>
+              <Text style={styles.insightSub}>Next 30 days, bills &amp; arrivals</Text>
+            </Card>
+          </PressScale>
+        </Rise>
+      </View>
+
+      {/* Top categories + the expense donut */}
+      <Rise index={9}>
+        <PressScale onPress={() => navigation.navigate('FinanceReports')} scale={0.99}>
+          <Card>
+            <Label>TOP CATEGORIES</Label>
+            {categoriesSorted.length === 0 ? (
+              <Text style={styles.emptyText}>No spending recorded this month yet.</Text>
+            ) : (
+              <>
+                <View style={styles.donutRow}>
+                  <View style={styles.donutWrap}>
+                    <Animated.View style={{ transform: [{ rotate: donutRotate }] }}>
+                      <Svg width={116} height={116} viewBox="0 0 100 100">
+                        <Defs>
+                          {CATEGORY_COLORS.map((c, i) => (
+                            <LinearGradient key={c} id={`finGrad${i}`} x1="0" y1="0" x2="1" y2="1">
+                              <Stop offset="0" stopColor={c} stopOpacity="0.95" />
+                              <Stop offset="1" stopColor={c} stopOpacity="0.55" />
+                            </LinearGradient>
+                          ))}
+                        </Defs>
+                        <Circle cx="50" cy="50" r="40" fill="none" stroke={mc.track} strokeWidth="8" />
+                        {(() => {
+                          const circumference = 2 * Math.PI * 40;
+                          let offset = 0;
+                          return donutSegments.map((cat, i) => {
+                            const pct = totalExpense > 0 ? cat.amount / totalExpense : 0;
+                            const segLen = Math.max(circumference * pct - 2.5, 0.8);
+                            const el = (
+                              <Circle
+                                key={cat.name + i}
+                                cx="50"
+                                cy="50"
+                                r="40"
+                                fill="none"
+                                stroke={`url(#finGrad${i})`}
+                                strokeWidth="8"
+                                strokeDasharray={`${segLen} ${circumference}`}
+                                strokeDashoffset={-offset}
+                              />
+                            );
+                            offset += segLen + 2.5;
+                            return el;
+                          });
+                        })()}
+                      </Svg>
+                    </Animated.View>
+                    <View style={styles.donutCenter}>
+                      <Text style={styles.donutTotal}>{formatCompact(totalExpense)}</Text>
+                      <Text style={styles.donutCaption}>this month</Text>
                     </View>
+                  </View>
+                </View>
+                {categoriesSorted.slice(0, 4).map((cat: any, i: number) => (
+                  <View key={cat.name} style={styles.catRow}>
+                    <Text style={styles.catName} numberOfLines={1}>
+                      {cat.name}
+                    </Text>
+                    <View style={styles.catTrack}>
+                      <View
+                        style={[
+                          styles.catFill,
+                          {
+                            width: `${Math.max(3, cat.percentage)}%`,
+                            backgroundColor: CATEGORY_COLORS[i % CATEGORY_COLORS.length],
+                          },
+                        ]}
+                      />
+                    </View>
+                    <Text style={styles.catPct}>{Math.round(cat.percentage)}%</Text>
+                  </View>
+                ))}
+              </>
+            )}
+          </Card>
+        </PressScale>
+      </Rise>
+
+      {/* Recent transactions */}
+      <Rise index={9}>
+        <View style={styles.recentSection}>
+          <View style={styles.recentHead}>
+            <Text style={styles.recentTitle}>Recent transactions</Text>
+            {transactions.length > 0 ? (
+              <TouchableOpacity onPress={() => navigation.navigate('AllTransactions')} activeOpacity={0.7}>
+                <Text style={styles.viewAllBtn}>View all</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+
+          {(() => {
+            const filteredTxs = transactions.filter(
+              (tx: any) =>
+                tx.category !== 'Wallet Loads' &&
+                tx.category !== 'Wallet Load' &&
+                tx.type !== 'fuel_purchase' &&
+                tx.type !== 'credit_card_bill'
+            );
+            const fuelPseudoTxs: any[] = garageFills.map((f) => ({
+              id: `fill-${f.id}`,
+              type: 'expense',
+              amount: f.amount,
+              category: 'Fuel',
+              notes: `${Number(f.liters).toFixed(2)}L Fuel`,
+              date: f.date,
+              source: 'manual',
+            }));
+            const combined = [...filteredTxs, ...fuelPseudoTxs]
+              .sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime())
+              .slice(0, 5);
+
+            // Group by day with each day's total, like a statement page.
+            const dayStartOf = (d: Date) =>
+              new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+            const todayStart = dayStartOf(new Date());
+            const yesterdayStart = todayStart - 86400000;
+            const groups: { key: string; label: string; total: number; items: any[] }[] = [];
+            for (const tx of combined) {
+              const txDay = new Date(tx.date);
+              const txStart = dayStartOf(txDay);
+              let group = groups.find((g) => g.key === String(txStart));
+              if (!group) {
+                const label =
+                  txStart === todayStart
+                    ? 'Today'
+                    : txStart === yesterdayStart
+                      ? 'Yesterday'
+                      : txDay.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+                group = { key: String(txStart), label, total: 0, items: [] };
+                groups.push(group);
+              }
+              group.items.push(tx);
+              if (tx.type === 'expense' || tx.type === 'vehicle_service') {
+                group.total += tx.amount;
+              }
+            }
+
+            return groups.map((group) => (
+              <View key={group.key} style={styles.recentGroup}>
+                <View style={styles.recentGroupHead}>
+                  <Text style={styles.recentGroupLabel}>{group.label}</Text>
+                  <Text style={styles.recentGroupTotal}>
+                    {`₹${Math.round(group.total / 100).toLocaleString('en-IN')}`}
+                  </Text>
+                </View>
+                {group.items.map((tx) => {
+                  const isIncome = tx.type === 'income';
+                  const accent = getCategoryColor(tx.category, isIncome);
+                  const txDate = new Date(tx.date).toLocaleDateString('en-IN', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  });
+                  return (
+                    <TouchableOpacity
+                      key={tx.id}
+                      style={styles.recentRow}
+                      activeOpacity={0.85}
+                      onPress={() => {
+                        if (tx.id?.startsWith('fill-')) {
+                          navigateToTabScreen('GarageTab', 'EditFuelFill', {
+                            fillId: tx.id.replace('fill-', ''),
+                          });
+                        } else {
+                          navigation.navigate('EditTransaction', { transactionId: tx.id });
+                        }
+                      }}
+                    >
+                      <View style={[styles.recentTile, { backgroundColor: `${accent}1F` }]}>
+                        <CategoryIcon category={tx.category} size={18} color={accent} />
+                      </View>
+                      <View style={styles.recentMain}>
+                        <Text style={styles.recentRowTitle} numberOfLines={1}>
+                          {tx.notes || tx.category}
+                        </Text>
+                        <Text style={styles.recentRowSub} numberOfLines={1}>
+                          {tx.category} · {txDate}
+                        </Text>
+                      </View>
+                      <View style={styles.recentRight}>
+                        <Text style={[styles.recentAmount, isIncome && { color: mc.mint }]}>
+                          {isIncome ? '+' : <Text style={styles.recentMinus}>−</Text>}
+                          {formatCurrencyDetailed(tx.amount)}
+                        </Text>
+                        <Ionicons name="chevron-forward" size={13} color={mc.textFaint} />
+                      </View>
+                    </TouchableOpacity>
                   );
                 })}
               </View>
-            )}
-          </View>
-        </TouchableOpacity>
-
-        {/* Recent Transactions */}
-        <View style={[styles.glassPanel, styles.listPanel]}>
-          <View style={styles.panelHeader}>
-            <Text style={styles.panelTitle}>Recent Transactions</Text>
-            {transactions.length > 5 && (
-              <TouchableOpacity onPress={() => navigation.navigate('AllTransactions')} activeOpacity={0.7}>
-                <Text style={styles.viewAllBtn}>View All</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-          <View style={styles.cardRows}>
-            {(() => {
-              const filteredTxs = transactions.filter(
-                (tx: any) => tx.category !== 'Wallet Loads' && tx.category !== 'Wallet Load' && tx.type !== 'fuel_purchase' && tx.type !== 'credit_card_bill'
-              );
-              const fuelPseudoTxs: any[] = garageFills.map((f) => ({
-                id: `fill-${f.id}`,
-                type: 'expense',
-                amount: f.amount,
-                category: 'Fuel',
-                notes: `${Number(f.liters).toFixed(2)}L Fuel`,
-                date: f.date,
-                source: 'manual',
-              }));
-              const combined = [...filteredTxs, ...fuelPseudoTxs]
-                .sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime())
-                .slice(0, 4);
-
-              return combined.map((tx: any) => {
-                const isIncome = tx.type === 'income';
-                const catColor = getCategoryColor(tx.category, isIncome);
-                return (
-                  <TouchableOpacity
-                    key={tx.id}
-                    style={styles.cardRow}
-                    onPress={() => {
-                      if (tx.id?.startsWith('fill-')) {
-                        navigation.navigate('GarageTab' as any, { screen: 'EditFuelFill', params: { fillId: tx.id.replace('fill-', '') } });
-                      } else {
-                        navigation.navigate('EditTransaction', { transactionId: tx.id });
-                      }
-                    }}
-                    activeOpacity={0.7}
-                  >
-                    <View style={[styles.cardRowIcon, styles.txIcon, { backgroundColor: `${catColor}15` }]}>
-                      <CategoryIcon category={tx.category} size={16} color={catColor} />
-                    </View>
-                    <View style={styles.cardRowDetails}>
-                      <Text style={styles.cardRowName}>{tx.notes || tx.category}</Text>
-                      <Text style={styles.cardRowDue}>
-                        {tx.category} • {new Date(tx.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-                      </Text>
-                    </View>
-                    <Text style={styles.cardRowAmount}>
-                      {isIncome ? '+' : '-'}{formatCurrencyDetailed(tx.amount)}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              });
-            })()}
-          </View>
+            ));
+          })()}
         </View>
-      </ScrollView>
-
-      {/* Floating AI Button — draggable */}
-      <DraggableFab
-        icon="sparkles"
-        color={colors.textPrimary}
-        storageKey="meridian-fab-home"
-        onPress={() => navigation.navigate('CardChat')}
-      />
-    </SafeAreaView>
+      </Rise>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#000000',
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
-  },
-  scrollContent: {
-    padding: 24,
-    paddingBottom: 120,
-    gap: 16,
-  },
   appBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 8,
-    marginBottom: 4,
+    height: 52,
   },
   appBarSide: {
-    width: 40,
-    height: 40,
+    width: 38,
+    height: 38,
   },
-  appBarTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: 1.5,
+  fabWrap: {
+    position: 'absolute',
+    bottom: 92,
+    right: 18,
+    width: 56,
+    height: 56,
   },
-  appBarBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+  fab: {
+    flex: 1,
+    borderRadius: 28,
+    backgroundColor: mc.red,
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    elevation: 6,
+    shadowColor: (IS_LIGHT ? '#FF4B1F' : '#EB0028'),
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.4,
+    shadowRadius: 12,
+  },
+  appBarTitle: {
+    fontSize: 26,
+    fontWeight: '500',
+    color: mc.text,
+  },
+  appBarBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: mc.card,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   notifDot: {
     position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 8,
-    height: 8,
+    top: 9,
+    right: 10,
+    width: 7,
+    height: 7,
     borderRadius: 4,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: mc.red,
   },
-  heroPanel: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.16)',
-    borderRadius: 32,
-    padding: 24,
-    overflow: 'hidden',
-  },
-heroLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: 'rgba(255,255,255,0.7)',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    marginBottom: 4,
-    textAlign: 'center',
-  },
+
   heroRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
+    gap: 10,
+    marginTop: 4,
+  },
+  heroCardBlack: {
+    backgroundColor: mc.cardBlack,
   },
   heroValue: {
-    fontSize: 38,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: -1,
-    flexShrink: 1,
+    fontSize: 36,
+    fontWeight: IS_LIGHT ? '800' : '500',
+    color: IS_LIGHT ? '#FFFFFF' : mc.text,
+  },
+  heroChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: mc.mintDim,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  heroChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  heroChart: {
+    marginTop: 8,
+    alignSelf: 'stretch',
+  },
+
+  tileGrid: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  tileCell: {
+    flex: 1,
+  },
+  twoUp: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  flexCell: {
+    flex: 1,
+  },
+
+  gaugeCard: {
+    minHeight: 148,
+    justifyContent: 'flex-start',
+  },
+  insightCard: {
+    minHeight: 108,
+    gap: 4,
+    justifyContent: 'center',
+  },
+  insightHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  insightTitle: {
+    fontSize: 17,
+    fontWeight: '500',
+    color: mc.text,
+    marginTop: 2,
+  },
+  insightSub: {
+    fontSize: 11,
+    color: mc.textDim,
+  },
+  gaugeWrap: {
+    marginTop: 6,
+    alignItems: 'center',
+  },
+  gaugeValue: {
+    fontSize: 20,
+    fontWeight: '500',
+    color: mc.text,
+  },
+  gaugeFoot: {
+    fontSize: 12,
+    color: mc.textDim,
+    marginTop: 8,
     textAlign: 'center',
   },
-  grid2: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 16,
-  },
-  glassPanel: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.16)',
-    borderRadius: 32,
-    overflow: 'hidden',
-  },
-  statCard: {
-    flex: 1,
-    minWidth: '45%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 28,
-    paddingHorizontal: 16,
-    gap: 8,
-    aspectRatio: 1,
-  },
-  statValue: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    letterSpacing: -0.5,
-  },
-  statLabel: {
-    fontSize: 14,
+
+  billValue: {
+    fontSize: 22,
     fontWeight: '500',
-    color: 'rgba(255,255,255,0.7)',
+    color: mc.redSoft,
+    marginVertical: 6,
   },
-  statSub: {
+  billFoot: {
+    fontSize: 12,
+    color: mc.textDim,
+  },
+  billBar: {
+    marginTop: 12,
+  },
+  billFootSmall: {
     fontSize: 11,
-    color: 'rgba(255,255,255,0.5)',
-    marginTop: -4,
+    color: mc.textDim,
+    marginTop: 6,
   },
-  listPanel: {
-    padding: 16,
-  },
-  panelHeader: {
+
+  rowBetween: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
   },
-  panelTitle: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: 'rgba(255,255,255,0.7)',
-  },
-  viewAllBtn: {
+  rowValue: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.7)',
+    color: mc.textDim,
   },
-  cardRows: {
-    gap: 4,
+  weekChart: {
+    marginTop: 8,
+    alignSelf: 'stretch',
   },
-  cardRow: {
+  weekLabels: {
     flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    borderRadius: 16,
+    justifyContent: 'space-between',
+    marginTop: 6,
   },
-  cardRowIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.1)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
+  weekLabel: {
+    fontSize: 11,
+    color: mc.textDim,
   },
-  txIcon: {
-    borderRadius: 20,
-  },
-  cardRowDetails: {
-    flex: 1,
-    gap: 2,
-  },
-  cardRowName: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#FFFFFF',
-  },
-  cardRowNumber: {
-    fontSize: 12,
-    color: 'rgba(255,255,255,0.5)',
-    fontWeight: '400',
-  },
-  cardRowDue: {
-    fontSize: 12,
-    color: 'rgba(255,255,255,0.7)',
-  },
-  cardRowAmount: {
-    fontSize: 14,
+  weekLabelToday: {
+    color: mc.redSoft,
     fontWeight: '600',
-    color: '#FFFFFF',
-},
-  distributionPanel: {
-    padding: 16,
+  },
+  weekLabelSelected: {
+    color: mc.mint,
+    fontWeight: '700',
+  },
+  weekReadout: {
+    marginTop: 8,
+    fontSize: 12,
+    color: mc.textDim,
+    textAlign: 'center',
+  },
+  weekReadoutValue: {
+    color: mc.text,
+    fontWeight: '700',
+  },
+
+  donutRow: {
+    alignItems: 'center',
     marginTop: 8,
   },
-  distributionContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 16,
-  },
-  donutSvgWrap: {
-    width: 140,
-    height: 140,
+  donutWrap: {
+    width: 116,
+    height: 116,
     alignItems: 'center',
     justifyContent: 'center',
   },
   donutCenter: {
     position: 'absolute',
     alignItems: 'center',
-    justifyContent: 'center',
-    maxWidth: 96,
-    paddingHorizontal: 4,
   },
-  donutSub: {
-    fontSize: 10,
-    color: 'rgba(255,255,255,0.7)',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-    fontWeight: '600',
-    marginTop: 2,
+  donutTotal: {
+    fontSize: 16,
+    fontWeight: '500',
+    color: mc.text,
   },
-  donutVal: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: -1,
-    textAlign: 'center',
+  donutCaption: {
+    fontSize: 11,
+    color: mc.textDim,
   },
-  legendContainer: {
-    flex: 1,
-    gap: 12,
-  },
-  legendItem: {
+
+  catRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
+    gap: 10,
+    marginTop: 11,
   },
-  legendLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  catName: {
+    width: 68,
+    fontSize: 13,
+    color: mc.text,
+  },
+  catTrack: {
     flex: 1,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: mc.track,
+    overflow: 'hidden',
   },
-  legendDot: {
-    width: 8,
+  catFill: {
     height: 8,
     borderRadius: 4,
   },
-  legendName: {
+  catPct: {
+    width: 34,
+    textAlign: 'right',
     fontSize: 13,
-    color: '#FFFFFF',
-    flex: 1,
+    color: mc.textDim,
   },
-  legendPct: {
-    fontSize: 12,
+  emptyText: {
+    fontSize: 13,
+    color: mc.textDim,
+    marginTop: 10,
+  },
+
+  listPanel: {
+    paddingTop: 14,
+  },
+  panelHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    marginBottom: 4,
+  },
+  panelTitle: {
+    fontSize: 11,
+    letterSpacing: 1.2,
+    fontWeight: '500',
+    color: mc.textDim,
+  },
+  viewAllBtn: {
+    fontSize: 11.5,
+    color: mc.red,
+    fontWeight: '600',
+  },
+  cardRows: {
+    paddingHorizontal: 14,
+    paddingBottom: 6,
+  },
+  recentSection: { gap: 2 },
+  recentHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
+    paddingBottom: 10,
+  },
+  recentTitle: {
+    fontSize: 15,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.7)',
+    letterSpacing: -0.2,
+    color: mc.text,
   },
+  recentGroup: {
+    marginBottom: 10,
+  },
+  recentGroupHead: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
+    paddingBottom: 7,
+  },
+  recentGroupLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: mc.textDim,
+  },
+  recentGroupTotal: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: mc.textFaint,
+    fontVariant: ['tabular-nums'],
+  },
+  recentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    backgroundColor: mc.card,
+    borderRadius: 18,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    marginBottom: 7,
+  },
+  recentTile: {
+    width: 38,
+    height: 38,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  recentMain: { flex: 1, minWidth: 0 },
+  recentRowTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: -0.1,
+    color: mc.text,
+  },
+  recentRowSub: {
+    fontSize: 10,
+    color: mc.textDim,
+    marginTop: 1.5,
+  },
+  recentRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 0,
+  },
+  recentAmount: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: mc.text,
+    fontVariant: ['tabular-nums'],
+  },
+  recentMinus: { color: mc.red },
 });

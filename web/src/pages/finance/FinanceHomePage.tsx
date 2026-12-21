@@ -12,11 +12,12 @@ import { useUserSettings, useCategoryBudgets, useUpsertCategoryBudget, useDelete
 import { useFixedExpenses } from '../../hooks/data/useFixedExpenses'
 import { useFuelFills } from '../../hooks/data/useGarage'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
-import { Modal } from '../../components/ui/Modal'
+import { Skeleton } from '../../components/ui/Shared'
+import { Modal, ConfirmDialog } from '../../components/ui/Modal'
 import { Field } from '../../components/ui/Field'
+import { toast } from '../../components/ui/Toast'
 import { TrendArea, Donut } from '../../components/charts/Charts'
-import { Button } from '../../components/ui/Button'
-import { getCategory } from '../../lib/categoryMap'
+import { getCategory, getCategoryIcon, EXPENSE_CATEGORIES } from '../../lib/categoryMap'
 import { formatDate, paiseToRupees, paiseToRupeesCompact } from '../../lib/format'
 import { istMonthKey } from '../../lib/istDate'
 import type { FixedExpense, FuelFill, Transaction } from '../../types'
@@ -64,8 +65,8 @@ function computeMonthSpend(
 export function FinanceHomePage() {
   const { user } = useAuth()
   const userId = user?.id ?? ''
-  const { data: txns } = useTransactions(userId)
-  const { data: accounts } = useBankAccounts(userId)
+  const { data: txns, isLoading: txLoading } = useTransactions(userId)
+  const { data: accounts, isLoading: accLoading } = useBankAccounts(userId)
   const { data: settings } = useUserSettings(userId)
   const { data: fixedExpenses } = useFixedExpenses(userId)
   const { data: fuelFills } = useFuelFills(userId)
@@ -87,33 +88,50 @@ export function FinanceHomePage() {
   const budget = (settings?.monthly_budget ?? 0) * 100
   const budgetRemaining = budget - monthSpend
 
-  // Category breakdown
+  // Category breakdown — excludes transfers (wallet loads, rent, SIP,
+  // investments, housing, fixed-expense names), same rules as Monthly Spend.
   const catData = useMemo(() => {
+    const excluded = new Set([
+      'rent', 'sip', 'investments', 'housing', 'wallet loads', 'wallet load',
+      ...(fixedExpenses ?? []).map((f) => f.name.toLowerCase()),
+    ])
     const map = new Map<string, number>()
     for (const t of monthTxns) {
       if (t.type === 'income') continue
+      if (excluded.has(t.category.toLowerCase())) continue
       map.set(t.category, (map.get(t.category) ?? 0) + t.amount)
     }
     return Array.from(map.entries())
       .map(([name, value]) => ({ name, value, color: getCategory(name).color }))
       .sort((a, b) => b.value - a.value)
-  }, [monthTxns])
+  }, [monthTxns, fixedExpenses])
 
-  // 30-day trend
+  // 30-day trend — spend only (transfers like wallet loads excluded, so a
+  // wallet top-up day no longer spikes the chart).
   const trend = useMemo(() => {
+    const spendTypes = new Set(['expense', 'fuel_purchase', 'vehicle_service'])
+    const excluded = new Set([
+      'rent', 'sip', 'investments', 'housing', 'wallet loads', 'wallet load',
+      ...(fixedExpenses ?? []).map((f) => f.name.toLowerCase()),
+    ])
     const days: Array<{ label: string; value: number }> = []
     for (let i = 29; i >= 0; i--) {
       const d = new Date(Date.now() - i * 86400000)
       const key = d.toISOString().slice(0, 10)
       const total = (txns ?? [])
-        .filter((t) => t.date.slice(0, 10) === key && t.type !== 'income')
+        .filter(
+          (t) =>
+            t.date.slice(0, 10) === key &&
+            spendTypes.has(t.type) &&
+            !excluded.has(t.category.toLowerCase()),
+        )
         .reduce((s, t) => s + t.amount, 0)
       days.push({ label: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), value: total })
     }
     return days
-  }, [txns])
+  }, [txns, fixedExpenses])
 
-  const recentTxns = (txns ?? []).filter((t) => t.type !== 'credit_card_bill').slice(0, 6)
+  const recentTxns = (txns ?? []).filter((t) => t.type !== 'credit_card_bill').slice(0, 5)
 
   // Category limits: spent this month vs limit, with progress
   const budgetRows = useMemo(() => {
@@ -143,32 +161,32 @@ export function FinanceHomePage() {
     setBudgetModalOpen(true)
   }
 
-  const saveBudget = () => {
+  const saveBudget = async () => {
     const amt = parseFloat(budgetAmt)
-    if (!budgetCat || isNaN(amt) || amt <= 0) return
-    upsertBudget.mutate({ category: budgetCat, amountPaise: Math.round(amt * 100) })
-    setBudgetModalOpen(false)
+    if (!budgetCat) {
+      toast.error('Pick a category')
+      return
+    }
+    if (Number.isNaN(amt) || amt <= 0) {
+      toast.error('Enter a valid monthly limit')
+      return
+    }
+    try {
+      await upsertBudget.mutateAsync({ category: budgetCat, amountPaise: Math.round(amt * 100) })
+      toast.success('Category limit saved')
+      setBudgetModalOpen(false)
+    } catch {
+      toast.error('Failed to save category limit')
+    }
   }
+
+  const [deletingBudget, setDeletingBudget] = useState<string | null>(null)
+
+  if (txLoading || accLoading) return <Skeleton className="h-96 w-full" />
 
   return (
     <div className="space-y-6 fade-up">
-      {/* Quick actions */}
-      <div className="flex flex-wrap gap-3">
-        <Link to="/finance/transactions/new">
-          <Button size="sm" className="gap-1.5">
-            <Plus className="h-4 w-4" /> Add expense
-          </Button>
-        </Link>
-        <Link to="/finance/accounts">
-          <Button variant="secondary" size="sm">Accounts</Button>
-        </Link>
-        <Link to="/finance/cards">
-          <Button variant="secondary" size="sm">Cards</Button>
-        </Link>
-        <Link to="/finance/lent">
-          <Button variant="secondary" size="sm">Lent / Borrowed</Button>
-        </Link>
-      </div>
+      {/* Quick actions now live in the sticky Finance pill bar (AppShell) */}
 
       {/* Stat row */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -178,12 +196,12 @@ export function FinanceHomePage() {
         </Card>
         <Card className="p-5">
           <p className="text-xs font-medium text-white/50">This month income</p>
-          <p className="mt-1 text-2xl font-bold text-[#59D6C7]">{paiseToRupeesCompact(monthIncome)}</p>
+          <p className="mt-1 text-2xl font-bold text-mint">{paiseToRupeesCompact(monthIncome)}</p>
         </Card>
         <Card className="p-5">
           <p className="text-xs font-medium text-white/50">Budget</p>
           <p className="mt-1 text-2xl font-bold text-white">{paiseToRupeesCompact(budget)}</p>
-          <p className={`mt-0.5 text-xs ${budgetRemaining >= 0 ? 'text-[#59D6C7]' : 'text-[#FF887D]'}`}>
+          <p className={`mt-0.5 text-xs ${budgetRemaining >= 0 ? 'text-mint' : 'text-red-soft'}`}>
             {budgetRemaining >= 0 ? `${paiseToRupeesCompact(budgetRemaining)} left` : `${paiseToRupeesCompact(-budgetRemaining)} over`}
           </p>
         </Card>
@@ -200,7 +218,7 @@ export function FinanceHomePage() {
         <Card className="lg:col-span-2">
           <CardHeader title="Monthly spend trend" />
           <CardBody>
-            <TrendArea data={trend} height={160} color="#9BA5FF" formatter={paiseToRupeesCompact} />
+            <TrendArea data={trend} height={240} color="#9B8CFF" formatter={paiseToRupeesCompact} />
           </CardBody>
         </Card>
         <Card>
@@ -220,8 +238,9 @@ export function FinanceHomePage() {
         </Card>
       </div>
 
-      {/* Recent transactions */}
-      <Card>
+      {/* Recent transactions + Category limits side by side */}
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-5">
+      <Card className="lg:col-span-2">
         <CardHeader
           title="Recent transactions"
           action={
@@ -232,22 +251,26 @@ export function FinanceHomePage() {
         />
         <CardBody>
           {recentTxns.length === 0 && <p className="text-sm text-white/30 py-4 text-center">No transactions</p>}
-          {recentTxns.map((t) => (
-            <div key={t.id} className="flex items-center gap-3 border-b border-white/5 py-2.5 last:border-0">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm text-white/80">{t.category}</p>
-                <p className="text-xs text-white/35">{formatDate(t.date)}</p>
+          {recentTxns.map((t) => {
+            const CatIcon = getCategoryIcon(t.category)
+            return (
+              <div key={t.id} className="flex items-center gap-3 border-b border-white/5 px-1 py-2 last:border-0">
+                <CatIcon className="h-4 w-4 shrink-0 text-white/35" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-white/85">{t.notes || t.category}</p>
+                  <p className="truncate text-xs text-white/35">{t.category} · {formatDate(t.date)}</p>
+                </div>
+                <span className={`text-sm font-semibold tnum ${t.type === 'income' ? 'text-mint' : 'text-white'}`}>
+                  {t.type === 'income' ? '+' : '−'}{paiseToRupees(t.amount)}
+                </span>
               </div>
-              <span className={`text-sm font-medium tnum ${t.type === 'income' ? 'text-[#59D6C7]' : 'text-white'}`}>
-                {t.type === 'income' ? '+' : '−'}{paiseToRupees(t.amount)}
-              </span>
-            </div>
-          ))}
+            )
+          })}
         </CardBody>
       </Card>
 
       {/* Category limits */}
-      <Card>
+      <Card className="lg:col-span-3">
         <CardHeader
           title="Category limits"
           action={
@@ -263,50 +286,51 @@ export function FinanceHomePage() {
           {budgetRows.length === 0 && (
             <p className="text-sm text-white/30 py-4 text-center">No category limits set — add one to track spending.</p>
           )}
+          <div className="grid gap-x-6 sm:grid-cols-2">
           {budgetRows.map((row) => {
             const cat = getCategory(row.category)
             return (
-              <div key={row.category} className="border-b border-white/5 py-2.5 last:border-0">
-                <div className="flex items-center gap-3">
-                  <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm text-white/80">{row.category}</p>
-                    <p className="text-xs text-white/35 tnum">
-                      {paiseToRupeesCompact(row.used)} / {paiseToRupeesCompact(row.limit)} this month
-                    </p>
-                  </div>
-                  <span className={`text-xs font-medium tnum ${row.over ? 'text-[#FF887D]' : 'text-white/60'}`}>
-                    {row.over ? 'Over limit' : `${Math.round(row.pct)}%`}
+              <div key={row.category} className="min-w-0 border-b border-white/5 py-2 last:border-0">
+                <div className="flex items-center gap-2">
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: cat.color }} />
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium text-white/85">{row.category}</span>
+                  <span className={`shrink-0 text-xs font-semibold tnum ${row.over ? 'text-red-soft' : 'text-white/60'}`}>
+                    {row.over ? 'Over' : `${Math.round(row.pct)}%`}
                   </span>
                   <button
                     onClick={() => openBudgetModal(row.category)}
-                    className="rounded-lg p-1.5 text-white/40 transition-colors hover:bg-white/10 hover:text-white"
+                    className="shrink-0 rounded-md p-2.5 text-white/40 transition-colors hover:bg-white/10 hover:text-white"
                     aria-label={`Edit ${row.category} limit`}
                   >
-                    <Settings2 className="h-4 w-4" />
+                    <Settings2 className="h-3.5 w-3.5" />
                   </button>
                   <button
-                    onClick={() => deleteBudget.mutate(row.category)}
-                    className="rounded-lg p-1.5 text-white/40 transition-colors hover:bg-white/10 hover:text-[#FF887D]"
+                    onClick={() => setDeletingBudget(row.category)}
+                    className="shrink-0 rounded-md p-2.5 text-white/40 transition-colors hover:bg-white/10 hover:text-red-soft"
                     aria-label={`Delete ${row.category} limit`}
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
-                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                <p className="mt-0.5 whitespace-nowrap text-xs text-white/35 tnum">
+                  {paiseToRupeesCompact(row.used)} / {paiseToRupeesCompact(row.limit)} this month
+                </p>
+                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
                   <div
                     className="h-full rounded-full transition-all"
                     style={{
                       width: `${row.pct}%`,
-                      backgroundColor: row.over ? '#FF887D' : cat.color,
+                      backgroundColor: row.over ? '#FF4D66' : cat.color,
                     }}
                   />
                 </div>
               </div>
             )
           })}
+          </div>
         </CardBody>
       </Card>
+      </div>
 
       <Modal
         open={budgetModalOpen}
@@ -330,11 +354,11 @@ export function FinanceHomePage() {
           </>
         }
       >
-        <Field.Input
+        <Field.Select
           label="Category"
           value={budgetCat}
           onChange={(e) => setBudgetCat(e.target.value)}
-          placeholder="e.g. Food & Dining"
+          options={EXPENSE_CATEGORIES.map((c) => ({ value: c.name, label: c.name }))}
         />
         <Field.Input
           label="Monthly limit (₹)"
@@ -344,6 +368,25 @@ export function FinanceHomePage() {
           placeholder="e.g. 6000"
         />
       </Modal>
+      <ConfirmDialog
+        open={!!deletingBudget}
+        onClose={() => setDeletingBudget(null)}
+        onConfirm={async () => {
+          if (!deletingBudget) return
+          try {
+            await deleteBudget.mutateAsync(deletingBudget)
+            toast.success('Category limit deleted')
+          } catch {
+            toast.error('Failed to delete category limit')
+          }
+          setDeletingBudget(null)
+        }}
+        title="Delete category limit?"
+        message={`The monthly limit for ${deletingBudget ?? ''} will be removed.`}
+        loading={deleteBudget.isPending}
+      />
+      {/* Add-transaction FAB lives in AppShell (route /finance only) so it
+          stays viewport-fixed — a transformed ancestor here would trap it. */}
     </div>
   )
 }

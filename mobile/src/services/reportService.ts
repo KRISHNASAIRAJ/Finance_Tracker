@@ -3,7 +3,7 @@
  */
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import { useFinanceStore } from '../modules/finance/store';
+import { effectiveBillAmount, useFinanceStore } from '../modules/finance/store';
 
 function formatCurrency(paise: number): string {
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(paise / 100);
@@ -43,7 +43,7 @@ export async function generateMonthlyReport(userName?: string): Promise<string |
     return {
       name: c.name,
       endingWith: c.endingWith,
-      billAmount: c.billAmount ?? c.balance,
+      billAmount: effectiveBillAmount(c),
       paidAmount: c.paidAmount ?? 0,
       transactionCount: usage.count,
       transactionTotal: usage.total,
@@ -51,8 +51,11 @@ export async function generateMonthlyReport(userName?: string): Promise<string |
   });
 
   const receivables = financeStore.receivables || [];
-  const totalLent = receivables.filter((r: any) => r.type === 'lent').reduce((s: number, r: any) => s + r.amount, 0);
-  const totalBorrowed = receivables.filter((r: any) => r.type === 'borrowed').reduce((s: number, r: any) => s + r.amount, 0);
+  // Net outstanding (amount − paid): partial payments count and advance
+  // credit (excess received) nets off as a negative balance.
+  const netOf = (r: any) => (r.amount || 0) - (r.paidAmount || 0);
+  const totalLent = receivables.filter((r: any) => r.type === 'lent').reduce((s: number, r: any) => s + netOf(r), 0);
+  const totalBorrowed = receivables.filter((r: any) => r.type === 'borrowed').reduce((s: number, r: any) => s + netOf(r), 0);
 
   const fuelExpense = monthExpenses.filter((t: any) => t.type === 'fuel_purchase').reduce((s: number, t: any) => s + t.amount, 0);
 

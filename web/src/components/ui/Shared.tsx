@@ -1,4 +1,5 @@
 import { cn } from '../../lib/utils'
+import { AnimatedNumber } from '../motion/shared'
 import type { ReactNode } from 'react'
 
 export function Badge({
@@ -13,7 +14,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium',
+        'inline-flex items-center gap-1 rounded-tag px-2.5 py-0.5 text-[11px] font-medium',
         !color && 'bg-white/10 text-white/70',
         className
       )}
@@ -56,30 +57,47 @@ export function StatCard({
   changeLabel,
   color,
   compact,
+  format,
 }: {
   label: string
-  value: string
+  value: number | string
   change?: string
   changeLabel?: string
   color?: string
   compact?: boolean
+  format?: (n: number) => string
 }) {
+  const valueCls = cn(
+    'mt-1.5 font-medium tracking-tight text-white tnum',
+    compact ? 'text-2xl' : 'text-[28px]'
+  )
   return (
-    <div className={cn('rounded-2xl border border-white/10 bg-[#101010]', compact ? 'p-4' : 'p-5')}>
-      <p className="text-xs font-medium text-white/50">{label}</p>
-      <p
-        className={cn(
-          'mt-1 font-bold tracking-tight text-white',
-          compact ? 'text-2xl' : 'text-3xl'
-        )}
-        style={color ? { color } : undefined}
-      >
-        {value}
-      </p>
+    <div
+      className={cn('glass-card rounded-card border border-line-soft transition-transform duration-200 hover:-translate-y-0.5', compact ? 'p-4' : 'p-5')}
+      onMouseMove={(e) => {
+        const el = e.currentTarget
+        const rect = el.getBoundingClientRect()
+        el.style.setProperty('--mx', `${e.clientX - rect.left}px`)
+        el.style.setProperty('--my', `${e.clientY - rect.top}px`)
+      }}
+    >
+      <p className="app-label">{label}</p>
+      {typeof value === 'number' ? (
+        <AnimatedNumber
+          value={value}
+          format={format ?? ((n) => n.toLocaleString('en-IN'))}
+          className={valueCls}
+          style={color ? { color } : undefined}
+        />
+      ) : (
+        <p className={valueCls} style={color ? { color } : undefined}>
+          {value}
+        </p>
+      )}
       {(change || changeLabel) && (
         <p className="mt-1 text-xs text-white/40">
           {change && (
-            <span className={change.startsWith('+') ? 'text-[#59D6C7]' : change.startsWith('-') ? 'text-[#FF887D]' : undefined}>
+            <span className={change.startsWith('+') ? 'text-mint' : change.startsWith('-') ? 'text-red-soft' : undefined}>
               {change}
             </span>
           )}
@@ -92,7 +110,27 @@ export function StatCard({
 
 export function Skeleton({ className }: { className?: string }) {
   return (
-    <div className={cn('animate-pulse rounded-lg bg-white/5', className)} />
+    <div className={cn('animate-pulse rounded-2xl bg-raised', className)} />
+  )
+}
+
+/** OxygenOS icon tile — tinted rounded square used across module cards. */
+export function IconTile({
+  children,
+  color = '#9B8CFF',
+  className,
+}: {
+  children: ReactNode
+  color?: string
+  className?: string
+}) {
+  return (
+    <span
+      className={cn('inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-tile', className)}
+      style={{ backgroundColor: `${color}1F`, color }}
+    >
+      {children}
+    </span>
   )
 }
 
@@ -100,18 +138,22 @@ export function PageHeader({
   title,
   subtitle,
   action,
+  eyebrow,
 }: {
   title: string
   subtitle?: string
   action?: ReactNode
+  /** Small caps kicker above the title (Bartenderfy editorial hierarchy). */
+  eyebrow?: string
 }) {
   return (
-    <div className="mb-6 flex items-start justify-between gap-4">
-      <div>
-        <h1 className="text-2xl font-bold text-white">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-white/50">{subtitle}</p>}
+    <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+      <div className="min-w-0">
+        {eyebrow && <p className="eyebrow mb-1.5 text-violet">{eyebrow}</p>}
+        <h1 className="text-[28px] font-medium leading-tight tracking-tight text-text">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm text-text-dim">{subtitle}</p>}
       </div>
-      {action}
+      {action && <div className="flex flex-wrap items-center gap-2">{action}</div>}
     </div>
   )
 }

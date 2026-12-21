@@ -26,20 +26,48 @@ import CalendarPicker from '../../../shared/components/CalendarPicker';
 import { useGarageStore } from '../store';
 import { GarageStackParamList } from '../../../navigation/RootNavigator';
 import { useAuth } from '../../../services/AuthProvider';
+import { styles } from './EditFuelFillScreen.styles';
+import { useKeyboardScrollIntoView } from '../../../shared/hooks/useKeyboardScrollIntoView';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 
 type EditFuelFillRouteProp = RouteProp<GarageStackParamList, 'EditFuelFill'>;
 type NavigationProp = NativeStackNavigationProp<GarageStackParamList, 'EditFuelFill'>;
 
 const STATION_OPTIONS = ['HPCL Kondapur', 'HPCL Moinabad', 'Other'];
 
+/** How the fill was paid — "HP Pay" spends the HP Pay wallet. */
+const PAYMENT_MODES = [
+  { id: 'cash', label: 'Cash' },
+  { id: 'upi', label: 'UPI' },
+  { id: 'card', label: 'Card' },
+  { id: 'hp_pay', label: 'HP Pay' },
+];
+
 export default function EditFuelFillScreen() {
   const navigation = useNavigation<NavigationProp>();
   const route = useRoute<EditFuelFillRouteProp>();
-  const { fillId } = route.params;
+  const { fillId } = route.params ?? {};
 
   const { fills, vehicles, editFuelFill, deleteFuelFill } = useGarageStore();
   const { user } = useAuth();
   const fill = fills.find((f) => f.id === fillId);
+
+  // Hooks before the not-found return (see EditTransactionScreen): a
+  // fill deleted elsewhere while mounted must not change hook count.
+  const [selectedVehicle, setSelectedVehicle] = useState(fill?.vehicle ?? '');
+  const [liters, setLiters] = useState(fill ? fill.liters.toString() : '');
+  const [pricePerLiter, setPricePerLiter] = useState(fill ? (fill.pricePerLiter / 100).toString() : '');
+  const [odometer, setOdometer] = useState(fill ? fill.odometer.toString() : '');
+  const [station, setStation] = useState(fill?.station || '');
+  const [showStationDropdown, setShowStationDropdown] = useState(false);
+  const [customStation, setCustomStation] = useState(
+    STATION_OPTIONS.includes(fill?.station || '') ? '' : (fill?.station || '')
+  );
+  const [note, setNote] = useState(fill?.note || '');
+  const [fillDate, setFillDate] = useState(fill ? new Date(fill.date) : new Date());
+  const [calendarVisible, setCalendarVisible] = useState(false);
+  const [paymentMode, setPaymentMode] = useState(fill?.paymentMode || 'cash');
+  const { scrollRef: kbScrollRef, onScroll: kbOnScroll, onFocus: kbOnFocus } = useKeyboardScrollIntoView();
 
   if (!fill) {
     return (
@@ -53,19 +81,6 @@ export default function EditFuelFillScreen() {
       </SafeAreaView>
     );
   }
-
-  const [selectedVehicle, setSelectedVehicle] = useState(fill.vehicle);
-  const [liters, setLiters] = useState(fill.liters.toString());
-  const [pricePerLiter, setPricePerLiter] = useState((fill.pricePerLiter / 100).toString());
-  const [odometer, setOdometer] = useState(fill.odometer.toString());
-  const [station, setStation] = useState(fill.station || '');
-  const [showStationDropdown, setShowStationDropdown] = useState(false);
-  const [customStation, setCustomStation] = useState(
-    STATION_OPTIONS.includes(fill.station || '') ? '' : (fill.station || '')
-  );
-  const [note, setNote] = useState(fill.note || '');
-  const [fillDate, setFillDate] = useState(new Date(fill.date));
-  const [calendarVisible, setCalendarVisible] = useState(false);
 
   const handleSubmit = () => {
     const rawLiters = parseFloat(liters);
@@ -99,6 +114,7 @@ export default function EditFuelFillScreen() {
       station: finalStation || undefined,
       note: note.trim() || undefined,
       date: fillDate.toISOString(),
+      paymentMode,
     }, user?.id);
 
     navigation.goBack();
@@ -116,9 +132,9 @@ export default function EditFuelFillScreen() {
     <SafeAreaView style={styles.container}>
       <KeyboardAvoidingView
         style={styles.keyboardView}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <ScrollView ref={kbScrollRef} onScroll={kbOnScroll} scrollEventThrottle={16} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
           {/* Header */}
           <View style={styles.formHeader}>
             <Text style={styles.headerTitle}>Edit Fuel Fill</Text>
@@ -154,7 +170,9 @@ export default function EditFuelFillScreen() {
                 placeholderTextColor={colors.onSurfaceVariant}
                 keyboardType="decimal-pad"
                 value={liters}
-                onChangeText={setLiters}
+                onChangeText={(text) => setLiters(sanitizeMoneyInput(text))}
+                onFocus={kbOnFocus}
+                maxLength={12}
               />
             </View>
 
@@ -166,7 +184,9 @@ export default function EditFuelFillScreen() {
                 placeholderTextColor={colors.onSurfaceVariant}
                 keyboardType="decimal-pad"
                 value={pricePerLiter}
-                onChangeText={setPricePerLiter}
+                onChangeText={(text) => setPricePerLiter(sanitizeMoneyInput(text))}
+                onFocus={kbOnFocus}
+                maxLength={12}
               />
             </View>
           </View>
@@ -179,7 +199,8 @@ export default function EditFuelFillScreen() {
               placeholderTextColor={colors.onSurfaceVariant}
               keyboardType="number-pad"
               value={odometer}
-              onChangeText={setOdometer}
+              onChangeText={(text) => setOdometer(sanitizeMoneyInput(text))}
+              onFocus={kbOnFocus}
             />
           </View>
 
@@ -224,6 +245,7 @@ export default function EditFuelFillScreen() {
                 placeholderTextColor={colors.onSurfaceVariant}
                 value={customStation}
                 onChangeText={setCustomStation}
+                onFocus={kbOnFocus}
               />
             )}
           </View>
@@ -236,6 +258,7 @@ export default function EditFuelFillScreen() {
               placeholderTextColor={colors.onSurfaceVariant}
               value={note}
               onChangeText={setNote}
+              onFocus={kbOnFocus}
             />
           </View>
 
@@ -251,6 +274,31 @@ export default function EditFuelFillScreen() {
                 {fillDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
               </Text>
             </TouchableOpacity>
+          </View>
+
+          {/* Payment mode — "HP Pay" is paid from the HP Pay wallet. */}
+          <View style={styles.formSection}>
+            <Text style={styles.inputLabel}>PAID VIA</Text>
+            <View style={styles.tabRow}>
+              {PAYMENT_MODES.map((m) => {
+                const isSelected = paymentMode === m.id;
+                return (
+                  <TouchableOpacity
+                    key={m.id}
+                    style={[styles.tabButton, isSelected && styles.tabButtonActive]}
+                    onPress={() => setPaymentMode(m.id)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.tabText, isSelected && styles.tabTextActive]}>{m.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            {paymentMode === 'hp_pay' && (
+              <Text style={styles.hintText}>
+                The HP Pay wallet balance follows this fill.
+              </Text>
+            )}
           </View>
 
           {/* Dynamic Summary Card */}
@@ -312,218 +360,3 @@ export default function EditFuelFillScreen() {
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
-  },
-  keyboardView: {
-    flex: 1,
-  },
-  errorState: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 16,
-  },
-  errorText: {
-    fontSize: 16,
-    color: colors.onSurfaceVariant,
-    fontWeight: '600',
-  },
-  backButton: {
-    backgroundColor: colors.primaryContainer,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: rounded.DEFAULT,
-  },
-  backButtonText: {
-    color: colors.textPrimary,
-    fontWeight: '700',
-  },
-  scrollContent: {
-    padding: spacing.containerPadding,
-    gap: spacing.stackGapLg,
-  },
-  formHeader: {
-    paddingVertical: 12,
-  },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: colors.onSurface,
-  },
-  headerSubtitle: {
-    fontSize: 13,
-    color: colors.onSurfaceVariant,
-    marginTop: 4,
-  },
-  formSection: {
-    gap: spacing.stackGapSm,
-  },
-  inputLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.onSurfaceVariant,
-    letterSpacing: 0.6,
-  },
-  tabRow: {
-    flexDirection: 'row',
-    backgroundColor: colors.surface,
-    borderRadius: rounded.lg,
-    padding: 4,
-    gap: 4,
-  },
-  tabButton: {
-    flex: 1,
-    paddingVertical: 12,
-    alignItems: 'center',
-    borderRadius: rounded.DEFAULT,
-  },
-  tabButtonActive: {
-    backgroundColor: colors.primaryContainer,
-  },
-  tabText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.onSurfaceVariant,
-  },
-  tabTextActive: {
-    color: colors.onSurface,
-  },
-  gridInputs: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  textInput: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: rounded.DEFAULT,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    color: colors.onSurface,
-    fontSize: 16,
-  },
-  summaryCard: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: rounded.lg,
-    padding: 20,
-    alignItems: 'center',
-    gap: 4,
-  },
-  summaryLabel: {
-    fontSize: 12,
-    color: colors.onSurfaceVariant,
-  },
-  summaryValue: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: colors.onSurface,
-  },
-  buttonContainer: {
-    gap: spacing.stackGapSm,
-    marginTop: 16,
-  },
-  submitButton: {
-    backgroundColor: colors.primaryContainer,
-    borderRadius: rounded.DEFAULT,
-    paddingVertical: 16,
-    alignItems: 'center',
-  },
-  submitButtonText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  cancelButton: {
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  cancelButtonText: {
-    fontSize: 14,
-    color: colors.onSurfaceVariant,
-    fontWeight: '600',
-  },
-  deleteButton: {
-    flexDirection: 'row',
-    paddingVertical: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: `${colors.error}40`,
-    borderRadius: rounded.DEFAULT,
-    marginTop: 20,
-  },
-  deleteButtonText: {
-    fontSize: 14,
-    color: colors.error,
-    fontWeight: '600',
-  },
-  dropdownButton: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: rounded.DEFAULT,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  dropdownText: {
-    fontSize: 16,
-    color: colors.onSurface,
-    fontWeight: '500',
-  },
-  dropdownPlaceholder: {
-    color: colors.onSurfaceVariant,
-    fontWeight: '400',
-  },
-  dropdownMenu: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: rounded.DEFAULT,
-    marginTop: 4,
-    overflow: 'hidden',
-  },
-  dropdownItem: {
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  dropdownItemActive: {
-    backgroundColor: `${colors.primary}20`,
-  },
-  dropdownItemText: {
-    fontSize: 15,
-    color: colors.onSurfaceVariant,
-    fontWeight: '500',
-  },
-  dropdownItemTextActive: {
-    color: colors.primary,
-    fontWeight: '600',
-  },
-  datePickerTrigger: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: rounded.DEFAULT,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  datePickerText: {
-    fontSize: 16,
-    color: colors.onSurface,
-    fontWeight: '500',
-  },
-});

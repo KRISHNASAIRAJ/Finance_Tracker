@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The thermometer icon for the stats row — a clean solid silhouette:
+     a rounded stem joining a round bulb (reads well at 9dp). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@color/oxygen_label"
+        android:pathData="M10.2 5.6A1.8 1.8 0 0 1 13.8 5.6V12.4A4.6 4.6 0 1 1 10.2 12.4V5.6Z" />
+</vector>

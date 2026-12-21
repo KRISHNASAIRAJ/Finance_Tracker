@@ -1,10 +1,10 @@
-name: Build & Deploy (APK + Web)
+name: Build APK
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, v4]
   push:
-    branches: [main]
+    branches: [main, v4]
   workflow_dispatch:
 
 concurrency:
@@ -20,11 +20,11 @@ jobs:
         env:
           EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
-          EXPO_PUBLIC_KITE_API_KEY: ${{ secrets.EXPO_PUBLIC_KITE_API_KEY }}
+          EXPO_PUBLIC_KITE_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_KITE_API_KEY }}
         run: |
           test -n "$EXPO_PUBLIC_SUPABASE_URL"      || { echo "::error::EXPO_PUBLIC_SUPABASE_URL missing"; exit 1; }
           test -n "$EXPO_PUBLIC_SUPABASE_ANON_KEY" || { echo "::error::EXPO_PUBLIC_SUPABASE_ANON_KEY missing"; exit 1; }
-          test -n "$EXPO_PUBLIC_KITE_API_KEY"      || { echo "::error::EXPO_PUBLIC_KITE_API_KEY missing"; exit 1; }
+          test -n "$EXPO_PUBLIC_KITE_CLIENT_ID"    || { echo "::error::EXPO_PUBLIC_KITE_CLIENT_ID missing"; exit 1; }
 
   migrate-db:
     name: 1 — Database Migration
@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
@@ -60,7 +60,10 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: supabase db push --include-all
+        # --yes: the runner has no terminal, so the interactive confirmation
+        # would abort the job ("This run can't ask because stdout is not a
+        # terminal"). It only matters when there is something to apply.
+        run: supabase db push --include-all --remote --yes
 
   smoke:
     name: 2 — Smoke Tests
@@ -71,10 +74,10 @@ jobs:
         working-directory: mobile
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -91,7 +94,6 @@ jobs:
 
       - name: Expo Doctor
         run: npx expo-doctor
-        continue-on-error: true
 
   tests:
     name: 3 — Unit & Integration Tests
@@ -102,10 +104,10 @@ jobs:
         working-directory: mobile
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -126,10 +128,10 @@ jobs:
         working-directory: mobile
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -150,10 +152,10 @@ jobs:
         working-directory: mobile
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -163,16 +165,16 @@ jobs:
         run: npm ci
 
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses (SDK is preinstalled on the runner)
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
 
       - name: Cache Gradle
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             ~/.gradle/caches
@@ -188,23 +190,35 @@ jobs:
         env:
           EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
-          EXPO_PUBLIC_KITE_API_KEY: ${{ secrets.EXPO_PUBLIC_KITE_API_KEY }}
+          EXPO_PUBLIC_KITE_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_KITE_API_KEY }}
         run: |
           test -n "$EXPO_PUBLIC_SUPABASE_URL"      || { echo "::error::EXPO_PUBLIC_SUPABASE_URL is empty"; exit 1; }
           test -n "$EXPO_PUBLIC_SUPABASE_ANON_KEY" || { echo "::error::EXPO_PUBLIC_SUPABASE_ANON_KEY is empty"; exit 1; }
-          test -n "$EXPO_PUBLIC_KITE_API_KEY"      || { echo "::error::EXPO_PUBLIC_KITE_API_KEY is empty"; exit 1; }
+          test -n "$EXPO_PUBLIC_KITE_CLIENT_ID"    || { echo "::error::EXPO_PUBLIC_KITE_CLIENT_ID is empty"; exit 1; }
 
       - name: Build release APK
         env:
           EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
-          EXPO_PUBLIC_KITE_API_KEY: ${{ secrets.EXPO_PUBLIC_KITE_API_KEY }}
+          EXPO_PUBLIC_KITE_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_KITE_API_KEY }}
         run: |
           cd android
+          set -o pipefail
           ./gradlew assembleRelease \
             -PappVersionCode=${{ github.run_number }} \
             -PappVersionName=1.0.${{ github.run_number }} \
-            --no-daemon
+            --no-daemon 2>&1 | tee /tmp/gradle-build.log
+
+      # The Gradle output is uploaded even when the build fails, so the error
+      # can be read without access to the (admin-only) job logs.
+      - name: Upload Gradle build log
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: gradle-build-log
+          path: /tmp/gradle-build.log
+          if-no-files-found: ignore
+          retention-days: 5
 
       - name: Verify env inlined in APK
         run: |
@@ -213,65 +227,8 @@ jobs:
             || { echo "::error::Supabase URL not found in JS bundle — env not inlined"; exit 1; }
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: apk-release
           path: mobile/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
-
-  deploy-web:
-    name: 6 — Deploy Web (Netlify)
-    needs: [validate-env, smoke, tests]
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Typecheck
-        run: npx tsc --noEmit -p tsconfig.app.json
-
-      - name: Build web app
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
-        run: npm run build
-
-      - name: Verify env inlined in web bundle
-        run: |
-          grep -q "https://rkmouoglorsnijmemmcd.supabase.co" dist/assets/*.js \
-            || { echo "::error::Supabase URL not found in web bundle — env not inlined"; exit 1; }
-
-      - name: Deploy to Netlify (production)
-        env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
-        run: |
-          if [ -z "$NETLIFY_AUTH_TOKEN" ]; then
-            echo "::error::NETLIFY_AUTH_TOKEN secret missing. Add a Netlify personal access token → repo Secrets."
-            exit 1
-          fi
-          if [ -z "$NETLIFY_SITE_ID" ]; then
-            echo "::error::NETLIFY_SITE_ID secret missing. Site id: 26bb0145-ef60-4526-9539-66a90a83a927"
-            exit 1
-          fi
-          npx --yes netlify-cli deploy --prod --dir dist --site "$NETLIFY_SITE_ID"
-
-      - name: Verify production site is live
-        run: |
-          curl -sf "https://meridian365.netlify.app/" > /dev/null \
-            || { echo "::error::meridian365.netlify.app not responding after deploy"; exit 1; }
-          echo "✅ https://meridian365.netlify.app is live"

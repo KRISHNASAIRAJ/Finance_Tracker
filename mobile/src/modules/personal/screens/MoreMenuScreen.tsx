@@ -2,32 +2,33 @@
  * MoreMenuScreen — Settings hub with backup, sync, notifications, and module shortcuts.
  */
 
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Animated,
+  Easing,
   Linking,
-  Modal,
   StyleSheet,
   Text,
   TextInput,
   View,
-  SafeAreaView,
-  ScrollView,
   TouchableOpacity,
-  Platform,
-  StatusBar,
 } from 'react-native';
+import { Modal } from '../../../shared/components/KeyboardModal';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 
-import { colors } from '../../../shared/theme/colors';
-import { spacing, rounded } from '../../../shared/theme/spacing';
+import { mc, mr } from '../../../shared/theme/meridian';
+import { Label, Screen, Toggle } from '../../../shared/components/meridian';
+import useReducedMotion from '../../../shared/components/meridian/useReducedMotion';
+import { useThemeStore } from '../../../shared/theme/themeStore';
+import { initialThemeMode } from '../../../shared/theme/themeMode';
 import { useFinanceStore } from '../../finance/store';
 import { triggerBackupNow } from '../../../services/backupScheduler';
 import { MoreStackParamList } from '../../../navigation/RootNavigator';
+import { navigateToTabScreen } from '../../../navigation/deepNavigate';
 import { useAuth } from '../../../services/AuthProvider';
 import { syncNow } from '../../finance/hooks/useFinanceSync';
 import { usePersonalSync, syncPersonalNow } from '../hooks/usePersonalSync';
@@ -36,10 +37,24 @@ import { useTasksSync, syncTasksNow } from '../../tasks/hooks/useTasksSync';
 import { supabase, SUPABASE_URL } from '../../../services/supabaseClient';
 import { processSyncQueue, getSyncStatus, onSyncStatusChange, type SyncStatus } from '../../../services/syncQueue';
 import { generateMonthlyReport } from '../../../services/reportService';
+import { useInvestmentsStore } from '../../equity/store';
+import { usePersonalStore } from '../store';
+import { isFeatureEnabled } from '../../../shared/featureFlags';
+
+
+import SyncStatusCard from '../../../shared/components/SyncStatusCard';
+import { sanitizeMoneyInput } from '../../../shared/moneyInput';
 
 type NavigationProp = NativeStackNavigationProp<MoreStackParamList, 'MoreMenu'>;
 
-const ICON_COLOR = '#FFFFFF';
+/** Semantic tint per section (sky = utilities, amber = growth, mint = health, violet = tools, red = account). */
+const SECTION_TINTS: Record<string, { icon: string; bg: string }> = {
+  UTILITIES: { icon: mc.sky, bg: mc.skyDim },
+  'GOALS & GROWTH': { icon: mc.amber, bg: mc.amberDim },
+  HEALTH: { icon: mc.mint, bg: mc.mintDim },
+  TOOLS: { icon: mc.violet, bg: mc.violetDim },
+  ACCOUNT: { icon: mc.redSoft, bg: mc.redDim },
+};
 
 export default function MoreMenuScreen() {
   const navigation = useNavigation<NavigationProp>();
@@ -47,8 +62,8 @@ export default function MoreMenuScreen() {
   const { pullFromCloud: pullPersonal } = usePersonalSync();
   const { pullFromCloud: pullEquity } = useEquitySync();
   const { pullFromCloud: pullTasks } = useTasksSync();
-  const scrollRef = useRef<ScrollView>(null);
   const modalAnim = useRef(new Animated.Value(0)).current;
+  const entrance = useRef(new Animated.Value(0)).current;
 
   useFocusEffect(
     useCallback(() => {
@@ -58,23 +73,85 @@ export default function MoreMenuScreen() {
       processSyncQueue().catch((e: Error) => console.warn('[MoreMenu] syncQueue flush failed:', e));
     }, [pullPersonal, pullEquity, pullTasks])
   );
-  const notifications = useFinanceStore((state) => state.notifications);
-  const unreadCount = notifications.filter((n) => !n.read).length;
+
+  // Section entrance runs once on mount (transform only — it used to
+  // reset an opacity 0→1 fade on EVERY focus, so merely opening More
+  // flashed/faded the whole screen).
+  const reducedMotion = useReducedMotion();
+  useEffect(() => {
+    if (reducedMotion) {
+      entrance.setValue(1);
+      return undefined;
+    }
+    Animated.timing(entrance, {
+      toValue: 1,
+      duration: 450,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+    return undefined;
+  }, [entrance, reducedMotion]);
   const [backupState, setBackupState] = useState<'idle' | 'backing' | 'done' | 'error'>('idle');
   const [showAuth, setShowAuth] = useState(false);
   const [kiteSyncing, setKiteSyncing] = useState(false);
+  const [notesV2, setNotesV2] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    isFeatureEnabled('notes_v2').then((on) => { if (alive) setNotesV2(on); });
+    return () => { alive = false; };
+  }, []);
   const [kiteSyncResult, setKiteSyncResult] = useState<string | null>(null);
   const [kiteConnected, setKiteConnected] = useState(false);
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [syncing, setSyncing] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(getSyncStatus());
-  const [syncResultMsg, setSyncResultMsg] = useState<string | null>(null);
+  const [, setSyncResultMsg] = useState<string | null>(null);
 
   React.useEffect(() => {
     const unsub = onSyncStatusChange(setSyncStatus);
     return unsub;
   }, []);
+
+  // Appearance — persisted choice; the design itself swaps on next launch
+  // (style sheets freeze at boot — see themeMode.ts). The toggle reflects
+  // the CHOICE; the subtitle flags when they differ.
+  const chosenMode = useThemeStore((s) => s.chosen);
+  const setThemeMode = useThemeStore((s) => s.setMode);
+  const handleThemeToggle = useCallback(
+    (next: boolean) => {
+      const mode = next ? 'light' : 'dark';
+      setThemeMode(mode);
+      Alert.alert(
+        'Appearance',
+        mode === 'light'
+          ? 'Light mode uses the new widget-grid design. It applies on the next app restart — close and reopen Meridian.'
+          : 'Dark mode is the original design. It applies on the next app restart — close and reopen Meridian.'
+      );
+    },
+    [setThemeMode]
+  );
+
+  const financeLastSync = useFinanceStore((s) => s.lastSyncedAt);
+  const equityLastSync = useInvestmentsStore((s) => s.lastEquitySyncedAt);
+  const personalLastSync = usePersonalStore((s) => s.lastPersonalSyncedAt);
+
+  const lastSyncedAt = useMemo(() => {
+    const candidates = [financeLastSync, equityLastSync, personalLastSync].filter(Boolean) as string[];
+    if (candidates.length === 0) return null;
+    return candidates.reduce((latest, c) => (new Date(c).getTime() > new Date(latest).getTime() ? c : latest));
+  }, [financeLastSync, equityLastSync, personalLastSync]);
+
+  const syncPhase = syncing
+    ? 'spending'
+    : syncStatus.lastError && syncStatus.queueCount > 0
+      ? 'recovering'
+      : syncStatus.queueCount > 0
+        ? 'recovering'
+        : syncStatus.lastError
+          ? 'idle'
+          : 'synced';
 
   const monthlyBudget = useFinanceStore((s) => s.monthlyBudget);
   const setMonthlyBudget = useFinanceStore((s) => s.setMonthlyBudget);
@@ -84,17 +161,23 @@ export default function MoreMenuScreen() {
   useEffect(() => {
     if (budgetModalVisible) {
       modalAnim.setValue(0);
-      Animated.spring(modalAnim, { toValue: 1, useNativeDriver: true, damping: 20, stiffness: 200 }).start();
+      if (reducedMotion) {
+        modalAnim.setValue(1);
+      } else {
+        Animated.spring(modalAnim, { toValue: 1, useNativeDriver: true, damping: 20, stiffness: 200 }).start();
+      }
+    } else if (reducedMotion) {
+      modalAnim.setValue(0);
     } else {
       Animated.timing(modalAnim, { toValue: 0, duration: 150, useNativeDriver: true }).start();
     }
-  }, [budgetModalVisible, modalAnim]);
+  }, [budgetModalVisible, modalAnim, reducedMotion]);
 
   const handleSyncNow = async () => {
     if (!user || syncing) return;
     setSyncing(true);
     setSyncResultMsg(null);
-    const pqResult = await processSyncQueue();
+    const pqResult = await processSyncQueue(true /* force — ignore backoff */);
     await syncNow(user.id);
     await syncPersonalNow(user.id);
     await syncEquityNow(user.id);
@@ -102,15 +185,17 @@ export default function MoreMenuScreen() {
     const status = getSyncStatus();
     if (pqResult.error) {
       setSyncResultMsg(pqResult.error);
+    } else if (pqResult.failed > 0) {
+      setSyncResultMsg(`Synced ${pqResult.succeeded}, ${pqResult.failed} failed, ${status.queueCount} pending`);
     } else if (pqResult.succeeded > 0) {
-      setSyncResultMsg(`Synced ${pqResult.succeeded} items${pqResult.failed > 0 ? `, ${pqResult.failed} failed` : ''}${status.queueCount > 0 ? `, ${status.queueCount} pending` : ''}`);
+      setSyncResultMsg(`Synced ${pqResult.succeeded} items${status.queueCount > 0 ? `, ${status.queueCount} pending` : ''}`);
     } else if (status.queueCount > 0) {
-      setSyncResultMsg(`${status.queueCount} items pending`);
+      setSyncResultMsg(`${status.queueCount} items still pending — check your connection`);
     } else {
       setSyncResultMsg('Up to date');
     }
     setSyncing(false);
-    setTimeout(() => setSyncResultMsg(null), 5000);
+    setTimeout(() => setSyncResultMsg(null), 8000);
   };
 
   const handleBackupNow = async () => {
@@ -145,15 +230,57 @@ export default function MoreMenuScreen() {
       items: [
         {
           id: 'notes',
-          label: 'Personal Notes',
+          label: notesV2 ? 'Notes' : 'Personal Notes',
           icon: 'document-text-outline',
-          onPress: () => navigation.navigate('PersonalNotes'),
+          onPress: () => navigation.navigate(notesV2 ? 'NotesV2List' : 'PersonalNotes'),
         },
         {
           id: 'diary',
           label: 'Weekly Diary',
           icon: 'journal-outline',
           onPress: () => navigation.navigate('WeeklyDiary'),
+        },
+        {
+          id: 'buylist',
+          label: 'Buy List',
+          icon: 'cart-outline',
+          onPress: () => navigation.navigate('BuyList'),
+        },
+        {
+          id: 'routine-essentials',
+          label: 'Routine Essentials',
+          icon: 'sparkles-outline',
+          onPress: () => navigation.navigate('RoutineEssentials', undefined),
+        },
+        {
+          id: 'assistant',
+          label: 'AI Assistant',
+          icon: 'mic-outline',
+          onPress: () => (navigation.navigate as any)('Assistant'),
+        },
+        {
+          id: 'grocerylist',
+          label: 'Grocery List',
+          icon: 'basket-outline',
+          onPress: () => navigation.navigate('GroceryList'),
+        },
+        {
+          id: 'offers',
+          label: 'Offers',
+          icon: 'pricetags-outline',
+          onPress: () => navigation.navigate('Offers'),
+        },
+        {
+          id: 'pill-reminder',
+          label: 'Pill Reminder',
+          icon: 'medkit-outline',
+          onPress: () => navigation.navigate('PillReminder'),
+        },
+        {
+          id: 'people',
+          label: 'Keep in Touch',
+          icon: 'people-outline',
+          onPress: () => navigation.navigate('People'),
         },
       ],
     },
@@ -172,6 +299,12 @@ export default function MoreMenuScreen() {
           icon: 'trending-up-outline',
           onPress: () => navigation.navigate('CareerTracker'),
         },
+        {
+          id: 'careergoals',
+          label: 'Career Goals',
+          icon: 'flag-outline',
+          onPress: () => navigation.navigate('CareerGoals'),
+        },
       ],
     },
     {
@@ -184,10 +317,22 @@ export default function MoreMenuScreen() {
           onPress: () => navigation.navigate('MealLogger'),
         },
         {
+          id: 'mealplanner',
+          label: 'Meal Planner',
+          icon: 'calendar-outline',
+          onPress: () => navigation.navigate('MealPlanner'),
+        },
+        {
           id: 'weight',
           label: 'Weight Tracker',
           icon: 'scale-outline',
           onPress: () => navigation.navigate('WeightTracker'),
+        },
+        {
+          id: 'sleep',
+          label: 'Sleep Tracker',
+          icon: 'moon-outline',
+          onPress: () => navigation.navigate('SleepTracker'),
         },
         {
           id: 'dietview',
@@ -201,23 +346,27 @@ export default function MoreMenuScreen() {
           icon: 'book-outline',
           onPress: () => navigation.navigate('RecipesLibrary'),
         },
+        {
+          id: 'occipital',
+          label: 'Occipital Care',
+          icon: 'medkit-outline',
+          onPress: () => navigation.navigate('OccipitalCare'),
+        },
       ],
     },
   ];
 
   const handleConnectKite = () => {
-    const apiKey = process.env.EXPO_PUBLIC_KITE_API_KEY || '';
-    console.log('[KiteConnect] apiKey:', apiKey ? apiKey.substring(0, 6) + '...' : 'EMPTY');
-    if (!apiKey || apiKey === 'YOUR_KITE_API_KEY_HERE') {
-      setKiteSyncResult('Set EXPO_PUBLIC_KITE_API_KEY in .env');
+    const kiteClientId = process.env.EXPO_PUBLIC_KITE_CLIENT_ID || '';
+    if (!kiteClientId || kiteClientId === 'YOUR_KITE_CLIENT_ID_HERE') {
+      setKiteSyncResult('Set EXPO_PUBLIC_KITE_CLIENT_ID in .env');
       setTimeout(() => setKiteSyncResult(null), 3000);
       return;
     }
     const supabaseFnUrl = `${SUPABASE_URL}/functions/v1`;
     const redirectUri = `${supabaseFnUrl}/kite-callback`;
     const stateParam = user ? encodeURIComponent(user.id) : 'unknown';
-    const loginUrl = `https://kite.zerodha.com/connect/login?v=3&api_key=${apiKey}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${stateParam}`;
-    console.log('[KiteConnect] Opening:', loginUrl.substring(0, 80) + '...');
+    const loginUrl = `https://kite.zerodha.com/connect/login?v=3&api_key=${kiteClientId}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${stateParam}`;
     Linking.openURL(loginUrl);
   };
 
@@ -302,18 +451,28 @@ export default function MoreMenuScreen() {
     onPress: () => void;
   }[] = [
     {
+      id: 'cardchat',
+      label: 'AI Card Chat',
+      icon: 'sparkles-outline',
+      onPress: () => navigateToTabScreen('FinanceTab', 'CardChat'),
+    },
+    {
       id: 'report',
       label: 'Monthly Report',
       icon: 'document-text-outline',
-      iconColor: ICON_COLOR,
       onPress: handleMonthlyReport,
     },
     {
       id: 'combined-report',
       label: 'Combined Report',
       icon: 'bar-chart-outline',
-      iconColor: ICON_COLOR,
       onPress: () => navigation.navigate('CombinedReport'),
+    },
+    {
+      id: 'daily-report',
+      label: 'Daily Report',
+      icon: 'newspaper-outline',
+      onPress: () => navigation.navigate('DailyReport'),
     },
     {
       id: 'backup',
@@ -325,8 +484,8 @@ export default function MoreMenuScreen() {
         backupState === 'done' ? 'checkmark-circle' :
         backupState === 'error' ? 'alert-circle' : 'cloud-upload-outline',
       iconColor:
-        backupState === 'done' ? colors.success :
-        backupState === 'error' ? colors.error : ICON_COLOR,
+        backupState === 'done' ? mc.mint :
+        backupState === 'error' ? mc.redSoft : undefined,
       spinner: backupState === 'backing',
       disabled: backupState === 'backing',
       onPress: handleBackupNow,
@@ -335,7 +494,6 @@ export default function MoreMenuScreen() {
       id: 'budget',
       label: 'Monthly Budget',
       icon: 'wallet-outline',
-      iconColor: ICON_COLOR,
       onPress: () => { setBudgetInput((monthlyBudget || '').toString()); setBudgetModalVisible(true); },
     },
   ];
@@ -346,8 +504,7 @@ export default function MoreMenuScreen() {
         id: 'kite-connect',
         label: kiteConnected ? 'Kite Connected' : 'Connect Kite',
         icon: kiteConnected ? 'checkmark-circle-outline' : 'link-outline',
-        iconColor: ICON_COLOR,
-        onPress: handleConnectKite,
+          onPress: handleConnectKite,
       },
       {
         id: 'kite-sync',
@@ -355,7 +512,7 @@ export default function MoreMenuScreen() {
           kiteSyncing ? 'Syncing...' :
           kiteSyncResult && !kiteSyncResult.includes('failed') ? kiteSyncResult : 'Sync Kite',
         icon: 'sync-outline',
-        iconColor: kiteSyncResult && !kiteSyncResult.includes('failed') ? colors.success : ICON_COLOR,
+        iconColor: kiteSyncResult && !kiteSyncResult.includes('failed') ? mc.mint : undefined,
         spinner: kiteSyncing,
         disabled: kiteSyncing,
         onPress: handleKiteSync,
@@ -366,36 +523,78 @@ export default function MoreMenuScreen() {
         id: 'kite-disconnect',
         label: 'Disconnect Kite',
         icon: 'unlink-outline',
-        iconColor: colors.error,
+        iconColor: mc.redSoft,
         onPress: handleDisconnectKite,
       });
     }
   }
 
   const modalScale = modalAnim.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] });
-  const modalOpacity = modalAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
+
+  // Staggered section entrance on mount — transform only, sections are
+  // fully visible from the first frame (no opacity fade).
+  const sectionAnim = (i: number) => ({
+    transform: [{
+      translateY: entrance.interpolate({
+        inputRange: [0, 1],
+        outputRange: [24 + i * 10, 0],
+      }),
+    }],
+  });
 
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView
-        ref={scrollRef}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
+    <>
+    <Screen scroll bottomInset={40} contentStyle={styles.scrollContent}>
         {/* Grid Sections */}
-        {GRID_SECTIONS.map((section) => (
-          <View key={section.title} style={styles.section}>
-            <Text style={styles.sectionLabel}>{section.title}</Text>
+        {GRID_SECTIONS.map((section, si) => {
+          const tint = SECTION_TINTS[section.title] ?? SECTION_TINTS.TOOLS;
+          return (
+            <Animated.View key={section.title} style={sectionAnim(si)}>
+              <View style={styles.section}>
+                <Label style={styles.sectionLabel}>{section.title}</Label>
+                <View style={styles.grid}>
+                  {section.items.map((item) => (
+                    <TouchableOpacity
+                      key={item.id}
+                      style={styles.gridItem}
+                      onPress={item.onPress}
+                      activeOpacity={0.7}
+                      accessibilityLabel={item.label}
+                    >
+                      <View style={[styles.gridCircle, { backgroundColor: tint.bg }]}>
+                        <Ionicons name={item.icon as any} size={24} color={tint.icon} />
+                      </View>
+                      <Text style={styles.gridLabel} numberOfLines={2}>
+                        {item.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            </Animated.View>
+          );
+        })}
+
+        {/* Tools Section */}
+        <Animated.View style={sectionAnim(GRID_SECTIONS.length)}>
+          <View style={styles.section}>
+            <Label style={styles.sectionLabel}>TOOLS</Label>
             <View style={styles.grid}>
-              {section.items.map((item) => (
+              {TOOL_ITEMS.map((item) => (
                 <TouchableOpacity
                   key={item.id}
                   style={styles.gridItem}
                   onPress={item.onPress}
                   activeOpacity={0.7}
+                  disabled={item.disabled}
+                  accessibilityLabel={item.label}
                 >
-                  <View style={styles.gridCircle}>
-                    <Ionicons name={item.icon as any} size={28} color={ICON_COLOR} />
+                  <View style={[styles.gridCircle, { backgroundColor: SECTION_TINTS.TOOLS.bg }]}>
+                    {item.spinner ? (
+                      <ActivityIndicator color={SECTION_TINTS.TOOLS.icon} size="small" />
+                    ) : (
+                      <Ionicons name={item.icon as any} size={24} color={item.iconColor ?? SECTION_TINTS.TOOLS.icon} />
+                    )}
                   </View>
                   <Text style={styles.gridLabel} numberOfLines={2}>
                     {item.label}
@@ -404,171 +603,138 @@ export default function MoreMenuScreen() {
               ))}
             </View>
           </View>
-        ))}
+        </Animated.View>
 
-        {/* Tools Section */}
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>TOOLS</Text>
-          <View style={styles.grid}>
-            {TOOL_ITEMS.map((item) => (
-              <TouchableOpacity
-                key={item.id}
-                style={styles.gridItem}
-                onPress={item.onPress}
-                activeOpacity={0.7}
-                disabled={item.disabled}
-              >
-                <View style={styles.gridCircle}>
-                  {item.spinner ? (
-                    <ActivityIndicator color={colors.primary} size="small" />
-                  ) : (
-                    <Ionicons name={item.icon as any} size={28} color={item.iconColor} />
-                  )}
-                </View>
-                <Text style={styles.gridLabel} numberOfLines={2}>
-                  {item.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
-
-        {/* Cloud Sync */}
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>CLOUD SYNC</Text>
-          <View style={styles.grid}>
-            <View style={styles.gridItem}>
-              <View style={[styles.gridCircle, { borderColor: user ? 'rgba(89,214,199,0.35)' : 'rgba(255,136,125,0.35)' }]}>
+        {/* Appearance — dark (original) / light (new widget design) */}
+        <Animated.View style={sectionAnim(GRID_SECTIONS.length + 1)}>
+          <View style={styles.section}>
+            <Label style={styles.sectionLabel}>APPEARANCE</Label>
+            <View style={styles.appearanceCard}>
+              <View style={[styles.gridCircle, { backgroundColor: mc.violetDim }]}>
                 <Ionicons
-                  name={user ? 'cloud-done-outline' : 'cloud-offline-outline'}
-                  size={28}
-                  color={user ? colors.success : colors.error}
+                  name={chosenMode === 'light' ? 'sunny-outline' : 'moon-outline'}
+                  size={24}
+                  color={mc.violet}
                 />
               </View>
-              <Text style={styles.gridLabel} numberOfLines={2}>
-                {user ? 'Cloud Synced' : 'Sign In to Sync'}
-              </Text>
-            </View>
-
-            {user ? (
-              <TouchableOpacity
-                style={styles.gridItem}
-                onPress={handleSyncNow}
-                disabled={syncing}
-                activeOpacity={0.7}
-              >
-                <View style={styles.gridCircle}>
-                  {syncing ? (
-                    <ActivityIndicator color={colors.primary} size="small" />
-                  ) : (
-                    <Ionicons
-                      name="sync-outline"
-                      size={28}
-                      color={syncStatus.lastError ? colors.error : ICON_COLOR}
-                    />
-                  )}
-                </View>
-                <Text style={styles.gridLabel} numberOfLines={2}>
-                  {syncing ? 'Syncing...' : syncResultMsg || 'Sync Now'}
+              <View style={styles.appearanceText}>
+                <Text style={styles.appearanceTitle}>Light mode</Text>
+                <Text style={styles.appearanceSub}>
+                  {chosenMode === 'light'
+                    ? 'New widget design'
+                    : 'Original dark design'}
+                  {chosenMode !== initialThemeMode ? ' · applies on restart' : ''}
                 </Text>
-              </TouchableOpacity>
+              </View>
+              <Toggle
+                value={chosenMode === 'light'}
+                onChange={handleThemeToggle}
+                accessibilityLabel="Light mode"
+              />
+            </View>
+          </View>
+        </Animated.View>
+
+        {/* Cloud Sync */}
+        <Animated.View style={sectionAnim(GRID_SECTIONS.length + 2)}>
+          <View style={styles.section}>
+            <Label style={styles.sectionLabel}>ACCOUNT</Label>
+            {!user ? (
+              <View style={styles.grid}>
+                <TouchableOpacity
+                  style={styles.gridItem}
+                  onPress={() => setShowAuth(!showAuth)}
+                  activeOpacity={0.7}
+                  accessibilityLabel="Sign in"
+                >
+                  <View style={[styles.gridCircle, { backgroundColor: mc.skyDim }]}>
+                    <Ionicons name="log-in-outline" size={24} color={mc.sky} />
+                  </View>
+                  <Text style={styles.gridLabel} numberOfLines={2}>Sign In</Text>
+                </TouchableOpacity>
+              </View>
             ) : (
-              <TouchableOpacity
-                style={styles.gridItem}
-                onPress={() => setShowAuth(!showAuth)}
-                activeOpacity={0.7}
-              >
-                <View style={styles.gridCircle}>
-                  <Ionicons name="log-in-outline" size={28} color={ICON_COLOR} />
-                </View>
-                <Text style={styles.gridLabel} numberOfLines={2}>Sign In</Text>
-              </TouchableOpacity>
+              <View style={styles.grid}>
+                <TouchableOpacity
+                  style={styles.gridItem}
+                  onPress={() => {
+                    Alert.alert(
+                      'Logout',
+                      'Are you sure you want to sign out? Your local data will remain on device.',
+                      [
+                        { text: 'Cancel', style: 'cancel' },
+                        { text: 'Logout', style: 'destructive', onPress: () => signOut() },
+                      ]
+                    );
+                  }}
+                  activeOpacity={0.7}
+                  accessibilityLabel="Logout"
+                >
+                  <View style={[styles.gridCircle, { backgroundColor: SECTION_TINTS.ACCOUNT.bg }]}>
+                    <Ionicons name="power-outline" size={24} color={SECTION_TINTS.ACCOUNT.icon} />
+                  </View>
+                  <Text style={[styles.gridLabel, { color: mc.redSoft }]}>Logout</Text>
+                </TouchableOpacity>
+              </View>
             )}
 
             {user && (
-              <TouchableOpacity
-                style={styles.gridItem}
-                onPress={() => {
-                  Alert.alert(
-                    'Logout',
-                    'Are you sure you want to sign out? Your local data will remain on device.',
-                    [
-                      { text: 'Cancel', style: 'cancel' },
-                      { text: 'Logout', style: 'destructive', onPress: () => signOut() },
-                    ]
-                  );
-                }}
-                activeOpacity={0.7}
-              >
-                <View style={[styles.gridCircle, { borderColor: 'rgba(255,136,125,0.35)' }]}>
-                  <Ionicons name="power-outline" size={28} color={colors.error} />
-                </View>
-                <Text style={[styles.gridLabel, { color: colors.error }]}>Logout</Text>
-              </TouchableOpacity>
+              <SyncStatusCard
+                phase={syncPhase}
+                queueCount={syncStatus.queueCount}
+                lastError={syncStatus.lastError}
+                lastAttemptAt={syncStatus.lastAttemptAt}
+                lastSyncedAt={lastSyncedAt}
+                syncing={syncing}
+                onSyncNow={handleSyncNow}
+              />
+            )}
+
+            {showAuth && !user && (
+              <View style={styles.authCard}>
+                <TextInput
+                  style={styles.authInput}
+                  placeholder="Email"
+                  placeholderTextColor={mc.textGhost}
+                  value={emailInput}
+                  onChangeText={setEmailInput}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                />
+                <TextInput
+                  style={styles.authInput}
+                  placeholder="Password"
+                  placeholderTextColor={mc.textGhost}
+                  value={passwordInput}
+                  onChangeText={setPasswordInput}
+                  secureTextEntry
+                />
+                <TouchableOpacity
+                  style={styles.authButton}
+                  onPress={async () => {
+                    const { error } = await signIn(emailInput, passwordInput);
+                    if (error) alert(error);
+                    else setShowAuth(false);
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.authButtonText}>Sign In</Text>
+                </TouchableOpacity>
+              </View>
             )}
           </View>
-
-          {user && (
-            <>
-              {syncStatus.queueCount > 0 && !syncResultMsg && (
-                <View style={styles.pendingBar}>
-                  <Ionicons name="hourglass-outline" size={14} color={colors.warning} />
-                  <Text style={styles.pendingText}>
-                    {syncStatus.queueCount} item{syncStatus.queueCount > 1 ? 's' : ''} waiting to sync
-                  </Text>
-                </View>
-              )}
-              {syncStatus.lastError && (
-                <Text style={styles.syncError} numberOfLines={2}>
-                  {syncStatus.lastError}
-                </Text>
-              )}
-            </>
-          )}
-
-          {showAuth && !user && (
-            <View style={styles.authCard}>
-              <TextInput
-                style={styles.authInput}
-                placeholder="Email"
-                placeholderTextColor={colors.outline}
-                value={emailInput}
-                onChangeText={setEmailInput}
-                keyboardType="email-address"
-                autoCapitalize="none"
-              />
-              <TextInput
-                style={styles.authInput}
-                placeholder="Password"
-                placeholderTextColor={colors.outline}
-                value={passwordInput}
-                onChangeText={setPasswordInput}
-                secureTextEntry
-              />
-              <TouchableOpacity
-                style={styles.authButton}
-                onPress={async () => {
-                  const { error } = await signIn(emailInput, passwordInput);
-                  if (error) alert(error);
-                  else setShowAuth(false);
-                }}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.authButtonText}>Sign In</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
-      </ScrollView>
+        </Animated.View>
+    </Screen>
 
       {/* Budget Modal */}
       <Modal visible={budgetModalVisible} transparent animationType="none" onRequestClose={() => setBudgetModalVisible(false)}>
         <View style={styles.modalOverlay}>
-          <Animated.View style={[styles.modalCard, { opacity: modalOpacity, transform: [{ scale: modalScale }] }]}>
+          <Animated.View style={[styles.modalCard, { transform: [{ scale: modalScale }] }]}>
             <Text style={styles.modalTitle}>Monthly Budget</Text>
             <View style={styles.inpGrp}>
               <Text style={styles.inpLabel}>BUDGET (₹)</Text>
-              <TextInput style={styles.inp} value={budgetInput} onChangeText={setBudgetInput} keyboardType="decimal-pad" placeholder="0" placeholderTextColor={colors.outline} autoFocus />
+              <TextInput style={styles.inp} value={budgetInput} onChangeText={(t) => setBudgetInput(sanitizeMoneyInput(t))} keyboardType="decimal-pad"
+                  maxLength={12} placeholder="0" placeholderTextColor={mc.textGhost} autoFocus />
             </View>
             <View style={styles.modalBtns}>
               <TouchableOpacity style={styles.modalCancel} onPress={() => setBudgetModalVisible(false)}>
@@ -581,48 +747,21 @@ export default function MoreMenuScreen() {
           </Animated.View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
-  },
-  bellBadge: {
-    position: 'absolute',
-    top: 2,
-    right: 2,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: colors.error,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-  },
-  bellBadgeText: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: colors.onSurface,
-  },
   scrollContent: {
-    padding: spacing.containerPadding,
-    paddingBottom: 130,
-    gap: 12,
+    gap: 4,
   },
   section: {
-    marginTop: 16,
-    gap: 16,
+    marginTop: 12,
+    gap: 10,
   },
   sectionLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.textSecondary,
-    letterSpacing: 1.4,
-    textTransform: 'uppercase',
+    paddingHorizontal: 4,
+    marginBottom: 2,
   },
   grid: {
     flexDirection: 'row',
@@ -631,105 +770,126 @@ const styles = StyleSheet.create({
   gridItem: {
     width: '25%',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 18,
+    gap: 7,
   },
   gridCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colors.surfaceRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
+    width: 56,
+    height: 56,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 10,
   },
   gridLabel: {
-    fontSize: 14,
-    lineHeight: 18,
-    color: colors.textSecondary,
+    fontSize: 11,
+    lineHeight: 15,
+    color: mc.text,
     textAlign: 'center',
-    fontWeight: '400',
+  },
+  appearanceCard: {
+    backgroundColor: mc.card,
+    borderRadius: mr.row,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  appearanceText: {
+    flex: 1,
+    gap: 2,
+  },
+  appearanceTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: mc.text,
+  },
+  appearanceSub: {
+    fontSize: 12,
+    color: mc.textDim,
   },
   authCard: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: rounded.lg,
+    backgroundColor: mc.card,
+    borderRadius: mr.row,
     padding: 16,
     gap: 10,
   },
   authInput: {
-    backgroundColor: colors.surface,
-    borderRadius: rounded.DEFAULT,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    backgroundColor: mc.raised,
+    borderRadius: 18,
     height: 44,
-    paddingHorizontal: 12,
-    color: colors.onSurface,
+    paddingHorizontal: 14,
+    color: mc.text,
     fontSize: 14,
   },
   authButton: {
-    backgroundColor: colors.primaryContainer,
-    borderRadius: rounded.DEFAULT,
+    backgroundColor: mc.red,
+    borderRadius: 22,
     paddingVertical: 12,
     alignItems: 'center',
   },
   authButtonText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.onSurface,
-  },
-  syncNowBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 10,
-    marginTop: -4,
-    backgroundColor: `${colors.primary}12`,
-    borderRadius: rounded.DEFAULT,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: `${colors.primary}20`,
-  },
-  syncNowText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.primary,
-  },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 24 },
-  modalCard: { backgroundColor: colors.surface, borderRadius: rounded.lg, padding: 24, gap: 14, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: colors.onSurface, textAlign: 'center' },
-  inpGrp: { gap: 6 },
-  inpLabel: { fontSize: 10, fontWeight: '600', color: colors.onSurfaceVariant, letterSpacing: 0.6 },
-  inp: { backgroundColor: colors.surface, borderRadius: rounded.DEFAULT, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, height: 44, paddingHorizontal: 12, color: colors.onSurface, fontSize: 14, fontWeight: '500' },
-  modalBtns: { flexDirection: 'row', gap: 10, marginTop: 4 },
-  modalCancel: { flex: 1, paddingVertical: 12, borderRadius: rounded.DEFAULT, alignItems: 'center' },
-  modalCancelTxt: { fontSize: 14, color: colors.onSurfaceVariant, fontWeight: '600' },
-  modalSave: { flex: 1, paddingVertical: 12, borderRadius: rounded.DEFAULT, backgroundColor: colors.primaryContainer, alignItems: 'center' },
-  modalSaveTxt: { fontSize: 14, color: colors.onSurface, fontWeight: '700' },
-  syncError: {
-    fontSize: 11,
-    color: colors.error,
-    marginTop: 6,
+    fontSize: 15,
     fontWeight: '500',
-    textAlign: 'center',
+    color: mc.white,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: mc.overlay,
+    justifyContent: 'flex-end',
+  },
+  modalCard: {
+    backgroundColor: mc.card,
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 18,
+    gap: 12,
+    elevation: 24,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '500',
+    color: mc.text,
+  },
+  inpGrp: { gap: 6 },
+  inpLabel: {
+    fontSize: 10,
+    fontWeight: '500',
+    color: mc.textDim,
+    letterSpacing: 1,
     paddingHorizontal: 4,
   },
-  pendingBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    marginTop: 4,
-    borderRadius: rounded.DEFAULT,
-    backgroundColor: `${colors.warning}12`,
-    alignSelf: 'center',
+  inp: {
+    backgroundColor: mc.raised,
+    borderRadius: 18,
+    height: 48,
+    paddingHorizontal: 14,
+    color: mc.text,
+    fontSize: 15,
   },
-  pendingText: {
-    fontSize: 11,
-    color: colors.warning,
-    fontWeight: '600',
+  modalBtns: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  modalCancel: {
+    flex: 1,
+    paddingVertical: 13,
+    borderRadius: 22,
+    backgroundColor: mc.raised,
+    alignItems: 'center',
+  },
+  modalCancelTxt: {
+    fontSize: 14,
+    color: mc.textDim,
+  },
+  modalSave: {
+    flex: 1.4,
+    paddingVertical: 13,
+    borderRadius: 22,
+    backgroundColor: mc.red,
+    alignItems: 'center',
+  },
+  modalSaveTxt: {
+    fontSize: 16,
+    color: mc.white,
+    fontWeight: '500',
   },
 });

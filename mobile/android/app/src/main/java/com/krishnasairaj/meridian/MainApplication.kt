@@ -15,6 +15,11 @@ import com.facebook.react.defaults.DefaultReactNativeHost
 
 import expo.modules.ApplicationLifecycleDispatcher
 import expo.modules.ReactNativeHostWrapper
+import com.krishnasairaj.meridian.sleep.ClockAlarmPackage
+import com.krishnasairaj.meridian.sleep.SleepMotionPackage
+import com.krishnasairaj.meridian.sms.SmsCapturePackage
+import com.krishnasairaj.meridian.widgets.ClockSleepWidgetPackage
+import com.krishnasairaj.meridian.widgets.KwgtBridgePackage
 
 class MainApplication : Application(), ReactApplication {
 
@@ -25,6 +30,11 @@ class MainApplication : Application(), ReactApplication {
             PackageList(this).packages.apply {
               // Packages that cannot be autolinked yet can be added manually here, for example:
               // add(MyReactNativePackage())
+              add(SleepMotionPackage())
+              add(ClockAlarmPackage())
+              add(SmsCapturePackage())
+              add(ClockSleepWidgetPackage())
+              add(KwgtBridgePackage())
             }
 
           override fun getJSMainModuleName(): String = ".expo/.virtual-metro-entry"

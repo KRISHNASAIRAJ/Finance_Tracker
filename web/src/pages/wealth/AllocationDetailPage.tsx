@@ -6,20 +6,31 @@ import { useHoldings } from '../../hooks/data/useInvestments'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
 import { Donut } from '../../components/charts/Charts'
 import { Badge, EmptyState, PageHeader, Skeleton, StatCard } from '../../components/ui/Shared'
+import { HoldingMark } from '../../components/ui/HoldingMark'
 import { formatNumber, paiseToRupees, paiseToRupeesCompact } from '../../lib/format'
 import { allocCategoryOf } from './WealthDashboardPage'
 
-const ALLOC_COLORS = ['#9BA5FF', '#59D6C7', '#BCE85D', '#E2A45C', '#FF887D', '#a78bfa']
+const ALLOC_COLORS = ['#9B8CFF', '#3EE6B0', '#4DA3FF', '#FFB547', '#FF4D66', '#9B8CFF']
 
 export function AllocationDetailPage() {
   const { cat } = useParams()
-  const category = cat ? decodeURIComponent(cat) : ''
+  // React Router already URL-decodes params; a second decodeURIComponent
+  // can throw URIError on a bare "%" in the URL. Use the param as-is.
+  const category = cat ?? ''
   const { user } = useAuth()
   const userId = user?.id ?? ''
   const { data: holdings, isLoading } = useHoldings(userId)
 
   const filtered = useMemo(
-    () => (holdings ?? []).filter((h) => allocCategoryOf(h) === category),
+    () =>
+      (holdings ?? [])
+        .filter((h) => allocCategoryOf(h) === category)
+        // Holdings worth nothing (sold out / zero qty) are not part of the
+        // portfolio — same rule as the dashboard donut.
+        .filter((h) => {
+          const value = h.current_value ?? h.quantity * (h.current_price ?? 0)
+          return Number.isFinite(value) && value > 0
+        }),
     [holdings, category]
   )
 
@@ -73,27 +84,39 @@ export function AllocationDetailPage() {
               label="Total P&L"
               value={`${totalPnL >= 0 ? '+' : '−'}${paiseToRupees(Math.abs(totalPnL))}`}
               change={`${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(1)}%`}
-              color={totalPnL >= 0 ? '#59D6C7' : '#FF887D'}
+              color={totalPnL >= 0 ? '#3EE6B0' : '#FF4D66'}
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader title={`Holdings in ${category}`} />
               <CardBody className="px-0 py-0">
-                {filtered.map((h) => (
-                  <div key={h.id} className="flex items-center gap-3 border-b border-white/5 px-5 py-3 last:border-0">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm text-white/80">{h.symbol}</p>
-                      <p className="text-xs text-white/35">
-                        Qty {formatNumber(h.quantity)} · Avg {paiseToRupees(h.avg_buy_price)}
-                      </p>
+                {filtered.map((h) => {
+                  const value = h.current_value ?? h.quantity * (h.current_price ?? 0)
+                  const cost = h.quantity * h.avg_buy_price
+                  const pnl = value - cost
+                  const pnlPct = cost > 0 ? (pnl / cost) * 100 : 0
+                  return (
+                    <div key={h.id} className="flex items-center gap-3 border-b border-white/5 px-5 py-3 last:border-0">
+                      <HoldingMark symbol={h.symbol} name={h.fund_name} type={h.type} amc={h.amc} size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm text-white/80" title={h.symbol}>{h.symbol}</p>
+                        <p className="text-xs text-white/35">
+                          Qty {formatNumber(h.quantity)} · Avg {paiseToRupees(h.avg_buy_price)}
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="text-sm font-medium text-white tnum">{paiseToRupees(value)}</p>
+                        <p className={`text-xs font-medium ${pnl >= 0 ? 'text-mint' : 'text-red-soft'}`}>
+                          {pnl >= 0 ? '+' : '−'}
+                          {paiseToRupees(Math.abs(pnl))} ({pnl >= 0 ? '+' : ''}
+                          {pnlPct.toFixed(1)}%)
+                        </p>
+                      </div>
                     </div>
-                    <p className="text-sm font-medium text-white tnum">
-                      {paiseToRupees(h.current_value ?? h.quantity * (h.current_price ?? 0))}
-                    </p>
-                  </div>
-                ))}
+                  )
+                })}
               </CardBody>
             </Card>
 
@@ -105,7 +128,7 @@ export function AllocationDetailPage() {
                   {donutData.map((d) => (
                     <div key={d.name} className="flex items-center gap-2 text-xs">
                       <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: d.color }} />
-                      <span className="flex-1 truncate text-white/60">{d.name}</span>
+                      <span className="flex-1 truncate text-white/60" title={d.name}>{d.name}</span>
                       <span className="font-medium text-white/80">{paiseToRupeesCompact(d.value)}</span>
                     </div>
                   ))}
@@ -115,7 +138,7 @@ export function AllocationDetailPage() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <Badge color="#9BA5FF">{category}</Badge>
+            <Badge color="#9B8CFF">{category}</Badge>
             <Link to="/wealth/holdings/new" className="text-xs text-white/40 transition-colors hover:text-white">
               + Add holding to this category
             </Link>

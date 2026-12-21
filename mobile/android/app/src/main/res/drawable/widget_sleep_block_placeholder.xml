@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Static stand-in for the SLEEP block bitmap (SleepBlockRenderer draws the real
+  one at runtime). Shown in the widget picker preview and if a render ever
+  fails, so the block is never an empty hole. Same 292x132 design units and
+  palette as the renderer.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="292dp"
+    android:height="132dp"
+    android:viewportWidth="292"
+    android:viewportHeight="132">
+
+    <!-- Block silhouette with raised tab and concave fillet -->
+    <path
+        android:fillColor="#E8002A"
+        android:pathData="M0,58 Q0,34 24,34 L136,34 Q152,34 152,22 Q152,0 174,0 L270,0 Q292,0 292,22 L292,108 Q292,132 268,132 L24,132 Q0,132 0,108 Z" />
+
+    <!-- Duration -->
+    <path
+        android:fillColor="#1A0006"
+        android:pathData="M178,16 L240,16 A4,4 0 0 1 240,24 L178,24 A4,4 0 0 1 178,16 Z" />
+
+    <!-- Score text + track -->
+    <path
+        android:fillColor="#3A0010"
+        android:pathData="M171,38 L207,38 A3,3 0 0 1 207,44 L171,44 A3,3 0 0 1 171,38 Z" />
+    <path
+        android:fillColor="#2E000000"
+        android:pathData="M226,41 L276,41 L276,45 L226,45 Z" />
+    <path
+        android:fillColor="#1A0006"
+        android:pathData="M226,41 L258,41 L258,45 L226,45 Z" />
+
+    <!-- Lane labels -->
+    <path
+        android:fillColor="#FFE3E8"
+        android:pathData="M14,62 L44,62 L44,67 L14,67 Z" />
+    <path
+        android:fillColor="#FFE3E8"
+        android:pathData="M14,84 L48,84 L48,89 L14,89 Z" />
+    <path
+        android:fillColor="#FFE3E8"
+        android:pathData="M14,106 L50,106 L50,111 L14,111 Z" />
+
+    <!-- Lane tracks -->
+    <path
+        android:fillColor="#29000000"
+        android:pathData="M73,58 L271,58 A5,5 0 0 1 271,68 L73,68 A5,5 0 0 1 73,58 Z" />
+    <path
+        android:fillColor="#29000000"
+        android:pathData="M73,80 L271,80 A5,5 0 0 1 271,90 L73,90 A5,5 0 0 1 73,80 Z" />
+    <path
+        android:fillColor="#29000000"
+        android:pathData="M73,102 L271,102 A5,5 0 0 1 271,112 L73,112 A5,5 0 0 1 73,102 Z" />
+
+    <!-- Sample stage bars -->
+    <path
+        android:fillColor="#5A0012"
+        android:pathData="M73,58 L117,58 A5,5 0 0 1 117,68 L73,68 A5,5 0 0 1 73,58 Z" />
+    <path
+        android:fillColor="#5A0012"
+        android:pathData="M140,58 L170,58 A5,5 0 0 1 170,68 L140,68 A5,5 0 0 1 140,58 Z" />
+    <path
+        android:fillColor="#FFC2CC"
+        android:pathData="M100,80 L180,80 A5,5 0 0 1 180,90 L100,90 A5,5 0 0 1 100,80 Z" />
+    <path
+        android:fillColor="#FFC2CC"
+        android:pathData="M200,80 L240,80 A5,5 0 0 1 240,90 L200,90 A5,5 0 0 1 200,80 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M230,102 L250,102 A5,5 0 0 1 250,112 L230,112 A5,5 0 0 1 230,102 Z" />
+
+    <!-- Bed and wake times -->
+    <path
+        android:fillColor="#FFE3E8"
+        android:pathData="M68,120 L94,120 L94,125 L68,125 Z" />
+    <path
+        android:fillColor="#FFE3E8"
+        android:pathData="M246,120 L276,120 L276,125 L246,125 Z" />
+</vector>

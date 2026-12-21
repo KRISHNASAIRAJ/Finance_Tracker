@@ -1,0 +1,136 @@
+name: Deploy Website
+
+# Website (Netlify) pipeline — separate from the mobile Build APK workflow.
+# Runs ONLY when web/** changes (or this workflow file itself):
+#   - pull_request  → verify only (typecheck, lint, tests, build)
+#   - push to main/v4 → verify, then deploy the built dist/ to Netlify prod
+#
+# Required repo secrets (Settings → Secrets and variables → Actions):
+#   NETLIFY_AUTH_TOKEN  — Netlify user access token (app.netlify.com/user/applications)
+#   NETLIFY_SITE_ID     — site id of the Meridian web site (Site settings → General)
+# VITE_SUPABASE_* are read from dedicated VITE_ secrets when present and
+# fall back to the existing EXPO_PUBLIC_* secrets (same Supabase project),
+# so no new Supabase secrets are needed.
+#
+# NOTE: if the Netlify site still has Git auto-builds connected, pushes will
+# deploy twice (Netlify's own build + this workflow). Disable automatic
+# deploys in Netlify (Site settings → Build & deploy → Continuous deployment)
+# once this workflow is green, so Actions is the single deploy path.
+
+on:
+  pull_request:
+    branches: [main, v4]
+    paths:
+      - 'web/**'
+      - '.github/workflows/deploy-web.yml'
+  push:
+    branches: [main, v4]
+    paths:
+      - 'web/**'
+      - '.github/workflows/deploy-web.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  validate-env:
+    name: 0 — Validate Env
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Supabase secrets (VITE_ with EXPO_PUBLIC_ fallback)
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          test -n "$VITE_SUPABASE_URL"      || { echo "::error::VITE_SUPABASE_URL (or EXPO_PUBLIC_SUPABASE_URL) missing"; exit 1; }
+          test -n "$VITE_SUPABASE_ANON_KEY" || { echo "::error::VITE_SUPABASE_ANON_KEY (or EXPO_PUBLIC_SUPABASE_ANON_KEY) missing"; exit 1; }
+
+  verify:
+    name: 1 — Verify (typecheck, lint, tests, build)
+    needs: [validate-env]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    env:
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || secrets.EXPO_PUBLIC_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript check
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm run test
+
+      - name: Build
+        run: npm run build
+
+      - name: Upload dist for deploy step
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v6
+        with:
+          name: web-dist
+          path: web/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    name: 2 — Deploy to Netlify (production)
+    needs: [verify]
+    # PRs never deploy — they only verify. Production deploys happen on push
+    # to main/v4 (post-merge) or a manual workflow_dispatch run.
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - name: Validate Netlify secrets
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        run: |
+          if [ -z "$NETLIFY_AUTH_TOKEN" ] || [ -z "$NETLIFY_SITE_ID" ]; then
+            echo "::error::Missing NETLIFY_AUTH_TOKEN and/or NETLIFY_SITE_ID. Add them in Settings → Secrets and variables → Actions (Netlify: User settings → Applications for the token; Site settings → General for the site id)."
+            exit 1
+          fi
+
+      - name: Download built dist
+        uses: actions/download-artifact@v6
+        with:
+          name: web-dist
+          path: web/dist
+
+      - name: Deploy to Netlify
+        id: deploy
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        run: |
+          npm install -g netlify-cli
+          DEPLOY_JSON=$(netlify deploy --prod --dir=web/dist --site="$NETLIFY_SITE_ID" --json --skip-functions-cache)
+          echo "$DEPLOY_JSON"
+          URL=$(echo "$DEPLOY_JSON" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{console.log(JSON.parse(d).deploy_url||'')}catch{console.log('')}})")
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "Deployed: $URL"

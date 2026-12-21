@@ -2,6 +2,7 @@
  * CategoryBudgetsScreen — manage monthly spend limits per expense category.
  * Shows spent-vs-limit progress for the current month; supports add/edit/delete.
  */
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useMemo, useState } from 'react';
 import {
   StyleSheet,
@@ -11,10 +12,8 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  Modal,
-  Platform,
-  StatusBar,
 } from 'react-native';
+import { Modal } from '../../../shared/components/KeyboardModal';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -24,6 +23,8 @@ import { useFinanceStore } from '../store';
 import { EXPENSE_CATEGORIES, getCategoryColor } from '../../../shared/categoryMap';
 import CategoryIcon from '../../../shared/CategoryIcon';
 import { useAuth } from '../../../services/AuthProvider';
+import { useGarageStore } from '../../garage/store';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
 const formatCurrency = (paise: number) =>
   `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0, minimumFractionDigits: 0 })}`;
@@ -32,6 +33,7 @@ export default function CategoryBudgetsScreen() {
   const navigation = useNavigation();
   const { user } = useAuth();
   const { transactions, categoryBudgets, setCategoryBudget, deleteCategoryBudget } = useFinanceStore();
+  const { fills: garageFills } = useGarageStore();
 
   const [modalVisible, setModalVisible] = useState(false);
   const [editingCategory, setEditingCategory] = useState<string | null>(null);
@@ -44,11 +46,19 @@ export default function CategoryBudgetsScreen() {
     const map = new Map<string, number>();
     for (const tx of transactions) {
       if (tx.type === 'income' || tx.type === 'credit_card_bill') continue;
+      // Fuel is counted from garage fills below (single source of truth — avoids double count)
+      if (tx.type === 'fuel_purchase') continue;
       if (!tx.date.startsWith(monthKey)) continue;
       map.set(tx.category, (map.get(tx.category) ?? 0) + tx.amount);
     }
+    // Include garage fuel fills so the Fuel bar reflects fills even when
+    // the linked fuel_purchase transaction is missing (e.g. added while signed out)
+    for (const f of garageFills) {
+      if (!f.date || !f.date.startsWith(monthKey)) continue;
+      map.set('Fuel', (map.get('Fuel') ?? 0) + f.amount);
+    }
     return map;
-  }, [transactions, monthKey]);
+  }, [transactions, garageFills, monthKey]);
 
   const totalLimits = categoryBudgets.reduce((sum, b) => sum + b.amountPaise, 0);
 
@@ -78,11 +88,11 @@ export default function CategoryBudgetsScreen() {
     <SafeAreaView style={styles.container}>
       {/* AppBar */}
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconButton} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={colors.primary} />
         </TouchableOpacity>
         <Text style={styles.logoText}>Category Limits</Text>
-        <TouchableOpacity style={styles.iconButton} onPress={openAdd}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Add budget" style={styles.iconButton} onPress={openAdd}>
           <Ionicons name="add" size={26} color={colors.primary} />
         </TouchableOpacity>
       </View>
@@ -116,15 +126,17 @@ export default function CategoryBudgetsScreen() {
               const catColor = getCategoryColor(budget.category, false);
 
               return (
-                <View key={budget.category} style={styles.rowItem}>
+                <TouchableOpacity key={budget.category} style={styles.rowItem} activeOpacity={0.85} onPress={() => openEdit(budget.category)}>
                   <View style={styles.itemLeft}>
                     <View style={[styles.iconWrapper, { backgroundColor: `${catColor}15` }]}>
                       <CategoryIcon category={budget.category} size={17} color={catColor} />
                     </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.itemTitle}>{budget.category}</Text>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.itemTitle} numberOfLines={1} ellipsizeMode="tail">{budget.category}</Text>
                       <Text style={[styles.itemSubtitle, over && { color: colors.error }]}>
-                        {formatCurrency(spent)} / {formatCurrency(budget.amountPaise)} spent
+                        {formatCurrency(spent)}{' '}
+                        <Text style={{ color: (IS_LIGHT ? 'rgba(20,19,16,0.35)' : 'rgba(255,255,255,0.35)') }}>/</Text>
+                        {' '}{formatCurrency(budget.amountPaise)}
                         {over ? ' · over limit' : ''}
                       </Text>
                       {/* Progress bar */}
@@ -142,10 +154,7 @@ export default function CategoryBudgetsScreen() {
                     </View>
                   </View>
                   <View style={styles.itemRight}>
-                    <TouchableOpacity style={styles.editButton} onPress={() => openEdit(budget.category)} activeOpacity={0.8}>
-                      <Ionicons name="pencil" size={14} color={colors.primary} />
-                    </TouchableOpacity>
-                    <TouchableOpacity
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Delete budget"
                       style={styles.deleteButton}
                       onPress={() => deleteCategoryBudget(budget.category, user?.id)}
                       activeOpacity={0.8}
@@ -153,7 +162,7 @@ export default function CategoryBudgetsScreen() {
                       <Ionicons name="trash-outline" size={14} color={colors.error} />
                     </TouchableOpacity>
                   </View>
-                </View>
+                </TouchableOpacity>
               );
             })}
           </View>
@@ -215,7 +224,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   appBar: {
     flexDirection: 'row',
@@ -320,6 +329,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: colors.onSurfaceVariant,
     marginTop: 2,
+    flexShrink: 1,
   },
   progressTrack: {
     height: 5,

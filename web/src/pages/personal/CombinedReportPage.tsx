@@ -3,7 +3,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { useBankAccounts } from '../../hooks/data/useBankAccounts'
 import { useCreditCards } from '../../hooks/data/useCreditCards'
 import { useReceivables } from '../../hooks/data/useReceivables'
-import { useHoldings } from '../../hooks/data/useInvestments'
+import { useFDs, useHoldings, useLoans } from '../../hooks/data/useInvestments'
 import { useTransactions } from '../../hooks/data/useTransactions'
 import { useFuelFills, useMaintenanceLogs } from '../../hooks/data/useGarage'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
@@ -12,8 +12,9 @@ import { Donut } from '../../components/charts/Charts'
 import { getCategory, getCategoryIcon } from '../../lib/categoryMap'
 import { formatDate, paiseToRupees, paiseToRupeesCompact } from '../../lib/format'
 import { istMonthKey } from '../../lib/istDate'
+import { netOutstandingPaise } from '../../lib/receivableCredit'
 
-const ALLOC_COLORS = ['#9BA5FF', '#59D6C7', '#BCE85D', '#E2A45C', '#FF887D', '#a78bfa', '#5ee6ff', '#f472b6', '#22d3ee']
+const ALLOC_COLORS = ['#9B8CFF', '#3EE6B0', '#4DA3FF', '#FFB547', '#FF4D66', '#9B8CFF', '#4DA3FF', '#FF4D66', '#4DA3FF']
 
 export function CombinedReportPage() {
   const { user } = useAuth()
@@ -23,6 +24,8 @@ export function CombinedReportPage() {
   const { data: cards } = useCreditCards(userId)
   const { data: receivables } = useReceivables(userId)
   const { data: holdings } = useHoldings(userId)
+  const { data: loans } = useLoans(userId)
+  const { data: fds } = useFDs(userId)
   const { data: txns } = useTransactions(userId)
   const { data: fuelFills } = useFuelFills(userId)
   const { data: maintenanceLogs } = useMaintenanceLogs(userId)
@@ -30,13 +33,13 @@ export function CombinedReportPage() {
   const totalBalance = (accounts ?? []).reduce((s, a) => s + (a.amount ?? 0), 0)
   const totalCardOutstanding = (cards ?? []).reduce((s, c) => s + (c.balance ?? c.current_outstanding ?? 0), 0)
   const portfolioValue = (holdings ?? []).reduce((s, h) => s + (h.current_value ?? (h.quantity * (h.current_price ?? 0))), 0)
-  const lentOutstanding = (receivables ?? [])
-    .filter((r) => r.type === 'lent' && r.status !== 'paid')
-    .reduce((s, r) => s + (r.amount - (r.paid_amount ?? 0)), 0)
-  const borrowedOutstanding = (receivables ?? [])
-    .filter((r) => r.type === 'borrowed' && r.status !== 'paid')
-    .reduce((s, r) => s + (r.amount - (r.paid_amount ?? 0)), 0)
-  const netWorth = totalBalance - totalCardOutstanding + portfolioValue + lentOutstanding - borrowedOutstanding
+  // Net per type (advance credit rows contribute their negative balance).
+  const lentOutstanding = netOutstandingPaise(receivables ?? [], 'lent')
+  const borrowedOutstanding = netOutstandingPaise(receivables ?? [], 'borrowed')
+  const loansOutstanding = (loans ?? []).reduce((s, l) => s + (l.amount ?? 0), 0)
+  const fdsTotal = (fds ?? []).reduce((s, f) => s + (f.amount ?? 0), 0)
+  const netWorth =
+    totalBalance - totalCardOutstanding + portfolioValue + fdsTotal + lentOutstanding - borrowedOutstanding - loansOutstanding
 
   const monthKey = istMonthKey()
   const monthTxns = useMemo(() => (txns ?? []).filter((t) => t.date.slice(0, 7) === monthKey), [txns, monthKey])
@@ -70,13 +73,13 @@ export function CombinedReportPage() {
       if (value > 0) items.push({ name, value, color: ALLOC_COLORS[idx++ % ALLOC_COLORS.length] })
     }
     if (totalBalance > 0) items.push({ name: 'Bank Balance', value: totalBalance, color: ALLOC_COLORS[idx++ % ALLOC_COLORS.length] })
-    if (totalCardOutstanding > 0) items.push({ name: 'Card Debt', value: totalCardOutstanding, color: '#FF887D' })
+    if (totalCardOutstanding > 0) items.push({ name: 'Card Debt', value: totalCardOutstanding, color: '#FF4D66' })
     return items
   }, [holdings, totalBalance, totalCardOutstanding])
 
   const recentTxns = (txns ?? []).filter((t) => t.type !== 'credit_card_bill').slice(0, 5)
 
-  const isLoading = !txns || !accounts || !cards || !receivables || !holdings
+  const isLoading = !txns || !accounts || !cards || !receivables || !holdings || !fds
 
   return (
     <div className="fade-up space-y-5">
@@ -92,14 +95,20 @@ export function CombinedReportPage() {
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
             <Card className="p-5 lg:col-span-2">
               <p className="text-xs font-medium text-white/50">Net Worth</p>
-              <p className="mt-1 text-3xl font-bold tracking-tight tnum" style={{ color: netWorth >= 0 ? '#59D6C7' : '#FF887D' }}>
+              <p className="mt-1 text-3xl font-bold tracking-tight tnum" style={{ color: netWorth >= 0 ? '#3EE6B0' : '#FF4D66' }}>
                 {paiseToRupees(netWorth)}
               </p>
               <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-white/50">
                 <div><span className="text-white/70">Balance</span> {paiseToRupeesCompact(totalBalance)}</div>
                 <div><span className="text-white/70">Cards</span> −{paiseToRupeesCompact(totalCardOutstanding)}</div>
                 <div><span className="text-white/70">Portfolio</span> {paiseToRupeesCompact(portfolioValue)}</div>
+                {fdsTotal > 0 && (
+                  <div><span className="text-white/70">FDs</span> {paiseToRupeesCompact(fdsTotal)}</div>
+                )}
                 <div><span className="text-white/70">Lent/Borrowed</span> {paiseToRupeesCompact(lentOutstanding - borrowedOutstanding)}</div>
+                {loansOutstanding > 0 && (
+                  <div><span className="text-white/70">Loans</span> −{paiseToRupeesCompact(loansOutstanding)}</div>
+                )}
               </div>
             </Card>
             <Card className="p-5">
@@ -110,19 +119,19 @@ export function CombinedReportPage() {
             </Card>
             <Card className="p-5">
               <p className="text-xs font-medium text-white/50">Month Income</p>
-              <p className="mt-1 text-2xl font-bold text-[#59D6C7] tnum">
+              <p className="mt-1 text-2xl font-bold text-mint tnum">
                 {paiseToRupeesCompact(monthIncome)}
               </p>
             </Card>
             <Card className="p-5">
               <p className="text-xs font-medium text-white/50">Garage Spend</p>
-              <p className="mt-1 text-2xl font-bold text-[#E2A45C] tnum">
+              <p className="mt-1 text-2xl font-bold text-amber tnum">
                 {paiseToRupeesCompact(monthGarage)}
               </p>
             </Card>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader title="Allocation" subtitle="Portfolio, bank & cards" />
               <CardBody>
@@ -174,7 +183,7 @@ export function CombinedReportPage() {
                         <p className="truncate text-sm text-white/80">{t.category}</p>
                         <p className="text-xs text-white/35">{formatDate(t.date)}</p>
                       </div>
-                      <span className={`text-sm font-medium tnum ${t.type === 'income' ? 'text-[#59D6C7]' : 'text-white'}`}>
+                      <span className={`text-sm font-medium tnum ${t.type === 'income' ? 'text-mint' : 'text-white'}`}>
                         {t.type === 'income' ? '+' : '−'}{paiseToRupees(t.amount)}
                       </span>
                     </div>

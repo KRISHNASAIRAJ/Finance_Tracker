@@ -1,7 +1,8 @@
-﻿/**
+/**
  * CardChatScreen — AI chat over card terms & conditions via the Groq-backed
  * ai-tnc-query edge function, with chat export support.
  */
+import { STATUS_BAR_TOP_INSET } from '../../../shared/theme/statusBarInset';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   StyleSheet,
@@ -11,10 +12,6 @@ import {
   ScrollView,
   TextInput,
   TouchableOpacity,
-  KeyboardAvoidingView,
-  Platform,
-  StatusBar,
-  ActivityIndicator,
 } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -25,6 +22,8 @@ import { askCardTnC } from '../../../services/aiServices';
 import { saveAIChatToFile } from '../../../services/chatExportService';
 import { useFinanceStore } from '../store';
 import { FinanceStackParamList } from '../../../navigation/RootNavigator';
+import EKGLoader from '../../../shared/components/EKGLoader';
+import { KeyboardRisingComposer } from '../../../shared/components/KeyboardRisingComposer';
 
 type CardChatRouteProp = RouteProp<FinanceStackParamList, 'CardChat'>;
 
@@ -204,7 +203,7 @@ ${recent || '- none'}`;
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.appBar}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} activeOpacity={0.7}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Go back" style={styles.backBtn} onPress={() => navigation.goBack()} activeOpacity={0.7}>
           <Ionicons name="arrow-back" size={22} color={colors.primary} />
         </TouchableOpacity>
         <View style={{ flex: 1, alignItems: 'center' }}>
@@ -217,7 +216,7 @@ ${recent || '- none'}`;
         </View>
         <View style={{ width: 32 }}>
           {messages.length > 0 && (
-            <TouchableOpacity
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Save chat"
               style={styles.backBtn}
               onPress={() => saveAIChatToFile(
                 messages.map((m) => ({ role: m.sender, text: m.text, date: m.date })),
@@ -286,16 +285,12 @@ ${recent || '- none'}`;
         })}
         {loading && (
           <View style={[styles.messageBubble, styles.assistantBubble]}>
-            <ActivityIndicator size="small" color={colors.primary} />
+            <EKGLoader size={120} />
           </View>
         )}
       </ScrollView>
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
-      >
-        <View style={styles.inputContainer}>
+      <KeyboardRisingComposer style={styles.inputContainer}>
           <TextInput
             style={styles.inputField}
             placeholder={
@@ -308,19 +303,18 @@ ${recent || '- none'}`;
             onChangeText={setInputText}
             multiline
           />
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Send"
             style={[styles.sendButton, loading && styles.sendDisabled]}
             onPress={() => handleSend()}
             disabled={loading}
           >
             {loading ? (
-              <ActivityIndicator size="small" color={colors.textPrimary} />
+              <EKGLoader size={40} />
             ) : (
               <Ionicons name="send" size={18} color={colors.textPrimary} />
             )}
           </TouchableOpacity>
-        </View>
-      </KeyboardAvoidingView>
+        </KeyboardRisingComposer>
     </SafeAreaView>
   );
 }
@@ -329,7 +323,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    paddingTop: STATUS_BAR_TOP_INSET,
   },
   appBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',

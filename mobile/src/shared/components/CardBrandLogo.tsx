@@ -33,7 +33,10 @@ export default function CardBrandLogo({ network, size = 40 }: CardBrandLogoProps
   if (n === 'rupay') {
     return (
       <View style={[styles.rupay, { height: size * 0.6, borderRadius: size * 0.12 }]}>
-        <Text style={[styles.rupayText, { fontSize: size * 0.36 }]}>RuPay</Text>
+        <Text style={[styles.rupayText, { fontSize: size * 0.36 }]}>
+          <Text style={{ color: '#00A651' }}>Ru</Text>
+          <Text style={{ color: '#F26522' }}>pay</Text>
+        </Text>
       </View>
     );
   }

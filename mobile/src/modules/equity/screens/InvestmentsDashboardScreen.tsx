@@ -1,44 +1,107 @@
 /**
- * InvestmentsDashboardScreen — wealth tab root. Holdings overview, allocation donut,
- * Kite sync status, rapid-add, and AI recommendations entry.
+ * InvestmentsDashboardScreen — the Wealth tab.
+ *
+ * Restyled to the Meridian v2 reference: a net-worth headline with a
+ * portfolio trend, an allocation bar, holdings rows with sparklines, a goal
+ * ring and a loan summary. Price refresh, the action plan, goals, loans,
+ * fixed deposits and the AI recommendations button all still work.
  */
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import {
   StyleSheet,
   Text,
   View,
-  SafeAreaView,
   ScrollView,
-  TouchableOpacity,
-  Platform,
-  StatusBar,
   TextInput,
+  TouchableOpacity,
 } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
-import Svg, { Circle, G as SvgG, Defs, LinearGradient, Stop } from 'react-native-svg';
 
-import { colors } from '../../../shared/theme/colors';
-import { spacing, rounded } from '../../../shared/theme/spacing';
-import { useInvestmentsStore } from '../store';
-import { InvestmentsStackParamList } from '../../../navigation/RootNavigator';
+import { mc, mr } from '../../../shared/theme/meridian';
+import {
+  Card,
+  CountUp,
+  Label,
+  LineChart,
+  PressScale,
+  ProgressBar,
+  RangeChips,
+  Ring,
+  Rise,
+  Screen,
+  SegmentedControl,
+  Sparkline,
+  StackedShareBar,
+  type ShareSegment,
+} from '../../../shared/components/meridian';
+import DrawerTrigger from '../../../shared/components/DrawerTrigger';
+import {
+  useInvestmentsStore,
+  allocationBuckets,
+  allocationCategoryOf,
+  holdingDisplayName,
+  holdingValueOf,
+  todayPnLSplit,
+} from '../store';
 import { useEquitySync, syncActionPlan } from '../hooks/useEquitySync';
-import { processSyncQueue } from '../../../services/syncQueue';
+import { fetchHoldingHistory } from '../marketHistory';
+import { BACKFILL_DAILY } from '../data/portfolioHistoryBackfill';
+import { useIpoFeed } from '../../ipos/hooks/useIpoFeed';
+import { ipoStatusOf, todayIst } from '../../../services/ipoFeed';
 import { useAuth } from '../../../services/AuthProvider';
+import { processSyncQueue } from '../../../services/syncQueue';
 import { supabase } from '../../../services/supabaseClient';
-import DraggableFab from '../../../shared/components/DraggableFab';
+import { summarizeRealized } from '../realizedPnl';
+import HoldingLogo from '../../../shared/components/HoldingLogo';
+import { IS_LIGHT } from '../../../shared/theme/themeMode';
 
-type NavigationProp = NativeStackNavigationProp<InvestmentsStackParamList, 'InvestmentsDashboard'>;
+type NavigationProp = NativeStackNavigationProp<any>;
+
+const ALLOCATION_COLORS: Record<string, string> = {
+  'Mutual Funds': mc.violet,
+  Equity: mc.red,
+  ETF: mc.sky,
+  Gold: mc.amber,
+  Realty: mc.mint,
+  Other: mc.textFaint,
+};
 
 export default function InvestmentsDashboardScreen() {
   const navigation = useNavigation<NavigationProp>();
-  const { holdings, goals, getPortfolioValue, getTodayPnL, snapshots, portfolioActionPlan, setPortfolioActionPlan } = useInvestmentsStore();
+  const {
+    holdings,
+    goals,
+    loans,
+    fds,
+    snapshots,
+    realizedTrades,
+    getPortfolioValue,
+    getTodayPnL,
+    getTotalLoans,
+    getTotalFDs,
+    getNetWorth,
+    portfolioActionPlan,
+    setPortfolioActionPlan,
+  } = useInvestmentsStore();
   const portfolioValue = getPortfolioValue();
   const todayPnL = getTodayPnL();
+  const totalLoans = getTotalLoans();
+  const totalFDs = getTotalFDs();
+  const netWorth = getNetWorth();
   const [refreshingPrices, setRefreshingPrices] = useState(false);
   const [activeTab, setActiveTab] = useState<'equity' | 'mf'>('equity');
+  const [range, setRange] = useState('1M');
+  // Chart scrubbing (tap/drag a chart to see the value at that point)
+  const [trendSel, setTrendSel] = useState<number | null>(null);
   const { pullFromCloud } = useEquitySync();
+  const { feed: ipoFeed } = useIpoFeed();
+  const ipoToday = todayIst();
+  const openIpos = ipoFeed.filter((ipo) => ipoStatusOf(ipo, ipoToday) === 'open');
+  const upcomingIpos = ipoFeed.filter((ipo) => ipoStatusOf(ipo, ipoToday) === 'upcoming');
+  const ipoSpotlight = openIpos.length > 0 ? openIpos : upcomingIpos;
+  const ipoLabel = openIpos.length > 0 ? 'OPEN' : 'UPCOMING';
   const { user } = useAuth();
   const [editPlan, setEditPlan] = useState(false);
   const [draftPlan, setDraftPlan] = useState('');
@@ -50,13 +113,43 @@ export default function InvestmentsDashboardScreen() {
     }, [pullFromCloud])
   );
 
-  const equityHoldings = holdings.filter(
-    (h) => h.type === 'equity' && h.allocation !== 'Gold' && h.allocation !== 'Realty',
-  );
-  const mfHoldings = holdings.filter((h) => h.type === 'mf');
+  const equityHoldings = holdings.filter((h) => allocationCategoryOf(h) === 'Equity');
+  const mfHoldings = holdings.filter((h) => allocationCategoryOf(h) === 'Mutual Funds');
   const activeHoldings = activeTab === 'equity' ? equityHoldings : mfHoldings;
   const previewHoldings = activeHoldings.slice(0, 3);
   const hasMore = activeHoldings.length > 3;
+
+  // Real per-holding history for the row sparklines (cached a day on device).
+  // Keyed by the holding identity so a price refresh does not refetch.
+  const previewKey = previewHoldings.map((h) => `${h.id}:${h.schemeCode ?? ''}:${h.symbol}`).join('|');
+  const [sparkData, setSparkData] = useState<Record<string, number[]>>({});
+  useEffect(() => {
+    let alive = true;
+    const rows = previewKey
+      ? previewKey.split('|').map((k) => previewHoldings.find((h) => h.id === k.split(':')[0]))
+      : [];
+    const load = async () => {
+      const next: Record<string, number[]> = {};
+      await Promise.all(
+        rows.map(async (h) => {
+          if (!h) return;
+          const points = await fetchHoldingHistory(h).catch(() => []);
+          // A 48 px sparkline needs the shape, not thousands of NAV points.
+          if (points.length < 2) return;
+          const step = Math.max(1, Math.ceil(points.length / 24));
+          next[h.id] = points
+            .filter((_, i) => i % step === 0 || i === points.length - 1)
+            .map((p) => p.value / 100);
+        }),
+      );
+      if (alive) setSparkData(next);
+    };
+    load();
+    return () => {
+      alive = false;
+    };
+    // previewKey is the stable identity of the three rows.
+  }, [previewKey]);
 
   const formatCurrency = (paise: number) => {
     return `₹${(paise / 100).toLocaleString('en-IN', {
@@ -77,12 +170,103 @@ export default function InvestmentsDashboardScreen() {
   const pnlPct = totalCost > 0 ? ((totalPnL / totalCost) * 100).toFixed(1) : '0.0';
   const isPositive = totalPnL >= 0;
 
+  // ---- Overall portfolio VALUE trend ----
+  // Real daily snapshots (portfolio-snapshot cron) merged with the bundled
+  // backfill rebuilt from actual purchase lots and market history, so "All
+  // time" really reaches back to the first trade in 2023. A live snapshot
+  // always wins over a backfilled day with the same date.
+  // Keeps dates alongside values so chart scrubbing can label each point.
+  const mergedHistory = useMemo(() => {
+    const live = snapshots.map((s) => ({
+      date: String(s.date).slice(0, 10),
+      value: s.totalValue,
+    }));
+    const firstLive = live.reduce((min, s) => (s.date < min ? s.date : min), '9999-12-31');
+    const backfill = BACKFILL_DAILY.filter(([d]) => d < firstLive).map(([d, v]) => ({
+      date: d,
+      value: v,
+    }));
+    return [...backfill, ...live].sort((a, b) => a.date.localeCompare(b.date));
+  }, [snapshots]);
+
+  const trendPoints = useMemo(() => {
+    if (mergedHistory.length === 0) return [] as Array<{ date: string; value: number }>;
+    // Ranges on the net-worth card: 1W / 1M / 6M / 1Y / ALL.
+    const days =
+      range === '1W' ? 7 : range === '1M' ? 30 : range === '6M' ? 182 : range === 'ALL' ? Infinity : 365;
+    const cutoff = days === Infinity ? 0 : Date.now() - days * 86400000;
+    const filtered = mergedHistory.filter((s) => new Date(s.date).getTime() >= cutoff);
+    // A range with fewer than 2 points still shows the full history so the
+    // chart is never blank; the chips stay visible so the range can change.
+    const picked = filtered.length > 1 ? filtered : mergedHistory;
+    return picked.map((s) => ({ date: s.date, value: s.value / 100 }));
+  }, [mergedHistory, range]);
+  const trendSeries = useMemo(() => trendPoints.map((p) => p.value), [trendPoints]);
+
+  // ---- Realized P&L (closed trades) — a NUMBER only, never a chart line ----
+  // The value trend lives in the Net Wealth card above; P&L range windows
+  // also trapped users (empty window hid the chart and its own chips).
+  const realizedSummary = useMemo(() => summarizeRealized(realizedTrades), [realizedTrades]);
+  // Mutual funds are not part of the closed-trade import, so their live
+  // unrealized P&L is shown next to the realized number instead.
+  const mfValue = mfHoldings.reduce((sum, h) => sum + holdingValueOf(h), 0);
+  const mfCost = mfHoldings.reduce((sum, h) => sum + h.quantity * h.avgPrice, 0);
+  const mfPnl = mfValue - mfCost;
+  const formatSigned = (paise: number) => {
+    const sign = paise < 0 ? '−' : '+';
+    return `${sign}₹${(Math.abs(paise) / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+  };
+  const formatDay = (isoDate: string) => {
+    const [y, m, d] = isoDate.split('-').map(Number);
+    const dt = new Date(y, (m || 1) - 1, d || 1);
+    return dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  };
+
+  // ---- Allocation ----
+  const allocation = useMemo(() => {
+    const buckets = allocationBuckets(holdings);
+    const total = buckets.reduce((s, b) => s + b.value, 0);
+    if (!Number.isFinite(total) || total === 0) return { total: 0, segments: [] as ShareSegment[], rows: [] as any[] };
+    const rows = buckets.map((b) => ({
+      category: b.category,
+      value: b.value,
+      pct: (b.value / total) * 100,
+    }));
+    const segments: ShareSegment[] = rows.map((r) => ({
+      key: r.category,
+      value: r.value,
+      color: ALLOCATION_COLORS[r.category] ?? mc.textFaint,
+      minWidth: 2,
+    }));
+    return { total, segments, rows };
+  }, [holdings]);
+
   const handleRefreshPrices = async () => {
     setRefreshingPrices(true);
     try {
       await supabase.functions.invoke('refresh-portfolio-prices', { body: {} });
       if (user?.id) {
         await pullFromCloud();
+      }
+
+      // Day-change push — fire immediately after the cloud day-change update
+      // so the user gets the move without waiting for the 8:30 PM snapshot.
+      const store = useInvestmentsStore.getState();
+      const dayPnL = store.getTodayPnL();
+      const totalValue = store.getPortfolioValue();
+      if (dayPnL !== 0) {
+        const { scheduleImmediate } = await import('../../../services/notificationService');
+        const lakhs = (totalValue / 10000000).toFixed(2);
+        const changeStr = `₹${Math.abs(dayPnL / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+        const pct = store.holdings.length > 0
+          ? ((dayPnL / Math.max(1, totalValue - dayPnL)) * 100).toFixed(1)
+          : '0.0';
+        scheduleImmediate(
+          '📈 Portfolio Day Change',
+          `${dayPnL >= 0 ? 'Up' : 'Down'} ${changeStr} (${dayPnL >= 0 ? '+' : ''}${pct}%) · ₹${lakhs}L total`,
+          'portfolio',
+          { type: 'PORTFOLIO_REPORT', dedupKey: `daychange_${new Date().toISOString().slice(0, 13)}` },
+        );
       }
     } catch (e) {
       console.warn('[Investments] refresh prices failed:', e);
@@ -108,229 +292,338 @@ export default function InvestmentsDashboardScreen() {
     setDraftPlan('');
   };
 
+  const firstGoal = goals[0];
+  const goalProgress = firstGoal && firstGoal.target > 0
+    ? Math.min(1, firstGoal.current / firstGoal.target)
+    : 0;
+  const firstLoan = loans[0];
+
+  // ---- Action plan as steps ----
+  // The plan is stored as plain text (bullets or paragraphs); every non-empty
+  // line is a step, `[x]` marks it done. Tapping a step rewrites the text, so
+  // the stored plan stays human-editable.
+  const planSteps = useMemo(() => {
+    if (!portfolioActionPlan) return [] as Array<{ raw: string; text: string; done: boolean }>;
+    return portfolioActionPlan
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((raw) => ({
+        raw,
+        done: /\[x\]/i.test(raw),
+        text: raw.replace(/^[-•]\s*/, '').replace(/^\[[ x]\]\s*/i, '').trim(),
+      }));
+  }, [portfolioActionPlan]);
+  const planDone = planSteps.filter((s) => s.done).length;
+
+  const togglePlanStep = (raw: string, done: boolean) => {
+    const next = (portfolioActionPlan || '')
+      .split('\n')
+      .map((line) => {
+        if (line.trim() !== raw) return line;
+        if (done) return line.replace(/\[x\]/i, '[ ]');
+        if (/\[ \]/.test(line)) return line.replace(/\[ \]/, '[x]');
+        return `- [x] ${line.replace(/^[-•]\s*/, '')}`;
+      })
+      .join('\n');
+    setPortfolioActionPlan(next);
+    if (user?.id) syncActionPlan(user.id, next).catch(() => {});
+  };
+
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Portfolio Value Hero — Glass Noir panel, tappable → history */}
-        <TouchableOpacity
-          style={styles.heroCard}
-          onPress={() => navigation.navigate('PortfolioHistory')}
-          activeOpacity={0.9}
-        >
-          <View style={styles.heroGlow} />
-          <View style={styles.heroTopRow}>
-            <Text style={styles.heroLabel}>TOTAL PORTFOLIO VALUE</Text>
-            <TouchableOpacity
+    <Screen
+      bottomInset={120}
+    >
+
+      {/* Header */}
+      <Rise index={0}>
+        <View style={styles.header}>
+          <DrawerTrigger />
+          <Text style={styles.headerTitle}>Wealth</Text>
+          <PressScale
+            onPress={() => navigation.navigate('AIRecommendations')}
+            scale={0.9}
+            style={styles.aiButton}
+            accessibilityLabel="AI recommendations"
+          >
+            <Ionicons name="sparkles" size={17} color={mc.redSoft} />
+          </PressScale>
+          <PressScale
+            onPress={() => navigation.navigate('PortfolioHistory')}
+            scale={0.9}
+            style={styles.aiButton}
+            accessibilityLabel="Portfolio history"
+          >
+            <Ionicons name="time-outline" size={17} color={mc.textDim} />
+          </PressScale>
+        </View>
+      </Rise>
+
+      {/* Net worth */}
+      <Rise index={1}>
+        <Card style={IS_LIGHT ? styles.heroCardBlack : undefined}>
+          <View style={styles.nwTopRow}>
+            <Label>NET WEALTH</Label>
+            <PressScale
+              onPress={handleRefreshPrices}
+              scale={0.9}
               style={styles.refreshBtn}
-              onPress={(e) => { e.stopPropagation(); handleRefreshPrices(); }}
-              disabled={refreshingPrices}
-              activeOpacity={0.7}
+              accessibilityLabel="Refresh prices"
             >
               <Ionicons
                 name={refreshingPrices ? 'sync' : 'refresh'}
-                size={16}
-                color={colors.onSurface}
+                size={15}
+                color={mc.textDim}
               />
-            </TouchableOpacity>
+            </PressScale>
           </View>
-          <View style={styles.heroValueRow}>
-            <Text style={styles.heroValue}>{formatCurrency(portfolioValue)}</Text>
-            <View style={styles.trendBadge}>
-              <Ionicons name={isPositive ? 'trending-up' : 'trending-down'} size={12} color={isPositive ? colors.success : colors.error} />
-              <Text style={[styles.trendText, { color: isPositive ? colors.success : colors.error }]}>
-                {isPositive ? '+' : ''}{pnlPct}%
-              </Text>
-            </View>
-          </View>
-          <View style={styles.heroMetaRow}>
-            <View style={styles.heroMetaItem}>
-              <Text style={styles.heroMetaValue}>{holdings.length}</Text>
-              <Text style={styles.heroMetaLabel}>Holdings</Text>
-            </View>
-            <View style={styles.heroMetaDivider} />
-            <View style={styles.heroMetaItem}>
-              <Text style={styles.heroMetaValue}>{formatCurrency(totalCost)}</Text>
-              <Text style={styles.heroMetaLabel}>Invested</Text>
-            </View>
-            <View style={styles.heroMetaDivider} />
-            <View style={styles.heroMetaItem}>
-              <Text style={[styles.heroMetaValue, { color: isPositive ? colors.success : colors.error }]}>
-                {isPositive ? '+' : ''}{formatCurrency(totalPnL)}
-              </Text>
-              <Text style={styles.heroMetaLabel}>Returns</Text>
-            </View>
-          </View>
-
-          {/* Snapshot info inside the hero — computed live from holdings */}
-          {holdings.some((h) => h.prevClose) && (() => {
-            const yesterdayClose = portfolioValue - todayPnL;
-            const dayChgPct = yesterdayClose > 0 ? (todayPnL / yesterdayClose) * 100 : 0;
-            return (
-              <View style={styles.heroSnapshotRow}>
-                <View style={styles.heroSnapshotItem}>
-                  <Text style={styles.heroSnapshotLabel}>YESTERDAY'S CLOSE</Text>
-                  <Text style={styles.heroSnapshotValue}>
-                    {formatCurrency(yesterdayClose)}
-                  </Text>
-                </View>
-                <View style={styles.heroSnapshotDivider} />
-                <View style={styles.heroSnapshotItem}>
-                  <Text style={styles.heroSnapshotLabel}>DAY CHANGE</Text>
-                  <Text style={[styles.heroSnapshotValue, { color: todayPnL >= 0 ? colors.success : colors.error }]}>
-                    {todayPnL >= 0 ? '+' : ''}{formatCurrency(todayPnL)} ({dayChgPct.toFixed(1)}%)
-                  </Text>
-                </View>
-              </View>
-            );
-          })()}
-        </TouchableOpacity>
-
-        {/* Allocation Donut — segmented gradient design */}
-        {holdings.length > 0 && (() => {
-          const allocMap: Record<string, number> = {};
-          holdings.forEach((h) => {
-            const cat = h.allocation ?? ((h.type === 'mf') ? 'Mutual Funds' : (h.type === 'etf') ? 'ETF' : 'Equity');
-            allocMap[cat] = (allocMap[cat] || 0) + h.quantity * h.currentPrice;
-          });
-
-          const entries = Object.entries(allocMap).sort((a, b) => b[1] - a[1]);
-          const totalV = entries.reduce((s, e) => s + e[1], 0);
-          if (totalV === 0) return null;
-
-          const R = 40;
-          const strokeW = 8;
-          const cx = 50;
-          const cy = 50;
-          const circumference = 2 * Math.PI * R;
-          const gap = 2.5;
-          const gradients = ['url(#allocGradPink)', 'url(#allocGradTeal)', 'url(#allocGradOrange)'];
-          let cumulativeDeg = 0;
-
-          return (
-            <TouchableOpacity
-              style={styles.donutCard}
-              onPress={() => navigation.navigate('AllocationDetail')}
-              activeOpacity={0.8}
+          <View style={styles.nwValueRow}>
+            <CountUp
+              value={netWorth / 100}
+              format={(n) => `₹${Math.round(n).toLocaleString('en-IN')}`}
+              style={styles.nwValue}
+            />
+            <View
+              style={[
+                styles.trendBadge,
+                { backgroundColor: isPositive ? mc.mintDim : mc.redDim },
+              ]}
             >
-              <View style={styles.donutHeaderRow}>
-                <Text style={styles.donutTitle}>ASSET ALLOCATION</Text>
-              </View>
-              <View style={styles.donutCenterWrap}>
-                <View style={styles.donutSvgWrap}>
-                  <Svg width={140} height={140} viewBox="0 0 100 100">
-                  <Defs>
-                    <LinearGradient id="allocGradPink" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <Stop offset="0%" stopColor="#ffb2b9" />
-                      <Stop offset="100%" stopColor="#d0bcff" />
-                    </LinearGradient>
-                    <LinearGradient id="allocGradTeal" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <Stop offset="0%" stopColor="#5ee6ff" />
-                      <Stop offset="100%" stopColor="#00cbe6" />
-                    </LinearGradient>
-                    <LinearGradient id="allocGradOrange" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <Stop offset="0%" stopColor="#ea6479" />
-                      <Stop offset="100%" stopColor="#ffdadc" />
-                    </LinearGradient>
-                  </Defs>
-
-                  {/* Background track */}
-                  <Circle
-                    cx={cx}
-                    cy={cy}
-                    r={R}
-                    stroke="rgba(255,255,255,0.05)"
-                    strokeWidth={strokeW}
-                    fill="none"
-                  />
-
-                  {entries.map(([cat, val]) => {
-                    const pct = val / totalV;
-                    const segLen = Math.max(pct * circumference - gap, 0.8);
-                    const deg = cumulativeDeg;
-                    cumulativeDeg += pct * 360;
-                    const idx = entries.findIndex((e) => e[0] === cat);
-                    return (
-                      <SvgG key={cat} rotation={deg} origin={`${cx}, ${cy}`}>
-                        <Circle
-                          cx={cx}
-                          cy={cy}
-                          r={R}
-                          stroke={gradients[idx % gradients.length]}
-                          strokeWidth={strokeW}
-                          strokeDasharray={`${segLen} ${circumference - segLen}`}
-                          strokeDashoffset={circumference * 0.25}
-                          fill="none"
-                          strokeLinecap="round"
-                        />
-                      </SvgG>
-                    );
-                  })}
-                </Svg>
-                <View style={styles.donutCenterAbs}>
-                  <Text
-                    style={styles.donutCenterVal}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.6}
-                  >
-                    {formatCurrency(totalV)}
-                  </Text>
-                  <Text style={styles.donutCenterLabel}>TOTAL</Text>
-                </View>
-              </View>
-              <View style={styles.donutLegend}>
-                {entries.slice(0, 4).map(([cat, val], i) => {
-                  const pct = ((val / totalV) * 100).toFixed(1);
-                  return (
-                    <View key={cat} style={styles.legendRow}>
-                      <View style={[styles.legendDot, { backgroundColor: gradients[i % gradients.length] === 'url(#allocGradPink)' ? '#ffb2b9' : gradients[i % gradients.length] === 'url(#allocGradTeal)' ? '#5ee6ff' : '#ea6479' }]} />
-                      <Text style={styles.legendLabel} numberOfLines={1}>{cat}</Text>
-                      <Text style={styles.legendPct}>{pct}%</Text>
-                    </View>
-                  );
-                })}
-              </View>
+              <Ionicons
+                name={isPositive ? 'trending-up' : 'trending-down'}
+                size={11}
+                color={isPositive ? mc.mint : mc.redSoft}
+              />
+              <Text style={[styles.trendText, { color: isPositive ? mc.mint : mc.redSoft }]}>
+                {isPositive ? '+' : ''}
+                {pnlPct}%
+              </Text>
             </View>
-            </TouchableOpacity>
-          );
-        })()}
-
-        {/* Holdings List Section */}
-        <View style={styles.sectionCard}>
-          {/* Segmented Tab Control */}
-          <View style={styles.segmentedRow}>
-            <TouchableOpacity
-              style={[styles.segmentedBtn, activeTab === 'equity' && styles.segmentedBtnActive]}
-              onPress={() => setActiveTab('equity')}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.segmentedText, activeTab === 'equity' && styles.segmentedTextActive]}>
-                Equity
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.segmentedBtn, activeTab === 'mf' && styles.segmentedBtnActive]}
-              onPress={() => setActiveTab('mf')}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.segmentedText, activeTab === 'mf' && styles.segmentedTextActive]}>
-                Mutual Funds
-              </Text>
-            </TouchableOpacity>
           </View>
 
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>
-              {activeTab === 'equity' ? 'EQUITY HOLDINGS' : 'MUTUAL FUNDS'}
+          {snapshots.length === 0 && BACKFILL_DAILY.length === 0 ? (
+            <Text style={styles.scrubHint}>
+              Portfolio value history builds up from daily snapshots
             </Text>
-            <TouchableOpacity onPress={() => navigation.navigate('AddEditHolding', {})}>
-              <Ionicons name="add-circle" size={24} color={colors.primary} />
-            </TouchableOpacity>
+          ) : (
+            <>
+              <Label small>OVERALL PORTFOLIO VALUE</Label>
+              {trendSeries.length > 1 ? (
+                <>
+                  <LineChart
+                    data={trendSeries}
+                    width={280}
+                    height={84}
+                    color={
+                      IS_LIGHT
+                        ? mc.signal
+                        : trendSeries[trendSeries.length - 1] >= trendSeries[0]
+                          ? mc.mint
+                          : mc.redSoft
+                    }
+                    area
+                    selectedIndex={trendSel}
+                    onSelectPoint={setTrendSel}
+                    style={styles.nwChart}
+                  />
+                  {trendSel !== null && trendPoints[trendSel] ? (
+                    <Text style={styles.scrubLabel}>
+                      {formatDay(trendPoints[trendSel].date)} · ₹
+                      {Math.round(trendPoints[trendSel].value).toLocaleString('en-IN')} portfolio
+                      value
+                    </Text>
+                  ) : null}
+                </>
+              ) : (
+                <Text style={styles.scrubHint}>
+                  No portfolio snapshots in this range yet — pick a wider range below
+                </Text>
+              )}
+              {/* Chips stay visible even when the range is empty, so there is
+                  always a way back — an empty window can never trap the user. */}
+              <RangeChips
+                options={['1W', '1M', '6M', '1Y', 'ALL']}
+                value={range}
+                onChange={(v) => {
+                  setRange(v);
+                  setTrendSel(null);
+                }}
+              />
+            </>
+          )}
+
+          <View style={styles.statRow}>
+            <View style={styles.statItem}>
+              <Text style={styles.statValue}>{formatCurrency(totalCost)}</Text>
+              <Label small>INVESTED</Label>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statItem}>
+              <Text style={[styles.statValue, { color: isPositive ? mc.mint : mc.redSoft }]}>
+                {isPositive ? '+' : ''}
+                {formatCurrency(totalPnL)}
+                <Text style={styles.statPct}> ({isPositive ? '+' : ''}{pnlPct}%)</Text>
+              </Text>
+              <Label small>RETURNS</Label>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statItem}>
+              <Text style={[styles.statValue, { color: mc.redSoft }]}>
+                {totalLoans > 0 ? '−' : ''}
+                {formatCurrency(totalLoans)}
+              </Text>
+              <Label small>LOANS</Label>
+            </View>
           </View>
+        </Card>
+      </Rise>
+
+      {/* IPOs — auto-fed mainboard calendar; tap for the full tracker */}
+      <Rise index={2}>
+        <PressScale onPress={() => navigation.navigate('IpoTracker')} scale={0.99}>
+          <Card style={styles.ipoCard}>
+            <View style={styles.ipoTopRow}>
+              <View style={styles.ipoIcon}>
+                <Ionicons name="trending-up" size={15} color={mc.red} />
+              </View>
+              <View style={styles.ipoCountBlock}>
+                <Text style={styles.ipoCount}>{ipoSpotlight.length}</Text>
+                <Text style={styles.ipoCountLabel}>
+                  {ipoLabel} IPO{ipoSpotlight.length === 1 ? '' : 'S'}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={mc.textGhost} />
+            </View>
+            <Text style={styles.ipoNames} numberOfLines={2}>
+              {ipoSpotlight.length === 0
+                ? 'No mainboard IPOs in the window'
+                : ipoSpotlight
+                    .slice(0, 2)
+                    .map((ipo) => ipo.name.replace(/ Limited$/, ''))
+                    .join(' · ') + (ipoSpotlight.length > 2 ? ` +${ipoSpotlight.length - 2}` : '')}
+            </Text>
+          </Card>
+        </PressScale>
+      </Rise>
+
+      {/* Realized P&L — closed trades only (holdings above stay Kite-synced) */}
+      {realizedTrades.length > 0 || mfHoldings.length > 0 ? (
+        <Rise index={2}>
+          <Card>
+            <View style={styles.nwTopRow}>
+              <Label>REALIZED P&L</Label>
+            </View>
+            <Text
+              style={[
+                styles.realizedValue,
+                { color: realizedSummary.totalProfitPaise < 0 ? mc.redSoft : mc.mint },
+              ]}
+            >
+              {formatSigned(realizedSummary.totalProfitPaise)}
+            </Text>
+
+            <View style={styles.statRow}>
+              <View style={styles.statItem}>
+                <Text style={styles.statValue}>{realizedSummary.winRatePct.toFixed(0)}%</Text>
+                <Label small>WIN RATE</Label>
+              </View>
+              <View style={styles.statDivider} />
+              <View style={styles.statItem}>
+                <Text style={[styles.statValue, { color: mc.mint }]}>
+                  {realizedSummary.best ? formatSigned(realizedSummary.best.profitPaise) : '—'}
+                </Text>
+                <Label small>BEST TRADE</Label>
+              </View>
+              <View style={styles.statDivider} />
+              <View style={styles.statItem}>
+                <Text style={[styles.statValue, { color: mc.redSoft }]}>
+                  {realizedSummary.worst ? formatSigned(realizedSummary.worst.profitPaise) : '—'}
+                </Text>
+                <Label small>WORST TRADE</Label>
+              </View>
+            </View>
+
+            {mfHoldings.length > 0 ? (
+              <View style={styles.mfRow}>
+                <View style={styles.mfLeft}>
+                  <Label small>MUTUAL FUNDS · {formatCurrency(mfValue)}</Label>
+                  <Text style={styles.mfSub}>invested {formatCurrency(mfCost)}</Text>
+                </View>
+                <Text style={[styles.mfPnl, { color: mfPnl >= 0 ? mc.mint : mc.redSoft }]}>
+                  {mfPnl >= 0 ? '+' : ''}
+                  {formatCurrency(mfPnl)}
+                </Text>
+              </View>
+            ) : null}
+          </Card>
+        </Rise>
+      ) : null}
+
+      {/* Allocation */}
+      {allocation.total > 0 ? (
+        <Rise index={2}>
+          <PressScale onPress={() => navigation.navigate('AllocationDetail')} scale={0.99}>
+            <Card>
+              <View style={styles.rowBetween}>
+                <Label>ALLOCATION</Label>
+                <Text style={styles.rowValue}>{formatCurrency(allocation.total)}</Text>
+              </View>
+              <StackedShareBar
+                segments={allocation.segments}
+                height={14}
+                style={styles.allocBar}
+              />
+              <View style={styles.allocLegend}>
+                {allocation.rows.map((r) => (
+                  <View key={r.category} style={styles.allocItem}>
+                    <View
+                      style={[
+                        styles.allocDot,
+                        { backgroundColor: ALLOCATION_COLORS[r.category] ?? mc.textFaint },
+                      ]}
+                    />
+                    <Text style={styles.allocLabel} numberOfLines={1}>
+                      {r.category} {r.pct.toFixed(1)}%
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </Card>
+          </PressScale>
+        </Rise>
+      ) : null}
+
+      {/* Holdings */}
+      <Rise index={3}>
+        <Card>
+          <View style={styles.rowBetween}>
+            <Label>HOLDINGS · {holdings.length}</Label>
+            <PressScale
+              onPress={() => navigation.navigate('AddEditHolding', {})}
+              scale={0.9}
+              accessibilityLabel="Add holding"
+            >
+              <Ionicons name="add" size={18} color={mc.redSoft} />
+            </PressScale>
+          </View>
+
+          <SegmentedControl
+            options={[
+              { key: 'equity', label: 'Equity' },
+              { key: 'mf', label: 'Mutual Funds' },
+            ]}
+            value={activeTab}
+            onChange={(k) => setActiveTab(k as 'equity' | 'mf')}
+            style={styles.holdingsSegment}
+          />
 
           {activeHoldings.length === 0 ? (
             <View style={styles.emptyState}>
-              <Ionicons name={activeTab === 'equity' ? 'trending-up-outline' : 'wallet-outline'} size={32} color={colors.outline} />
+              <Ionicons
+                name={activeTab === 'equity' ? 'trending-up-outline' : 'wallet-outline'}
+                size={28}
+                color={mc.textGhost}
+              />
               <Text style={styles.emptyText}>
                 No {activeTab === 'equity' ? 'equity' : 'mutual fund'} holdings yet
               </Text>
@@ -342,124 +635,179 @@ export default function InvestmentsDashboardScreen() {
             </View>
           ) : (
             <>
-            <View style={styles.holdingsList}>
-              {previewHoldings.map((h) => {
+              {previewHoldings.map((h, idx) => {
                 const totalValue = h.quantity * h.currentPrice;
-                const totalCost = h.quantity * h.avgPrice;
-                const profitLoss = totalValue - totalCost;
-                const plPercent = ((profitLoss / totalCost) * 100).toFixed(1);
+                const totalCostH = h.quantity * h.avgPrice;
+                const profitLoss = totalValue - totalCostH;
+                const plPercent = totalCostH > 0 ? ((profitLoss / totalCostH) * 100).toFixed(1) : '0.0';
                 const isProfit = profitLoss >= 0;
                 const isMF = h.type === 'mf';
 
                 return (
-                  <TouchableOpacity
+                  <PressScale
                     key={h.id}
-                    style={styles.holdingRow}
-                    onPress={() => navigation.navigate('AddEditHolding', { holdingId: h.id })}
+                    onPress={() => navigation.navigate('HoldingDetail', { holdingId: h.id })}
+                    scale={0.99}
+                    style={[styles.holdingRow, idx > 0 && styles.holdingDivider]}
                   >
-                    <View style={styles.holdingLeft}>
-                      {isMF ? (
-                        <>
-                          <View style={styles.holdingTitleRow}>
-                            <Text style={styles.holdingSymbol} numberOfLines={1}>{h.name}</Text>
-                          </View>
-                          <Text style={styles.mfSchemeCode}>{h.symbol}</Text>
-                          <Text style={styles.holdingQuantity}>
-                            {h.quantity.toFixed(2)} Units · NAV {formatCurrencyDetailed(h.currentPrice)}
-                          </Text>
-                          {h.folio ? (
-                            <Text style={styles.holdingFolio}>Folio: {h.folio}</Text>
-                          ) : null}
-                        </>
-                      ) : (
-                        <>
-                          <View style={styles.holdingTitleRow}>
-                            <Text style={styles.holdingSymbol}>{h.symbol}</Text>
-                          </View>
-                          <Text style={styles.holdingName}>{h.name}</Text>
-                          <Text style={styles.holdingQuantity}>
-                            {h.quantity} Shares · Avg {formatCurrencyDetailed(h.avgPrice)}
-                          </Text>
-                        </>
-                      )}
+                    <HoldingLogo
+                      symbol={h.symbol}
+                      name={h.name}
+                      type={h.type}
+                      amc={h.amc}
+                      size={36}
+                    />
+                    <View style={styles.holdingMain}>
+                      <Text style={styles.holdingTitle} numberOfLines={1}>
+                        {isMF ? holdingDisplayName(h) : h.symbol}
+                      </Text>
+                      <Text style={styles.holdingSub} numberOfLines={1}>
+                        {isMF
+                          ? `${h.quantity.toFixed(2)} units · NAV ${formatCurrencyDetailed(h.currentPrice)}`
+                          : `${h.quantity} share${h.quantity === 1 ? '' : 's'} · avg ${formatCurrencyDetailed(h.avgPrice)}`}
+                      </Text>
                     </View>
+                    {sparkData[h.id] ? (
+                      <Sparkline
+                        data={sparkData[h.id]}
+                        width={48}
+                        height={22}
+                        color={isProfit ? mc.mint : mc.redSoft}
+                      />
+                    ) : null}
                     <View style={styles.holdingRight}>
                       <Text style={styles.holdingValue}>{formatCurrency(totalValue)}</Text>
-                      <View style={[styles.plBadge, { backgroundColor: isProfit ? `${colors.success}15` : `${colors.error}15` }]}>
-                        <Text style={[styles.plText, { color: isProfit ? colors.success : colors.error }]}>
-                          {isProfit ? '+' : ''}
-                          {plPercent}%
-                        </Text>
-                      </View>
+                      <Text style={[styles.holdingPct, { color: isProfit ? mc.mint : mc.redSoft }]}>
+                        {isProfit ? '+' : '−'}₹
+                        {(Math.abs(profitLoss) / 100).toLocaleString('en-IN', {
+                          maximumFractionDigits: 0,
+                        })}
+                      </Text>
+                      <Text style={[styles.holdingPct, { color: mc.textFaint }]}>
+                        {isProfit ? '+' : ''}
+                        {plPercent}%
+                      </Text>
                     </View>
-                  </TouchableOpacity>
+                  </PressScale>
                 );
               })}
-            </View>
-            {hasMore && (
-              <TouchableOpacity
-                style={styles.viewAllBtn}
-                onPress={() => navigation.navigate('HoldingsList', { tab: activeTab })}
-              >
-                <Text style={styles.viewAllText}>View All {activeTab === 'equity' ? 'Equity' : 'MF'} Holdings ({activeHoldings.length})</Text>
-                <Ionicons name="chevron-forward" size={16} color={colors.primary} />
-              </TouchableOpacity>
-            )}
+              {hasMore ? (
+                <PressScale
+                  onPress={() => navigation.navigate('HoldingsList', { tab: activeTab })}
+                  scale={0.97}
+                  style={styles.viewAllBtn}
+                >
+                  <Text style={styles.viewAllText}>
+                    View all {activeTab === 'equity' ? 'equity' : 'MF'} holdings ({activeHoldings.length})
+                  </Text>
+                  <Ionicons name="chevron-forward" size={15} color={mc.redSoft} />
+                </PressScale>
+              ) : null}
             </>
           )}
-        </View>
+        </Card>
+      </Rise>
 
-        {/* Investment Goals Section */}
-        <View style={styles.sectionCard}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>INVESTMENT GOALS</Text>
-            <TouchableOpacity onPress={() => navigation.navigate('AddEditGoal', {})}>
-              <Ionicons name="add-circle" size={24} color={colors.primary} />
-            </TouchableOpacity>
+      {/* Goal ring + loan summary */}
+      <View style={styles.twoUp}>
+        {firstGoal ? (
+          <Rise index={4} style={styles.flexCell}>
+            <PressScale
+              onPress={() => navigation.navigate('AddEditGoal', { goalId: firstGoal.id })}
+              scale={0.98}
+            >
+              <Card style={styles.goalCard}>
+                <Ring progress={goalProgress} size={52} stroke={6} color={mc.amber}>
+                  <Text style={styles.goalRingText}>{Math.round(goalProgress * 100)}%</Text>
+                </Ring>
+                <View style={styles.goalTextWrap}>
+                  <Label small>GOAL</Label>
+                  <Text style={styles.goalName} numberOfLines={1}>
+                    {firstGoal.name}
+                  </Text>
+                  <Text style={styles.goalSub}>
+                    {formatCurrency(firstGoal.current)} of {formatCurrency(firstGoal.target)}
+                  </Text>
+                </View>
+              </Card>
+            </PressScale>
+          </Rise>
+        ) : null}
+
+        {firstLoan ? (
+          <Rise index={5} style={styles.flexCell}>
+            <PressScale onPress={() => navigation.navigate('LoansManager')} scale={0.98}>
+              <Card style={styles.loanCard}>
+                <Label small color={mc.redSoft}>LOAN · {firstLoan.name.toUpperCase()}</Label>
+                <Text style={styles.loanAmount}>{formatCurrency(firstLoan.amount)}</Text>
+                <Text style={styles.loanSub}>
+                  {loans.length} loan{loans.length === 1 ? '' : 's'} ·{' '}
+                  {formatCurrency(totalLoans)} total
+                </Text>
+              </Card>
+            </PressScale>
+          </Rise>
+        ) : null}
+      </View>
+
+      {/* Investment goals */}
+      <Rise index={6}>
+        <Card>
+          <View style={styles.rowBetween}>
+            <Label>INVESTMENT GOALS</Label>
+            <PressScale
+              onPress={() => navigation.navigate('AddEditGoal', {})}
+              scale={0.9}
+              accessibilityLabel="Add goal"
+            >
+              <Ionicons name="add" size={18} color={mc.redSoft} />
+            </PressScale>
           </View>
-          <View style={styles.goalsList}>
-            {goals.map((g) => {
-              const progress = g.current / g.target;
-              const percentText = `${Math.round(progress * 100)}%`;
+          {goals.length === 0 ? (
+            <Text style={styles.emptySubtext}>No goals yet — add one to track your progress.</Text>
+          ) : (
+            goals.map((g) => {
+              const progress = g.target > 0 ? Math.min(1, g.current / g.target) : 0;
               return (
-                <TouchableOpacity
+                <PressScale
                   key={g.id}
-                  style={styles.goalRow}
                   onPress={() => navigation.navigate('AddEditGoal', { goalId: g.id })}
+                  scale={0.99}
+                  style={styles.goalRow}
                 >
                   <View style={styles.rowBetween}>
-                    <Text style={styles.goalName}>{g.name}</Text>
-                    <Text style={styles.goalPercent}>{percentText}</Text>
+                    <Text style={styles.goalRowName} numberOfLines={1}>
+                      {g.name}
+                    </Text>
+                    <Text style={styles.goalPercent}>{Math.round(progress * 100)}%</Text>
                   </View>
-                  <View style={styles.progressBarBg}>
-                    <View style={[styles.progressBarFill, { width: `${progress * 100}%` }]} />
-                  </View>
+                  <ProgressBar
+                    value={progress}
+                    color={mc.amber}
+                    height={6}
+                    style={styles.goalBar}
+                  />
                   <View style={styles.rowBetween}>
-                    <Text style={styles.goalProgressDetails}>
+                    <Text style={styles.goalDetail}>
                       {formatCurrency(g.current)} of {formatCurrency(g.target)}
                     </Text>
-                    <Text style={styles.goalProgressDetails}>
-                      Target: {new Date(g.dueDate).getFullYear()}
-                    </Text>
+                    <Text style={styles.goalDetail}>Target: {new Date(g.dueDate).getFullYear()}</Text>
                   </View>
-                </TouchableOpacity>
+                </PressScale>
               );
-            })}
-          </View>
-        </View>
+            })
+          )}
+        </Card>
+      </Rise>
 
-        {/* Portfolio Action Plan */}
-        <View style={styles.planCard}>
-          <View style={styles.planHeader}>
+      {/* Portfolio action plan */}
+      <Rise index={7}>
+        <Card>
+          <View style={styles.rowBetween}>
             <View style={styles.planTitleRow}>
-              <Ionicons name="document-text-outline" size={16} color={colors.primary} />
-              <Text style={styles.planTitle}>PORTFOLIO ACTION PLAN</Text>
+              <Ionicons name="document-text-outline" size={15} color={mc.violet} />
+              <Label>PORTFOLIO ACTION PLAN</Label>
             </View>
-            {!editPlan ? (
-              <TouchableOpacity onPress={handleStartEditPlan} style={styles.planEditBtn}>
-                <Ionicons name="create-outline" size={16} color={colors.primary} />
-              </TouchableOpacity>
-            ) : null}
           </View>
           {editPlan ? (
             <View style={styles.planEditContainer}>
@@ -468,549 +816,564 @@ export default function InvestmentsDashboardScreen() {
                 value={draftPlan}
                 onChangeText={setDraftPlan}
                 placeholder="Enter your action plan..."
-                placeholderTextColor={colors.onSurfaceVariant}
+                placeholderTextColor={mc.textFaint}
                 multiline
                 textAlignVertical="top"
               />
               <View style={styles.planEditActions}>
-                <TouchableOpacity style={styles.planCancelBtn} onPress={handleCancelEditPlan}>
+                <PressScale onPress={handleCancelEditPlan} scale={0.95}>
                   <Text style={styles.planCancelText}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.planSaveBtn} onPress={handleSavePlan}>
+                </PressScale>
+                <PressScale onPress={handleSavePlan} scale={0.95}>
                   <Text style={styles.planSaveText}>Save</Text>
-                </TouchableOpacity>
+                </PressScale>
               </View>
             </View>
-          ) : portfolioActionPlan ? (
-            <Text style={styles.planContent} numberOfLines={12}>{portfolioActionPlan}</Text>
+          ) : planSteps.length > 0 ? (
+            <View style={styles.planSteps}>
+              <View style={styles.planProgressRow}>
+                <Text style={styles.planProgressText}>
+                  {planDone}/{planSteps.length} done
+                </Text>
+                <PressScale onPress={handleStartEditPlan} scale={0.95}>
+                  <Text style={styles.planEditLink}>Edit</Text>
+                </PressScale>
+              </View>
+              {planSteps.map((step) => (
+                <TouchableOpacity
+                  key={step.raw}
+                  style={styles.planStepRow}
+                  onPress={() => togglePlanStep(step.raw, step.done)}
+                  activeOpacity={0.7}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: step.done }}
+                  accessibilityLabel={step.text}
+                >
+                  <Ionicons
+                    name={step.done ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={16}
+                    color={step.done ? mc.mint : mc.textFaint}
+                  />
+                  <Text style={[styles.planStepText, step.done && styles.planStepDone]} numberOfLines={3}>
+                    {step.text}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           ) : (
-            <TouchableOpacity onPress={handleStartEditPlan} style={styles.planEmptyState}>
-              <Ionicons name="add-circle-outline" size={20} color={colors.primary} />
-              <Text style={styles.planEmptyText}>Add your portfolio action plan</Text>
-            </TouchableOpacity>
+            <PressScale onPress={handleStartEditPlan} scale={0.98}>
+              <View style={styles.planEmptyState}>
+                <Ionicons name="add-circle-outline" size={18} color={mc.textDim} />
+                <Text style={styles.planEmptyText}>Add your portfolio action plan</Text>
+              </View>
+            </PressScale>
           )}
-        </View>
+        </Card>
+      </Rise>
 
-      </ScrollView>
+      {/* Loans */}
+      {loans.length > 0 ? (
+        <Rise index={8}>
+          <Card>
+            <View style={styles.rowBetween}>
+              <View style={styles.planTitleRow}>
+                <Ionicons name="wallet-outline" size={15} color={mc.redSoft} />
+                <Label>LOANS · {formatCurrency(totalLoans)}</Label>
+              </View>
+              <PressScale
+                onPress={() => navigation.navigate('LoansManager')}
+                scale={0.9}
+                accessibilityLabel="Manage loans"
+              >
+                <Ionicons name="add" size={18} color={mc.redSoft} />
+              </PressScale>
+            </View>
+            {loans.map((l) => (
+              <View key={l.id} style={styles.loanRow}>
+                <View style={[styles.loanDot, { backgroundColor: mc.redSoft }]} />
+                <Text style={styles.loanRowName} numberOfLines={1}>
+                  {l.name}
+                </Text>
+                <Text style={styles.loanRowAmount}>−{formatCurrency(l.amount)}</Text>
+              </View>
+            ))}
+          </Card>
+        </Rise>
+      ) : null}
 
-      {/* Floating AI Button — draggable */}
-      <DraggableFab
-        icon="sparkles"
-        color={colors.onSurface}
-        storageKey="meridian-fab-wealth"
-        onPress={() => navigation.navigate('AIRecommendations')}
-      />
-    </SafeAreaView>
+      {/* Fixed deposits */}
+      {fds.length > 0 ? (
+        <Rise index={9}>
+          <Card>
+            <View style={styles.rowBetween}>
+              <View style={styles.planTitleRow}>
+                <Ionicons name="lock-closed-outline" size={15} color={mc.sky} />
+                <Label>FIXED DEPOSITS · {formatCurrency(totalFDs)}</Label>
+              </View>
+              <PressScale
+                onPress={() => navigation.navigate('LoansManager')}
+                scale={0.9}
+                accessibilityLabel="Manage fixed deposits"
+              >
+                <Ionicons name="add" size={18} color={mc.redSoft} />
+              </PressScale>
+            </View>
+            {fds.map((f) => (
+              <View key={f.id} style={styles.loanRow}>
+                <View style={[styles.loanDot, { backgroundColor: mc.sky }]} />
+                <Text style={styles.loanRowName} numberOfLines={1}>
+                  {f.name}
+                </Text>
+                <Text style={[styles.loanRowAmount, { color: mc.mint }]}>
+                  +{formatCurrency(f.amount)}
+                </Text>
+              </View>
+            ))}
+          </Card>
+        </Rise>
+      ) : null}
+
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  ipoCard: {
+    gap: 10,
+  },
+  ipoTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  ipoIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: mc.redDim,
+  },
+  ipoCountBlock: {
     flex: 1,
-    backgroundColor: colors.background,
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 24 : 0,
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 8,
   },
-  scrollContent: {
-    padding: spacing.containerPadding,
-    gap: spacing.stackGapLg,
-    paddingBottom: 100,
+  ipoCount: {
+    fontSize: 26,
+    fontWeight: '500',
+    color: mc.text,
   },
-  heroCard: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.16)',
-    borderRadius: 32,
-    padding: 24,
-    position: 'relative',
-    overflow: 'hidden',
-    gap: 6,
-  },
-  heroGlow: {
-    position: 'absolute',
-    top: -60,
-    right: -40,
-    width: 180,
-    height: 180,
-    borderRadius: 90,
-    backgroundColor: 'rgba(255,255,255,0.03)',
-  },
-  heroLabel: {
+  ipoCountLabel: {
     fontSize: 10,
-    fontWeight: '700',
-    color: 'rgba(255,255,255,0.7)',
-    letterSpacing: 1.5,
+    fontWeight: '600',
+    letterSpacing: 1,
+    color: mc.textDim,
   },
-  heroTopRow: {
+  ipoNames: {
+    fontSize: 12,
+    color: mc.textDim,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    height: 52,
+  },
+  headerTitle: {
+    flex: 1,
+    fontSize: 26,
+    fontWeight: '500',
+    color: mc.text,
+  },
+  aiButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: mc.redDim,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  nwTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
   refreshBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: mc.raised,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.12)',
   },
-  heroValueRow: {
+  nwValueRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    marginTop: 2,
+    gap: 10,
+    marginTop: 4,
   },
-  heroValue: {
+  heroCardBlack: {
+    backgroundColor: mc.cardBlack,
+  },
+  nwValue: {
     fontSize: 36,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: -0.5,
+    fontWeight: IS_LIGHT ? '800' : '500',
+    color: IS_LIGHT ? '#FFFFFF' : mc.text,
   },
   trendBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    borderRadius: 12,
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    paddingVertical: 5,
   },
   trendText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  heroMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 16,
-    paddingTop: 16,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(255,255,255,0.1)',
-  },
-  heroMetaItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 3,
-  },
-  heroMetaDivider: {
-    width: 1,
-    height: 28,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-  },
-  heroMetaValue: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    textAlign: 'center',
-    flexShrink: 1,
-  },
-  heroMetaLabel: {
-    fontSize: 10,
-    color: 'rgba(255,255,255,0.5)',
-    letterSpacing: 0.5,
-    textAlign: 'center',
-  },
-  heroSnapshotRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginTop: 16,
-    paddingTop: 14,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(255,255,255,0.1)',
-  },
-  heroSnapshotItem: {
-    flex: 1,
-  },
-  heroSnapshotDivider: {
-    width: 1,
-    height: 32,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-  },
-  heroSnapshotLabel: {
-    fontSize: 9,
-    fontWeight: '600',
-    color: 'rgba(255,255,255,0.5)',
-    letterSpacing: 0.5,
-  },
-  heroSnapshotValue: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    marginTop: 3,
-  },
-  donutCard: {
-    backgroundColor: colors.surface,
-    borderColor: 'rgba(155,165,255,0.08)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: rounded.xl,
-    padding: spacing.cardPadding,
-    gap: 14,
-  },
-  donutTitle: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.onSurfaceVariant,
-    letterSpacing: 0.6,
-  },
-  donutHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  donutCenterWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 16,
-  },
-  donutSvgWrap: {
-    width: 140,
-    height: 140,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  donutCenterAbs: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-    maxWidth: 96,
-    paddingHorizontal: 4,
-  },
-  donutCenterVal: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: colors.onSurface,
-    letterSpacing: -0.5,
-    textAlign: 'center',
-  },
-  donutCenterLabel: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: colors.onSurfaceVariant,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-    marginTop: 2,
-  },
-  donutLegend: {
-    flex: 1,
-    gap: 12,
-  },
-  legendRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  legendDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
-  legendLabel: {
-    flex: 1,
-    fontSize: 13,
-    color: colors.onSurface,
-  },
-  legendPct: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.onSurfaceVariant,
-  },
-  aiBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.actionDim,
-    borderColor: colors.actionStrong,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: rounded.xl,
-    padding: 16,
-  },
-  aiLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-  },
-  aiTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.onSurface,
-  },
-  aiSubtitle: {
     fontSize: 12,
-    color: colors.onSurfaceVariant,
+    fontWeight: '600',
+  },
+  nwChart: {
+    marginTop: 8,
+    alignSelf: 'stretch',
+  },
+  scrubLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: mc.text,
+    marginTop: 4,
+  },
+  scrubHint: {
+    fontSize: 11,
+    color: mc.textFaint,
+    marginTop: 4,
+  },
+  realizedValue: {
+    fontSize: 30,
+    fontWeight: '500',
+    marginTop: 4,
+  },
+  mfRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: mc.line,
+    paddingTop: 10,
     marginTop: 2,
   },
-  sectionCard: {
-    backgroundColor: colors.surface,
-    borderColor: 'rgba(155,165,255,0.08)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: rounded.xl,
-    padding: spacing.cardPadding,
-    gap: 16,
+  mfLeft: {
+    gap: 2,
   },
-  sectionTitle: {
-    fontSize: 11,
+  mfSub: {
+    fontSize: 10,
+    color: mc.textGhost,
+  },
+  mfPnl: {
+    fontSize: 16,
     fontWeight: '600',
-    color: colors.onSurfaceVariant,
-    letterSpacing: 0.6,
   },
-  goalsList: {
-    gap: 16,
+  statRow: {
+    flexDirection: 'row',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: mc.line,
+    marginTop: 12,
+    paddingTop: 10,
   },
-  goalRow: {
-    gap: 8,
+  statItem: {
+    flex: 1,
+    alignItems: 'center',
   },
+  statValue: {
+    fontSize: 15,
+    fontWeight: '500',
+    color: mc.text,
+    marginBottom: 2,
+  },
+  statPct: {
+    fontSize: 11,
+    fontWeight: '500',
+  },
+  statDivider: {
+    width: StyleSheet.hairlineWidth,
+    backgroundColor: mc.line,
+    marginVertical: 2,
+  },
+
   rowBetween: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  goalName: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.onSurface,
+  rowValue: {
+    fontSize: 12,
+    color: mc.textDim,
   },
-  goalPercent: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.primary,
+  allocBar: {
+    marginVertical: 12,
   },
-  progressBarBg: {
-    height: 8,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderRadius: rounded.full,
-    overflow: 'hidden',
-  },
-  progressBarFill: {
-    height: '100%',
-    backgroundColor: colors.primary,
-    borderRadius: rounded.full,
-  },
-  goalProgressDetails: {
-    fontSize: 11,
-    color: colors.onSurfaceVariant,
-  },
-  holdingsList: {
+  allocLegend: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 12,
   },
-  holdingRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.04)',
-  },
-  holdingLeft: {
-    gap: 3,
-    flex: 1,
-  },
-  holdingSymbol: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.onSurface,
-  },
-  holdingName: {
-    fontSize: 12,
-    color: colors.onSurfaceVariant,
-  },
-  holdingQuantity: {
-    fontSize: 11,
-    color: colors.outline,
-    marginTop: 2,
-  },
-  holdingRight: {
-    alignItems: 'flex-end',
-    gap: 4,
-  },
-  holdingValue: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.onSurface,
-  },
-  plBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: rounded.full,
-  },
-  plText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  segmentedRow: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderRadius: rounded.DEFAULT,
-    padding: 3,
-    gap: 3,
-  },
-  segmentedBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    alignItems: 'center',
-    borderRadius: rounded.sm,
-  },
-  segmentedBtnActive: {
-    backgroundColor: `${colors.primary}25`,
-  },
-  segmentedText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.outline,
-  },
-  segmentedTextActive: {
-    color: colors.primary,
-    fontWeight: '700',
-  },
-  holdingTitleRow: {
+  allocItem: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  amcBadge: {
-    backgroundColor: `${colors.tertiary}20`,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: rounded.sm,
+  allocDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
-  amcBadgeText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: colors.tertiary,
+  allocLabel: {
+    fontSize: 13,
+    color: mc.text,
   },
-  holdingFolio: {
-    fontSize: 10,
-    color: colors.outline,
-    marginTop: 1,
+
+  holdingsSegment: {
+    marginVertical: 12,
   },
-  mfSchemeCode: {
+  holdingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 10,
+    backgroundColor: 'transparent',
+  },
+  holdingDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: mc.line,
+  },
+  holdingMain: {
+    flex: 1,
+    minWidth: 0,
+  },
+  holdingTitle: {
+    fontSize: 15,
+    color: mc.text,
+  },
+  holdingSub: {
     fontSize: 11,
-    color: colors.outline,
+    color: mc.textDim,
     marginTop: 2,
   },
-  emptyState: {
-    alignItems: 'center',
-    paddingVertical: 32,
-    gap: 8,
+  holdingRight: {
+    alignItems: 'flex-end',
+    minWidth: 92,
   },
-  emptyText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.onSurfaceVariant,
+  holdingValue: {
+    fontSize: 15,
+    color: mc.text,
   },
-  emptySubtext: {
-    fontSize: 12,
-    color: colors.outline,
-    textAlign: 'center',
+  holdingPct: {
+    fontSize: 11,
+    marginTop: 2,
   },
   viewAllBtn: {
     flexDirection: 'row',
-    justifyContent: 'center',
     alignItems: 'center',
     gap: 4,
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.04)',
+    paddingTop: 10,
+    backgroundColor: 'transparent',
   },
   viewAllText: {
-    fontSize: 13,
+    fontSize: 12,
+    color: mc.redSoft,
     fontWeight: '600',
-    color: colors.primary,
   },
-  planCard: {
-    backgroundColor: colors.surface,
-    borderColor: 'rgba(155,165,255,0.08)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: rounded.xl,
-    padding: spacing.cardPadding,
+  emptyState: {
+    alignItems: 'center',
+    paddingVertical: 22,
+  },
+  emptyText: {
+    fontSize: 14,
+    color: mc.textDim,
+    marginTop: 8,
+  },
+  emptySubtext: {
+    fontSize: 12,
+    color: mc.textFaint,
+    marginTop: 4,
+  },
+
+  twoUp: {
+    flexDirection: 'row',
     gap: 10,
   },
-  planHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+  flexCell: {
+    flex: 1,
   },
+  goalCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  goalRingText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: mc.text,
+  },
+  goalTextWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  goalName: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: mc.text,
+    marginTop: 2,
+  },
+  goalSub: {
+    fontSize: 11,
+    color: mc.textDim,
+    marginTop: 2,
+  },
+  loanCard: {
+    justifyContent: 'center',
+    minHeight: 84,
+  },
+  loanAmount: {
+    fontSize: 18,
+    fontWeight: '500',
+    color: mc.text,
+    marginVertical: 4,
+  },
+  loanSub: {
+    fontSize: 11,
+    color: mc.textDim,
+  },
+
+  goalRow: {
+    marginTop: 12,
+    backgroundColor: 'transparent',
+  },
+  goalRowName: {
+    fontSize: 14,
+    color: mc.text,
+    flex: 1,
+    marginRight: 8,
+  },
+  goalPercent: {
+    fontSize: 13,
+    color: mc.amber,
+    fontWeight: '600',
+  },
+  goalBar: {
+    marginVertical: 6,
+  },
+  goalDetail: {
+    fontSize: 11,
+    color: mc.textDim,
+  },
+
   planTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  planTitle: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.onSurfaceVariant,
-    letterSpacing: 0.6,
-  },
-  planEditBtn: {
-    padding: 4,
-    borderRadius: rounded.full,
-  },
-  planContent: {
-    fontSize: 12,
-    color: colors.onSurface,
-    lineHeight: 18,
-  },
-  planEmptyState: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 12,
-  },
-  planEmptyText: {
-    fontSize: 13,
-    color: colors.onSurfaceVariant,
-  },
   planEditContainer: {
+    marginTop: 10,
     gap: 10,
   },
   planInput: {
-    backgroundColor: 'rgba(255,255,255,0.03)',
-    borderRadius: rounded.DEFAULT,
+    backgroundColor: mc.raised,
+    borderRadius: 14,
     padding: 12,
-    color: colors.onSurface,
-    fontSize: 12,
-    lineHeight: 18,
-    minHeight: 300,
-    maxHeight: 400,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.06)',
+    color: mc.text,
+    fontSize: 14,
+    minHeight: 120,
+    maxHeight: 220,
   },
   planEditActions: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
-    gap: 8,
-  },
-  planCancelBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: rounded.DEFAULT,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.outlineVariant,
+    gap: 16,
   },
   planCancelText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.onSurfaceVariant,
-  },
-  planSaveBtn: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: rounded.DEFAULT,
-    backgroundColor: colors.primary,
+    fontSize: 14,
+    color: mc.textDim,
   },
   planSaveText: {
+    fontSize: 14,
+    color: mc.redSoft,
+    fontWeight: '600',
+  },
+  planContent: {
     fontSize: 13,
-    fontWeight: '700',
-    color: colors.background,
+    color: mc.text,
+    lineHeight: 20,
+    marginTop: 10,
+  },
+  planSteps: {
+    marginTop: 10,
+    gap: 4,
+  },
+  planProgressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  planProgressText: {
+    fontSize: 11,
+    color: mc.textDim,
+    letterSpacing: 0.4,
+  },
+  planEditLink: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: mc.redSoft,
+  },
+  planStepRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 9,
+    paddingVertical: 7,
+  },
+  planStepText: {
+    flex: 1,
+    fontSize: 13,
+    color: mc.text,
+    lineHeight: 19,
+  },
+  planStepDone: {
+    color: mc.textDim,
+    textDecorationLine: 'line-through',
+  },
+  planEmptyState: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 10,
+  },
+  planEmptyText: {
+    fontSize: 13,
+    color: mc.textDim,
+  },
+
+  loanRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 10,
+  },
+  loanDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  loanRowName: {
+    flex: 1,
+    fontSize: 14,
+    color: mc.text,
+  },
+  loanRowAmount: {
+    fontSize: 14,
+    color: mc.redSoft,
+    fontWeight: '500',
   },
 });

@@ -84,6 +84,10 @@ export function recommendCards(input: SuggestionInput): CardRecommendation[] {
 
     for (const cat of card.categories) {
       let matches = cat.mccCodes?.includes(mcc || '') || false;
+      const applyMatch = () => {
+        bestRate = cat.rate;
+        matchedCategory = cat.name;
+      };
 
       if (!matches && cat.merchants) {
         matches = cat.merchants.some(m => store.includes(m.toLowerCase()));
@@ -105,13 +109,13 @@ export function recommendCards(input: SuggestionInput): CardRecommendation[] {
       // Amazon-specific logic
       if (!matches && cat.name.toLowerCase().includes('amazon') && store.includes('amazon')) {
         if (haveAmazonPrime && cat.name.includes('Prime')) {
-          bestRate = cat.rate; matchedCategory = cat.name;
+          applyMatch();
           reason = '5% Amazon Pay cashback (Prime member)';
         } else if (!haveAmazonPrime && cat.name.includes('Non-Prime')) {
-          bestRate = cat.rate; matchedCategory = cat.name;
+          applyMatch();
           reason = '3% Amazon Pay cashback';
         } else {
-          bestRate = cat.rate; matchedCategory = cat.name;
+          applyMatch();
           reason = `${cat.rate}% at Amazon`;
         }
         matches = true;
@@ -120,11 +124,11 @@ export function recommendCards(input: SuggestionInput): CardRecommendation[] {
       // Online/Offline for SBI Cashback
       if (!matches && card.id === 'sbi-cashback') {
         if (effectiveOnline && cat.name.includes('Online')) {
-          bestRate = cat.rate; matchedCategory = cat.name;
+          applyMatch();
           reason = '5% cashback on online spends';
           matches = true;
         } else if (!effectiveOnline && cat.name.includes('Offline')) {
-          bestRate = cat.rate; matchedCategory = cat.name;
+          applyMatch();
           reason = '1% cashback on offline spends';
           matches = true;
         }
@@ -132,7 +136,7 @@ export function recommendCards(input: SuggestionInput): CardRecommendation[] {
 
       // UPI-specific matching
       if (!matches && isUpi && cat.name.toLowerCase().includes('upi')) {
-        bestRate = cat.rate; matchedCategory = cat.name;
+        applyMatch();
         reason = cat.comment || `${cat.rate}% on UPI spends`;
         matches = true;
       }

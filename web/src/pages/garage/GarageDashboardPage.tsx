@@ -101,8 +101,8 @@ export function GarageDashboardPage() {
   // Fuel vs maintenance spend donut
   const spendDonut = useMemo(() => {
     const data = [
-      { name: 'Fuel', value: totalFuelSpend, color: '#9BA5FF' },
-      { name: 'Maintenance', value: totalMaintenanceSpend, color: '#E2A45C' },
+      { name: 'Fuel', value: totalFuelSpend, color: '#9B8CFF' },
+      { name: 'Maintenance', value: totalMaintenanceSpend, color: '#FFB547' },
     ]
     return data.filter((d) => d.value > 0)
   }, [totalFuelSpend, totalMaintenanceSpend])
@@ -219,6 +219,14 @@ export function GarageDashboardPage() {
             >
               <Settings2 className="h-3.5 w-3.5" /> Manage
             </button>
+            {active && (
+              <Link
+                to={`/garage/vehicle/${encodeURIComponent(active.name)}`}
+                className="flex h-9 items-center rounded-full border border-white/15 px-4 text-sm font-medium text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                Spend breakdown
+              </Link>
+            )}
           </div>
 
           <div className="flex flex-wrap gap-3">
@@ -261,7 +269,7 @@ export function GarageDashboardPage() {
                   <TrendArea
                     data={mileageTrend}
                     height={170}
-                    color="#59D6C7"
+                    color="#3EE6B0"
                     formatter={(v) => `${v} km/l`}
                   />
                 ) : (
@@ -276,7 +284,7 @@ export function GarageDashboardPage() {
               <CardBody>
                 {spendDonut.length > 0 ? (
                   <>
-                    <Donut data={spendDonut} height={150} formatter={paiseToRupeesCompact} />
+                    <Donut data={spendDonut} height={190} formatter={paiseToRupeesCompact} />
                     <div className="mt-2 space-y-1.5">
                       {spendDonut.map((d) => (
                         <div key={d.name} className="flex items-center gap-2 text-xs">
@@ -294,7 +302,7 @@ export function GarageDashboardPage() {
             </Card>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader
                 title="Recent fuel fills"
@@ -419,7 +427,7 @@ export function GarageDashboardPage() {
                   <button onClick={() => openEditVehicle(v)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-white">
                     <Pencil className="h-3.5 w-3.5" />
                   </button>
-                  <button onClick={() => setDeleting(v)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-[#FF887D]">
+                  <button onClick={() => setDeleting(v)} className="rounded-lg p-1.5 text-white/30 hover:bg-white/10 hover:text-red-soft">
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>

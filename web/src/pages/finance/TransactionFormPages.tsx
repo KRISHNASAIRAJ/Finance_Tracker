@@ -1,23 +1,29 @@
 /**
  * AddExpensePage / EditTransactionPage — shared transaction form.
  * Windfall-style: type it naturally → smart parser fills amount/category/notes.
+ *
+ * Edit mode gates on loading and 404s cleanly: field state is initialized
+ * from the loaded transaction inside a keyed child component, so a cold
+ * load/deep-link can never render (and save) blank defaults over an
+ * existing transaction.
  */
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Sparkles, ArrowRight, Check } from 'lucide-react'
+import { Sparkles, ArrowRight, Check, Receipt } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import {
   useTransactions,
   useCreateTransaction,
   useUpdateTransaction,
 } from '../../hooks/data/useTransactions'
-import { PageHeader } from '../../components/ui/Shared'
+import { PageHeader, EmptyState, Skeleton } from '../../components/ui/Shared'
 import { Button } from '../../components/ui/Button'
 import { Field } from '../../components/ui/Field'
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../lib/categoryMap'
 import { fromInputDate, toInputDate } from '../../lib/istDate'
 import { parseRupees, rupeesToPaise } from '../../lib/format'
 import { smartParse } from '../../lib/smartParse'
+import { learnedCategory, suggestForName } from '../../lib/categoryLearning'
 import { toast } from '../../components/ui/Toast'
 import type { Transaction } from '../../types'
 
@@ -42,12 +48,54 @@ function TransactionForm({ id }: { id?: string }) {
   const userId = user?.id ?? ''
   const navigate = useNavigate()
 
-  const { data: txns } = useTransactions(userId)
+  const { data: txns, isLoading } = useTransactions(userId)
   const createTxn = useCreateTransaction(userId)
   const updateTxn = useUpdateTransaction(userId)
 
   const existing = id ? (txns ?? []).find((t) => t.id === id) : undefined
 
+  if (id && isLoading) return <Skeleton className="h-96 w-full" />
+
+  if (id && !existing) {
+    return (
+      <EmptyState
+        icon={Receipt}
+        title="Transaction not found"
+        subtitle="It may have been deleted, or the sync has not caught up yet."
+        action={
+          <Link to="/finance/transactions">
+            <Button size="sm">View all transactions</Button>
+          </Link>
+        }
+      />
+    )
+  }
+
+  return (
+    <TransactionFields
+      key={existing?.id ?? 'new'}
+      existing={existing}
+      history={txns ?? []}
+      createTxn={createTxn}
+      updateTxn={updateTxn}
+      navigate={navigate}
+    />
+  )
+}
+
+function TransactionFields({
+  existing,
+  history,
+  createTxn,
+  updateTxn,
+  navigate,
+}: {
+  existing?: Transaction
+  history: Transaction[]
+  createTxn: ReturnType<typeof useCreateTransaction>
+  updateTxn: ReturnType<typeof useUpdateTransaction>
+  navigate: ReturnType<typeof useNavigate>
+}) {
   const [type, setType] = useState<'expense' | 'income'>(existing?.type === 'income' ? 'income' : 'expense')
   const [category, setCategory] = useState(existing?.category ?? 'Food & Dining')
   const [amount, setAmount] = useState(existing ? String(existing.amount / 100) : '')
@@ -71,11 +119,17 @@ function TransactionForm({ id }: { id?: string }) {
     setType(parsed.type)
     if (parsed.amount !== null) setAmount(String(parsed.amount))
     if (parsed.notes) setNotes(parsed.notes)
-    setCategory(parsed.category)
+    // The user's own history beats the keyword guess: last time this name was
+    // tagged Grocery, so it starts as Grocery again.
+    setCategory(learnedCategory(parsed.notes ?? '', history, parsed.type) ?? parsed.category)
     if (parsed.paymentMode) setPaymentMode(parsed.paymentMode)
     if (parsed.date) setDate(toInputDate(parsed.date.toISOString()))
     setSmartUsed(true)
   }
+
+  // What the last transaction with this name looked like, offered as
+  // one-tap chips (the date always stays whatever the form already has).
+  const nameSuggestion = existing ? null : suggestForName(notes, history, type)
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -100,11 +154,13 @@ function TransactionForm({ id }: { id?: string }) {
       if (existing) {
         await updateTxn.mutateAsync({ id: existing.id, row })
         toast.success('Transaction updated')
+        navigate('/finance/transactions')
       } else {
-        await createTxn.mutateAsync({ row })
+        const created = await createTxn.mutateAsync({ row })
         toast.success('Transaction added')
+        // Mobile parity: land on the confirmation receipt after logging.
+        navigate(created?.id ? `/finance/transactions/${created.id}/confirmation` : '/finance/transactions')
       }
-      navigate('/finance/transactions')
     } catch {
       toast.error('Failed to save transaction')
     } finally {
@@ -150,7 +206,7 @@ function TransactionForm({ id }: { id?: string }) {
           <div className="flex flex-wrap gap-2">
             {amount && (
               <span className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-white/80">
-                <Check className="h-3 w-3 text-[#59D6C7]" /> ₹{amount}
+                <Check className="h-3 w-3 text-mint" /> ₹{amount}
               </span>
             )}
             <span className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-white/80">
@@ -162,6 +218,29 @@ function TransactionForm({ id }: { id?: string }) {
             <span className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-white/80">
               {date}
             </span>
+          </div>
+        )}
+
+        {/* Last-time suggestion for this name: price + category, one tap each */}
+        {nameSuggestion && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-white/35">
+              Last time{nameSuggestion.count > 1 ? ` · ${nameSuggestion.count} entries` : ''}:
+            </span>
+            <button
+              type="button"
+              onClick={() => setAmount(String(nameSuggestion.amountPaise / 100))}
+              className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-white/80 transition-colors hover:bg-white/10"
+            >
+              ₹{(nameSuggestion.amountPaise / 100).toLocaleString('en-IN')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setCategory(nameSuggestion.category)}
+              className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-white/80 transition-colors hover:bg-white/10"
+            >
+              {nameSuggestion.category}
+            </button>
           </div>
         )}
 
@@ -230,7 +309,7 @@ function TransactionForm({ id }: { id?: string }) {
           onChange={(e) => setNotes(e.target.value)}
         />
 
-        {error && <p className="text-sm text-[#FF887D]">{error}</p>}
+        {error && <p className="text-sm text-red-soft">{error}</p>}
 
         <div className="flex gap-3">
           <Button type="submit" className="flex-1" loading={saving}>

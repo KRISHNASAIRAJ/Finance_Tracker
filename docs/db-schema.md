@@ -3,7 +3,7 @@
 
 > Quick-reference for all tables and their columns.  
 > Full schemas with SQL DDL are in `ARCHITECTURE.md` Section 3.  
-> For migrations, see `backend/migrations/`.
+> For migrations, see `supabase/migrations/`.
 
 ---
 
@@ -14,7 +14,8 @@
 | `transactions` | Shared | Unified money event spine — ALL modules write here |
 | `credit_cards` | Finance | Credit card accounts |
 | `bank_accounts` | Finance | Bank savings/current accounts |
-| `lent_borrowed` | Finance | Person-to-person lending records |
+| `lent_borrowed` | Finance | Person-to-person lending records (+ `cashback` paise deducted via −% actions — informational, NOT included in amount/total, never in receive log — migration 0066) |
+| `receive_logs` | Finance | Append-only audit log of Receive actions on lent/borrowed: person_name, type (lent/borrowed), amount + unapplied (paise; unapplied = advance credit held), breakdown_json [{label,date,applied}], date — RLS + Realtime — migration 0065. Never deleted; union-merged on sync. |
 | `fixed_expenses` | Finance | Recurring bills and subscriptions |
 | `expected_incomes` | Finance | Expected income entries per user |
 | `user_settings` | Finance | Per-user settings (monthly budget) |
@@ -26,6 +27,7 @@
 | `vehicles` | Garage | Vehicle registry |
 | `fuel_fills` | Garage | Fuel fill-up logs with mileage |
 | `vehicle_spends` | Garage | Service, repair, insurance logs |
+| `vehicle_service_issues` | Garage | Issues to report at the next service: per-vehicle title, notes, severity (low/medium/high), status (open/fixed), odometer_km, created_at, fixed_at — migration 0053. NOT a financial event, so no `transactions` row. |
 | `tasks` | Tasks | Task records with recurrence |
 | `portfolio_snapshots` | Equity | Daily portfolio value history |
 | `investment_goals` | Equity | Investment goal targets |
@@ -34,6 +36,11 @@
 | `recipes` | Personal | Recipe book |
 | `diet_plan_entries` | Personal | Weekly meal plan |
 | `device_tokens` | Shared | Expo push notification tokens |
+| `sleep_logs` | Sleep | Sleep sessions: start/end (timestamptz), quality 1–5, interruptions, source (manual/auto) — migration 0037 |
+| `habit_logs` | Habits | One row per user per IST day: habits JSON array of ticked habit keys, notes — UNIQUE(user_id, log_date) — migration 0038 |
+| `offers` | Offers | Discount offers/coupons: title, merchant, category, coupon_code, discount_value, min_spend_paise, expires_on (DATE) — expiry reminders 3 & 2 days before at 6 PM IST — migration 0043 |
+| `ipo_decisions` | Wealth / IPOs | One row per user per mainboard IPO: ipo_id (stable feed id), ipo_name, snapshot dates (open/close/allotment/listing), price_band, lot_size, min_investment_paise, status (applied / not_interested / allotted / not_allotted), lots (always 1), applied_at — UNIQUE(user_id, ipo_id), RLS + Realtime — migration 0061 |
+| `holdings.missing_sync_count` | Equity | Column on `holdings` (migration 0044): counts Kite sync operations that returned "not found" so silent sync drops surface in the UI instead of disappearing holdings |
 
 ---
 
@@ -112,6 +119,9 @@ Migrations are numbered sequentially in supabase/migrations/:
 0015_card_documents.sql    — Card T&C documents
 0016_user_settings.sql     — Expected incomes + user settings
 0017_tasks_completed_at.sql — Task completion timestamps
+...
+0052_realtime_publication_reconcile.sql - one idempotent pass over all user tables
+0053_vehicle_service_issues.sql - next-service issue list (RLS + Realtime)
 ```
 
 Push to remote: `supabase db push --linked`
