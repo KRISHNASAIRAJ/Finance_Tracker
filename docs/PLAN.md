@@ -47,6 +47,10 @@ carries a short `(later: …)` note.
       reorder controls, with the weight and macro grid unchanged below.
 - [x] **Header**: the oversized "Nutrition" title is gone (compact header) -
       it took half the screen.
+- [x] **Nutrition redesign** (per the HTML mock): the energy card leads with
+      the big kcal number and a progress ring, then a 3-column macro grid
+      (value / target / bar); a red AI button in the header opens Meal Chat;
+      the log sheet leads with a full-width red "Take Photo" hero tile.
 - [x] Tests: name matching, weight scaling, own per-100 fallback, untouched
       items. Verification: tsc ✓ · ESLint 0 ✓ · 4 tests ✓.
 

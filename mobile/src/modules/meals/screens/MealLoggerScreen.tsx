@@ -26,14 +26,15 @@ import { getTodayDateString, addDays, isToday,  formatDateFull } from '../../../
 import { supabase } from '../../../services/supabaseClient';
 import { scheduleMealReminders, checkMealReminderNotifications, requestNotificationPermissions } from '../../../services/dietNotifications';
 import { useFinanceStore } from '../../finance/store';
-import { tc, ts, tr, card, labelMuted, progressTrack, macroDot } from '../../../shared/theme/tracend';
+import { tc, ts, tr, card, labelMuted, macroDot } from '../../../shared/theme/tracend';
 import CalendarPicker from '../../../shared/components/CalendarPicker';
 import DraggableFab from '../../../shared/components/DraggableFab';
 import BellToggle from '../../../shared/components/meridian/BellToggle';
 import { ox } from '../../../shared/theme/meridian';
 import Entrance from '../../../shared/components/Entrance';
 import { IS_LIGHT } from '../../../shared/theme/themeMode';
-import { MEAL_META, MEAL_TYPES, MealHeader, MealTypeSelector, MacroBar, type MealType } from '../components/MealUI';
+import { MEAL_META, MEAL_TYPES, MealHeader, MealTypeSelector, type MealType } from '../components/MealUI';
+import { Ring } from '../../../shared/components/meridian';
 import { wellBg } from '../mealTheme';
 
 export default function MealLoggerScreen() {
@@ -106,9 +107,6 @@ export default function MealLoggerScreen() {
   );
 
   const calPercent = dailyCalorieTarget > 0 ? Math.min(100, (selectedDateTotals.calories / dailyCalorieTarget) * 100) : 0;
-  const protPercent = dailyProteinTarget > 0 ? Math.min(100, (selectedDateTotals.protein / dailyProteinTarget) * 100) : 0;
-  const carbsPercent = dailyCarbsTarget > 0 ? Math.min(100, (selectedDateTotals.carbs / dailyCarbsTarget) * 100) : 0;
-  const fatPercent = dailyFatTarget > 0 ? Math.min(100, (selectedDateTotals.fat / dailyFatTarget) * 100) : 0;
 
   const remainingCal = Math.max(0, dailyCalorieTarget - selectedDateTotals.calories);
   const remainingProt = Math.max(0, dailyProteinTarget - selectedDateTotals.protein);
@@ -317,14 +315,24 @@ export default function MealLoggerScreen() {
       <MealHeader
         title="Nutrition"
         right={
-          <TouchableOpacity
-            style={styles.headerWellBtn}
-            onPress={() => { setTargetCal(dailyCalorieTarget.toString()); setTargetProt(dailyProteinTarget.toString()); setTargetCarbs(dailyCarbsTarget.toString()); setTargetFat(dailyFatTarget.toString()); setTargetWater(dailyWaterTarget.toString()); setShowTargets(true); }}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            accessibilityLabel="Meal settings"
-          >
-            <Ionicons name="settings-outline" size={18} color={tc.textPrimary} />
-          </TouchableOpacity>
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={[styles.headerWellBtn, styles.headerWellRed]}
+              onPress={() => (navigation as any).navigate('MealChat', { date: selectedDate })}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel="Ask AI about your nutrition"
+            >
+              <Ionicons name="sparkles" size={18} color="#FFFFFF" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.headerWellBtn}
+              onPress={() => { setTargetCal(dailyCalorieTarget.toString()); setTargetProt(dailyProteinTarget.toString()); setTargetCarbs(dailyCarbsTarget.toString()); setTargetFat(dailyFatTarget.toString()); setTargetWater(dailyWaterTarget.toString()); setShowTargets(true); }}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel="Meal settings"
+            >
+              <Ionicons name="settings-outline" size={18} color={tc.textPrimary} />
+            </TouchableOpacity>
+          </View>
         }
       />
 
@@ -350,53 +358,67 @@ export default function MealLoggerScreen() {
         <Entrance index={0}>
         <View style={styles.heroCard}>
           <View style={styles.heroTopRow}>
-            <Text style={styles.heroLabel}>Energy intake</Text>
-            <Text style={styles.heroPct}>{calPercent.toFixed(0)}%</Text>
-          </View>
-          <View style={styles.targetBlockValues}>
-            <Text style={styles.heroBigVal}>{formatNum(selectedDateTotals.calories)}</Text>
-            <Text style={styles.heroUnit}>/ {dailyCalorieTarget} kcal</Text>
-          </View>
-          <View style={[progressTrack, IS_LIGHT && styles.heroTrack]}>
-            <View
-              style={{
-                height: progressTrack.height,
-                width: `${calPercent}%` as `${number}%`,
-                backgroundColor: ox.red,
-                borderRadius: progressTrack.height / 2,
-              }}
-            />
+            <View style={styles.heroMain}>
+              <Text style={styles.heroLabel}>Energy intake</Text>
+              <View style={styles.targetBlockValues}>
+                <Text style={styles.heroBigVal}>{formatNum(selectedDateTotals.calories)}</Text>
+                <Text style={styles.heroUnit}>/ {dailyCalorieTarget} kcal</Text>
+              </View>
+              {dailyCalorieTarget > 0 ? (
+                <Text style={styles.heroFooterText}>
+                  <Text style={styles.heroFooterStrong}>{formatNum(remainingCal)} kcal</Text> left today
+                </Text>
+              ) : (
+                <Text style={styles.heroHint}>Set daily targets.</Text>
+              )}
+            </View>
+            <Ring
+              progress={calPercent / 100}
+              size={96}
+              stroke={10}
+              color={ox.red}
+              trackColor={IS_LIGHT ? 'rgba(20,19,16,0.08)' : 'rgba(255,255,255,0.08)'}
+            >
+              <Text style={styles.heroRingPct}>{calPercent.toFixed(0)}%</Text>
+            </Ring>
           </View>
 
-          <MacroBar
-            label="PROTEIN"
-            value={selectedDateTotals.protein}
-            unit="g"
-            target={dailyProteinTarget}
-            color={tc.protein}
-            onDark={IS_LIGHT}
-          />
-
-          <View style={styles.heroMacroRow}>
-            <View style={{ flex: 1 }}>
-              <MacroBar label="CARBS" value={selectedDateTotals.carbs} unit="g" target={dailyCarbsTarget} color={tc.carbs} onDark={IS_LIGHT} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <MacroBar label="FAT" value={selectedDateTotals.fat} unit="g" target={dailyFatTarget} color={tc.fat} onDark={IS_LIGHT} />
-            </View>
+          <View style={styles.heroMacros}>
+            {([
+              ['PROTEIN', selectedDateTotals.protein, dailyProteinTarget, tc.protein],
+              ['CARBS', selectedDateTotals.carbs, dailyCarbsTarget, tc.carbs],
+              ['FAT', selectedDateTotals.fat, dailyFatTarget, tc.fat],
+            ] as const).map(([label, value, target, color]) => (
+              <View key={label} style={styles.heroMacroCol}>
+                <View style={styles.heroMacroLabelRow}>
+                  <View style={[styles.heroMacroDot, { backgroundColor: color }]} />
+                  <Text style={styles.heroMacroLabel}>{label}</Text>
+                </View>
+                <Text style={styles.heroMacroValue}>
+                  {Math.round(value)}
+                  <Text style={styles.heroMacroTarget}> / {target}g</Text>
+                </Text>
+                <View style={styles.heroMacroTrack}>
+                  <View
+                    style={{
+                      height: '100%',
+                      borderRadius: 9,
+                      backgroundColor: color,
+                      width: `${target > 0 ? Math.min(100, (value / target) * 100) : 0}%` as `${number}%`,
+                    }}
+                  />
+                </View>
+              </View>
+            ))}
           </View>
+
           {dailyCalorieTarget > 0 ? (
             <View style={styles.heroFooter}>
-              <Text style={styles.heroFooterText}>
-                <Text style={styles.heroFooterStrong}>{formatNum(remainingCal)} kcal</Text> left today
-              </Text>
               <Text style={styles.heroFooterText}>
                 <Text style={styles.heroFooterStrong}>{formatNum(remainingProt)}g</Text> protein to go
               </Text>
             </View>
-          ) : (
-            <Text style={styles.heroHint}>Set daily targets.</Text>
-          )}
+          ) : null}
         </View>
         </Entrance>
 
@@ -729,15 +751,17 @@ export default function MealLoggerScreen() {
             <MealTypeSelector value={logMealType} onChange={setLogMealType} style={{ marginBottom: 14 }} />
 
             <Text style={[styles.sheetSectionLabel, { marginTop: 4 }]}>How would you like to log it?</Text>
+            <TouchableOpacity style={styles.sheetTileHero} onPress={handleTakePhoto} activeOpacity={0.8}>
+              <View style={styles.sheetTileHeroIcon}>
+                <Ionicons name="camera" size={22} color="#FFFFFF" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.sheetTileHeroTitle}>Take Photo</Text>
+                <Text style={styles.sheetTileHeroSub}>AI analyzes your meal</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color="rgba(255,255,255,0.8)" />
+            </TouchableOpacity>
             <View style={styles.sheetGrid}>
-              <TouchableOpacity style={styles.sheetTile} onPress={handleTakePhoto} activeOpacity={0.7}>
-                <View style={[styles.sheetTileIcon, { backgroundColor: tc.proteinBg }]}>
-                  <Ionicons name="camera-outline" size={22} color={tc.protein} />
-                </View>
-                <Text style={styles.sheetTileTitle}>Take Photo</Text>
-                <Text style={styles.sheetTileSub}>AI analyzes your meal</Text>
-              </TouchableOpacity>
-
               <TouchableOpacity style={styles.sheetTile} onPress={handlePickGallery} activeOpacity={0.7}>
                 <View style={[styles.sheetTileIcon, { backgroundColor: tc.tertiaryContainer }]}>
                   <Ionicons name="images-outline" size={22} color={tc.tertiary} />
@@ -932,6 +956,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerWellRed: { backgroundColor: tc.action },
 
   // ── Hero (energy intake) ──
   heroCard: {
@@ -958,11 +984,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
     color: IS_LIGHT ? 'rgba(255,255,255,0.6)' : tc.textMuted,
   },
-  heroPct: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: IS_LIGHT ? '#FFFFFF' : tc.textPrimary,
-  },
   heroBigVal: {
     fontSize: 46,
     fontWeight: '700',
@@ -974,8 +995,47 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: IS_LIGHT ? 'rgba(255,255,255,0.55)' : tc.textMuted,
   },
-  heroTrack: { backgroundColor: tc.trackOnBlack },
-  heroMacroRow: { flexDirection: 'row', gap: 16 },
+  heroMain: { flex: 1, paddingRight: 12, gap: 2 },
+  heroRingPct: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: IS_LIGHT ? '#FFFFFF' : tc.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  heroMacros: {
+    flexDirection: 'row',
+    gap: 14,
+    paddingTop: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: IS_LIGHT ? 'rgba(255,255,255,0.12)' : tc.border,
+  },
+  heroMacroCol: { flex: 1, gap: 4 },
+  heroMacroLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  heroMacroDot: { width: 7, height: 7, borderRadius: 4 },
+  heroMacroLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.7,
+    color: IS_LIGHT ? 'rgba(255,255,255,0.6)' : tc.textMuted,
+  },
+  heroMacroValue: {
+    fontSize: 20,
+    fontWeight: '800',
+    letterSpacing: -0.4,
+    color: IS_LIGHT ? '#FFFFFF' : tc.textPrimary,
+    fontVariant: ['tabular-nums'],
+  },
+  heroMacroTarget: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: IS_LIGHT ? 'rgba(255,255,255,0.55)' : tc.textMuted,
+  },
+  heroMacroTrack: {
+    height: 5,
+    borderRadius: 9,
+    overflow: 'hidden',
+    backgroundColor: IS_LIGHT ? 'rgba(255,255,255,0.12)' : tc.trackOnBlack,
+  },
   heroFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1460,6 +1520,25 @@ const styles = StyleSheet.create({
     color: tc.textSecondary,
     lineHeight: 13,
   },
+  sheetTileHero: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: tc.action,
+    borderRadius: 24,
+    padding: 16,
+    marginBottom: 8,
+  },
+  sheetTileHeroIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: tr.DEFAULT,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.2)',
+  },
+  sheetTileHeroTitle: { fontSize: 16, fontWeight: '700', color: '#FFFFFF' },
+  sheetTileHeroSub: { fontSize: 11.5, color: 'rgba(255,255,255,0.8)', marginTop: 2 },
   sheetCancel: {
     alignItems: 'center',
     paddingVertical: 12,
