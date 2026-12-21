@@ -41,6 +41,7 @@ import { extractVpa } from './cardSms';
 import { EXPENSE_CATEGORIES, rankCategoriesByUsage } from '../../../shared/categoryMap';
 import CategoryIcon from '../../../shared/CategoryIcon';
 import { detectCategoryFor } from '../categoryLearning';
+import { resolveSplit } from './splitShares';
 import {
   findAccountForSms,
   findCardForSms,
@@ -86,6 +87,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
   const rememberSmsCard = useFinanceStore((s) => s.rememberSmsCard);
   const learnSmsMerchant = useFinanceStore((s) => s.learnSmsMerchant);
   const applySmsEntry = useFinanceStore((s) => s.applySmsEntry);
+  const applySmsSplit = useFinanceStore((s) => s.applySmsSplit);
   const ignoreSmsEntry = useFinanceStore((s) => s.ignoreSmsEntry);
   const reopenSmsEntry = useFinanceStore((s) => s.reopenSmsEntry);
   const undoSmsEntry = useFinanceStore((s) => s.undoSmsEntry);
@@ -105,7 +107,8 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
   const [notFromList, setNotFromList] = useState(false);
   /** The expense was paid for someone else: record a lent entry too. */
   const [forSomeone, setForSomeone] = useState(false);
-  const [friendName, setFriendName] = useState<string | undefined>(undefined);
+  /** People sharing this spend, each with their part as ₹ text. */
+  const [splitPeople, setSplitPeople] = useState<Array<{ name: string; amountInput: string }>>([]);
   /** The long bank message is collapsed to its first lines by default. */
   const [messageOpen, setMessageOpen] = useState(false);
   /** Which source list is showing: card, bank account or wallet. */
@@ -114,6 +117,8 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
   const [allCategories, setAllCategories] = useState(false);
   /** Record it on the card only, without a new expense transaction. */
   const [cardOnly, setCardOnly] = useState(false);
+  /** The name the split entries carry ("what is this for Apparao?"). */
+  const [splitTitle, setSplitTitle] = useState('');
   /** Why the last Save did nothing; hidden again once the form changes. */
   const [sheetError, setSheetError] = useState<{ text: string; at: string } | null>(null);
 
@@ -126,6 +131,15 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     ? detectCategoryFor(merchantInput.trim(), extractVpa(entry.parsed.redactedBody), transactions)
     : '';
   const category = categoryPicked ?? detectedCategory;
+  // A shared spend: the people's parts are lent entries, mine is the expense.
+  // Blank amount fields split the amount evenly between the picked people.
+  const amountPaiseNow = Math.round((parseFloat(amountInput) || 0) * 100);
+  const split = resolveSplit(
+    amountPaiseNow,
+    splitPeople.map((p) => ({ person: p.name, amountInput: p.amountInput })),
+  );
+  const mySharePaise = split.mySharePaise;
+  const otherSharePaise = split.shares.reduce((sum, s) => sum + s.amountPaise, 0);
 
   /** Form value at open: Save with no change keeps the previous action. */
   const baselineRef = useRef<string | null>(null);
@@ -140,16 +154,17 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     personName?: string;
     notFromList: boolean;
     forSomeone: boolean;
-    friendName?: string;
+    splitPeople: Array<{ name: string; amountInput: string }>;
     flagged: boolean;
   }) =>
     JSON.stringify([
       v.kind, v.amountInput, v.merchantInput, v.category, v.cardId ?? '', v.accountId ?? '',
-      v.walletId ?? '', v.personName ?? '', v.notFromList, v.forSomeone, v.friendName ?? '', v.flagged,
+      v.walletId ?? '', v.personName ?? '', v.notFromList, v.forSomeone,
+      v.splitPeople.map((p) => `${p.name}:${p.amountInput}`).join('|'), v.flagged,
     ]);
   const currentSignature = signature({
     kind, amountInput, merchantInput, category, cardId, accountId, walletId, personName,
-    notFromList, forSomeone, friendName, flagged,
+    notFromList, forSomeone, splitPeople, flagged,
   });
   // The error belongs to the form as it was when Save failed: any change
   // (a picked chip, a typed merchant) clears it without extra handlers.
@@ -208,11 +223,12 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     setPersonName(undefined);
     setNotFromList(false);
     setForSomeone(false);
-    setFriendName(undefined);
+    setSplitPeople([]);
     setMessageOpen(false);
     setSheetError(null);
     setAllCategories(false);
     setCardOnly(false);
+    setSplitTitle('');
     setSourceMode(
       nextCardId ? 'card' : nextAccountId ? 'bank' : nextWalletId ? 'wallet' : st.cards.length ? 'card' : 'bank',
     );
@@ -221,7 +237,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
       category: detectCategoryFor(nextMerchant.trim(), extractVpa(p.redactedBody), st.transactions),
       cardId: nextCardId, accountId: nextAccountId, walletId: nextWalletId,
       personName: undefined,
-      notFromList: false, forSomeone: false, friendName: undefined, flagged: false,
+      notFromList: false, forSomeone: false, splitPeople: [], flagged: false,
     });
   }, [entry]);
 
@@ -366,8 +382,37 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
       fail('Pick the card, bank account or wallet this was paid from');
       return;
     }
-    if (kind === 'spend' && forSomeone && !friendName) {
+    if (kind === 'spend' && forSomeone && splitPeople.length === 0) {
       fail('Pick the person this was for');
+      return;
+    }
+
+    // "For someone else": split the charge. My share is the expense (with a
+    // category); each person's part is a lent entry named by the user.
+    if (kind === 'spend' && forSomeone) {
+      if (split.over) {
+        fail('The shares add up to more than the amount');
+        return;
+      }
+      const splitResult = applySmsSplit(
+        entry.id,
+        {
+          title: splitTitle.trim() || merchantInput.trim(),
+          amountPaise: amountPaiseNow,
+          shares: split.shares,
+          category: mySharePaise > 0 ? category : undefined,
+          cardId: activeSource === 'card' ? cardId : undefined,
+          accountId: activeSource === 'bank' ? accountId : undefined,
+          walletId: activeSource === 'wallet' ? walletId : undefined,
+        },
+        user?.id,
+      );
+      if (!splitResult.ok) {
+        fail(splitResult.reason ?? 'Could not save this message.');
+        return;
+      }
+      clearSmsCaptureNotifications();
+      onClose();
       return;
     }
     rememberKind();
@@ -406,19 +451,6 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
       return;
     }
     clearSmsCaptureNotifications();
-    // The card spend is real (the card was charged); the friend's share is
-    // settled on the attribution screen (existing or new entry, transaction
-    // name, due date, cashback %) instead of silently creating a lent entry.
-    if (kind === 'spend' && forSomeone && friendName) {
-      const appliedEntry = useFinanceStore.getState().smsInbox.find((e) => e.id === entry.id);
-      const transactionId = appliedEntry?.applied?.transactionId;
-      if (transactionId) {
-        navigation.navigate('TransactionAttribution', {
-          transactionId,
-          prefillPerson: friendName,
-        });
-      }
-    }
     onClose();
   };
 
@@ -808,8 +840,9 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
             ) : (
               <>
                 {/* A card bill payment moves the card, it is not a new
-                    expense: no merchant and no category to ask for. */}
-                {kind === 'spend' && !cardOnly ? (
+                    expense: no merchant and no category to ask for. A spend
+                    tagged to someone else only asks when I keep a share. */}
+                {kind === 'spend' && !cardOnly && (!forSomeone || mySharePaise > 0) ? (
                   <>
                     <Text style={styles.sheetLabel}>Merchant</Text>
                     <TextInput
@@ -907,7 +940,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                   </>
                 )}
 
-                {cardId ? (
+                {cardId && !forSomeone ? (
                   <View style={styles.friendRow}>
                     <Text style={styles.friendLabel}>Only update card</Text>
                     <Toggle
@@ -952,41 +985,89 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                         value={forSomeone}
                         onChange={(v) => {
                           setForSomeone(v);
-                          if (!v) setFriendName(undefined);
+                          if (!v) setSplitPeople([]);
                         }}
                         accessibilityLabel="This expense was for someone else"
                       />
                     </View>
                     {forSomeone ? (
-                      <View style={styles.peopleList}>
-                        {friendNames.map((name) => {
-                          const active = friendName === name;
-                          return (
-                            <PressScale
-                              key={name}
-                              onPress={() => setFriendName(name)}
-                              style={[styles.personRow, active && styles.personRowActive]}
-                              accessibilityLabel={`Pick ${name}`}
-                            >
-                              <View style={[styles.personAvatar, active && styles.personAvatarActive]}>
-                                <Text style={[styles.personInitial, active && styles.personInitialActive]}>
-                                  {name.trim().charAt(0).toUpperCase()}
-                                </Text>
-                              </View>
-                              <Text style={styles.personName} numberOfLines={1}>{name}</Text>
-                              {active ? (
-                                <Ionicons name="checkmark" size={16} color={mc.redSoft} />
-                              ) : null}
-                            </PressScale>
-                          );
-                        })}
-                        <PressScale onPress={openNewPerson} style={styles.personRow}>
-                          <View style={styles.personAvatar}>
-                            <Ionicons name="add" size={16} color={mc.textDim} />
+                      <>
+                        <Text style={styles.sheetLabel}>Split with</Text>
+                        <View style={styles.peopleList}>
+                          {friendNames.map((name) => {
+                            const picked = splitPeople.some((p) => p.name === name);
+                            return (
+                              <PressScale
+                                key={name}
+                                onPress={() =>
+                                  setSplitPeople((rows) =>
+                                    picked
+                                      ? rows.filter((r) => r.name !== name)
+                                      : [...rows, { name, amountInput: '' }],
+                                  )
+                                }
+                                style={[styles.personRow, picked && styles.personRowActive]}
+                                accessibilityLabel={picked ? `Remove ${name}` : `Split with ${name}`}
+                              >
+                                <View style={[styles.personAvatar, picked && styles.personAvatarActive]}>
+                                  <Text style={[styles.personInitial, picked && styles.personInitialActive]}>
+                                    {name.trim().charAt(0).toUpperCase()}
+                                  </Text>
+                                </View>
+                                <Text style={styles.personName} numberOfLines={1}>{name}</Text>
+                                {picked ? (
+                                  <Ionicons name="checkmark" size={16} color={mc.redSoft} />
+                                ) : null}
+                              </PressScale>
+                            );
+                          })}
+                          <PressScale onPress={openNewPerson} style={styles.personRow}>
+                            <View style={styles.personAvatar}>
+                              <Ionicons name="add" size={16} color={mc.textDim} />
+                            </View>
+                            <Text style={styles.personName}>New person</Text>
+                          </PressScale>
+                        </View>
+
+                        <Text style={styles.sheetLabel}>Name</Text>
+                        <TextInput
+                          style={styles.sheetInput}
+                          value={splitTitle}
+                          onChangeText={setSplitTitle}
+                          placeholder={merchantInput.trim() || 'What was this for?'}
+                          placeholderTextColor={mc.textGhost}
+                        />
+
+                        {splitPeople.map((row) => (
+                          <View key={row.name}>
+                            <Text style={styles.sheetLabel}>{row.name} owes (₹)</Text>
+                            <TextInput
+                              style={styles.sheetInput}
+                              value={row.amountInput}
+                              onChangeText={(t) =>
+                                setSplitPeople((rows) =>
+                                  rows.map((r) =>
+                                    r.name === row.name
+                                      ? { ...r, amountInput: sanitizeMoneyInput(t) }
+                                      : r,
+                                  ),
+                                )
+                              }
+                              keyboardType="decimal-pad"
+                              placeholder="Their share"
+                              placeholderTextColor={mc.textGhost}
+                            />
                           </View>
-                          <Text style={styles.personName}>New person</Text>
-                        </PressScale>
-                      </View>
+                        ))}
+                        <View style={local.splitRow}>
+                          <Text style={local.splitMe}>Me · {formatPaise(mySharePaise)}</Text>
+                          <Text style={local.splitThem}>
+                            {splitPeople.length === 0
+                              ? 'No one picked'
+                              : `${splitPeople.length === 1 ? splitPeople[0].name : `${splitPeople.length} people`} · ${formatPaise(otherSharePaise)}`}
+                          </Text>
+                        </View>
+                      </>
                     ) : null}
                   </>
                 ) : null}
@@ -1184,4 +1265,13 @@ const local = StyleSheet.create({
     paddingHorizontal: 4,
   },
   errorText: { flex: 1, fontSize: 12, color: mc.amber },
+  // The split line: what stays mine, what the person owes.
+  splitRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingHorizontal: 4,
+  },
+  splitMe: { fontSize: 11.5, color: mc.textDim, fontVariant: ['tabular-nums'] },
+  splitThem: { fontSize: 11.5, fontWeight: '600', color: mc.redSoft, fontVariant: ['tabular-nums'] },
 });

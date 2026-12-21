@@ -591,6 +591,10 @@ export interface SmsInboxEntry {
     previousWalletAmount?: number;
     /** Fuel fill logged from this message (HP Pay review). */
     fuelFillId?: string;
+    /** Lent entry created by a "for someone else" split (deleted on undo). */
+    createdReceivableId?: string;
+    /** Every lent entry a multi-person split created (deleted on undo). */
+    createdReceivableIds?: string[];
   };
   note?: string;
 }
@@ -651,6 +655,29 @@ export interface SmsApplyResult {
   reason?: string;
   /** A short confirmation when something was recorded without a visible change. */
   note?: string;
+}
+
+/** One person's part of a shared spend. */
+export interface SmsSplitShare {
+  person: string;
+  /** What they owe me for this spend, in paise. */
+  amountPaise: number;
+}
+
+/** The person / share decisions of a "for someone else" save. */
+export interface SmsSplitOptions {
+  /** The transaction name shown on my expense and on each lent entry. */
+  title: string;
+  /** The full amount charged / debited once. */
+  amountPaise: number;
+  /** The parts other people owe; whatever is left is mine. */
+  shares: SmsSplitShare[];
+  category?: string;
+  cardId?: string;
+  /** The bank account the money left from, when it was not a card. */
+  accountId?: string;
+  /** The wallet the money left from, when it was not a card. */
+  walletId?: string;
 }
 
 /**
@@ -988,6 +1015,11 @@ interface FinanceState {
   ) => number;
   /** Apply one inbox entry to its card (with optional user corrections). */
   applySmsEntry: (id: string, patch?: SmsEntryPatch, userId?: string) => SmsApplyResult;
+  /**
+   * Tag a card spend to a person: the card is charged the full amount, only
+   * `mySharePaise` becomes an expense, and the rest becomes a lent entry.
+   */
+  applySmsSplit: (id: string, opts: SmsSplitOptions, userId?: string) => SmsApplyResult;
   /**
    * Sid's Farm delivery: log the milk expense (₹66, PhonePe by default) or
    * link the real payment alert when one arrived around the same time.
@@ -2998,6 +3030,151 @@ export const useFinanceStore = create<FinanceState>()(
         return { ok: true };
       },
 
+      applySmsSplit: (id, opts, userId) => {
+        const entry = get().smsInbox.find((e) => e.id === id);
+        if (!entry || entry.status === 'applied' || entry.status === 'ignored') {
+          return { ok: false, reason: 'This message was already reviewed.' };
+        }
+
+        const total = Math.max(0, Math.round(opts.amountPaise));
+        if (total <= 0) return { ok: false, reason: 'Enter a valid amount.' };
+
+        // Who owes what: one row per person, empty rows dropped.
+        const shares = opts.shares
+          .map((s) => ({
+            person: s.person.trim(),
+            amountPaise: Math.max(0, Math.round(s.amountPaise)),
+          }))
+          .filter((s) => s.person && s.amountPaise > 0);
+        if (shares.length === 0) return { ok: false, reason: 'Split it with at least one person.' };
+        const owed = shares.reduce((sum, s) => sum + s.amountPaise, 0);
+        if (owed > total) return { ok: false, reason: 'The shares add up to more than the amount.' };
+        const myShare = total - owed;
+        const title = opts.title.trim() || entry.parsed.merchant || 'Shared expense';
+
+        // The full amount left ONE source (card, bank account or wallet); the
+        // split only changes who ends up paying which part.
+        const card =
+          opts.cardId || !opts.accountId && !opts.walletId
+            ? (opts.cardId ? get().cards.find((c) => c.id === opts.cardId) : undefined) ??
+              findCardForSms(get().cards, entry.parsed)
+            : undefined;
+        const wallet = opts.walletId
+          ? get().wallets.find((w) => w.id === opts.walletId)
+          : undefined;
+        const account =
+          !wallet && opts.accountId
+            ? get().accounts.find((a) => a.id === opts.accountId)
+            : undefined;
+        if (!card && !wallet && !account) {
+          return { ok: false, reason: 'Pick the card, bank account or wallet this was paid from.' };
+        }
+
+        let previousCard: SmsAppliedCardState | undefined;
+        let previousWalletAmount: number | undefined;
+        let previousAccountAmount: number | undefined;
+        let accountMovedId: string | undefined;
+
+        if (wallet) {
+          previousWalletAmount = wallet.amount;
+          get().setWalletAmount(wallet.id, Math.max(0, wallet.amount - total), userId);
+        } else if (account) {
+          // A newer balance alert already includes this movement: keep the
+          // account as it is instead of rolling it back.
+          const coveredByBalance = get().smsInbox.some(
+            (e) =>
+              e.status === 'applied' &&
+              e.parsed.kind === 'balance' &&
+              e.applied?.accountId === account.id &&
+              e.parsed.receivedAt > entry.parsed.receivedAt,
+          );
+          if (!coveredByBalance) {
+            previousAccountAmount = account.amount;
+            accountMovedId = account.id;
+            get().editAccountBalance(account.id, Math.max(0, account.amount - total), userId);
+          }
+        } else if (card) {
+          previousCard = cardSnapshot(card);
+          get().editCard(
+            card.id,
+            {
+              balance: card.balance + total,
+              currentOutstanding: (card.currentOutstanding ?? card.balance) + total,
+            },
+            userId,
+          );
+        }
+
+        // Only MY share is an expense (and so only it needs a category).
+        const transactionId =
+          myShare > 0
+            ? get().addTransaction(
+                {
+                  type: 'expense',
+                  amount: myShare,
+                  currency: 'INR',
+                  date: new Date(entry.parsed.receivedAt).toISOString(),
+                  category:
+                    opts.category?.trim() ||
+                    learnedCategory(title, get().transactions) ||
+                    autoDetectCategory(title, 'expense'),
+                  notes: title,
+                  source: 'manual',
+                  paymentMode: card ? 'card' : wallet ? `wallet:${wallet.name}` : 'upi',
+                  linkedCardId: card?.id,
+                },
+                userId,
+              )
+            : undefined;
+
+        // The rest is money owed back to me: a lent entry per person, never
+        // an expense.
+        const createdReceivableIds: string[] = [];
+        for (const share of shares) {
+          createdReceivableIds.push(
+            get().addReceivable(
+              {
+                personName: share.person,
+                amount: share.amountPaise,
+                paidAmount: 0,
+                dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+                note: title,
+                type: 'lent',
+                status: 'pending',
+                cashback: 0,
+              },
+              userId,
+            ).id,
+          );
+        }
+
+        const owedLabel = `₹${(owed / 100).toLocaleString('en-IN')}`;
+        set((s) => ({
+          smsInbox: s.smsInbox.map((e) =>
+            e.id === id
+              ? {
+                  ...e,
+                  status: 'applied',
+                  note: `${shares.length === 1 ? shares[0].person : `${shares.length} people`} · ${owedLabel}`,
+                  applied: {
+                    cardId: card?.id,
+                    accountId: accountMovedId,
+                    walletId: wallet?.id,
+                    transactionId,
+                    previousCard,
+                    previousAccountAmount,
+                    previousWalletAmount,
+                    createdReceivableIds,
+                  },
+                }
+              : e),
+          otpQuestions: resolveOtpDraft(s.otpQuestions, id),
+        }));
+        get().rememberSmsIdentity(entry.parsed);
+        enqueueSmsCloudRow(get().smsInbox.find((e) => e.id === id), userId);
+        return { ok: true };
+      },
+
       applyMilkDelivery: (id, userId) => {
         const entry = get().smsInbox.find((e) => e.id === id);
         if (!entry || entry.status === 'applied' || entry.status === 'ignored') return;
@@ -3145,6 +3322,16 @@ export const useFinanceStore = create<FinanceState>()(
             },
             userId,
           );
+        }
+        if (entry.applied.createdReceivableId) {
+          // The lent entry was created BY this message: undo removes it.
+          get().deleteReceivable(entry.applied.createdReceivableId, userId);
+        }
+        if (entry.applied.createdReceivableIds) {
+          // A multi-person split created one lent entry per person.
+          for (const receivableId of entry.applied.createdReceivableIds) {
+            get().deleteReceivable(receivableId, userId);
+          }
         }
         if (entry.applied.walletId && entry.applied.previousWalletAmount != null) {
           get().setWalletAmount(entry.applied.walletId, entry.applied.previousWalletAmount, userId);
