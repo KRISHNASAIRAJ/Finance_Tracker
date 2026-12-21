@@ -303,6 +303,15 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     onClose();
   };
 
+  /** Put the message aside: undo an applied one first, ignore a fresh one. */
+  const ignoreAndClose = () => {
+    if (!entry) return;
+    if (entry.status === 'applied') undoSmsEntry(entry.id, user?.id);
+    else if (entry.status !== 'ignored') ignoreSmsEntry(entry.id);
+    clearSmsCaptureNotifications();
+    onClose();
+  };
+
   const saveSheet = () => {
     if (!entry) return;
     // Re-opened applied/ignored capture: saving an untouched form is a close,
@@ -544,14 +553,24 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
         >
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>Confirm message</Text>
-            <PressScale
-              onPress={onClose}
-              scale={0.9}
-              style={styles.sheetClose}
-              accessibilityLabel="Close"
-            >
-              <Ionicons name="close" size={22} color={mc.text} />
-            </PressScale>
+            <View style={local.headerActions}>
+              <PressScale
+                onPress={ignoreAndClose}
+                scale={0.95}
+                style={local.headerIgnore}
+                accessibilityLabel="Ignore this message"
+              >
+                <Text style={local.headerIgnoreText}>Ignore</Text>
+              </PressScale>
+              <PressScale
+                onPress={onClose}
+                scale={0.9}
+                style={styles.sheetClose}
+                accessibilityLabel="Close"
+              >
+                <Ionicons name="close" size={22} color={mc.text} />
+              </PressScale>
+            </View>
           </View>
 
           <ScrollView
@@ -940,7 +959,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
             )}
           </ScrollView>
 
-          <View style={local.footer}>
+          <View style={[local.footer, { paddingBottom: 14 + (insets?.bottom ?? 0) }]}>
             {visibleError ? (
               <View style={local.errorRow} accessibilityRole="alert">
                 <Ionicons name="alert-circle-outline" size={14} color={mc.amber} />
@@ -953,17 +972,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
               </Text>
             </PressScale>
             <View style={local.secondaryRow}>
-              <PressScale
-                style={local.secBtn}
-                onPress={() => {
-                  // Ignoring a capture that was already applied must undo
-                  // the ledger writes first; an ignored one stays ignored.
-                  if (entry?.status === 'applied') undoSmsEntry(entry.id, user?.id);
-                  else if (entry && entry.status !== 'ignored') ignoreSmsEntry(entry.id);
-                  clearSmsCaptureNotifications();
-                  onClose();
-                }}
-              >
+              <PressScale style={local.secBtn} onPress={ignoreAndClose}>
                 <Text style={local.secGhostText}>Ignore</Text>
               </PressScale>
               <PressScale style={local.secBtn} onPress={onClose}>
@@ -978,6 +987,15 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
 }
 
 const local = StyleSheet.create({
+  // Header: Ignore next to the close, so it can never be cut off.
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerIgnore: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: mc.raised,
+  },
+  headerIgnoreText: { fontSize: 13, fontWeight: '600', color: mc.textDim },
   // The message card: a compact source row, two lines until expanded.
   srcCard: {
     flexDirection: 'row',

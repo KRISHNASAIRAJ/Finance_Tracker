@@ -29,6 +29,19 @@ carries a short `(later: …)` note.
 
 # Batch log (newest first)
 
+### Batch 53 — Ignore in the sheet header + above the nav bar (2026-12-21)
+
+> User: still no option to ignore while reviewing an SMS capture.
+
+- [x] The footer's Ignore / Cancel sat behind the system navigation bar:
+      its bottom padding had no safe-area inset. The footer now adds the
+      window's bottom inset.
+- [x] An **Ignore** button also sits in the sheet header, next to the close,
+      so the action is reachable whatever the window layout does. Both
+      buttons share one handler (undo an applied capture first, ignore a
+      fresh one, clear its notification, close).
+- [x] Verification: tsc ✓ · ESLint 0 errors ✓ · release APK built locally.
+
 ### Batch 52 — consistent sleep dates, due dates while tagging (2026-12-20)
 
 > User: dates are inconsistent in All Sleep Logs; tagging an SMS expense to a
