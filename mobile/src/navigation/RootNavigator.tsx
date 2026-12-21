@@ -57,6 +57,7 @@ import AllMaintenanceScreen from '../modules/garage/screens/AllMaintenanceScreen
 import TasksDashboardScreen from '../modules/tasks/screens/TasksDashboardScreen';
 import TaskDetailScreen from '../modules/tasks/screens/TaskDetailScreen';
 import AddEditTaskScreen from '../modules/tasks/screens/AddEditTaskScreen';
+import WeekPlanningScreen from '../modules/tasks/screens/WeekPlanningScreen';
 
 import InvestmentsDashboardScreen from '../modules/equity/screens/InvestmentsDashboardScreen';
 import PortfolioHistoryScreen from '../modules/equity/screens/PortfolioHistoryScreen';
@@ -161,6 +162,7 @@ export type TasksStackParamList = {
   TasksDashboard: undefined;
   TaskDetail: { taskId: string };
   AddEditTask: { taskId?: string };
+  WeekPlanning: undefined;
 };
 
 export type InvestmentsStackParamList = {
@@ -338,6 +340,7 @@ function TasksStackNavigator() {
       <TasksStack.Screen name="TasksDashboard" component={TasksDashboardScreen} />
       <TasksStack.Screen name="TaskDetail" component={TaskDetailScreen} />
       <TasksStack.Screen name="AddEditTask" component={AddEditTaskScreen} />
+      <TasksStack.Screen name="WeekPlanning" component={WeekPlanningScreen} />
     </TasksStack.Navigator>
   );
 }

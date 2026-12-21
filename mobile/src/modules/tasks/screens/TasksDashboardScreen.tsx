@@ -378,6 +378,22 @@ export default function TasksDashboardScreen() {
         </View>
       </Rise>
 
+      {/* Week planning: tasks and events with their reminders */}
+      <Rise index={1}>
+        <PressScale
+          onPress={() => navigation.navigate('WeekPlanning')}
+          scale={0.99}
+          style={styles.weekPlanRow}
+          accessibilityLabel="Open week planning"
+        >
+          <View style={styles.weekPlanIcon}>
+            <Ionicons name="calendar-outline" size={16} color={mc.violet} />
+          </View>
+          <Text style={styles.weekPlanTitle}>Week planning</Text>
+          <Ionicons name="chevron-forward" size={16} color={mc.textDim} />
+        </PressScale>
+      </Rise>
+
       {/* Week strip — tappable, narrows the list to that day */}
       <Rise index={1}>
         <View style={styles.weekRow}>
@@ -792,4 +808,22 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.4,
     shadowRadius: 12,
   },
+  weekPlanRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 18,
+    backgroundColor: mc.raised,
+  },
+  weekPlanIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: mc.violetDim,
+  },
+  weekPlanTitle: { flex: 1, fontSize: 14.5, fontWeight: '500', color: mc.text },
 });

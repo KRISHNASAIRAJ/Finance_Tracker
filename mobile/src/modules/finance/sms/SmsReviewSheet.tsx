@@ -110,6 +110,10 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
   const [messageOpen, setMessageOpen] = useState(false);
   /** Which source list is showing: card, bank account or wallet. */
   const [sourceMode, setSourceMode] = useState<'card' | 'bank' | 'wallet'>('card');
+  /** The category grid shows the top 8 until "More" is tapped. */
+  const [allCategories, setAllCategories] = useState(false);
+  /** Record it on the card only, without a new expense transaction. */
+  const [cardOnly, setCardOnly] = useState(false);
   /** Why the last Save did nothing; hidden again once the form changes. */
   const [sheetError, setSheetError] = useState<{ text: string; at: string } | null>(null);
 
@@ -207,6 +211,8 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     setFriendName(undefined);
     setMessageOpen(false);
     setSheetError(null);
+    setAllCategories(false);
+    setCardOnly(false);
     setSourceMode(
       nextCardId ? 'card' : nextAccountId ? 'bank' : nextWalletId ? 'wallet' : st.cards.length ? 'card' : 'bank',
     );
@@ -264,10 +270,11 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     for (const name of [detectedCategory, ...ranked, 'Others']) {
       if (!name || out.includes(name)) continue;
       out.push(name);
-      if (out.length >= 8) break;
     }
-    return out;
-  }, [entry, detectedCategory, transactions]);
+    // The whole list is reachable: the eight most likely first, the rest
+    // behind "More".
+    return allCategories ? out : out.slice(0, 8);
+  }, [entry, detectedCategory, transactions, allCategories]);
 
   /** A changed type is a correction: remember it for this message template. */
   const rememberKind = () => {
@@ -391,6 +398,8 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
       // Only a CARD BILL PAYMENT can leave a bank account while charging the
       // card. A spend is either on the card or from the account, never both.
       payFromAccountId: kind === 'payment' && cardId ? accountId : undefined,
+      // "Only update card": the card moves, no expense row is created.
+      skipExpense: cardOnly || undefined,
     }, user?.id);
     if (!result.ok) {
       fail(result.reason ?? 'Could not save this message.');
@@ -426,7 +435,8 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
     navigateToTabScreen('GarageTab', 'AddFuelFill', {
       amountPaise,
       smsId: entry.id,
-      station: merchantInput.trim() || entry.parsed.merchant || undefined,
+      // HP Pay carries no payee: the pump we use is the default station.
+      station: merchantInput.trim() || entry.parsed.merchant || (hpFuel ? 'HPCL Kondapur' : undefined),
     });
     onClose();
   };
@@ -799,7 +809,7 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
               <>
                 {/* A card bill payment moves the card, it is not a new
                     expense: no merchant and no category to ask for. */}
-                {kind === 'spend' ? (
+                {kind === 'spend' && !cardOnly ? (
                   <>
                     <Text style={styles.sheetLabel}>Merchant</Text>
                     <TextInput
@@ -837,6 +847,20 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                           </PressScale>
                         );
                       })}
+                      <PressScale
+                        onPress={() => setAllCategories((v) => !v)}
+                        scale={0.95}
+                        wrapStyle={local.gridChipWrap}
+                        style={local.gridChip}
+                        accessibilityLabel={allCategories ? 'Show fewer categories' : 'Show all categories'}
+                      >
+                        <Ionicons
+                          name={allCategories ? 'chevron-up' : 'ellipsis-horizontal'}
+                          size={20}
+                          color={mc.textDim}
+                        />
+                        <Text style={local.gridChipText}>{allCategories ? 'Less' : 'More'}</Text>
+                      </PressScale>
                     </View>
                   </>
                 ) : null}
@@ -882,6 +906,17 @@ export default function SmsReviewSheet({ entry, onClose }: Props) {
                     ) : null}
                   </>
                 )}
+
+                {cardId ? (
+                  <View style={styles.friendRow}>
+                    <Text style={styles.friendLabel}>Only update card</Text>
+                    <Toggle
+                      value={cardOnly}
+                      onChange={setCardOnly}
+                      accessibilityLabel="Only update the card balance, do not add an expense"
+                    />
+                  </View>
+                ) : null}
 
                 {kind === 'payment' && !hpFuel ? (
                   <>

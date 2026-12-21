@@ -29,6 +29,38 @@ carries a short `(later: …)` note.
 
 # Batch log (newest first)
 
+### Batch 54 — all categories, card-only toggle, week planning, HP Pay defaults, IPO lookup (2026-12-21)
+
+> User: all categories aren't visible in the SMS tagging sheet; some payments
+> should only touch the card; add Week Planning (place, timing, three
+> reminders) and automatic petrol fills; "not interested" IPOs must stop
+> notifying.
+
+- [x] **Every category is reachable** in the confirm sheet: the grid shows
+      the eight most likely and a "More" tile expands the full list.
+- [x] **"Only update card" toggle**: a card-selected message can move the
+      card's balance/outstanding without creating an expense row
+      (`skipExpense` in the patch); the merchant/category picker hides while
+      it is on.
+- [x] **Week planning** (`tasks/screens/WeekPlanningScreen.tsx`): a Monday-
+      Sunday strip, the day's planned tasks/events (time, place, notes), and
+      an add sheet. Each plan arms three reminders - 1 day before, that
+      morning (8 AM), 1 hour before - through `scheduleLocal`, dropped when
+      already past; deleting a plan cancels its alarms. Pure date rules in
+      `tasks/weekPlanning.ts` (tested), plans persisted in `weekPlanStore`.
+      Entry: "Week planning" row on the Tasks dashboard.
+- [x] **HP Pay defaults**: a fuel capture with no payee opens the fill with
+      HPCL Kondapur. Price comes from the last fill and litres are
+      amount ÷ price (already). The odometer cannot come from Jupiter
+      Connect - another app's data is not readable - so it stays manual.
+- [x] **IPO "not interested"**: the reminder planner already skips it; the
+      decision lookup now falls back to the IPO name when the feed id
+      changed, so a re-listed issue cannot re-arm its closing reminders.
+- [x] Tests: week window, the three reminder times, past reminders dropped,
+      day grouping, labels (5 new). Existing suites stay green.
+- [x] Verification: tsc ✓ · ESLint 0 errors ✓ · full jest suite ✓ · release
+      APK built locally.
+
 ### Batch 53 — Ignore in the sheet header + above the nav bar (2026-12-21)
 
 > User: still no option to ignore while reviewing an SMS capture.

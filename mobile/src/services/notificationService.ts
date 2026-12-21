@@ -853,7 +853,15 @@ export async function refreshIpoReminders(): Promise<void> {
     const { feed, decisions, market } = useIpoStore.getState();
     const now = new Date();
     for (const ipo of feed) {
-      for (const plan of planIpoReminders(ipo, decisions[ipo.id], now, market?.[ipo.id])) {
+      // The decision is keyed by the feed id, which can change when the
+      // exchange re-lists an issue: fall back to the name so "not interested"
+      // is never lost and its closing-date reminders stay off.
+      const decision =
+        decisions[ipo.id] ??
+        Object.values(decisions).find(
+          (d: any) => d?.name?.trim().toLowerCase() === ipo.name.trim().toLowerCase(),
+        );
+      for (const plan of planIpoReminders(ipo, decision as any, now, market?.[ipo.id])) {
         await scheduleLocal(
           plan.title,
           plan.body,

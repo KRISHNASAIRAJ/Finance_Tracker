@@ -295,6 +295,9 @@ export default function AddFuelFillScreen() {
               value={odometer}
               onChangeText={setOdometer}
               onFocus={kbOnFocus}
+              // A captured fill arrives with amount, price, litres and station
+              // filled: the odometer is the one thing only the user knows.
+              autoFocus={Boolean(prefill?.smsId)}
             />
           </View>
 

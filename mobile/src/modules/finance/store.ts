@@ -619,6 +619,11 @@ export interface SmsEntryPatch {
   creditAccountId?: string;
   /** Wallet target for a balance alert (HP Pay, phone wallets). */
   walletId?: string;
+  /**
+   * Only move the card (balance / outstanding), do not create an expense
+   * transaction: some alerts are just card information.
+   */
+  skipExpense?: boolean;
 }
 
 /** What applying one message would do to a card. */
@@ -2957,7 +2962,7 @@ export const useFinanceStore = create<FinanceState>()(
               category: patch?.category?.trim() || plan.transaction.category,
             }
           : undefined;
-        if (planned) transactionId = get().addTransaction(planned, userId);
+        if (planned && !patch?.skipExpense) transactionId = get().addTransaction(planned, userId);
         get().editCard(plan.card.id, plan.next, userId);
         // A card payment that left a bank account moves money there too: the
         // same payment must not stay in both ledgers.
